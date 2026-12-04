@@ -1,0 +1,109 @@
+@model GTec.Procurix.Web.Areas.Documents.Models.SopSupportBatchModel
+@{
+    ViewData["Title"] = SharedText["Documents.SopBatch.Title"].Value;
+    ViewData["ActiveTab"] = "Documents";
+    ViewData["InternalDocumentType"] = InternalDocumentConstants.SopSupport;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var parent = ViewBag.BatchParent as InternalDocumentDto;
+    var parents = ViewBag.SopParents as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>();
+    var versions = ViewBag.BatchVersions as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>();
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@SharedText["Documents.SopBatch.Title"]</h1>
+        <div class="flex items-center gap-2 text-sm text-secondary-foreground">@SharedText["Documents.Center"] / @SharedText["Documents.Type.SOP_SUPPORT"] / @SharedText["Documents.SopBatch.Title"]</div>
+    </div>
+</div>
+<partial name="~/Areas/Documents/Views/Shared/_InternalDocumentsNavigator.cshtml" />
+@if (parent == null)
+{
+    <form asp-action="BatchSupportUpload" method="get" class="kt-card">
+        <div class="kt-card-header"><h3 class="kt-card-title">@SharedText["Documents.SopSupport.Parent"]</h3></div>
+        <div class="kt-card-content flex flex-col gap-5">
+            <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label for="batch_parent" class="kt-form-label required">@SharedText["Documents.SopSupport.Parent"]</label>
+                <select name="parentId" id="batch_parent" class="kt-select" required>
+                    <option value="">—</option>
+                    @foreach (var option in parents) { <option value="@option.Id">@option.DisplayName</option> }
+                </select>
+                <span class="text-sm text-secondary-foreground">@SharedText["Documents.SopBatch.ParentHelp"]</span>
+            </div>
+        </div>
+        <div class="kt-card-footer justify-end"><button class="kt-btn kt-btn-primary" type="submit">@SharedText["Documents.SopBatch.Start"]</button></div>
+    </form>
+}
+else
+{
+    <form asp-action="BatchSupportUpload" method="post" enctype="multipart/form-data" class="kt-card" id="sop_batch_form">
+        @Html.AntiForgeryToken()
+        <input asp-for="ParentId" type="hidden" />
+        <input asp-for="ParentToken" type="hidden" />
+        <input asp-for="ReturnUrl" type="hidden" />
+        <div class="kt-card-header"><h3 class="kt-card-title">@SharedText["Documents.SopBatch.Title"]</h3></div>
+        <div class="kt-card-content flex flex-col gap-5">
+            <div asp-validation-summary="All" class="kt-form-message"></div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">@SharedText["Documents.SopSupport.Parent"]</label>
+                <input class="kt-input" value="@parent.DocumentCode @parent.DocumentName" readonly />
+                <span class="text-sm text-secondary-foreground">@SharedText["Documents.SopBatch.ParentHelp"]</span>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ApplicableVersionId" class="kt-form-label required">@SharedText["Documents.SopSupport.Applicable"]</label>
+                <select asp-for="ApplicableVersionId" class="kt-select" required>
+                    <option value="">—</option>
+                    @foreach (var option in versions) { <option value="@option.Id">@option.DisplayName</option> }
+                </select>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">@SharedText["Documents.SopSupport.Type"]</label>
+                <input class="kt-input" readonly value="@SharedText["Documents.SopType.GENERAL"]" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label for="sop_batch_files" class="kt-form-label required">@SharedText["Documents.SopBatch.Files"]</label>
+                <div class="file-upload" data-kt-dropzone="false" id="sop_batch_upload">
+                    <input name="Files" id="sop_batch_files" type="file" multiple class="hidden"
+                           data-max-bytes="@ViewBag.BatchMaxFileBytes" data-valid="@SharedText["Documents.SopBatch.Valid"]"
+                           data-invalid="@SharedText["Documents.SopBatch.InvalidFiles"]" data-count="@SharedText["Documents.SopBatch.FileCount"]" />
+                    <div class="dropzone dropzone-clickable" id="sop_batch_dropzone" data-kt-dropzone-auto-process="false"
+                         role="button" tabindex="0" aria-label="@SharedText["Documents.SopBatch.ChooseOrDrop"]">
+                        <div class="dropzone-message">
+                            <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                            <div class="dropzone-message-text">
+                                <span class="dropzone-message-title">@SharedText["Documents.SopBatch.ChooseOrDrop"]</span>
+                                <span class="dropzone-message-desc">@SharedText["Documents.SopBatch.FileHelp"]</span>
+                            </div>
+                            <button class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn" id="sop_batch_browse" type="button">@SharedText["Documents.SopBatch.Browse"]</button>
+                        </div>
+                    </div>
+                    <div class="file-upload-list hidden" id="sop_batch_file_list">
+                        <div class="dropzone-previews" id="sop_batch_previews"></div>
+                    </div>
+                    <template id="sop_batch_file_template">
+                        <div class="dropzone-file-item dz-preview dz-file-preview">
+                            <div class="dropzone-file-item-icon"><i class="ki-filled ki-document"></i></div>
+                            <div class="dropzone-file-item-content"><div class="dropzone-file-item-header">
+                                <div class="dropzone-file-item-info">
+                                    <div class="dropzone-file-item-name"><div class="dropzone-file-item-wrapper" data-dz-name></div></div>
+                                    <div class="dropzone-file-item-size" data-dz-size></div>
+                                    <span class="text-sm text-secondary-foreground" data-sop-file-validation></span>
+                                </div>
+                                <div class="dropzone-file-item-actions">
+                                    <button type="button" class="kt-btn kt-btn-icon kt-btn-sm dropzone-file-item-remove" data-dz-remove aria-label="@SharedText["Documents.SopBatch.Remove"]"><i class="ki-filled ki-cross-circle"></i></button>
+                                </div>
+                            </div></div>
+                        </div>
+                    </template>
+                </div>
+                <span id="sop_batch_validation" class="kt-form-message" role="status" aria-live="polite"></span>
+            </div>
+        </div>
+        <div class="kt-card-footer justify-end gap-2.5">
+            <a class="kt-btn kt-btn-outline" href="@Model.ReturnUrl">@SharedText["Documents.SopBatch.Cancel"]</a>
+            <button class="kt-btn kt-btn-primary" id="sop_batch_submit" type="submit" disabled>@SharedText["Documents.SopBatch.Commit"]</button>
+        </div>
+    </form>
+}
+@section Scripts {
+    <script src="~/js/gtec-sop-support-batch.js" asp-append-version="true"></script>
+}

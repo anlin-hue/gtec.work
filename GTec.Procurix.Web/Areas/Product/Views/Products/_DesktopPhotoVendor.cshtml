@@ -1,0 +1,26 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@model GTec.Procurix.Web.Areas.Product.Models.ProductSkuDesktopViewModel
+<section id="master-photos" class="kt-card scroll-mt-28" data-photo-active-count="@Model.Photos.Count" data-photo-max-count="5" data-photo-max-bytes="10485760"><div class="kt-card-header"><h3 class="kt-card-title">照片管理</h3></div><div class="kt-card-content p-7 grid gap-5">
+    @if (Model.Can("Product.Skus.Photos.Manage") && Model.Sku!.IsActive && Model.Product.IsActive) {
+        <div class="file-upload" data-sku-upload="@Model.Id">
+            <input class="hidden" type="file" multiple accept="image/jpeg,image/png,image/webp" data-photo-files />
+            <div class="dropzone dropzone-clickable cursor-pointer" data-photo-dropzone tabindex="0" role="button" aria-label="選擇或拖曳品項照片" aria-disabled="@(Model.Photos.Count >= 5 ? "true" : "false")"><div class="dropzone-message"><div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div><div class="dropzone-message-text"><span class="dropzone-message-title">拖曳多張照片到這裡，或點擊選擇檔案</span><span class="dropzone-message-desc">JPG / JPEG / PNG / WEBP，單張最多 10 MB，目前還可上傳 @Math.Max(0, 5 - Model.Photos.Count) 張。</span></div><button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-photo-browse disabled="@(Model.Photos.Count >= 5)">選擇照片</button></div></div>
+            <div class="flex flex-wrap gap-3 mt-3" data-photo-pending></div><button type="button" class="kt-btn kt-btn-outline mt-3" data-upload-photos disabled>上傳照片</button>
+        </div>
+    }
+    @{
+        var skuPhotos = Model.Photos.Select(photo => new GalleryPhoto(photo.Id,
+            Url.Action("CatalogSkuPhoto", new { id = Model.Product.Id, skuId = Model.Id, photoId = photo.Id })!,
+            photo.Caption ?? "預覽品項照片", photo.IsPrimary)).ToArray();
+        var canManagePhotos = Model.Can("Product.Skus.Photos.Manage") && Model.Sku!.IsActive && Model.Product.IsActive;
+        var change = canManagePhotos ? Url.Action("SkuPhoto", new { id = Model.Id }) : null;
+    }
+    <div id="sku-edit-gallery" data-gallery data-gallery-change="@change" data-gallery-legacy-sort="true">
+        <partial name="~/Views/Shared/_PhotoGalleryTiles.cshtml" model='new PhotoGalleryView("sku-edit-gallery", skuPhotos, ChangeUrl: change)' />
+        <p hidden role="alert" class="text-sm text-destructive" data-gallery-error></p>
+    </div>
+</div></section>
+<section id="master-vendors" class="kt-card scroll-mt-28"><div class="kt-card-header flex-wrap gap-3"><h3 class="kt-card-title">供應商管理</h3><div class="kt-card-toolbar flex flex-wrap items-center gap-2.5 min-w-0">@if (Model.Can("Product.Skus.Vendors.Manage") && Model.Sku!.IsActive && Model.Product.IsActive) { <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" data-vendor-add title="新增供應商關聯" aria-label="新增供應商關聯" data-kt-tooltip="#vendor-add-hint" data-kt-tooltip-placement="top" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body"><i class="ki-filled ki-plus" aria-hidden="true"></i></button><span id="vendor-add-hint" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">新增供應商關聯</span> }</div></div><div class="kt-card-table overflow-x-auto"><table class="kt-table"><thead><tr><th>供應商</th><th>供應商料號</th><th>備註</th><th>狀態</th><th>建立 / 更新</th><th>操作</th></tr></thead><tbody>
+    @foreach (var relation in Model.Vendors) { <tr><td>@relation.Vendor.VendorName</td><td>@relation.VendorProductCode</td><td>@relation.Remark</td><td>@(relation.IsActive ? "啟用" : "停用")</td><td>@relation.CreatedAt.ToLocalTime()<br />@relation.UpdatedAt?.ToLocalTime()</td><td>@if (Model.Can("Product.Skus.Vendors.Manage")) { <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-vendor-edit="@relation.VendorId" data-vendor-code="@relation.Vendor.VendorCode" data-vendor-name="@relation.Vendor.VendorName" data-relation-id="@relation.Id" data-part-number="@relation.VendorProductCode" data-remark="@relation.Remark" data-active="@(relation.IsActive ? "true" : "false")">維護關聯</button> }</td></tr> }
+    @if (Model.Vendors.Count == 0) { <tr><td colspan="6" class="text-center text-secondary-foreground py-10">目前沒有符合條件的資料。</td></tr> }
+</tbody></table></div></section>

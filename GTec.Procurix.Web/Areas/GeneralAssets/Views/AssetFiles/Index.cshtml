@@ -1,0 +1,131 @@
+@model IReadOnlyList<AssetFileListItemDto>
+@using System.Globalization
+@{
+    var assetMenuKey = ViewData["AssetMenuKey"]?.ToString() ?? "general_asset_01";
+    var asset = ViewBag.Asset as AssetDto;
+    ViewData["Title"] = "資產相關檔案";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var assetId = asset?.Id ?? 0;
+    var assetLabel = asset == null
+        ? "-"
+        : (string.IsNullOrWhiteSpace(asset.AssetNo) ? asset.AssetName : $"{asset.AssetNo} {asset.AssetName}");
+    var fileGroups = Model
+        .GroupBy(x => new { x.FileCategory, x.FileCategoryName })
+        .OrderBy(x => x.Min(file => file.SortOrder))
+        .ThenBy(x => x.Key.FileCategoryName)
+        .ToList();
+
+    ViewData["AssetHeaderTitle"] = "資產相關檔案";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "FILES";
+    ViewData["AssetNavigatorMode"] = "FILES_INDEX";
+}
+@functions {
+    private static string TextOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    private static string DateTimeText(DateTime value) => value.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture);
+}
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="assetId" />
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div id="asset_file_index_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">資產檔案</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-file-list-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    檔案清單
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="asset-file-list-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">檔案清單</h3>
+                    <div class="kt-card-description">相關檔案沿用既有 FileMaster 與 Cloud Storage 流程，不另建立資產專用檔案表。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-5">
+                @if (fileGroups.Any())
+                {
+                    <div class="flex flex-col gap-5">
+                        @foreach (var group in fileGroups)
+                        {
+                            <div class="rounded-lg border border-border overflow-hidden">
+                                <div class="flex items-center justify-between gap-3 bg-muted/30 px-4 py-3">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary shrink-0">@group.Key.FileCategoryName</span>
+                                        <span class="text-sm text-secondary-foreground whitespace-nowrap">@group.Count().ToString("N0", CultureInfo.InvariantCulture) 個附件</span>
+                                    </div>
+                                    <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Create" asp-route-key="@assetMenuKey" asp-route-assetId="@assetId" asp-route-fileCategory="@group.Key.FileCategory" class="kt-btn kt-btn-light kt-btn-sm whitespace-nowrap">
+                                        <i class="ki-filled ki-plus"></i>
+                                        新增此類型
+                                    </a>
+                                </div>
+                                <div class="kt-scrollable-x-auto">
+                                    <table class="kt-table kt-table-border table-fixed min-w-[980px] align-middle">
+                                        <thead>
+                                            <tr>
+                                                <th class="w-[300px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">檔案名稱</th>
+                                                <th class="w-[90px] whitespace-nowrap">版本</th>
+                                                <th class="w-[110px] text-end whitespace-nowrap">大小</th>
+                                                <th class="w-[110px] text-end whitespace-nowrap">下載次數</th>
+                                                <th class="w-[160px] whitespace-nowrap">上傳時間</th>
+                                                <th class="w-[220px] whitespace-nowrap">說明</th>
+                                                <th class="w-[88px] text-center whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell">操作</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach (var file in group.OrderBy(x => x.SortOrder).ThenByDescending(x => x.CreatedAt))
+                                            {
+                                                <tr>
+                                                    <td class="font-medium whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">@file.DisplayName</td>
+                                                    <td class="whitespace-nowrap">@TextOrDash(file.VersionNo)</td>
+                                                    <td class="text-end text-mono whitespace-nowrap">@file.SizeText</td>
+                                                    <td class="text-end text-mono whitespace-nowrap">@file.DownloadCount.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                                    <td class="whitespace-nowrap">@DateTimeText(file.CreatedAt)</td>
+                                                    <td class="whitespace-nowrap">@TextOrDash(file.Description)</td>
+                                                    <td class="text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell whitespace-nowrap">
+                                                        <div class="kt-menu" data-kt-menu="true">
+                                                            <div class="kt-menu-item"
+                                                                 data-kt-menu-item-offset="0, 10px"
+                                                                 data-kt-menu-item-placement="bottom-end"
+                                                                 data-kt-menu-item-toggle="dropdown"
+                                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作">
+                                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                                </button>
+                                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]" data-kt-menu-dismiss="true">
+                                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Download" asp-route-key="@assetMenuKey" asp-route-assetId="@assetId" asp-route-fileMasterId="@file.FileMasterId" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-cloud-download"></i></span><span class="kt-menu-title">下載</span></a></div>
+                                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Delete" asp-route-key="@assetMenuKey" asp-route-assetId="@assetId" asp-route-fileMasterId="@file.FileMasterId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-12 text-center text-secondary-foreground">
+                        <i class="ki-filled ki-files text-3xl"></i>
+                        <div class="text-sm">目前沒有資產相關檔案。</div>
+                        <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Create" asp-route-key="@assetMenuKey" asp-route-assetId="@assetId" class="kt-btn kt-btn-primary kt-btn-sm">上傳第一個附件</a>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>

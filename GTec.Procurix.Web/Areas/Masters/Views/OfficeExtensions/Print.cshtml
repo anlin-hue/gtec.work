@@ -1,0 +1,76 @@
+@model IReadOnlyList<GTec.Procurix.Web.Areas.Masters.Models.OfficeExtensionListItemViewModel>
+@using GTec.Procurix.Web.Areas.Masters.Models
+@{
+    Layout = null;
+    var groups = Model.GroupBy(x => new { x.OfficeCode, x.OfficeName, x.LocationName }).ToList();
+    var offices = ViewBag.AllOffices as IReadOnlyList<OfficeDirectoryViewModel> ?? Array.Empty<OfficeDirectoryViewModel>();
+}
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<title>公司分機表</title>
+<style>
+@@page { size: A4 portrait; margin: 12mm 12mm 40mm; }
+* { box-sizing: border-box; }
+body { font-family: "Microsoft JhengHei", Arial, sans-serif; color: #111; margin: 0; }
+.toolbar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.toolbar button { padding: 8px 16px; }
+h1 { font-size: 22px; margin: 0 0 6px; }
+.sub { font-size: 12px; color: #666; margin-bottom: 18px; }
+h2 { font-size: 16px; margin: 20px 0 8px; border-bottom: 2px solid #222; padding-bottom: 5px; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { border: 1px solid #999; padding: 6px; text-align: left; vertical-align: middle; }
+th { background: #f3f4f6; }
+.ext { font-weight: 700; width: 52px; white-space: nowrap; }
+.office-footer { margin-top: 18px; border-top: 1px solid #555; padding-top: 6px; font-size: 9.5px; line-height: 1.55; background: #fff; }
+.office-footer-row { display: grid; grid-template-columns: 135px 100px 95px 1fr; gap: 6px; padding: 1px 0; }
+.office-footer-label { font-weight: 700; }
+@@media print {
+    .toolbar { display: none; }
+    .office { break-inside: avoid; }
+    .office-footer { position: fixed; left: 12mm; right: 12mm; bottom: 7mm; margin: 0; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar"><button type="button" onclick="window.print()">列印 / 另存 PDF</button></div>
+<h1>吉大工程股份有限公司｜分機表</h1>
+<div class="sub">列印時間：@DateTime.Now.ToString("yyyy/MM/dd HH:mm")</div>
+
+@foreach (var group in groups)
+{
+    <section class="office">
+        <h2>@group.Key.OfficeCode｜@group.Key.OfficeName@(string.IsNullOrWhiteSpace(group.Key.LocationName) ? "" : $"（{group.Key.LocationName}）")</h2>
+        <table>
+            <thead><tr><th>分機</th><th>姓名 / 名稱</th><th>部門</th><th>職稱</th><th>座位</th><th>備註</th></tr></thead>
+            <tbody>
+            @foreach (var item in group.Where(x => x.IsActive))
+            {
+                <tr>
+                    <td class="ext">#@item.ExtensionNo</td>
+                    <td>@(item.EmployeeName ?? item.DisplayName ?? "—")</td>
+                    <td>@(item.DepartmentName ?? "—")</td>
+                    <td>@(item.JobTitle ?? "—")</td>
+                    <td>@(item.SeatLabel ?? (item.SeatRow.HasValue && item.SeatColumn.HasValue ? $"R{item.SeatRow} C{item.SeatColumn}" : "—"))</td>
+                    <td>@(item.Description ?? "")</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </section>
+}
+
+<footer class="office-footer">
+    @foreach (var office in offices)
+    {
+        <div class="office-footer-row">
+            <div><span class="office-footer-label">辦公室：</span>@office.OfficeName@(string.IsNullOrWhiteSpace(office.LocationName) ? "" : $"（{office.LocationName}）")</div>
+            <div><span class="office-footer-label">電話：</span>@(office.Phone ?? "—")</div>
+            <div><span class="office-footer-label">傳真：</span>@(office.Fax ?? "—")</div>
+            <div><span class="office-footer-label">地址：</span>@(office.Address ?? "—")</div>
+        </div>
+    }
+</footer>
+</body>
+</html>

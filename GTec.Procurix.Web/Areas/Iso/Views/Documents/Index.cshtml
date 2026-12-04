@@ -1,0 +1,707 @@
+﻿@model PagedResult<IsoDocumentListItemDto>
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+
+@{
+    ViewData["Title"] = "標準文件";
+    ViewData["ActiveTab"] = "Documents";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as IsoDocumentListFilterDto ?? new IsoDocumentListFilterDto();
+    var categories = ViewBag.Categories as IReadOnlyList<IsoDocumentCategoryOptionDto> ?? Array.Empty<IsoDocumentCategoryOptionDto>();
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "SortOrder";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+
+    var canManageIsoDocuments = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Documents.View")).Succeeded;
+    var canDownloadIsoLibrary = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Library.Download")).Succeeded;
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+
+    string BuildIndexUrl(int pageIndexValue, string? sortFieldValue = null, string? sortDirectionValue = null)
+    {
+        return Url.Action("Index", "Documents", new
+        {
+            area = "Iso",
+            key = "iso_02",
+            Keyword = keyword,
+            DocumentType = filter.DocumentType,
+            CategoryId = filter.CategoryId,
+            DocumentLevel = filter.DocumentLevel,
+            Status = filter.Status,
+            IsActive = filter.IsActive,
+            IsDownloadable = filter.IsDownloadable,
+            PageIndex = pageIndexValue,
+            PageSize = Model.PageSize,
+            SortField = sortFieldValue ?? sortField,
+            SortDirection = sortDirectionValue ?? sortDirection
+        }) ?? "#";
+    }
+
+    string TypeText(string value) => value switch
+    {
+        "Manual" => "管理手冊",
+        "Procedure" => "流程文件",
+        "Standard" => "作業標準",
+        "External" => "外來文件",
+        _ => value
+    };
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Reviewing" => "審核中",
+        "Approved" => "已核准",
+        "Published" => "已發布",
+        "Disabled" => "已停用",
+        "Obsolete" => "已廢止",
+        _ => value
+    };
+    string StatusClass(string value) => value switch
+    {
+        "Published" => "kt-badge-success",
+        "Approved" => "kt-badge-info",
+        "Reviewing" => "kt-badge-warning",
+        "Disabled" => "kt-badge-secondary",
+        "Obsolete" => "kt-badge-destructive",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">標準文件</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            ISO 文件管理 / 標準文件
+        </div>
+    </div>
+</div>
+
+<partial name="_IsoDocumentsIndexNavigator" />
+
+
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">標準文件清單</h3>
+
+                <form method="get"
+                      asp-area="Iso"
+                      asp-controller="Documents"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="iso_02" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <input type="hidden" name="DocumentType" value="@filter.DocumentType" />
+                    <input type="hidden" name="CategoryId" value="@filter.CategoryId" />
+                    <input type="hidden" name="DocumentLevel" value="@filter.DocumentLevel" />
+                    <input type="hidden" name="Status" value="@filter.Status" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <input type="hidden" name="IsDownloadable" value="@filter.IsDownloadable" />
+                    <label class="kt-input w-72">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="search"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋代碼 / 名稱 / 流程代碼"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="iso_document_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#iso_document_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="iso_document_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="iso_document_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="iso_document_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="iso_document_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Iso"
+                                  asp-controller="Documents"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="iso_02" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">文件類型</label>
+                                        <select name="DocumentType" class="kt-select">
+                                            <option value="" selected='@(string.IsNullOrWhiteSpace(filter.DocumentType))'>全部</option>
+                                            <option value="Manual" selected='@(filter.DocumentType == "Manual")'>管理手冊</option>
+                                            <option value="Procedure" selected='@(filter.DocumentType == "Procedure")'>流程文件</option>
+                                            <option value="Standard" selected='@(filter.DocumentType == "Standard")'>作業標準</option>
+                                            <option value="External" selected='@(filter.DocumentType == "External")'>外來文件</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">文件分類</label>
+                                        <select name="CategoryId" class="kt-select">
+                                            <option value="" selected='@(!filter.CategoryId.HasValue)'>全部</option>
+                                            @foreach (var category in categories)
+                                            {
+                                                <option value="@category.Id" selected='@(filter.CategoryId == category.Id)'>@category.DisplayName</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">文件階層</label>
+                                        <select name="DocumentLevel" class="kt-select">
+                                            <option value="" selected='@(!filter.DocumentLevel.HasValue)'>全部</option>
+                                            @for (var level = 1; level <= 4; level++)
+                                            {
+                                                <option value="@level" selected='@(filter.DocumentLevel == level)'>第 @level 階</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    @if (canManageIsoDocuments)
+                                    {
+                                        <div class="flex flex-col gap-2">
+                                            <label class="kt-form-label">文件狀態</label>
+                                            <select name="Status" class="kt-select">
+                                                <option value="" selected='@(string.IsNullOrWhiteSpace(filter.Status))'>全部</option>
+                                                <option value="Draft" selected='@(filter.Status == "Draft")'>草稿</option>
+                                                <option value="Reviewing" selected='@(filter.Status == "Reviewing")'>審核中</option>
+                                                <option value="Approved" selected='@(filter.Status == "Approved")'>已核准</option>
+                                                <option value="Published" selected='@(filter.Status == "Published")'>已發布</option>
+                                                <option value="Disabled" selected='@(filter.Status == "Disabled")'>已停用</option>
+                                                <option value="Obsolete" selected='@(filter.Status == "Obsolete")'>已廢止</option>
+                                            </select>
+                                        </div>
+    
+                                        <div class="flex flex-col gap-2">
+                                            <label class="kt-form-label">啟用狀態</label>
+                                            <select name="IsActive" class="kt-select">
+                                                <option value="" selected='@(!filter.IsActive.HasValue)'>啟用</option>
+                                                <option value="false" selected='@(filter.IsActive == false)'>停用</option>
+                                                <option value="true" selected='@(filter.IsActive == true)'>啟用</option>
+                                            </select>
+                                        </div>
+                                    }
+
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">下載設定</label>
+                                        <select name="IsDownloadable" class="kt-select">
+                                            <option value="" selected='@(!filter.IsDownloadable.HasValue)'>全部</option>
+                                            <option value="true" selected='@(filter.IsDownloadable == true)'>可下載</option>
+                                            <option value="false" selected='@(filter.IsDownloadable == false)'>不可下載</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Iso"
+                                       asp-controller="Documents"
+                                       asp-action="Index"
+                                       asp-route-key="iso_02"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="@sortField"
+                                       asp-route-SortDirection="@sortDirection">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">套用搜尋</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table">
+            <div class="kt-scrollable-x-auto">
+                <table id="iso-documents-table" class="kt-table table-fixed kt-table-border" style="width: 1168px; min-width: 1168px; table-layout: fixed;" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="width: 48px; min-width: 48px; max-width: 48px;" />
+                        <col style="width: 200px; min-width: 200px;" />
+                        <col style="width: 430px; min-width: 430px;" />
+                        <col style="width: 130px; min-width: 130px;" />
+                        <col style="width: 72px; min-width: 72px;" />
+                        <col style="width: 112px; min-width: 112px;" />
+                        <col style="width: 120px; min-width: 120px;" />
+                        <col style="width: 56px; min-width: 56px; max-width: 56px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start px-0 text-center whitespace-nowrap" style="width: 48px; min-width: 48px; max-width: 48px;" aria-label="展開／收合"></th>
+                            <th class="sticky z-10 bg-background gtec-datatable-sticky-start whitespace-nowrap" style="left: 48px; width: 200px; min-width: 200px;">
+                                <a class="kt-table-col" href='@BuildIndexUrl(1, "DocumentCode", ToggleSortDirection("DocumentCode"))'>
+                                    <span class="kt-table-col-label whitespace-nowrap">文件代碼</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="whitespace-nowrap" style="width: 430px; min-width: 430px;">
+                                <a class="kt-table-col" href='@BuildIndexUrl(1, "DocumentName", ToggleSortDirection("DocumentName"))'>
+                                    <span class="kt-table-col-label">文件名稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="whitespace-nowrap" style="width: 130px; min-width: 130px;">類型</th>
+                            <th class="whitespace-nowrap" style="width: 72px; min-width: 72px;">版本</th>
+                            <th class="whitespace-nowrap" style="width: 112px; min-width: 112px;">發布日期</th>
+                            <th class="whitespace-nowrap" style="width: 120px; min-width: 120px;">狀態</th>
+                            <th class="sticky right-0 z-10 bg-background px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap" style="width: 56px; min-width: 56px; max-width: 56px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="8" class="text-center text-secondary-foreground py-10">目前沒有符合條件的 ISO 標準文件。</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr data-iso-document-row="@item.Id" class="@(item.RelatedForms.Any() ? "cursor-pointer" : string.Empty)">
+                                    <td class="sticky left-0 z-[15] bg-background gtec-datatable-sticky-start px-0 text-center whitespace-nowrap" style="width: 48px; min-width: 48px; max-width: 48px;">
+                                        @if (item.RelatedForms.Any())
+                                        {
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                    data-iso-form-toggle="@item.Id"
+                                                    aria-expanded="false"
+                                                    aria-label="展開 @item.DocumentName 關聯表單"
+                                                    title="展開／收合關聯表單">
+                                                <i class="ki-filled ki-plus-squared text-base" data-iso-form-toggle-icon></i>
+                                            </button>
+                                        }
+                                    </td>
+                                    <td class="sticky z-[10] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="left: 48px; width: 200px; min-width: 200px;">
+                                        <div class="flex items-center gap-2.5 whitespace-nowrap">
+                                            <i class="ki-filled ki-document text-lg text-secondary-foreground shrink-0"></i>
+                                            @if (canDownloadIsoLibrary && item.IsDownloadable && item.Status == "Published" && !string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                                            {
+                                                <a class="font-medium text-mono hover:text-primary whitespace-nowrap"
+                                                   asp-area="Iso"
+                                                   asp-controller="Documents"
+                                                   asp-action="DownloadCurrentVersion"
+                                                   asp-route-id="@item.Id"
+                                                   title="下載 @item.DocumentCode 最新版本" data-gtec-download="true">
+                                                    @item.DocumentCode
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="font-medium text-mono whitespace-nowrap" title="@item.DocumentCode">@item.DocumentCode</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap" style="width: 430px; min-width: 430px;">
+                                        <div class="flex flex-col gap-1 whitespace-nowrap overflow-hidden" style="width: 100%; min-width: 0;">
+                                            @if (canDownloadIsoLibrary && item.IsDownloadable && item.Status == "Published" && !string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                                            {
+                                                <a class="font-medium text-foreground hover:text-primary whitespace-nowrap overflow-hidden text-ellipsis"
+                                                   asp-area="Iso"
+                                                   asp-controller="Documents"
+                                                   asp-action="DownloadCurrentVersion"
+                                                   asp-route-id="@item.Id"
+                                                   title="下載 @item.DocumentName 最新版本" data-gtec-download="true">
+                                                    @item.DocumentName
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="font-medium text-foreground whitespace-nowrap overflow-hidden text-ellipsis" title="@item.DocumentName">@item.DocumentName</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(item.DocumentNameEn))
+                                            {
+                                                <span class="text-xs text-secondary-foreground whitespace-nowrap overflow-hidden text-ellipsis">@item.DocumentNameEn</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap overflow-visible" style="width: 130px; min-width: 130px;"><span class="kt-badge shrink-0 kt-badge-sm gtec-icon-badge kt-badge-outline">@TypeText(item.DocumentType)</span></td>
+                                    <td class="whitespace-nowrap text-center" style="width: 72px; min-width: 72px;">
+                                        @if (!string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light" data-badge-icon="ki-price-tag">@item.CurrentVersionNo</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-secondary-foreground">-</span>
+                                        }
+                                    </td>
+                                    <td class="whitespace-nowrap" style="width: 112px; min-width: 112px;">@(item.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                    <td class="whitespace-nowrap overflow-visible" style="width: 120px; min-width: 120px;"><span class="kt-badge shrink-0 kt-badge-sm gtec-icon-badge @StatusClass(item.Status)">@StatusText(item.Status)</span></td>
+                                    <td class="sticky right-0 z-[5] bg-background px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap" style="width: 56px; min-width: 56px; max-width: 56px;">
+                                        <div class="kt-menu flex justify-center" style="width: 56px; min-width: 56px; max-width: 56px;" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="開啟文件工具選單">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-40">
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="Details" asp-route-id="@item.Id" asp-route-key="iso_02">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+                                                    @if (canManageIsoDocuments)
+                                                    {
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="iso_02">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                                <span class="kt-menu-title">編輯</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@item.Id" asp-route-key="iso_02">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                                            <span class="kt-menu-title">版本紀錄</span>
+                                                        </a>
+                                                    </div>
+                                                    @if (canDownloadIsoLibrary && item.IsDownloadable && item.Status == "Published" && !string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                                                    {
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id" data-gtec-download="true">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                                                <span class="kt-menu-title">下載目前版本</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                    @if (canManageIsoDocuments)
+                                                    {
+                                                        <div class="kt-menu-separator"></div>
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="Delete" asp-route-id="@item.Id" asp-route-key="iso_02">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span>
+                                                                <span class="kt-menu-title">停用</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+
+                                @if (item.RelatedForms.Any())
+                                {
+                                    foreach (var form in item.RelatedForms)
+                                    {
+                                        <tr class="hidden bg-muted/20" data-iso-form-row="true" data-parent-document-id="@item.Id">
+                                            <td class="sticky left-0 z-[15] bg-muted/20 gtec-datatable-sticky-start px-0 text-center whitespace-nowrap" style="width:48px;min-width:48px;max-width:48px;"></td>
+                                            <td class="sticky z-[10] bg-muted/20 whitespace-nowrap gtec-datatable-sticky-start" style="left:48px;width:200px;min-width:200px;">
+                                                <div class="flex items-center gap-2 whitespace-nowrap">
+                                                    <i class="ki-filled ki-arrow-turn-down-right text-secondary-foreground shrink-0"></i>
+                                                    <a class="text-sm font-medium text-mono hover:text-primary whitespace-nowrap" asp-area="Iso" asp-controller="Forms" asp-action="Details" asp-route-id="@form.Id" asp-route-key="iso_03">@form.DocumentCode</a>
+                                                </div>
+                                            </td>
+                                            <td class="whitespace-nowrap" style="width: 430px; min-width: 430px;">
+                                                <div class="min-w-0 pl-5">
+                                                    @if (canDownloadIsoLibrary && form.IsDownloadable && form.Status == "Published" && form.CurrentFileMasterId.HasValue)
+                                                    {
+                                                        <a class="text-sm font-medium text-foreground hover:text-primary whitespace-nowrap overflow-hidden text-ellipsis block"
+                                                           asp-area="Iso"
+                                                           asp-controller="Forms"
+                                                           asp-action="DownloadCurrentVersion"
+                                                           asp-route-id="@form.Id"
+                                                           data-gtec-download="true"
+                                                           title="開啟最新版本檔案">@form.DocumentName</a>
+                                                    }
+                                                    else
+                                                    {
+                                                        <a class="text-sm font-medium text-foreground hover:text-primary whitespace-nowrap overflow-hidden text-ellipsis block"
+                                                           asp-area="Iso"
+                                                           asp-controller="Forms"
+                                                           asp-action="Details"
+                                                           asp-route-id="@form.Id"
+                                                           asp-route-key="iso_03">@form.DocumentName</a>
+                                                    }
+                                                </div>
+                                            </td>
+                                            <td class="whitespace-nowrap overflow-visible" style="width:130px;min-width:130px;">
+                                                <span class="kt-badge shrink-0 kt-badge-sm gtec-icon-badge kt-badge-outline" data-badge-icon="ki-document">標準表單</span>
+                                            </td>
+                                            <td class="whitespace-nowrap text-center" style="width:72px;min-width:72px;">
+                                                @if (!string.IsNullOrWhiteSpace(form.CurrentVersionNo))
+                                                {
+                                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light" data-badge-icon="ki-price-tag">@form.CurrentVersionNo</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-secondary-foreground">-</span>
+                                                }
+                                            </td>
+                                            <td class="whitespace-nowrap" style="width:112px;min-width:112px;">@(form.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                            <td class="whitespace-nowrap overflow-visible" style="width:120px;min-width:120px;"><span class="kt-badge shrink-0 kt-badge-sm gtec-icon-badge @StatusClass(form.Status)">@StatusText(form.Status)</span></td>
+                                            <td class="sticky right-0 z-[15] bg-muted/20 px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell whitespace-nowrap" style="width:56px;min-width:56px;max-width:56px;">
+                                                <div class="kt-menu flex justify-center" style="width:56px;min-width:56px;max-width:56px;" data-kt-menu="true">
+                                                    <div class="kt-menu-item"
+                                                         data-kt-menu-item-offset="0, 10px"
+                                                         data-kt-menu-item-placement="bottom-end"
+                                                         data-kt-menu-item-toggle="dropdown"
+                                                         data-kt-menu-item-trigger="click|lg:click">
+                                                        <button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="開啟表單工具選單">
+                                                            <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                        </button>
+                                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-40">
+                                                            <div class="kt-menu-item">
+                                                                <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="Details" asp-route-id="@form.Id" asp-route-key="iso_03">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                                    <span class="kt-menu-title">明細</span>
+                                                                </a>
+                                                            </div>
+                                                            @if (canDownloadIsoLibrary && form.IsDownloadable && form.Status == "Published" && form.CurrentFileMasterId.HasValue)
+                                                            {
+                                                                <div class="kt-menu-item">
+                                                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="DownloadCurrentVersion" asp-route-id="@form.Id" data-gtec-download="true">
+                                                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                                                        <span class="kt-menu-title">下載目前版本</span>
+                                                                    </a>
+                                                                </div>
+                                                            }
+                                                            @if (canManageIsoDocuments)
+                                                            {
+                                                                <div class="kt-menu-item">
+                                                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="Edit" asp-route-id="@form.Id" asp-route-key="iso_03">
+                                                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                                        <span class="kt-menu-title">編輯</span>
+                                                                    </a>
+                                                                </div>
+                                                            }
+                                                            <div class="kt-menu-item">
+                                                                <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@form.Id" asp-route-key="iso_03">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                                                    <span class="kt-menu-title">版本紀錄</span>
+                                                                </a>
+                                                            </div>
+                                                            @if (canManageIsoDocuments)
+                                                            {
+                                                                <div class="kt-menu-separator"></div>
+                                                                <div class="kt-menu-item">
+                                                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="Delete" asp-route-id="@form.Id" asp-route-key="iso_03">
+                                                                        <span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span>
+                                                                        <span class="kt-menu-title">停用</span>
+                                                                    </a>
+                                                                </div>
+                                                            }
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="get"
+                  asp-area="Iso"
+                  asp-controller="Documents"
+                  asp-action="Index"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="iso_02" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="DocumentType" value="@filter.DocumentType" />
+                <input type="hidden" name="CategoryId" value="@filter.CategoryId" />
+                <input type="hidden" name="DocumentLevel" value="@filter.DocumentLevel" />
+                <input type="hidden" name="Status" value="@filter.Status" />
+                <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                <input type="hidden" name="IsDownloadable" value="@filter.IsDownloadable" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="上一頁"
+                                    aria-label="上一頁"
+                                    disabled>
+                                ←
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex - 1)'
+                               title="上一頁"
+                               aria-label="上一頁">
+                                ←
+                            </a>
+                        }
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button"
+                                        class="kt-datatable-pagination-button active disabled"
+                                        disabled>
+                                    @pageNumber
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageNumber)'>
+                                    @pageNumber
+                                </a>
+                            }
+                        }
+
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="下一頁"
+                                    aria-label="下一頁"
+                                    disabled>
+                                →
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex + 1)'
+                               title="下一頁"
+                               aria-label="下一頁">
+                                →
+                            </a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+        (() => {
+            const initIsoDocumentFormHierarchy = () => {
+                const table = document.getElementById('iso-documents-table');
+                if (!table || table.dataset.isoFormHierarchyReady === 'true') {
+                    return;
+                }
+
+                table.dataset.isoFormHierarchyReady = 'true';
+
+                const setExpanded = (documentId, expanded) => {
+                    const toggle = table.querySelector(`[data-iso-form-toggle="${documentId}"]`);
+                    const rows = table.querySelectorAll(`[data-iso-form-row="true"][data-parent-document-id="${documentId}"]`);
+                    if (!toggle || rows.length === 0) {
+                        return;
+                    }
+
+                    toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+                    toggle.setAttribute('aria-label', `${expanded ? '收合' : '展開'}關聯表單`);
+
+                    const icon = toggle.querySelector('[data-iso-form-toggle-icon]');
+                    if (icon) {
+                        icon.classList.toggle('ki-plus-squared', !expanded);
+                        icon.classList.toggle('ki-minus-squared', expanded);
+                    }
+
+                    rows.forEach((row) => row.classList.toggle('hidden', !expanded));
+                };
+
+                const toggleDocument = (documentId) => {
+                    const toggle = table.querySelector(`[data-iso-form-toggle="${documentId}"]`);
+                    if (!toggle) {
+                        return;
+                    }
+
+                    setExpanded(documentId, toggle.getAttribute('aria-expanded') !== 'true');
+                };
+
+                table.addEventListener('click', (event) => {
+                    const toggle = event.target.closest('[data-iso-form-toggle]');
+                    if (toggle) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        toggleDocument(toggle.dataset.isoFormToggle);
+                        return;
+                    }
+
+                    const parentRow = event.target.closest('[data-iso-document-row]');
+                    if (!parentRow || !parentRow.querySelector('[data-iso-form-toggle]')) {
+                        return;
+                    }
+
+                    if (event.target.closest('a, button, input, select, textarea, [data-kt-menu]')) {
+                        return;
+                    }
+
+                    toggleDocument(parentRow.dataset.isoDocumentRow);
+                });
+            };
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initIsoDocumentFormHierarchy, { once: true });
+            } else {
+                initIsoDocumentFormHierarchy();
+            }
+        })();
+    </script>
+}

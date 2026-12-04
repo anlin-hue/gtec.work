@@ -1,0 +1,424 @@
+﻿@using System.Globalization
+@using GTec.Application.Common.Models
+@using GTec.Application.Project.Dtos
+@using GTec.Application.Project
+@model PagedResult<ProjectListItemDto>
+
+@{
+    ViewData["Title"] = "專案總覽";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var activeProjectCount = ViewBag.ActiveProjectCount as int? ?? 0;
+    var inactiveProjectCount = ViewBag.InactiveProjectCount as int? ?? 0;
+    var executingProjectCount = ViewBag.ExecutingProjectCount as int? ?? 0;
+    var bidProjectCount = ViewBag.BidProjectCount as int? ?? 0;
+    var notStartedProjectCount = ViewBag.NotStartedProjectCount as int? ?? 0;
+    var completedProjectCount = ViewBag.CompletedProjectCount as int? ?? 0;
+    var projectsWithoutBudgetCount = ViewBag.ProjectsWithoutBudgetCount as int? ?? 0;
+    var projectsWithoutProgressPlanCount = ViewBag.ProjectsWithoutProgressPlanCount as int? ?? 0;
+    var progressBehindCount = ViewBag.ProgressBehindCount as int? ?? 0;
+    var projectsWithoutContractCount = ViewBag.ProjectsWithoutContractCount as int? ?? 0;
+    var projectsWithoutManagerCount = ViewBag.ProjectsWithoutManagerCount as int? ?? 0;
+    var dueSoonProjectCount = ViewBag.DueSoonProjectCount as int? ?? 0;
+    var overdueProjectCount = ViewBag.OverdueProjectCount as int? ?? 0;
+    var unbilledContractCount = ViewBag.UnbilledContractCount as int?;
+    var nextBillingDueSoonCount = ViewBag.NextBillingDueSoonCount as int?;
+    var overdueReceivableCount = ViewBag.OverdueReceivableCount as int?;
+    var totalContractAmount = ViewBag.TotalContractAmount as decimal?;
+    var activeBudgetAmount = ViewBag.ActiveBudgetAmount as decimal?;
+    var unbilledAmount = ViewBag.UnbilledAmount as decimal?;
+    var overdueReceivableAmount = ViewBag.OverdueReceivableAmount as decimal?;
+    var averageProgress = ViewBag.AverageProgress as decimal? ?? 0m;
+    var contractCoveragePercent = ViewBag.ContractCoveragePercent as decimal?;
+    var billingCompletionPercent = ViewBag.BillingCompletionPercent as decimal?;
+    var canViewContractAmounts = ViewBag.CanViewContractAmounts as bool? ?? false;
+    var canViewBudgetCosts = ViewBag.CanViewBudgetCosts as bool? ?? false;
+    var canViewBillingPayments = ViewBag.CanViewBillingPayments as bool? ?? false;
+    var canViewProfitMargin = ViewBag.CanViewProfitMargin as bool? ?? false;
+
+    string FormatAmount(decimal? value) => value.HasValue ? value.Value.ToString("N0", CultureInfo.InvariantCulture) : "-";
+    string FormatPercent(decimal? value) => value.HasValue ? $"{value.Value:0.##}%" : "-";
+    string FormatDate(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy/MM/dd") : "-";
+    string StageClass(string? value) => value switch
+    {
+        "EXECUTING" => "kt-badge-success",
+        "BIDDING" => "kt-badge-warning",
+        "NOT_STARTED" => "kt-badge-info",
+        "COMPLETED" => "kt-badge-secondary",
+        _ => "kt-badge-primary"
+    };
+
+}
+
+
+<style>
+    .project-overview-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">專案總覽</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            專案管理 / 專案總覽
+        </div>
+    </div>
+
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card w-full">
+        <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">專案摘要</h3>
+                <span class="kt-card-description">目前專案主檔統計</span>
+            </div>
+        </div>
+        <div class="kt-card-content grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">Total Projects</p>
+                <p class="mt-1 text-lg font-semibold text-foreground">@Model.TotalCount</p>
+                <p class="mt-1 text-xs text-muted-foreground">專案總數</p>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">Executing</p>
+                <p class="mt-1 text-lg font-semibold text-foreground">@executingProjectCount</p>
+                <p class="mt-1 text-xs text-muted-foreground">目前執行中</p>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">No Budget</p>
+                <p class="mt-1 text-lg font-semibold text-foreground">@projectsWithoutBudgetCount</p>
+                <p class="mt-1 text-xs text-muted-foreground">未做有效預算</p>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">Unbilled Contracts</p>
+                <p class="mt-1 text-lg font-semibold text-foreground">@(canViewBillingPayments ? unbilledContractCount?.ToString("N0") : "未授權")</p>
+                <p class="mt-1 text-xs text-muted-foreground">未請款合約</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">專案狀態</h3>
+                    <span class="kt-card-description">依目前專案主檔統計</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid grid-cols-2 gap-3">
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Active</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@activeProjectCount</p>
+                    <p class="text-xs text-secondary-foreground">啟用專案</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Bidding</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@bidProjectCount</p>
+                    <p class="text-xs text-secondary-foreground">備標案件</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Not Started</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@notStartedProjectCount</p>
+                    <p class="text-xs text-secondary-foreground">尚未開始</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Closed</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@completedProjectCount</p>
+                    <p class="text-xs text-secondary-foreground">完成 / 結案</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">執行控管</h3>
+                    <span class="kt-card-description">進度、合約與人員設定提醒</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm font-normal text-secondary-foreground">進度未達標</span>
+                    <span class="text-lg font-semibold text-mono">@progressBehindCount</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">未規劃進度</span>
+                    <span class="text-lg font-semibold text-mono">@projectsWithoutProgressPlanCount</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">未建合約</span>
+                    <span class="text-lg font-semibold text-mono">@projectsWithoutContractCount</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">未指派專案經理</span>
+                    <span class="text-lg font-semibold text-mono">@projectsWithoutManagerCount</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">期限提醒</h3>
+                    <span class="kt-card-description">30 天內到期與逾期項目</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">30 天內應請款</span>
+                    <span class="text-lg font-semibold text-mono">@(canViewBillingPayments ? nextBillingDueSoonCount?.ToString("N0") : "未授權")</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">30 天內到期專案</span>
+                    <span class="text-lg font-semibold text-mono">@dueSoonProjectCount</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">逾期未完成專案</span>
+                    <span class="text-lg font-semibold text-mono">@overdueProjectCount</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">逾期未收款</span>
+                    <span class="text-lg font-semibold text-mono">@(canViewBillingPayments ? overdueReceivableCount?.ToString("N0") : "未授權")</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card lg:col-span-2">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">財務摘要</h3>
+                    <span class="kt-card-description">合約、預算、請款與逾期應收皆採共用金額統計服務。</span>
+                </div>
+            </div>
+            <div class="kt-card-content flex flex-wrap items-center gap-2 border-b border-border py-4 px-5">
+                <span class="text-sm font-medium text-foreground me-1">敏感資料可見範圍</span>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewContractAmounts ? "kt-badge-success" : "kt-badge-secondary")">合約金額：@(canViewContractAmounts ? "可見" : "不可見")</span>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewBudgetCosts ? "kt-badge-success" : "kt-badge-secondary")">預算／成本：@(canViewBudgetCosts ? "可見" : "不可見")</span>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewBillingPayments ? "kt-badge-success" : "kt-badge-secondary")">請款／收付款：@(canViewBillingPayments ? "可見" : "不可見")</span>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewProfitMargin ? "kt-badge-success" : "kt-badge-secondary")">毛利：@(canViewProfitMargin ? "可見" : "不可見")</span>
+            </div>
+            <div class="kt-card-content grid grid-cols-1 md:grid-cols-2 gap-3">
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Revenue Contract Amount</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@(canViewContractAmounts ? FormatAmount(totalContractAmount) : "未授權")</p>
+                    <p class="text-xs text-secondary-foreground">@ProjectAmountSummarySourceLabels.RevenueContractAmount</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Budget Amount</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@(canViewBudgetCosts ? FormatAmount(activeBudgetAmount) : "未授權")</p>
+                    <p class="text-xs text-secondary-foreground">@ProjectAmountSummarySourceLabels.BudgetAmount</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Unbilled Amount</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@(canViewBillingPayments ? FormatAmount(unbilledAmount) : "未授權")</p>
+                    <p class="text-xs text-secondary-foreground">收入端合約金額 - 有效請款金額</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Overdue Receivable</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@(canViewBillingPayments ? FormatAmount(overdueReceivableAmount) : "未授權")</p>
+                    <p class="text-xs text-secondary-foreground">@ProjectAmountSummarySourceLabels.OverdueReceivableAmount</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">比例指標</h3>
+                    <span class="kt-card-description">快速掌握整體執行程度</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">平均進度</span>
+                    <span class="text-lg font-semibold text-mono">@FormatPercent(averageProgress)</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">預算 / 收入合約比</span>
+                    <span class="text-lg font-semibold text-mono">@((canViewContractAmounts && canViewBudgetCosts) ? FormatPercent(contractCoveragePercent) : "未授權")</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">請款完成率</span>
+                    <span class="text-lg font-semibold text-mono">@((canViewContractAmounts && canViewBillingPayments) ? FormatPercent(billingCompletionPercent) : "未授權")</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">停用專案</span>
+                    <span class="text-lg font-semibold text-mono">@inactiveProjectCount</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card kt-card-grid h-full min-w-full">
+        <div class="kt-card-header project-overview-card-header-padded py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">最近專案</h3>
+                <span class="kt-card-description">預設依專案編號由大到小排序的專案清單。</span>
+            </div>
+
+            <div class="flex items-center gap-2.5 ms-auto">
+                <div class="kt-input max-w-56">
+                    <i class="ki-filled ki-magnifier"></i>
+                    <input data-kt-datatable-search="#project-overview-recent-table" placeholder="搜尋最近專案" type="text" />
+                </div>
+                <a asp-area="Project" asp-controller="Projects" asp-action="Index" class="kt-btn kt-btn-light kt-btn-sm">查看全部</a>
+            </div>
+        </div>
+        <div class="kt-card-table">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto" id="project-overview-recent-datatable">
+                <table id="project-overview-recent-table" class="kt-table kt-table-border table-fixed" style="width: 1680px; min-width: 1680px;" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="width: 150px;" />
+                        <col style="width: 520px;" />
+                        <col style="width: 180px;" />
+                        <col style="width: 220px;" />
+                        <col style="width: 180px;" />
+                        <col style="width: 140px;" />
+                        <col style="width: 70px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-[2] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 150px; min-width: 150px; max-width: 150px;">
+                                <span class="kt-table-col w-full min-w-0">
+                                    <span class="kt-table-col-label">專案編號</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </span>
+                            </th>
+                            <th class="whitespace-nowrap" style="width: 520px; min-width: 520px; max-width: 520px;">
+                                <span class="kt-table-col w-full min-w-0">
+                                    <span class="kt-table-col-label">專案名稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </span>
+                            </th>
+                            <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                <span class="kt-table-col w-full min-w-0">
+                                    <span class="kt-table-col-label">階段</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </span>
+                            </th>
+                            <th class="whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">
+                                <span class="kt-table-col w-full min-w-0">
+                                    <span class="kt-table-col-label">負責人</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </span>
+                            </th>
+                            <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                <span class="kt-table-col w-full min-w-0">
+                                    <span class="kt-table-col-label">預計完工</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </span>
+                            </th>
+                            <th class="text-end whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                <span class="kt-table-col w-full min-w-0 justify-end">
+                                    <span class="kt-table-col-label">進度</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </span>
+                            </th>
+                            <th class="sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center text-muted-foreground py-8">目前沒有專案資料。</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 150px; min-width: 150px; max-width: 150px;">
+                                        <a asp-area="Project"
+                                           asp-controller="Projects"
+                                           asp-action="Overview"
+                                           asp-route-id="@item.Id"
+                                           class="leading-none font-medium text-sm text-mono hover:text-primary">
+                                            @item.ProjectNo
+                                        </a>
+                                    </td>
+                                    <td class="align-top" style="width: 520px; min-width: 520px; max-width: 520px;">
+                                        <div class="flex flex-col justify-center gap-2">
+                                            <a asp-area="Project"
+                                               asp-controller="Projects"
+                                               asp-action="Overview"
+                                               asp-route-id="@item.Id"
+                                               class="block font-medium text-sm text-mono hover:text-primary leading-5 whitespace-normal break-words">
+                                                @item.ProjectNameCN
+                                            </a>
+                                            <span class="text-xs text-secondary-foreground font-normal leading-5 whitespace-normal break-words">
+                                                @(item.OwnerName ?? item.OrdererName ?? "-")
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="align-top" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @StageClass(item.ProjectStageCode)">
+                                            @item.ProjectStageName
+                                        </span>
+                                    </td>
+                                    <td class="whitespace-normal break-words align-top text-center whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">
+                                        @(item.ProjectManagerName ?? "-")
+                                    </td>
+                                    <td class="whitespace-nowrap align-top text-center" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                        @FormatDate(item.EndDate)
+                                    </td>
+                                    <td class="text-end whitespace-nowrap align-top text-center" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                        @FormatPercent(item.ProgressPercent)
+                                    </td>
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap" style="width: 70px; min-width: 70px; max-width: 70px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-40" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Project"
+                                                           asp-controller="Projects"
+                                                           asp-action="Overview"
+                                                           asp-route-id="@item.Id"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-chart-line-up"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">總覽</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Project"
+                                                           asp-controller="Projects"
+                                                           asp-action="Details"
+                                                           asp-route-id="@item.Id"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-eye"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,60 @@
+@model GTec.Application.Common.Models.PagedResult<GTec.Application.Inventory.OpeningBatchListRow>
+@using GTec.Application.Inventory
+@{
+    ViewData["Title"]=InventoryText["Feature.batch"].Value;ViewData["OpeningPage"]="Index";Layout="~/Views/Shared/_Layout.cshtml";
+    var f=ViewBag.Filter as OpeningBatchFilter??new();
+    var hasFilters=f.WarehouseId.HasValue || !string.IsNullOrWhiteSpace(f.Status) || !string.IsNullOrWhiteSpace(f.Type);
+    var extraQuery=Context.Request.Query.Where(x=>!new[]{"Keyword","WarehouseId","Status","Type","PageSize","PageIndex"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase)).ToArray();
+    string PageUrl(int page)
+    {
+        var values=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
+        values["PageIndex"]=page.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        values["PageSize"]=Model.PageSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Index")??"",values)+"#opening-batch-list";
+    }
+    var first=(Model.PageIndex-1)*Model.PageSize+1;var last=Math.Min(Model.PageIndex*Model.PageSize,Model.TotalCount);
+}
+<div class="container-fixed min-w-0 max-w-full">
+@if(ViewData["OpeningCanDelete"] is true && ViewBag.ArchivedCleanup is IReadOnlyList<OpeningArchivedCleanup> pending && pending.Count>0)
+{
+    <section class="kt-card mb-5">
+        <div class="kt-card-header"><h2 class="kt-card-title">已刪除批次的待清理檔案</h2></div>
+        <ul class="kt-card-content grid gap-3 p-5">
+            @foreach(var file in pending)
+            {
+                <li class="flex flex-wrap justify-between gap-3">
+                    <span class="break-all">@file.FileName</span>
+                    <form asp-action="RetrySourceCleanup" asp-route-batchId="@file.BatchId" asp-route-documentId="@file.DocumentId" method="post">
+                        <button type="submit" class="kt-btn kt-btn-outline kt-btn-sm">重試清理</button>
+                    </form>
+                </li>
+            }
+        </ul>
+    </section>
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">@InventoryText["Feature.batch"]</h1></div></div>
+<partial name="_Toolbar"/>
+<div id="opening-batch-list" style="scroll-margin-top:110px" class="scroll-mt-28 kt-card kt-card-grid min-w-0 max-w-full">
+<div class="kt-accordion" data-kt-accordion="true"><div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item @(hasFilters?"active":null)" data-kt-accordion-item="true" aria-expanded="@(hasFilters?"true":"false")">
+<div class="kt-card-heading"><h3 class="kt-card-title">@InventoryText["Inventory.BatchList"]</h3></div>
+<form method="get" action="@(Url.Action("Index")+"#opening-batch-list")" class="flex items-center ms-auto">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="PageSize" value="@Model.PageSize" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><label class="kt-input w-[300px]"><i class="ki-filled ki-magnifier"></i><input name="Keyword" value="@f.Keyword" placeholder="搜尋批次編號 / 名稱 / 備註" onchange="this.form.submit()"/></label></form>
+<button type="button" id="opening-batch-filter-toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" aria-controls="opening-batch-filter" aria-label="進階搜尋"><i class="ki-filled ki-filter-search"></i></button>
+<div id="opening-batch-filter" class="kt-accordion-content @(hasFilters?null:"hidden") basis-full w-full" aria-labelledby="opening-batch-filter-toggle"><div class="kt-accordion-wrapper border-t border-border pt-5 mt-5"><form method="get" action="@(Url.Action("Index")+"#opening-batch-list")" class="grid gap-5">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="Keyword" value="@f.Keyword" type="hidden"/><input name="PageSize" value="@Model.PageSize" type="hidden"/><div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"]</label><input type="hidden" id="WarehouseId" name="WarehouseId" value='@f.WarehouseId'/><div class="kt-input"><input id="WarehouseId_Text" class="grow" value='@ViewBag.WarehouseText' readonly placeholder="@SharedText["Common.Select"]"/><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫"><i class="ki-filled ki-additem"></i></button><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-clear="true" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" aria-label="清除倉庫"><i class="ki-filled ki-cross"></i></button></div></div>
+
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Status"]</label><select name="Status" class="kt-select"><option value="">@SharedText["Common.All"]</option>@foreach(var status in InventoryDisplay.Options("INV_OPENING_BATCH_STATUS")){<option value="@status.Code" selected="@(f.Status==status.Code)">@status.Name</option>}</select></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.ReceiptSource"]</label><select name="Type" class="kt-select"><option value="">@SharedText["Common.All"]</option>@foreach(var type in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@type.Code" selected="@(f.Type==type.Code)">@type.Name</option>}</select></div>
+</div><div class="flex justify-end gap-2.5"><a asp-action="Index" asp-fragment="opening-batch-list" class="kt-btn kt-btn-outline">@SharedText["Common.ClearFilters"]</a><button class="kt-btn kt-btn-primary" type="submit">@SharedText["Common.ApplyFilters"]</button></div></form></div></div>
+</div></div>
+<div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed text-xs" style="min-width:1800px" data-kt-datatable-table="true"><colgroup><col style="width:260px"/><col style="width:300px"/><col style="width:140px"/><col style="width:120px"/><col style="width:90px"/><col style="width:140px"/><col style="width:160px"/><col style="width:140px"/><col style="width:170px"/><col style="width:80px"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">Batch No.</th><th class="whitespace-nowrap text-left">Batch 名稱</th><th class="whitespace-nowrap text-left">入庫來源</th><th class="whitespace-nowrap text-left">狀態</th><th class="whitespace-nowrap text-left">明細筆數</th><th class="whitespace-nowrap text-left">建立人</th><th class="whitespace-nowrap text-left">建立時間</th><th class="whitespace-nowrap text-left">入庫人</th><th class="whitespace-nowrap text-left">入庫完成時間</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">操作</th></tr></thead><tbody>
+@if(Model.Items.Count==0){<tr><td colspan="10" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
+@foreach(var row in Model.Items){<tr>
+<td class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start"><a class="text-primary hover:underline" asp-action="Details" asp-route-id="@row.Id">@row.Code</a></td>
+<td class="whitespace-normal break-words">@row.Name</td><td class="whitespace-nowrap">@InventoryDisplay.Type(row.Type)</td><td class="whitespace-nowrap"><span class="kt-badge kt-badge-outline @OpeningPresentation.Badge(row.Status)">@InventoryDisplay.Batch(row.Status)</span></td><td class="whitespace-nowrap">@row.DetailCount</td><td class="whitespace-nowrap">@row.CreatedBy</td><td class="whitespace-nowrap">@OpeningPresentation.Time(row.CreatedAt)</td><td class="whitespace-nowrap">@(row.PostedBy??"-")</td><td class="whitespace-nowrap">@OpeningPresentation.Time(row.PostedAt)</td>
+<td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Common.View"]</span></a></div>@if(row.Status=="Draft" && ViewData["OpeningCanEdit"] is true) {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯草稿</span></a></div>}@if(row.Status=="Draft" && ViewData["OpeningCanDelete"] is true){<div class="kt-menu-item"><a class="kt-menu-link text-destructive" asp-action="Details" asp-route-id="@row.Id" asp-route-confirmDelete="true"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除草稿批次</span></a></div>}@if(row.Status=="ReadyToPost") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">正式入庫確認</span></a></div>}</div></div></div>
+</td></tr>}
+</tbody></table></div>
+@if(Model.TotalCount>0){<form method="get" action="@(Url.Action("Index")+"#opening-batch-list")" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="Keyword" value="@f.Keyword" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><div class="flex items-center gap-2">顯示<select name="PageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.TotalCount 筆，顯示 @first - @last 筆</span><div class="kt-datatable-pagination"><a href="@PageUrl(Model.PageIndex-1)" class="kt-datatable-pagination-button @(Model.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" aria-label="上一頁">←</a>@for(var number=Math.Max(1,Model.PageIndex-2);number<=Math.Min(Model.TotalPages,Model.PageIndex+2);number++){<a href="@PageUrl(number)" class="kt-datatable-pagination-button @(number==Model.PageIndex?"active":"")">@number</a>}<a href="@PageUrl(Model.PageIndex+1)" class="kt-datatable-pagination-button @(Model.PageIndex>=Model.TotalPages?"disabled pointer-events-none opacity-50":"")" aria-label="下一頁">→</a></div></div></form>}
+</div></div></div>
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml"/>

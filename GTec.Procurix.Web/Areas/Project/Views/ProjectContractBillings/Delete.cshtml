@@ -1,0 +1,79 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractBillingListItemDto
+@using System.Globalization
+@{
+    ViewData["Title"] = "刪除上包請款 / 計價";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string MoneyText(decimal? value, string? symbol) => value.HasValue ? $"{symbol}{value.Value.ToString("N0", CultureInfo.InvariantCulture)}" : "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">刪除上包請款 / 計價</h1>
+        <p class="text-sm font-normal text-secondary-foreground">請確認是否刪除此筆上包請款 / 計價紀錄。刪除後會重新計算合約累計工程款與計價執行率。</p>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@Model.ProjectContractId" class="kt-btn kt-btn-outline">返回合約</a>
+    </div>
+</div>
+
+<div id="project_contract_billing_delete_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">刪除確認</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#billing-delete-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#billing-delete-action-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    刪除操作
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="billing-delete-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">上包請款 / 計價資料</h3>
+                    <div class="kt-card-description">請確認下列資料後再執行刪除。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款編號</label><input class="kt-input w-full" value="@TextOrDash(Model.BillingNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款名稱</label><input class="kt-input w-full" value="@TextOrDash(Model.BillingName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款日期</label><input class="kt-input w-full" value="@DateText(Model.BillingDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">含稅總額</label><input class="kt-input w-full" value="@MoneyText(Model.TotalAmount, Model.CurrencySymbol)" readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="billing-delete-action-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">刪除操作</h3>
+                    <div class="kt-card-description">刪除後會重新計算合約累計工程款與計價執行率。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-alert kt-alert-warning" role="alert">請確認是否刪除此筆上包請款 / 計價紀錄。</div>
+                <form asp-action="DeleteConfirmed" asp-route-id="@Model.Id" method="post" class="flex justify-end gap-2">
+                    <input type="hidden" name="projectContractId" value="@Model.ProjectContractId" />
+                    <button type="submit" class="kt-btn kt-btn-destructive">確認刪除</button>
+                    <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@Model.ProjectContractId" class="kt-btn kt-btn-outline">取消</a>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>

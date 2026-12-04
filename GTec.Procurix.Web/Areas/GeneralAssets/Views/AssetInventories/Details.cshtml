@@ -1,0 +1,269 @@
+﻿@model AssetInventoryDetailsDto
+@{
+    ViewData["Title"] = Model.Inventory.InventoryName;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var inventory = Model.Inventory;
+    var isCompleted = inventory.Status == AssetInventoryStatusCodes.Completed;
+    var canComplete = !isCompleted && inventory.PendingCount == 0 && inventory.UnresolvedDifferenceCount == 0 && inventory.TotalCount > 0;
+    var pendingItems = Model.Items.Where(x => string.IsNullOrWhiteSpace(x.ResultCode)).ToList();
+    var differenceItems = Model.Items.Where(x => AssetInventoryResultCodes.IsDifference(x.ResultCode)).ToList();
+    var progressPercent = inventory.TotalCount == 0 ? 0 : Math.Round(inventory.CheckedCount * 100d / inventory.TotalCount);
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    var scopeConditionText = inventory.ScopeType switch
+    {
+        AssetInventoryScopeCodes.Location => TextValue(inventory.AssetLocationName),
+        AssetInventoryScopeCodes.Group => TextValue(inventory.AssetCategoryGroupName),
+        AssetInventoryScopeCodes.Category => TextValue(inventory.AssetCategoryName),
+        _ => $"全部有效{inventory.AssetDomainName}"
+    };
+    string ResultBadge(string? code) => code switch
+    {
+        AssetInventoryResultCodes.Normal => "kt-badge-success",
+        null or "" => "kt-badge-outline",
+        _ => "kt-badge-warning"
+    };
+}
+
+<style>
+    .asset-inventory-details-page [id^="asset-inventory-"] { scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem); }
+    .asset-inventory-details-sidebar { position: sticky; top: calc(var(--header-height, 80px) + 1.5rem); max-height: calc(100vh - var(--header-height, 80px) - 3rem); overflow-y: auto; overscroll-behavior: contain; }
+</style>
+
+<div class="container-fixed asset-inventory-details-page">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <div class="flex items-center gap-3 flex-wrap">
+                <h1 class="text-xl font-medium leading-none text-mono">@inventory.InventoryName</h1>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge @(isCompleted ? "kt-badge-success" : "kt-badge-primary")">@AssetInventoryText.StatusName(inventory.Status)</span>
+            </div>
+            <div class="text-sm font-normal text-secondary-foreground">@inventory.CompanyName / @inventory.InventoryDate.ToString("yyyy/MM/dd") / @inventory.ScopeName</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                    <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">盤點明細</span></span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+            @if (!isCompleted)
+            {
+                <form asp-action="Complete" asp-route-id="@inventory.Id" method="post" class="inline-flex">
+                    @Html.AntiForgeryToken()
+                    @if (canComplete)
+                    {
+                        <button type="submit" class="kt-btn kt-btn-primary" title="結案">
+                            <i class="ki-filled ki-check-circle"></i>盤點結案
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="kt-btn kt-btn-primary" title="完成全部盤點並處理差異後才能結案" disabled>
+                            <i class="ki-filled ki-check-circle"></i>盤點結案
+                        </button>
+                    }
+                </form>
+            }
+            <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" asp-route-key="general_asset_02" title="返回盤點清單" aria-label="返回盤點清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="asset-inventory-details-sidebar w-[230px]">
+                <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">資產盤點</div>
+                <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-overview"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>盤點概況</a>
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-progress"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>盤點進度</a>
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-pending"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>待盤點</a>
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-differences"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>差異項目</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="grow w-full min-w-0 max-w-full pe-2">
+            <div class="flex flex-col gap-5 lg:gap-7.5">
+                <section id="asset-inventory-overview" class="kt-card">
+                    <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">盤點概況</h3><div class="kt-card-description">盤點建立時的固定快照範圍與目前處理狀態。</div></div></div>
+                    <div class="kt-card-content p-7 grid gap-6">
+                        <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+                            <div class="rounded-lg border border-border p-4"><div class="text-xs text-secondary-foreground">總數</div><div class="text-2xl font-semibold text-mono mt-2">@inventory.TotalCount</div></div>
+                            <div class="rounded-lg border border-border p-4"><div class="text-xs text-secondary-foreground">已盤點</div><div class="text-2xl font-semibold text-mono mt-2">@inventory.CheckedCount</div></div>
+                            <div class="rounded-lg border border-border p-4"><div class="text-xs text-secondary-foreground">正常</div><div class="text-2xl font-semibold text-mono mt-2">@inventory.NormalCount</div></div>
+                            <div class="rounded-lg border border-border p-4"><div class="text-xs text-secondary-foreground">差異</div><div class="text-2xl font-semibold text-mono mt-2">@inventory.DifferenceCount</div></div>
+                            <div class="rounded-lg border border-border p-4"><div class="text-xs text-secondary-foreground">未盤點</div><div class="text-2xl font-semibold text-mono mt-2">@inventory.PendingCount</div></div>
+                            <div class="rounded-lg border border-border p-4"><div class="text-xs text-secondary-foreground">未處理差異</div><div class="text-2xl font-semibold text-mono mt-2">@inventory.UnresolvedDifferenceCount</div></div>
+                        </div>
+                        <div>
+                            <div class="flex items-center justify-between text-sm mb-2"><span class="text-secondary-foreground">盤點進度</span><span class="font-medium">@progressPercent%</span></div>
+                            <div class="h-2 rounded-full bg-muted overflow-hidden"><div class="h-full bg-primary" style="width:@progressPercent%"></div></div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-5 text-sm">
+                            <div><div class="text-secondary-foreground">資產類型</div><div class="font-medium mt-1">@inventory.AssetDomainName</div></div>
+                            <div><div class="text-secondary-foreground">所屬公司</div><div class="font-medium mt-1">@inventory.CompanyName</div></div>
+                            <div><div class="text-secondary-foreground">盤點基準日</div><div class="font-medium mt-1">@inventory.InventoryDate.ToString("yyyy/MM/dd")</div></div>
+                            <div><div class="text-secondary-foreground">盤點範圍</div><div class="font-medium mt-1">@inventory.ScopeName</div></div>
+                            <div><div class="text-secondary-foreground">範圍條件</div><div class="font-medium mt-1">@scopeConditionText</div></div>
+                        </div>
+                        @if (!string.IsNullOrWhiteSpace(inventory.Remarks))
+                        {
+                            <div class="border-t border-border pt-5"><div class="text-sm text-secondary-foreground mb-2">備註</div><div class="text-sm whitespace-pre-line">@inventory.Remarks</div></div>
+                        }
+                    </div>
+                </section>
+
+                <section id="asset-inventory-progress" class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+                    <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">盤點進度</h3><div class="kt-card-description">完整盤點清冊快照；盤點結果不會直接修改資產主檔。</div></div></div>
+                    <div class="kt-card-content p-0 min-w-0">
+                        <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto min-w-0">
+                            <table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[1300px]">
+                                <thead><tr><th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[260px]">資產</th><th class="min-w-[120px]">類別</th><th class="min-w-[160px]">使用人</th><th class="min-w-[150px]">所在地點</th><th class="min-w-[140px] text-center">盤點結果</th><th class="min-w-[260px]">差異 / 備註</th><th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">操作</th></tr></thead>
+                                <tbody>
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr>
+                                        <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start"><div class="font-medium">@item.AssetName</div><div class="text-xs text-secondary-foreground mt-1">@TextValue(item.AssetNo)@(string.IsNullOrWhiteSpace(item.ComputerName) ? "" : $" / {item.ComputerName}")</div></td>
+                                        <td>@item.AssetCategoryName</td>
+                                        <td>@TextValue(item.AssignedEmployeeName)</td>
+                                        <td>@TextValue(item.AssetLocationName)</td>
+                                        <td class="text-center"><span class="kt-badge kt-badge-sm gtec-icon-badge @ResultBadge(item.ResultCode)">@item.ResultName</span></td>
+                                        <td>
+                                            <div class="whitespace-normal break-words">@TextValue(item.DifferenceDescription)</div>
+                                            @if (!string.IsNullOrWhiteSpace(item.Remarks))
+                                            {
+                                                <div class="text-xs text-secondary-foreground mt-1 whitespace-normal break-words">@item.Remarks</div>
+                                            }
+                                        </td>
+                                        <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[185px]" data-kt-menu-dismiss="true">
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-controller="Assets" asp-action="Details" asp-route-id="@item.AssetId" asp-route-key="general_asset_01"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">資產明細</span></a></div>
+                                                @if (!isCompleted)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-action="Check" asp-route-itemId="@item.Id" asp-route-key="general_asset_02">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-clipboard"></i></span>
+                                                            <span class="kt-menu-title">@(string.IsNullOrWhiteSpace(item.ResultCode) ? "盤點" : "修改盤點")</span>
+                                                        </a>
+                                                    </div>
+                                                }
+                                            </div></div></div>
+                                        </td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="asset-inventory-pending" class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+                    <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">待盤點</h3><div class="kt-card-description">尚未填寫盤點結果的資產，共 @pendingItems.Count 筆。</div></div></div>
+                    <div class="kt-card-content p-0 min-w-0">
+                        @if (pendingItems.Count == 0)
+                        {
+                            <div class="py-10 px-7 text-center text-secondary-foreground"><i class="ki-filled ki-check-circle text-3xl"></i><div class="text-sm mt-3">目前沒有待盤點項目。</div></div>
+                        }
+                        else
+                        {
+                            <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto min-w-0"><table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[900px]"><thead><tr><th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[280px]">資產</th><th class="min-w-[150px]">使用人</th><th class="min-w-[150px]">所在地點</th><th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[100px] min-w-[100px] max-w-[100px]">操作</th></tr></thead><tbody>
+                            @foreach (var item in pendingItems)
+                            {
+                                <tr><td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start"><div class="font-medium">@item.AssetName</div><div class="text-xs text-secondary-foreground mt-1">@TextValue(item.AssetNo)</div></td><td>@TextValue(item.AssignedEmployeeName)</td><td>@TextValue(item.AssetLocationName)</td><td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end"><a class="kt-btn kt-btn-primary kt-btn-sm" asp-action="Check" asp-route-itemId="@item.Id" asp-route-key="general_asset_02">盤點</a></td></tr>
+                            }
+                            </tbody></table></div>
+                        }
+                    </div>
+                </section>
+
+                <section id="asset-inventory-differences" class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+                    <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">差異項目</h3><div class="kt-card-description">使用人與所在地點差異必須透過資產異動處理；其他差異需留下處理說明。</div></div></div>
+                    <div class="kt-card-content p-0 min-w-0">
+                        @if (differenceItems.Count == 0)
+                        {
+                            <div class="py-10 px-7 text-center text-secondary-foreground"><i class="ki-filled ki-check-circle text-3xl"></i><div class="text-sm mt-3">目前沒有盤點差異。</div></div>
+                        }
+                        else
+                        {
+                            <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto min-w-0"><table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[1280px]"><thead><tr><th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[250px]">資產</th><th class="min-w-[150px]">差異類型</th><th class="min-w-[200px]">帳面資料</th><th class="min-w-[200px]">實際資料</th><th class="min-w-[260px]">差異 / 處理</th><th class="min-w-[120px] text-center">處理狀態</th><th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">操作</th></tr></thead><tbody>
+                            @foreach (var item in differenceItems)
+                            {
+                                var requiresMovement = AssetInventoryResultCodes.RequiresMovement(item.ResultCode);
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start"><div class="font-medium">@item.AssetName</div><div class="text-xs text-secondary-foreground mt-1">@TextValue(item.AssetNo)</div></td>
+                                    <td><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">@item.ResultName</span></td>
+                                    <td>
+                                        @if (item.ResultCode == AssetInventoryResultCodes.EmployeeMismatch)
+                                        {
+                                            <span>@TextValue(item.AssignedEmployeeName)</span>
+                                        }
+                                        else if (item.ResultCode == AssetInventoryResultCodes.LocationMismatch)
+                                        {
+                                            <span>@TextValue(item.AssetLocationName)</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (item.ResultCode == AssetInventoryResultCodes.EmployeeMismatch)
+                                        {
+                                            <span>@TextValue(item.ActualAssignedEmployeeName)</span>
+                                        }
+                                        else if (item.ResultCode == AssetInventoryResultCodes.LocationMismatch)
+                                        {
+                                            <span>@TextValue(item.ActualAssetLocationName)</span>
+                                        }
+                                        else
+                                        {
+                                            <span>-</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="whitespace-normal break-words">@TextValue(item.DifferenceDescription)</div>
+                                        @if (!string.IsNullOrWhiteSpace(item.ResolutionNote))
+                                        {
+                                            <div class="text-xs text-secondary-foreground mt-2 whitespace-normal break-words">處理：@item.ResolutionNote</div>
+                                        }
+                                    </td>
+                                    <td class="text-center">
+                                        @if (item.IsDifferenceResolved)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">已處理</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive">待處理</span>
+                                        }
+                                    </td>
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[190px]" data-kt-menu-dismiss="true">
+                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-controller="Assets" asp-action="Details" asp-route-id="@item.AssetId" asp-route-key="general_asset_01"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">資產明細</span></a></div>
+                                            @if (!isCompleted && !item.IsDifferenceResolved)
+                                            {
+                                                if (requiresMovement)
+                                                {
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-controller="AssetMovements" asp-action="Create" asp-route-assetId="@item.AssetId" asp-route-inventoryItemId="@item.Id" asp-route-key="general_asset_02"><span class="kt-menu-icon"><i class="ki-filled ki-switch"></i></span><span class="kt-menu-title">建立資產異動</span></a></div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Resolve" asp-route-itemId="@item.Id" asp-route-key="general_asset_02"><span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span><span class="kt-menu-title">差異處理</span></a></div>
+                                                }
+                                            }
+                                        </div></div></div>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody></table></div>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,627 @@
+﻿@model IsoRecordDocumentDefaultPermissionEditDto
+@{
+    var categoryOptions = ViewBag.CategoryOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var sourceDocumentOptions = ViewBag.SourceDocumentOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+
+    string TargetTypeText(string value) => value switch
+    {
+        "User" => "使用者",
+        "Role" => "角色",
+        "Department" => "部門",
+        _ => value
+    };
+
+    var permissionTargetInvalid = ViewData.ModelState[nameof(Model.PermissionTargetId)]?.Errors.Count > 0 ? "true" : "false";
+}
+
+<input type="hidden" asp-for="Id" />
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div id="default-permission-scope-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header py-7 px-7">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">套用範圍</h3>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 py-5">
+        <div class="kt-alert kt-alert-info" role="alert">
+            <i class="ki-filled ki-information-2"></i>
+            <span>可依 ISO 文件分類或來源標準表單設定預設權限；若兩者都選，表示該分類下特定表單的預設權限。</span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="CategoryId" class="kt-form-label">ISO 文件分類</label>
+            <div class="kt-form-control w-full">
+                <select asp-for="CategoryId" asp-items="categoryOptions" class="kt-select w-full">
+                    <option value="">不指定分類</option>
+                </select>
+            </div>
+            <span asp-validation-for="CategoryId" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="SourceDocumentId" class="kt-form-label">來源標準表單</label>
+            <div class="kt-form-control w-full">
+                <select asp-for="SourceDocumentId" asp-items="sourceDocumentOptions" class="kt-select w-full">
+                    <option value="">不指定表單</option>
+                </select>
+            </div>
+            <span asp-validation-for="SourceDocumentId" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="Priority" class="kt-form-label required">優先順序</label>
+            <div class="kt-form-control w-full">
+                <input asp-for="Priority" class="kt-input w-full flex items-center gap-2 h-10" type="number" min="1" max="9999" />
+            </div>
+            <span asp-validation-for="Priority" class="kt-form-message"></span>
+            <div class="text-xs text-secondary-foreground">數字越小越優先；單檔例外權限仍優先於預設權限。</div>
+        </div>
+    </div>
+</div>
+
+<div id="default-permission-target-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header py-7 px-7">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">授權對象</h3>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 py-5">
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="PermissionTargetType" class="kt-form-label required">授權對象類型</label>
+            <div class="kt-form-control w-full">
+                <select asp-for="PermissionTargetType" class="kt-select w-full">
+                    <option value="User">@TargetTypeText("User")</option>
+                    <option value="Role">@TargetTypeText("Role")</option>
+                    <option value="Department">@TargetTypeText("Department")</option>
+                </select>
+            </div>
+            <span asp-validation-for="PermissionTargetType" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="PermissionTargetId" class="kt-form-label required">授權對象代碼</label>
+            <div class="kt-form-control w-full">
+                <input asp-for="PermissionTargetId" type="hidden" />
+
+                <div class="kt-input" aria-invalid="@permissionTargetInvalid">
+                    <i class="ki-filled ki-profile-circle"></i>
+
+                    <input type="text"
+                           id="PermissionTargetId_PickerText"
+                           class="grow cursor-pointer"
+                           value="@Model.PermissionTargetId"
+                           placeholder="請依授權對象類型選取資料"
+                           readonly=""
+                           data-default-permission-target-picker-open="true"
+                           data-picker-field-id="PermissionTargetId"
+                           data-picker-field-name="PermissionTargetId_PickerText" />
+
+                    <button type="button"
+                            class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                            data-default-permission-target-picker-clear="true"
+                            data-picker-field-id="PermissionTargetId"
+                            data-picker-field-name="PermissionTargetId_PickerText"
+                            aria-label="清除">
+                        <i class="ki-filled ki-cross"></i>
+                    </button>
+                </div>
+            </div>
+            <span asp-validation-for="PermissionTargetId" class="kt-form-message"></span>
+            <div id="default-permission-target-help" class="text-xs text-secondary-foreground">部門會寫入 Department.Id；角色會寫入 Role.Name；使用者會寫入 AspNetUsers.Id。</div>
+        </div>
+    </div>
+</div>
+
+<div id="default-permission-items-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header py-7 px-7">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">預設權限項目</h3>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 py-5">
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label class="kt-form-label">權限設定</label>
+            <div class="grid gap-4">
+                <label class="flex items-center gap-2.5 text-sm text-foreground"><input asp-for="CanView" class="kt-checkbox" /> <span>可查看</span></label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground"><input asp-for="CanDownload" class="kt-checkbox" /> <span>可下載</span></label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground"><input asp-for="CanCreate" class="kt-checkbox" /> <span>可歸檔 / 新增記錄</span></label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground"><input asp-for="CanEdit" class="kt-checkbox" /> <span>可編輯</span></label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground"><input asp-for="CanVoid" class="kt-checkbox" /> <span>可作廢</span></label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground"><input asp-for="CanManagePermission" class="kt-checkbox" /> <span>可管理權限</span></label>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5 border-t border-border pt-5">
+            <label class="kt-form-label">啟用狀態</label>
+            <label class="flex items-center gap-2.5 text-sm text-foreground">
+                <input asp-for="IsActive" class="kt-checkbox" />
+                <span>啟用此預設權限規則</span>
+            </label>
+        </div>
+    </div>
+</div>
+
+<div id="default-permission-description-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header py-7 px-7">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">說明</h3>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 py-5">
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="Description" class="kt-form-label">說明</label>
+            <div class="kt-form-control w-full">
+                <textarea asp-for="Description" class="kt-textarea w-full" rows="4" placeholder="請輸入此預設權限規則的用途或備註"></textarea>
+            </div>
+            <span asp-validation-for="Description" class="kt-form-message"></span>
+        </div>
+    </div>
+</div>
+
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#default_permission_target_picker_drawer"
+        id="default_permission_target_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="default_permission_target_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="default_permission_target_picker_drawer_title">選取授權對象</span>
+
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div id="default_permission_target_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full">
+    </div>
+</div>
+
+<script>
+    (function () {
+        const targetLookupUrl = '@Url.Action("TargetLookup", "RecordDocumentDefaultPermissions", new { area = "Iso" })';
+        let targetPickerSearchTimer = null;
+
+        function initDefaultPermissionTargetPicker() {
+            const typeSelect = document.getElementById('PermissionTargetType');
+            const drawerToggle = document.getElementById('default_permission_target_picker_drawer_toggle');
+            const drawer = document.getElementById('default_permission_target_picker_drawer');
+            const drawerTitle = document.getElementById('default_permission_target_picker_drawer_title');
+            const drawerBody = document.getElementById('default_permission_target_picker_drawer_body');
+            const targetIdInput = document.getElementById('PermissionTargetId');
+            const targetTextInput = document.getElementById('PermissionTargetId_PickerText');
+            const targetHelp = document.getElementById('default-permission-target-help');
+            let pendingSelection = null;
+
+            if (!typeSelect || !drawerToggle || !drawer || !drawerTitle || !drawerBody || !targetIdInput || !targetTextInput) {
+                return;
+            }
+
+            updateTargetPickerFieldState();
+
+            typeSelect.addEventListener('change', function () {
+                targetIdInput.value = '';
+                targetTextInput.value = '';
+                targetIdInput.dispatchEvent(new Event('change', { bubbles: true }));
+                targetTextInput.dispatchEvent(new Event('change', { bubbles: true }));
+                updateTargetPickerFieldState();
+            });
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-default-permission-target-picker-clear="true"]');
+
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+                targetIdInput.value = '';
+                targetTextInput.value = '';
+                targetIdInput.dispatchEvent(new Event('change', { bubbles: true }));
+                targetTextInput.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+
+            document.addEventListener('click', function (event) {
+                const openButton = event.target.closest('[data-default-permission-target-picker-open="true"]');
+
+                if (!openButton || drawer.contains(openButton)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const targetType = getSelectedTargetType();
+                pendingSelection = null;
+                drawerTitle.textContent = getTargetPickerTitle(targetType);
+                drawerBody.innerHTML = buildTargetPickerShell(targetType);
+                updateTargetPickerPendingState(null);
+                renderTargetPickerPrompt(getTargetPickerPrompt(targetType));
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-default-permission-target-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(function () {
+                        searchInput.focus();
+                    }, 150);
+                }
+            });
+
+            document.addEventListener('input', function (event) {
+                const searchInput = event.target.closest('[data-default-permission-target-picker-search="true"]');
+
+                if (!searchInput) {
+                    return;
+                }
+
+                const targetType = searchInput.dataset.targetType || getSelectedTargetType();
+                const keyword = searchInput.value.trim();
+                pendingSelection = null;
+                updateTargetPickerPendingState(null);
+
+                window.clearTimeout(targetPickerSearchTimer);
+                targetPickerSearchTimer = window.setTimeout(function () {
+                    renderTargetPickerList(targetType, keyword);
+                }, 250);
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-default-permission-target-picker-select="true"]');
+
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || ''
+                };
+
+                updateTargetPickerPendingState(pendingSelection);
+                highlightTargetPickerSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', function (event) {
+                const confirmButton = event.target.closest('[data-default-permission-target-picker-confirm="true"]');
+
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection) {
+                    return;
+                }
+
+                targetIdInput.value = pendingSelection.value;
+                targetTextInput.value = pendingSelection.text;
+                targetIdInput.dispatchEvent(new Event('change', { bubbles: true }));
+                targetTextInput.dispatchEvent(new Event('change', { bubbles: true }));
+                pendingSelection = null;
+                closeTargetPickerDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-default-permission-target-picker-cancel="true"]');
+
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+                pendingSelection = null;
+                closeTargetPickerDrawer();
+            });
+
+            function closeTargetPickerDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+
+                if (closeButton) {
+                    closeButton.dispatchEvent(new MouseEvent('click', {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window
+                    }));
+                }
+            }
+
+            function getSelectedTargetType() {
+                return typeSelect.value || 'Department';
+            }
+
+            function updateTargetPickerFieldState() {
+                const targetType = getSelectedTargetType();
+                targetTextInput.placeholder = getTargetPickerPlaceholder(targetType);
+
+                if (targetHelp) {
+                    targetHelp.textContent = getTargetPickerHelp(targetType);
+                }
+            }
+        }
+
+        function buildTargetPickerShell(targetType) {
+            return `
+                <div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-default-permission-target-picker-search="true"
+                                   data-target-type="${escapeTargetPickerHtml(targetType)}"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                        <div id="default_permission_target_picker_pending" class="text-xs text-secondary-foreground">
+                            尚未暫選資料
+                        </div>
+                    </div>
+
+                    <div id="default_permission_target_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                    </div>
+
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button"
+                                class="kt-btn kt-btn-primary"
+                                data-default-permission-target-picker-confirm="true"
+                                disabled>
+                            確定
+                        </button>
+                        <button type="button"
+                                class="kt-btn kt-btn-outline"
+                                data-default-permission-target-picker-cancel="true">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function renderTargetPickerList(targetType, keyword) {
+            const normalizedKeyword = (keyword || '').trim();
+
+            if (!normalizedKeyword) {
+                renderTargetPickerPrompt(getTargetPickerPrompt(targetType));
+                return;
+            }
+
+            renderTargetPickerLoading();
+
+            try {
+                const url = targetLookupUrl
+                    + '?targetType=' + encodeURIComponent(targetType)
+                    + '&keyword=' + encodeURIComponent(normalizedKeyword);
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Target lookup failed.');
+                }
+
+                const data = await response.json();
+                const rows = (Array.isArray(data) ? data : []).map(function (item) {
+                    return {
+                        id: item.id || '',
+                        code: item.code || item.id || '',
+                        text: item.text || item.name || item.code || item.id || '',
+                        meta: item.meta || getTargetPickerMeta(targetType)
+                    };
+                });
+
+                renderTargetPickerRows(rows);
+            } catch (error) {
+                renderTargetPickerMessage('搜尋失敗，請稍後再試。');
+                window.gtecShowToast?.({
+                    type: 'destructive',
+                    title: '資料載入失敗',
+                    message: '搜尋資料失敗，請稍後再試。'
+                });
+            }
+        }
+
+        function renderTargetPickerRows(rows) {
+            const listElement = document.getElementById('default_permission_target_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            if (rows.length === 0) {
+                renderTargetPickerMessage('查無符合資料');
+                return;
+            }
+
+            listElement.innerHTML = rows.map(function (item) {
+                return `
+                    <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-default-permission-target-picker-row="true" data-picker-row-value="${escapeTargetPickerHtml((item.id || '').toString())}">
+                        <div class="px-4 py-2.5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="grid gap-1 min-w-0">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-sm font-medium text-mono truncate">
+                                            ${escapeTargetPickerHtml(item.text || '')}
+                                        </span>
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">
+                                            ${escapeTargetPickerHtml(item.code || '')}
+                                        </span>
+                                    </div>
+
+                                    <div class="text-xs text-secondary-foreground truncate">
+                                        ${escapeTargetPickerHtml(item.meta || '')}
+                                    </div>
+                                </div>
+
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                        data-default-permission-target-picker-select="true"
+                                        data-picker-value="${escapeTargetPickerHtml((item.id || '').toString())}"
+                                        data-picker-text="${escapeTargetPickerHtml(item.text || '')}">
+                                    選取
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTargetPickerPrompt(message) {
+            renderTargetPickerMessage(message || '請輸入關鍵字搜尋。');
+        }
+
+        function renderTargetPickerLoading() {
+            renderTargetPickerMessage('搜尋中...');
+        }
+
+        function renderTargetPickerMessage(message) {
+            const listElement = document.getElementById('default_permission_target_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            listElement.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>${escapeTargetPickerHtml(message || '')}</span>
+                        </div>
+            `;
+        }
+
+        function updateTargetPickerPendingState(selection) {
+            const pendingElement = document.getElementById('default_permission_target_picker_pending');
+            const confirmButton = document.querySelector('[data-default-permission-target-picker-confirm="true"]');
+
+            if (pendingElement) {
+                pendingElement.textContent = selection && selection.text
+                    ? '已暫選：' + selection.text
+                    : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function highlightTargetPickerSelection(value) {
+            document.querySelectorAll('[data-default-permission-target-picker-row="true"]').forEach(function (row) {
+                const button = row.querySelector('[data-default-permission-target-picker-select="true"]');
+                const isSelected = row.dataset.pickerRowValue === value;
+
+                row.classList.toggle('border-primary', isSelected);
+
+                if (button) {
+                    button.classList.toggle('kt-btn-primary', isSelected);
+                    button.classList.toggle('kt-btn-outline', !isSelected);
+                    button.textContent = isSelected ? '已選取' : '選取';
+                }
+            });
+        }
+
+        function getTargetPickerTitle(targetType) {
+            if (targetType === 'User') {
+                return '選取使用者';
+            }
+
+            if (targetType === 'Role') {
+                return '選取角色';
+            }
+
+            return '選取部門';
+        }
+
+        function getTargetPickerPlaceholder(targetType) {
+            if (targetType === 'User') {
+                return '請選取使用者帳號';
+            }
+
+            if (targetType === 'Role') {
+                return '請選取角色';
+            }
+
+            return '請選取部門';
+        }
+
+        function getTargetPickerHelp(targetType) {
+            if (targetType === 'User') {
+                return '使用者授權對象會寫入 AspNetUsers.Id。';
+            }
+
+            if (targetType === 'Role') {
+                return '角色授權對象會寫入 Role.Name，可通過既有驗證。';
+            }
+
+            return '部門授權對象會寫入 Department.Id。';
+        }
+
+        function getTargetPickerPrompt(targetType) {
+            if (targetType === 'User') {
+                return '請輸入使用者 Email、帳號、顯示名稱、員工姓名或員工編號搜尋。';
+            }
+
+            if (targetType === 'Role') {
+                return '請輸入角色名稱或角色 Id 搜尋。';
+            }
+
+            return '請輸入部門代碼、部門名稱、英文名稱或成本中心搜尋。';
+        }
+
+        function getTargetPickerMeta(targetType) {
+            if (targetType === 'User') {
+                return '使用者帳號';
+            }
+
+            if (targetType === 'Role') {
+                return '角色權限';
+            }
+
+            return '部門主檔';
+        }
+
+        function escapeTargetPickerHtml(value) {
+            return value
+                .toString()
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initDefaultPermissionTargetPicker);
+        } else {
+            initDefaultPermissionTargetPicker();
+        }
+    })();
+</script>

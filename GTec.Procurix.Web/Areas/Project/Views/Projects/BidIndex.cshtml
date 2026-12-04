@@ -1,0 +1,1051 @@
+﻿@using System.Globalization
+@using GTec.Application.Common.Models
+@using GTec.Application.Project.Dtos
+@using GTec.Procurix.Web.Authorization
+@using Microsoft.AspNetCore.Mvc.Rendering
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@model PagedResult<ProjectListItemDto>
+
+@{
+    ViewData["Title"] = "備標專案";
+    ViewData["ProjectIndexNavigatorTabLabel"] = "備標專案";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as ProjectListFilterDto ?? new ProjectListFilterDto { ProjectKindCode = "BID" };
+    var projectYearOptions = ViewBag.ProjectYearOptions as IReadOnlyList<string> ?? Array.Empty<string>();
+    var projectStatusOptions = ViewBag.ProjectStatusFilterOptions as IReadOnlyList<SelectListItem> ?? Array.Empty<SelectListItem>();
+    var projectStageOptions = ViewBag.ProjectStageFilterOptions as IReadOnlyList<SelectListItem> ?? Array.Empty<SelectListItem>();
+    var allowedBidStages = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "BIDDING", "SUBMITTED", "AWARDED", "LOST", "CANCELLED", "CONVERTED"
+    };
+    var bidStageOptions = projectStageOptions.Where(x => !string.IsNullOrWhiteSpace(x.Value) && allowedBidStages.Contains(x.Value)).ToList();
+    var canDeleteProject = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Projects.Delete")).Succeeded;
+    var canGloballyViewContractAmounts = ViewBag.CanGloballyViewContractAmounts as bool? ?? false;
+    var projectPermissionByProjectId = ViewBag.ProjectPermissionByProjectId as IReadOnlyDictionary<int, ProjectPagePermissions>
+        ?? new Dictionary<int, ProjectPagePermissions>();
+
+    var pageKey = Context.Request.Query["key"].ToString();
+    if (string.IsNullOrWhiteSpace(pageKey)) pageKey = "project_sop_01";
+    var keyword = filter.Keyword ?? string.Empty;
+    var selectedYear = filter.Year ?? string.Empty;
+    var selectedProjectStatusId = filter.ProjectStatusID?.ToString() ?? string.Empty;
+    var selectedProjectStageCode = filter.ProjectStageCode ?? string.Empty;
+    var selectedIsActive = filter.IsActive?.ToString().ToLowerInvariant() ?? string.Empty;
+    var sortField = string.IsNullOrWhiteSpace(filter.SortField) ? "ProjectNo" : filter.SortField.Trim();
+    var sortDirection = string.Equals(filter.SortDirection, "asc", StringComparison.OrdinalIgnoreCase) ? "asc" : "desc";
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(selectedYear)
+        || !string.IsNullOrWhiteSpace(selectedProjectStageCode)
+        || filter.ProjectStatusID.HasValue
+        || filter.IsActive.HasValue
+        || filter.BidDate.HasValue
+        || filter.BidDueDate.HasValue
+        || filter.BidOpeningDate.HasValue
+        || filter.AwardDate.HasValue;
+
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    string FormatDate(DateTime? value) => value?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "-";
+    string FormatAmount(decimal? value) => value.HasValue ? value.Value.ToString("N0", CultureInfo.InvariantCulture) : "-";
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    string StageBadgeClass(string code) => code switch
+    {
+        "BIDDING" => "kt-badge-warning",
+        "SUBMITTED" => "kt-badge-info",
+        "AWARDED" => "kt-badge-success",
+        "LOST" => "kt-badge-destructive",
+        "CANCELLED" => "kt-badge-secondary",
+        "CONVERTED" => "kt-badge-primary",
+        _ => "kt-badge-outline"
+    };
+    string BuildIndexUrl(int page, string? field = null, string? direction = null)
+    {
+        return Url.Action("Index", "Projects", new
+        {
+            area = "Project",
+            key = pageKey,
+            ProjectKindCode = "BID",
+            Keyword = keyword,
+            Year = selectedYear,
+            ProjectStatusID = selectedProjectStatusId,
+            ProjectStageCode = selectedProjectStageCode,
+            IsActive = selectedIsActive,
+            BidDate = DateValue(filter.BidDate),
+            BidDueDate = DateValue(filter.BidDueDate),
+            BidOpeningDate = DateValue(filter.BidOpeningDate),
+            AwardDate = DateValue(filter.AwardDate),
+            PageIndex = page,
+            PageSize = Model.PageSize,
+            SortField = field ?? sortField,
+            SortDirection = direction ?? sortDirection
+        }) ?? "#";
+    }
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">備標專案</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            管理備標主檔、投標時程與決標階段，並銜接報價授權、成本分析及得標轉正式專案流程。
+        </div>
+    </div>
+</div>
+
+<partial name="_ProjectIndexNavigator" />
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">備標專案清單</h3>
+
+                <form method="get" asp-area="Project" asp-controller="Projects" asp-action="Index" class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="@pageKey" />
+                    <input type="hidden" name="ProjectKindCode" value="BID" />
+                    <input type="hidden" name="Year" value="@selectedYear" />
+                    <input type="hidden" name="ProjectStatusID" value="@selectedProjectStatusId" />
+                    <input type="hidden" name="ProjectStageCode" value="@selectedProjectStageCode" />
+                    <input type="hidden" name="IsActive" value="@selectedIsActive" />
+                    <input type="hidden" name="BidDate" value="@DateValue(filter.BidDate)" />
+                    <input type="hidden" name="BidDueDate" value="@DateValue(filter.BidDueDate)" />
+                    <input type="hidden" name="BidOpeningDate" value="@DateValue(filter.BidOpeningDate)" />
+                    <input type="hidden" name="AwardDate" value="@DateValue(filter.AwardDate)" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <label class="kt-input w-72">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="search" name="Keyword" value="@keyword" placeholder="搜尋備標編號 / 專案名稱 / 標案名稱" onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="bid_project_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#bid_project_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="bid_project_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+                <div id="bid_project_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="bid_project_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="bid_project_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get" asp-area="Project" asp-controller="Projects" asp-action="Index" class="grid gap-5">
+                                <input type="hidden" name="key" value="@pageKey" />
+                                <input type="hidden" name="ProjectKindCode" value="BID" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i><span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">專案年度</label>
+                                        <select name="Year" class="kt-select w-full">
+                                            <option value="">全部年度</option>
+                                            @foreach (var year in projectYearOptions)
+                                            {
+                                                if (selectedYear == year)
+                                                {
+                                                    <option value="@year" selected>@year</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@year">@year</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">備標階段</label>
+                                        <select name="ProjectStageCode" class="kt-select w-full">
+                                            <option value="">全部階段</option>
+                                            @foreach (var item in bidStageOptions)
+                                            {
+                                                if (string.Equals(item.Value, selectedProjectStageCode, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@item.Value" selected>@item.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@item.Value">@item.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">專案狀態</label>
+                                        <select name="ProjectStatusID" class="kt-select w-full">
+                                            <option value="">全部狀態</option>
+                                            @foreach (var item in projectStatusOptions)
+                                            {
+                                                if (item.Value == selectedProjectStatusId)
+                                                {
+                                                    <option value="@item.Value" selected>@item.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@item.Value">@item.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select w-full">
+                                            <option value="">全部</option>
+                                            @if (selectedIsActive == "true")
+                                            {
+                                                <option value="true" selected>啟用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="true">啟用</option>
+                                            }
+                                            @if (selectedIsActive == "false")
+                                            {
+                                                <option value="false" selected>停用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="false">停用</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">投標日期</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text" name="BidDate" value="@DateValue(filter.BidDate)" class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="請選擇日期" readonly />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">投標截止日</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text" name="BidDueDate" value="@DateValue(filter.BidDueDate)" class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="請選擇日期" readonly />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">開標日期</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text" name="BidOpeningDate" value="@DateValue(filter.BidOpeningDate)" class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="請選擇日期" readonly />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">得標日期</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text" name="AwardDate" value="@DateValue(filter.AwardDate)" class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="請選擇日期" readonly />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap justify-end gap-2.5">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Project" asp-controller="Projects" asp-action="Index"
+                                       asp-route-key="@pageKey" asp-route-ProjectKindCode="BID"
+                                       asp-route-PageSize="@Model.PageSize" asp-route-SortField="@sortField" asp-route-SortDirection="@sortDirection">清除條件</a>
+                                    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-filter-search"></i>套用搜尋</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table w-full max-w-full min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
+                <table class="kt-table kt-table-border table-fixed" style="width: 1770px; min-width: 1770px;" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="width:170px;" />
+                        <col style="width:280px;" />
+                        <col style="width:120px;" />
+                        <col style="width:340px;" />
+                        <col style="width:220px;" />
+                        <col style="width:180px;" />
+                        <col style="width:130px;" />
+                        <col style="width:130px;" />
+                        <col style="width:110px;" />
+                        <col style="width:70px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-40 bg-white whitespace-nowrap gtec-datatable-sticky-start" style="width:170px;min-width:170px;max-width:170px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "ProjectNo", ToggleSortDirection("ProjectNo"))'>
+                                    <span class="kt-table-col-label">備標專案編號</span><span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="whitespace-nowrap"><a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "ProjectName", ToggleSortDirection("ProjectName"))'><span class="kt-table-col-label">專案名稱</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap">標案編號</th>
+                            <th class="whitespace-nowrap">標案名稱</th>
+                            <th class="whitespace-nowrap">招標機關</th>
+                            <th class="whitespace-nowrap text-end">預估投標金額</th>
+                            <th class="whitespace-nowrap">投標截止日</th>
+                            <th class="whitespace-nowrap">開標日</th>
+                            <th class="whitespace-nowrap"><a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "IsActive", ToggleSortDirection("IsActive"))'><span class="kt-table-col-label">狀態</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="sticky right-0 z-40 bg-white text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:70px;min-width:70px;max-width:70px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr><td colspan="10" class="text-center text-secondary-foreground py-10">目前沒有符合條件的備標專案。</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.Items)
+                            {
+                                var stageCode = (item.ProjectStageCode ?? string.Empty).Trim().ToUpperInvariant();
+                                var rowPermissions = projectPermissionByProjectId.TryGetValue(item.Id, out var permissions)
+                                    ? permissions
+                                    : await ProjectPagePermissionService.GetAsync(User, item.Id);
+                                var canViewRelatedProject = false;
+                                if (item.RelatedProjectId.HasValue)
+                                {
+                                    var relatedPermissions = await ProjectPagePermissionService.GetAsync(User, item.RelatedProjectId.Value);
+                                    canViewRelatedProject = relatedPermissions.CanViewProjectDetails;
+                                }
+                                var canEditBidMaster = rowPermissions.CanEditProject && stageCode == "BIDDING";
+                                var canDeleteBidMaster = canDeleteProject && stageCode == "BIDDING";
+                                var hasActions = rowPermissions.CanViewProjectDetails || canEditBidMaster || rowPermissions.CanChangeProjectStatus || rowPermissions.CanConvertBidToFormal || canDeleteBidMaster;
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-white whitespace-nowrap gtec-datatable-sticky-start">
+                                        <div class="flex flex-col items-start gap-1.5">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @StageBadgeClass(stageCode)">@item.ProjectStageName</span>
+                                            @if (rowPermissions.CanViewProjectDetails)
+                                            {
+                                                <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@item.Id" class="font-medium text-sm text-mono hover:text-primary">@item.ProjectNo</a>
+                                            }
+                                            else
+                                            {
+                                                <span class="font-medium text-sm text-mono">@item.ProjectNo</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="align-top">
+                                        <div class="flex flex-col justify-center gap-2">
+                                            @if (rowPermissions.CanViewProjectDetails)
+                                            {
+                                                <a asp-area="Project"
+                                                   asp-controller="Projects"
+                                                   asp-action="Details"
+                                                   asp-route-id="@item.Id"
+                                                   class="font-medium text-sm text-mono hover:text-primary whitespace-normal break-words">
+                                                    @item.ProjectNameCN
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="font-medium text-sm text-mono whitespace-normal break-words">@item.ProjectNameCN</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(item.ProjectNameEN))
+                                            {
+                                                <span class="text-xs text-secondary-foreground whitespace-normal break-words">@item.ProjectNameEN</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap text-mono">@(string.IsNullOrWhiteSpace(item.BidNo) ? "-" : item.BidNo)</td>
+                                    <td class="align-top"><span class="block whitespace-normal break-words">@(string.IsNullOrWhiteSpace(item.BidName) ? "-" : item.BidName)</span></td>
+                                    <td class="align-top"><span class="block whitespace-normal break-words">@(string.IsNullOrWhiteSpace(item.TenderAgency) ? "-" : item.TenderAgency)</span></td>
+                                    <td class="text-end whitespace-nowrap">@(rowPermissions.CanViewContractAmounts ? FormatAmount(item.BidAmount) : "-")</td>
+                                    <td class="whitespace-nowrap">@FormatDate(item.BidDueDate)</td>
+                                    <td class="whitespace-nowrap">@FormatDate(item.BidOpeningDate)</td>
+                                    <td class="whitespace-nowrap">@if(item.IsActive){<span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">啟用</span>}else{<span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-destructive">停用</span>}</td>
+                                    <td class="sticky right-0 z-[1] bg-white text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                        @if (hasActions)
+                                        {
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="備標操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-48" data-kt-menu-dismiss="true">
+                                                        @if (rowPermissions.CanViewProjectDetails)
+                                                        {
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看備標</span></a></div>
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Index" asp-route-projectId="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">流程表單</span></a></div>
+                                                        }
+                                                        @if (rowPermissions.CanViewProjectDetails)
+                                                        {
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-people"></i></span><span class="kt-menu-title">專案人員</span></a></div>
+                                                        }
+                                                        @if (canEditBidMaster)
+                                                        {
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Edit" asp-route-id="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯備標</span></a></div>
+                                                        }
+                                                        @if (rowPermissions.CanConvertBidToFormal && stageCode == "AWARDED" && !item.RelatedProjectId.HasValue)
+                                                        {
+                                                            <div class="kt-menu-separator"></div>
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="ConvertBidToFormalProject" asp-route-id="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-abstract-26"></i></span><span class="kt-menu-title">轉正式專案</span></a></div>
+                                                        }
+                                                        @if (item.RelatedProjectId.HasValue && canViewRelatedProject)
+                                                        {
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@item.RelatedProjectId.Value" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-arrow-right"></i></span><span class="kt-menu-title">查看正式專案</span></a></div>
+                                                        }
+                                                        @if (canDeleteBidMaster)
+                                                        {
+                                                            <div class="kt-menu-separator"></div>
+                                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Delete" asp-route-id="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除備標</span></a></div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="kt-card-footer flex flex-col md:flex-row items-center justify-between gap-4 py-4 px-7">
+            <form method="get" asp-area="Project" asp-controller="Projects" asp-action="Index" class="flex items-center gap-3 order-2 md:order-1">
+                <input type="hidden" name="key" value="@pageKey" /><input type="hidden" name="ProjectKindCode" value="BID" /><input type="hidden" name="Keyword" value="@keyword" /><input type="hidden" name="Year" value="@selectedYear" /><input type="hidden" name="ProjectStatusID" value="@selectedProjectStatusId" /><input type="hidden" name="ProjectStageCode" value="@selectedProjectStageCode" /><input type="hidden" name="IsActive" value="@selectedIsActive" /><input type="hidden" name="BidDate" value="@DateValue(filter.BidDate)" /><input type="hidden" name="BidDueDate" value="@DateValue(filter.BidDueDate)" /><input type="hidden" name="BidOpeningDate" value="@DateValue(filter.BidOpeningDate)" /><input type="hidden" name="AwardDate" value="@DateValue(filter.AwardDate)" /><input type="hidden" name="PageIndex" value="1" /><input type="hidden" name="SortField" value="@sortField" /><input type="hidden" name="SortDirection" value="@sortDirection" />
+                <span class="text-sm font-normal text-secondary-foreground">顯示</span>
+                <select name="PageSize" class="kt-select w-24" onchange="this.form.submit()">
+                    @foreach (var size in pageSizeOptions)
+                    {
+                        if (Model.PageSize == size)
+                        {
+                            <option value="@size" selected>@size</option>
+                        }
+                        else
+                        {
+                            <option value="@size">@size</option>
+                        }
+                    }
+                </select>
+                <span class="text-sm text-secondary-foreground">筆 / 頁</span>
+            </form>
+            <div class="flex items-center gap-4 order-1 md:order-2">
+                <span class="text-sm text-secondary-foreground">共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                <div class="kt-datatable-pagination">
+                    @if(pageIndex <= 1){<button type="button" class="kt-datatable-pagination-button disabled" disabled>←</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex - 1)'>←</a>}
+                    @for(var n = pageWindowStart; n <= pageWindowEnd; n++){if(n == pageIndex){<button type="button" class="kt-datatable-pagination-button active disabled" disabled>@n</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(n)'>@n</a>}}
+                    @if(pageIndex >= totalPages){<button type="button" class="kt-datatable-pagination-button disabled" disabled>→</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex + 1)'>→</a>}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="bid-agent-create-modal">
+    <div id="bid-agent-modal-content" class="kt-modal-content max-w-[980px] top-6 mx-auto flex flex-col min-h-0 overflow-hidden bg-white" style="width:min(980px,calc(100vw - 32px));max-width:980px;max-height:calc(100dvh - 48px);">
+        <div class="kt-modal-header shrink-0 bg-white">
+            <div class="flex flex-col gap-1">
+                <h3 class="kt-modal-title">新增備標 Agent</h3>
+                <span class="text-xs text-secondary-foreground">上傳報價授權單、招標文件、工程規範、數量表、圖片或 ZIP，由 DeepSeek 分析後預填新增備標資料。</span>
+            </div>
+            <button id="bid-agent-modal-close" type="button" class="kt-modal-close" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <form id="bid-agent-create-form" enctype="multipart/form-data" class="flex flex-col grow min-h-0 overflow-hidden">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-body kt-scrollable-y-auto px-5 py-5 pe-2 grid gap-5 grow min-h-0 overflow-y-auto overscroll-contain bg-white"
+                 data-kt-scrollable="true"
+                 data-kt-scrollable-max-height="auto"
+                 data-kt-scrollable-offset="180px">
+                <div id="bid-agent-upload-panel" class="grid gap-5">
+                    <div id="bid-agent-dropzone" class="rounded-xl border border-dashed border-input p-8 text-center cursor-pointer hover:border-primary transition-colors">
+                        <input id="bid-agent-files" name="files" type="file" multiple class="hidden" accept=".pdf,.docx,.odt,.ods,.xlsx,.xml,.txt,.csv,.tkn,.jpg,.jpeg,.png,.gif,.webp,.zip,.rar,.7z" />
+                        <div class="flex flex-col items-center gap-2">
+                            <i class="ki-filled ki-cloud-add text-3xl text-primary"></i>
+                            <div class="font-medium text-mono">拖拉多個檔案到這裡，或點擊選擇檔案</div>
+                            <div class="text-xs text-secondary-foreground">支援 PDF、DOCX、ODT、ODS、XLSX、XML、TXT、CSV、TKN、JPG、PNG、GIF、WEBP、ZIP、RAR、7Z；100 MB 以下一般上傳。超過 100 MB：Local 使用串流寫入本機暫存，Cloud 環境使用 Cloud Storage 直傳。單次原始檔案上限 5 GB，解壓後最多 10 GB／20,000 個檔案／5 層巢狀壓縮。</div>
+                        </div>
+                    </div>
+                    <div id="bid-agent-file-list" class="grid gap-2"></div>
+                    <label class="kt-label flex items-center gap-3 cursor-pointer">
+                        <input id="bid-agent-cost-analysis" name="generateCostAnalysis" type="checkbox" value="true" class="kt-checkbox" />
+                        <span class="text-sm font-medium text-mono">同步產生工程投標成本分析表</span>
+                    </label>
+                </div>
+
+                <div id="bid-agent-loading-panel" class="hidden py-6">
+                    <div class="flex flex-col items-center gap-5 text-center">
+                        <div class="kt-spinner kt-spinner-lg"></div>
+                        <div>
+                            <div class="font-semibold text-mono">Agent 正在分析備標資料...</div>
+                            <div id="bid-agent-stage" class="text-sm text-secondary-foreground mt-1">準備文件內容</div>
+                        </div>
+                        <div class="w-full max-w-md">
+                            <div class="h-2 rounded-full bg-muted overflow-hidden"><div id="bid-agent-progress" class="h-full bg-primary transition-all duration-500" style="width:10%"></div></div>
+                            <div class="flex justify-between mt-2 text-xs text-secondary-foreground">
+                                <span id="bid-agent-file-count">已選擇 0 個檔案</span>
+                                <span>執行時間：<span id="bid-agent-elapsed">00:00</span></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="bid-agent-result-panel" class="hidden grid gap-4">
+                    <div id="bid-agent-result-alert" class="kt-alert kt-alert-success">
+                        <div class="kt-alert-icon"><i class="ki-filled ki-check-circle"></i></div>
+                        <div class="kt-alert-content"><div class="font-semibold">分析完成</div><div class="text-sm">Agent 草稿已建立，下一步會套用到備標主檔並建立新版工程投標成本分析。</div></div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div class="rounded-lg border border-border p-3"><div class="text-secondary-foreground">總執行時間</div><div id="bid-agent-result-time" class="font-semibold text-mono mt-1">-</div></div>
+                        <div class="rounded-lg border border-border p-3"><div class="text-secondary-foreground">API 費用估算（含 Gemini）</div><div id="bid-agent-result-cost" class="font-semibold text-mono mt-1">-</div></div>
+                    </div>
+                    <div id="bid-agent-completeness-status"></div>
+                    <div id="bid-agent-extraction-diagnostics"></div>
+                    <div id="bid-agent-cost-status"></div>
+                </div>
+
+                <div id="bid-agent-error" class="hidden kt-alert kt-alert-destructive"><div class="kt-alert-icon"><i class="ki-filled ki-information"></i></div><div id="bid-agent-error-text" class="kt-alert-content"></div></div>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2.5 shrink-0 bg-white">
+                <button id="bid-agent-cancel" type="button" class="kt-btn kt-btn-outline">取消</button>
+                <button id="bid-agent-stop" type="button" class="kt-btn kt-btn-destructive hidden"><i class="ki-filled ki-cross-circle"></i>停止分析</button>
+                <button id="bid-agent-analyze" type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-technology-4"></i>開始分析</button>
+                <button id="bid-agent-open-create" type="button" class="kt-btn kt-btn-primary hidden">開啟新增備標</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(() => {
+    const form = document.getElementById('bid-agent-create-form');
+    if (!form || form.dataset.bound === 'true') return;
+    const modalContent = document.getElementById('bid-agent-modal-content');
+    form.dataset.bound = 'true';
+
+    const input = document.getElementById('bid-agent-files');
+    const zone = document.getElementById('bid-agent-dropzone');
+    const list = document.getElementById('bid-agent-file-list');
+    const uploadPanel = document.getElementById('bid-agent-upload-panel');
+    const loadingPanel = document.getElementById('bid-agent-loading-panel');
+    const resultPanel = document.getElementById('bid-agent-result-panel');
+    const errorBox = document.getElementById('bid-agent-error');
+    const errorText = document.getElementById('bid-agent-error-text');
+    const analyzeBtn = document.getElementById('bid-agent-analyze');
+    const openBtn = document.getElementById('bid-agent-open-create');
+    const cancelBtn = document.getElementById('bid-agent-cancel');
+    const stopBtn = document.getElementById('bid-agent-stop');
+    const modalCloseBtn = document.getElementById('bid-agent-modal-close');
+    const elapsed = document.getElementById('bid-agent-elapsed');
+    const progress = document.getElementById('bid-agent-progress');
+    const stage = document.getElementById('bid-agent-stage');
+    const count = document.getElementById('bid-agent-file-count');
+    let selectedFiles = [];
+    let workspaceId = null;
+    const reanalyzeProjectId = Number(new URLSearchParams(window.location.search).get('reanalyzeProjectId') || 0);
+    let timer = null;
+    let startedAt = 0;
+    let isRunning = false;
+    let userInterrupted = false;
+    let activeAbortController = null;
+    const activeXhrs = new Set();
+    let activeLargeSessionId = null;
+    let activeLargeMode = null;
+    let activeLargeObjectNames = [];
+    let isClosingModal = false;
+
+    const setModalMode = mode => {
+        if (!modalContent) return;
+        const compact = mode === 'upload' || mode === 'loading';
+        const width = compact ? 980 : 1240;
+        modalContent.style.width = `min(${width}px, calc(100vw - 3rem))`;
+        modalContent.style.maxWidth = `${width}px`;
+    };
+
+    const renderFiles = () => {
+        list.innerHTML = '';
+        selectedFiles.forEach((file, i) => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-3 rounded-lg border border-border px-3 py-2';
+            row.innerHTML = `<div class="min-w-0"><div class="text-sm font-medium text-mono truncate"></div><div class="text-xs text-secondary-foreground">${(file.size/1024/1024).toFixed(2)} MB</div></div><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="移除"><i class="ki-filled ki-cross"></i></button>`;
+            row.querySelector('.truncate').textContent = file.name;
+            row.querySelector('button').addEventListener('click', () => { selectedFiles.splice(i,1); renderFiles(); });
+            list.appendChild(row);
+        });
+    };
+    const addFiles = files => {
+        for (const file of files) {
+            if (!selectedFiles.some(x => x.name === file.name && x.size === file.size)) selectedFiles.push(file);
+        }
+        renderFiles();
+    };
+
+    setModalMode('upload');
+
+    zone.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => addFiles(input.files));
+    ['dragenter','dragover'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.add('border-primary'); }));
+    ['dragleave','drop'].forEach(ev => zone.addEventListener(ev, e => { e.preventDefault(); zone.classList.remove('border-primary'); }));
+    zone.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+
+    const formatElapsed = ms => {
+        const sec = Math.floor(ms/1000); const min = Math.floor(sec/60); const rem = sec%60;
+        return `${String(min).padStart(2,'0')}:${String(rem).padStart(2,'0')}`;
+    };
+    const showError = message => { errorText.textContent = message || '分析失敗。'; errorBox.classList.remove('hidden'); };
+    const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const formatBytes = bytes => {
+        const n = Number(bytes || 0);
+        if (!Number.isFinite(n) || n <= 0) return '0 B';
+        const units = ['B','KB','MB','GB','TB'];
+        const i = Math.min(Math.floor(Math.log(n) / Math.log(1024)), units.length - 1);
+        return `${(n / Math.pow(1024, i)).toFixed(i >= 2 ? 2 : 0)} ${units[i]}`;
+    };
+    const tokenValue = () => form.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+    const postJson = async (url, payload, signal = undefined) => {
+        const res = await fetch(url, {
+            method:'POST',
+            credentials:'same-origin',
+            headers:{'Content-Type':'application/json','RequestVerificationToken':tokenValue()},
+            body:JSON.stringify(payload),
+            signal
+        });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            const error = new Error(json.message || `HTTP ${res.status}`);
+            error.payload = json;
+            error.httpStatus = res.status;
+            throw error;
+        }
+        return json;
+    };
+    const uploadLargeFile = (preparedItem, mode, file, onProgress) => new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        activeXhrs.add(xhr);
+        if (mode === 'local-stream') {
+            xhr.open('POST', preparedItem.uploadUrl, true);
+            xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+            xhr.setRequestHeader('RequestVerificationToken', tokenValue());
+        } else {
+            xhr.open('PUT', preparedItem.signedUrl, true);
+            xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        }
+        xhr.upload.onprogress = ev => { if (ev.lengthComputable && onProgress) onProgress(ev.loaded / ev.total); };
+        xhr.onload = () => {
+            activeXhrs.delete(xhr);
+            xhr.status >= 200 && xhr.status < 300
+                ? resolve()
+                : reject(new Error(`${mode === 'local-stream' ? '本機串流' : 'Cloud Storage'} 上傳失敗（HTTP ${xhr.status}）`));
+        };
+        xhr.onerror = () => {
+            activeXhrs.delete(xhr);
+            reject(new Error(mode === 'local-stream'
+                ? '大型本機串流上傳失敗，請檢查本機磁碟空間與連線。'
+                : 'Cloud Storage 上傳失敗，請檢查 Bucket CORS 與網路連線。'));
+        };
+        xhr.onabort = () => {
+            activeXhrs.delete(xhr);
+            const error = new DOMException('使用者已中斷分析。', 'AbortError');
+            reject(error);
+        };
+        xhr.send(file);
+    });
+
+    const clearAgentUiState = () => {
+        workspaceId = null;
+        selectedFiles = [];
+        try { input.value = ''; } catch {}
+        const costAnalysisInput = document.getElementById('bid-agent-cost-analysis');
+        if (costAnalysisInput) costAnalysisInput.checked = false;
+        renderFiles();
+        resultPanel.classList.add('hidden');
+        uploadPanel.classList.remove('hidden');
+        loadingPanel.classList.add('hidden');
+        openBtn.classList.add('hidden');
+        analyzeBtn.classList.remove('hidden');
+        cancelBtn.classList.remove('hidden');
+        stopBtn?.classList.add('hidden');
+        document.getElementById('bid-agent-completeness-status').innerHTML = '';
+        document.getElementById('bid-agent-extraction-diagnostics').innerHTML = '';
+        document.getElementById('bid-agent-cost-status').innerHTML = '';
+        document.getElementById('bid-agent-result-time').textContent = '-';
+        document.getElementById('bid-agent-result-cost').textContent = '-';
+        errorBox.classList.add('hidden');
+        progress.style.width = '10%';
+        stage.textContent = '準備文件內容';
+        count.textContent = '已選擇 0 個檔案';
+        setModalMode('upload');
+    };
+
+    const cleanupServerState = async () => {
+        const payload = {
+            workspaceId: workspaceId || null,
+            sessionId: activeLargeSessionId || null,
+            mode: activeLargeMode || null,
+            objectNames: activeLargeObjectNames || []
+        };
+        if (!payload.workspaceId && !payload.sessionId) return;
+        try {
+            await postJson('@Url.Action("CancelWorkspace", "BidAgent", new { area = "Project" })', payload);
+        } catch (err) {
+            console.warn('Bid Agent cleanup failed', err);
+        } finally {
+            activeLargeSessionId = null;
+            activeLargeMode = null;
+            activeLargeObjectNames = [];
+        }
+    };
+
+    const cleanupAndReset = async () => {
+        activeAbortController?.abort();
+        activeXhrs.forEach(xhr => { try { xhr.abort(); } catch {} });
+        activeXhrs.clear();
+        await cleanupServerState();
+        clearInterval(timer);
+        timer = null;
+        isRunning = false;
+        activeAbortController = null;
+        userInterrupted = false;
+        clearAgentUiState();
+    };
+
+    const interruptAnalysis = () => {
+        if (!isRunning) return false;
+        userInterrupted = true;
+        stage.textContent = '正在中斷分析...';
+        progress.style.width = progress.style.width || '50%';
+        if (stopBtn) stopBtn.disabled = true;
+        activeAbortController?.abort();
+        activeXhrs.forEach(xhr => { try { xhr.abort(); } catch {} });
+        activeXhrs.clear();
+        return true;
+    };
+
+    const resetAfterInterrupt = () => {
+        clearInterval(timer);
+        timer = null;
+        isRunning = false;
+        activeAbortController = null;
+        loadingPanel.classList.add('hidden');
+        uploadPanel.classList.remove('hidden');
+        resultPanel.classList.add('hidden');
+        analyzeBtn.classList.remove('hidden');
+        cancelBtn.classList.remove('hidden');
+        stopBtn?.classList.add('hidden');
+        if (stopBtn) stopBtn.disabled = false;
+        openBtn.classList.add('hidden');
+        setModalMode('upload');
+        errorBox.classList.add('hidden');
+        progress.style.width = '10%';
+        stage.textContent = '準備文件內容';
+    };
+
+    stopBtn?.addEventListener('click', e => {
+        e.preventDefault();
+        interruptAnalysis();
+    });
+
+    const hideBidAgentModal = () => {
+        const modalEl = document.getElementById('bid-agent-create-modal');
+        if (!modalEl) return;
+        const modal = window.KTModal?.getInstance?.(modalEl) || (window.KTModal ? new KTModal(modalEl) : null);
+        modal?.hide();
+    };
+
+    const cancelAndCloseModal = async e => {
+        e?.preventDefault();
+        e?.stopImmediatePropagation();
+        if (isClosingModal) return;
+        isClosingModal = true;
+        cancelBtn.disabled = true;
+        if (modalCloseBtn) modalCloseBtn.disabled = true;
+        try {
+            if (isRunning) interruptAnalysis();
+            // 不論目前是否已有 READY Workspace，都執行同一套 cleanup；
+            // 前端結果、選檔、staging 與 Workspace JSON 必須在 Modal 關閉前清乾淨。
+            await cleanupAndReset();
+            hideBidAgentModal();
+        } finally {
+            cancelBtn.disabled = false;
+            if (modalCloseBtn) modalCloseBtn.disabled = false;
+            isClosingModal = false;
+        }
+    };
+
+    [cancelBtn, modalCloseBtn].forEach(btn => btn?.addEventListener('click', cancelAndCloseModal, true));
+
+
+    form.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (!selectedFiles.length) { showError('請至少選擇一個檔案。'); return; }
+        errorBox.classList.add('hidden'); resultPanel.classList.add('hidden'); uploadPanel.classList.add('hidden'); loadingPanel.classList.remove('hidden');
+        isRunning = true; userInterrupted = false; activeAbortController = new AbortController();
+        analyzeBtn.classList.add('hidden'); cancelBtn.classList.add('hidden'); stopBtn?.classList.remove('hidden'); openBtn.classList.add('hidden');
+        count.textContent = `已選擇 ${selectedFiles.length} 個檔案`;
+        startedAt = Date.now(); elapsed.textContent = '00:00'; progress.style.width='10%'; stage.textContent='準備文件內容';
+        timer = setInterval(() => {
+            const sec = Math.floor((Date.now()-startedAt)/1000);
+            elapsed.textContent = formatElapsed(Date.now()-startedAt);
+            if (sec > 2) { progress.style.width='35%'; stage.textContent='擷取文件與圖片內容'; }
+            if (sec > 8) { progress.style.width='65%'; stage.textContent='DeepSeek 分析備標資料'; }
+            if (sec > 20) { progress.style.width='85%'; stage.textContent='驗證必填欄位與缺欄補查'; }
+        }, 500);
+
+        try {
+            const totalBytes = selectedFiles.reduce((sum, f) => sum + Number(f.size || 0), 0);
+            const largeThreshold = 100 * 1024 * 1024;
+            const maxLarge = 5 * 1024 * 1024 * 1024;
+            if (totalBytes > maxLarge) throw new Error('單次大型標案原始檔案總量不可超過 5 GB。');
+
+            let json;
+            if (totalBytes > largeThreshold) {
+                stage.textContent='建立大型標案上傳工作';
+                progress.style.width='12%';
+                const prepared = await postJson('@Url.Action("PrepareLargeUpload", "BidAgent", new { area = "Project" })', {
+                    files:selectedFiles.map(f => ({name:f.name, contentType:f.type || 'application/octet-stream', size:f.size}))
+                }, activeAbortController.signal);
+                const items = prepared.uploads || [];
+                const uploadMode = String(prepared.mode || 'cloud-signed');
+                activeLargeSessionId = prepared.sessionId || null;
+                activeLargeMode = uploadMode;
+                activeLargeObjectNames = items.map(x => x.objectName).filter(Boolean);
+                if (items.length !== selectedFiles.length) throw new Error('大型上傳工作建立失敗：檔案數量不一致。');
+                for (let i = 0; i < selectedFiles.length; i++) {
+                    const file = selectedFiles[i];
+                    stage.textContent = uploadMode === 'local-stream'
+                        ? `串流寫入本機暫存：${file.name}（${i+1}/${selectedFiles.length}）`
+                        : `直傳 Cloud Storage：${file.name}（${i+1}/${selectedFiles.length}）`;
+                    await uploadLargeFile(items[i], uploadMode, file, ratio => {
+                        const overall = (i + ratio) / selectedFiles.length;
+                        progress.style.width = `${12 + Math.round(overall * 38)}%`;
+                    });
+                }
+                stage.textContent='大型檔案上傳完成，開始解壓與分析';
+                progress.style.width='52%';
+                json = await postJson('@Url.Action("AnalyzeLarge", "BidAgent", new { area = "Project" })', {
+                    sessionId:prepared.sessionId,
+                    mode:uploadMode,
+                    generateCostAnalysis:document.getElementById('bid-agent-cost-analysis').checked,
+                    files:items.map(x => ({originalName:x.originalName, objectName:x.objectName, contentType:x.contentType, size:x.size}))
+                }, activeAbortController.signal);
+            } else {
+                const data = new FormData();
+                selectedFiles.forEach(f => data.append('files', f, f.name));
+                data.append('generateCostAnalysis', document.getElementById('bid-agent-cost-analysis').checked ? 'true' : 'false');
+                const token = form.querySelector('input[name="__RequestVerificationToken"]');
+                if (token) data.append('__RequestVerificationToken', token.value);
+                const res = await fetch('@Url.Action("Analyze", "BidAgent", new { area = "Project" })', { method:'POST', body:data, credentials:'same-origin', signal:activeAbortController.signal });
+                json = await res.json().catch(() => ({}));
+                if (!res.ok) {
+                    const error = new Error(json.message || `分析失敗（HTTP ${res.status}）`);
+                    error.payload = json;
+                    error.httpStatus = res.status;
+                    throw error;
+                }
+            }
+            if (!json.success) throw new Error(json.message || '分析失敗。');
+            activeLargeSessionId = null;
+            activeLargeMode = null;
+            activeLargeObjectNames = [];
+            workspaceId = json.workspaceId;
+            isRunning = false; activeAbortController = null;
+            clearInterval(timer); progress.style.width='100%'; stage.textContent='分析完成';
+            loadingPanel.classList.add('hidden'); resultPanel.classList.remove('hidden'); openBtn.classList.remove('hidden'); cancelBtn.classList.remove('hidden'); stopBtn?.classList.add('hidden');
+            setModalMode('result');
+            const resultAlert = document.getElementById('bid-agent-result-alert');
+            if (resultAlert) {
+                resultAlert.className = 'kt-alert kt-alert-success';
+                resultAlert.innerHTML = '<div class="kt-alert-icon"><i class="ki-filled ki-check-circle"></i></div><div class="kt-alert-content"><div class="font-semibold">分析完成</div><div class="text-sm">Agent 草稿已建立，下一步會套用到備標主檔並建立新版工程投標成本分析。</div></div>';
+            }
+            document.getElementById('bid-agent-result-time').textContent = formatElapsed(json.durationMilliseconds || (Date.now()-startedAt));
+            const deepSeekTwdCost = json.estimatedTwdCost == null ? null : Number(json.estimatedTwdCost);
+            const geminiTwdCost = json.geminiValidation?.estimatedTwdCost == null ? null : Number(json.geminiValidation.estimatedTwdCost);
+            const totalApiTwdCost = (deepSeekTwdCost ?? 0) + (geminiTwdCost ?? 0);
+            document.getElementById('bid-agent-result-cost').textContent = (deepSeekTwdCost == null && geminiTwdCost == null)
+                ? '無法估算'
+                : `總計約 NT$ ${totalApiTwdCost.toFixed(2)}（DeepSeek ${deepSeekTwdCost == null ? '-' : `NT$ ${deepSeekTwdCost.toFixed(2)}`}｜Gemini ${geminiTwdCost == null ? '-' : `NT$ ${geminiTwdCost.toFixed(2)}`}）`;
+            const completenessStatus = document.getElementById('bid-agent-completeness-status');
+            const missingBidFields = (json.missingBidFields || []).map(x => `<li>${String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</li>`).join('');
+            const extractionScore = Number(json.extractionCompletenessScore ?? json.completenessScore ?? 0);
+            const businessScore = Number(json.businessReadinessScore ?? 0);
+            const completed = Number(json.completedRequiredFieldCount || 0);
+            const required = Number(json.requiredFieldCount || 0);
+            const applicableCompleted = Number(json.completedApplicableFieldCount || 0);
+            const applicable = Number(json.applicableFieldCount || 0);
+            const retryCount = Number(json.retryCount || 0);
+            const caseTypeName = String(json.caseTypeName || '其他');
+            const completenessClass = businessScore >= 90 ? 'kt-alert-success' : (businessScore >= 60 ? 'kt-alert-warning' : 'kt-alert-destructive');
+            completenessStatus.innerHTML = `<div class="kt-alert ${completenessClass}"><div class="kt-alert-content"><div class="font-medium">案件類型：${caseTypeName}</div><div class="text-sm mt-1">資料擷取完整度 ${extractionScore}%（${applicableCompleted}/${applicable}）｜業務可用度 ${businessScore}%（${completed}/${required}）</div><div class="text-sm mt-1">必查欄位會依案件類型動態調整；系統已執行 ${retryCount} 次缺欄補查。文件沒有的資料維持空白，不會臆測。</div>${missingBidFields ? `<div class="text-sm mt-2">目前流程仍需要：</div><ul class="list-disc ps-5 mt-1 text-sm">${missingBidFields}</ul>` : ''}</div></div>`;
+            const diagnostics = document.getElementById('bid-agent-extraction-diagnostics');
+            const manifest = Array.isArray(json.fileManifest) ? json.fileManifest : [];
+            const warnings = Array.isArray(json.extractionWarnings) ? json.extractionWarnings : [];
+            const originalBytes = Number(json.originalUploadBytes || 0);
+            const expandedBytes = Number(json.expandedBytes || 0);
+            const manifestFileCount = Number(json.manifestFileCount || 0);
+            const supportedFileCount = Number(json.supportedFileCount || 0);
+            const parsedFileCount = Number(json.parsedFileCount || 0);
+            const skippedFileCount = Number(json.skippedFileCount || 0);
+            const failedFileCount = Number(json.failedFileCount || 0);
+            const archiveFileCount = Number(json.archiveFileCount || 0);
+            const archiveOpenedCount = Number(json.archiveOpenedCount || 0);
+            const nestedArchiveCount = Number(json.nestedArchiveCount || 0);
+            const imageFileCount = Number(json.imageFileCount || 0);
+            const visionPageCount = Number(json.visionPageCount || 0);
+            const extractedChars = Number(json.extractedTextCharacters || 0);
+            const agentChars = Number(json.agentTextCharacters || 0);
+            const truncated = Boolean(json.agentTextTruncated);
+            const agentRoundCount = Number(json.agentRoundCount || 1);
+            const agentProcessingCompleted = Boolean(json.agentProcessingCompleted);
+            const retrievalTotalChunks = Number(json.retrievalTotalChunks || 0);
+            const retrievalSelectedChunks = Number(json.retrievalSelectedChunks || 0);
+            const retrievalChars = Number(json.retrievalCharacters || 0);
+            const retrievalCompleted = Boolean(json.retrievalCompleted);
+            const manifestRows = manifest.map(item => `<tr><td class="px-3 py-2 align-top break-all">${escapeHtml(item.path)}</td><td class="px-3 py-2 whitespace-nowrap">${escapeHtml(item.extension)}</td><td class="px-3 py-2 whitespace-nowrap text-end">${formatBytes(item.sizeBytes)}</td><td class="px-3 py-2 whitespace-nowrap">${escapeHtml(item.status)}</td><td class="px-3 py-2 whitespace-nowrap text-end">${Number(item.extractedCharacters || 0).toLocaleString()}</td><td class="px-3 py-2 align-top">${escapeHtml(item.note || '')}</td></tr>`).join('');
+            const warningItems = warnings.map(x => `<li>${escapeHtml(x)}</li>`).join('');
+            diagnostics.innerHTML = `<div class="kt-accordion" data-kt-accordion="true" id="bid-agent-extraction-accordion"><div class="kt-accordion-item border border-border rounded-lg overflow-hidden bg-white" data-kt-accordion-item="true" aria-expanded="false"><button type="button" class="kt-accordion-toggle w-full flex items-center justify-between gap-3 px-4 py-3 text-start bg-white" data-kt-accordion-toggle="true" aria-controls="bid-agent-extraction-accordion-content"><span><span class="font-medium">File Manifest / Extraction Diagnostics</span><span class="block text-xs text-secondary-foreground mt-1">發現 ${manifestFileCount.toLocaleString()} 個檔案｜成功解析 ${parsedFileCount.toLocaleString()}｜跳過 ${skippedFileCount.toLocaleString()}｜失敗 ${failedFileCount.toLocaleString()}</span></span><i class="ki-filled ki-down text-sm text-secondary-foreground transition-transform"></i></button><div id="bid-agent-extraction-accordion-content" class="kt-accordion-content hidden bg-white" data-kt-accordion-content="true"><div class="kt-accordion-wrapper"><div class="p-4 grid gap-4 border-t border-border bg-white"><div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm"><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">原始上傳</div><div class="font-semibold mt-1">${formatBytes(originalBytes)}</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">解壓後可分析容量</div><div class="font-semibold mt-1">${formatBytes(expandedBytes)}</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">支援格式</div><div class="font-semibold mt-1">${supportedFileCount.toLocaleString()} 個</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">壓縮檔</div><div class="font-semibold mt-1">${archiveOpenedCount}/${archiveFileCount} 成功｜巢狀 ${nestedArchiveCount}</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">成功解析</div><div class="font-semibold mt-1">${parsedFileCount.toLocaleString()} 個</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">圖片 / Vision</div><div class="font-semibold mt-1">${imageFileCount.toLocaleString()} 檔｜${visionPageCount.toLocaleString()} 頁</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">抽取文字</div><div class="font-semibold mt-1">${extractedChars.toLocaleString()} 字元</div></div><div class="rounded-lg border border-border p-3 bg-white"><div class="text-secondary-foreground">RAG Retrieval</div><div class="font-semibold mt-1">${retrievalChars.toLocaleString()} 字元｜${retrievalSelectedChunks.toLocaleString()}/${retrievalTotalChunks.toLocaleString()} Chunks${retrievalCompleted ? '（完成）' : ''}</div></div></div>${truncated ? `<div class="kt-alert ${agentProcessingCompleted ? 'kt-alert-success' : 'kt-alert-warning'}"><div class="kt-alert-content text-sm">完整文件已保留於 Extraction Index；主 Agent 僅使用 Retrieval 命中的 ${retrievalSelectedChunks.toLocaleString()} 個高相關 Chunk（${retrievalChars.toLocaleString()} 字元），未將所有抽取文字逐輪送入模型。</div></div>` : ''}${warningItems ? `<div><div class="font-medium mb-2">解析警告</div><ul class="list-disc ps-5 text-sm">${warningItems}</ul></div>` : ''}<div><div class="font-medium mb-2">File Manifest${manifestFileCount > manifest.length ? `（顯示前 ${manifest.length} / ${manifestFileCount} 筆）` : ''}</div><div class="overflow-auto max-h-[360px] border border-border rounded-lg bg-white"><table class="w-full min-w-[860px] text-xs"><thead class="sticky top-0 bg-white"><tr><th class="px-3 py-2 text-start">來源路徑</th><th class="px-3 py-2 text-start">格式</th><th class="px-3 py-2 text-end">大小</th><th class="px-3 py-2 text-start">狀態</th><th class="px-3 py-2 text-end">字元</th><th class="px-3 py-2 text-start">備註</th></tr></thead><tbody>${manifestRows || '<tr><td colspan="6" class="px-3 py-4 text-center text-secondary-foreground">沒有 Manifest 資料</td></tr>'}</tbody></table></div></div></div></div></div></div></div>`;
+            if (window.KTAccordion) {
+                const accordionElement = document.getElementById('bid-agent-extraction-accordion');
+                if (accordionElement) window.KTAccordion.getOrCreateInstance(accordionElement);
+            }
+            const status = document.getElementById('bid-agent-cost-status');
+            if (json.generateCostAnalysis) {
+                if (json.canGenerateCostAnalysis) {
+                    const readiness = String(json.costAnalysisReadiness || 'DRAFTABLE').toUpperCase();
+                    const missing = (json.missingInformation || []).map(x => `<li>${String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</li>`).join('');
+                    const detail = readiness === 'COMPLETE'
+                        ? '成本資料完整度 COMPLETE，工程投標成本分析表草稿已產生，待備標人工確認並儲存後正式建立 V01 草稿。'
+                        : '成本資料完整度 DRAFTABLE，已建立成本分析骨架；未知單價／成本保留待詢價或待確認，備標儲存後同步建立 V01 Agent 初始草稿。';
+                    status.innerHTML = `<div class="kt-alert kt-alert-success"><div class="kt-alert-content"><div>${detail}</div>${missing ? `<ul class="list-disc ps-5 mt-2 text-sm">${missing}</ul>` : ''}</div></div>`;
+                }
+                else {
+                    const missing = (json.missingInformation || []).map(x => `<li>${String(x).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</li>`).join('');
+                    status.innerHTML = `<div class="kt-alert kt-alert-warning"><div class="kt-alert-content"><div class="font-medium">資料完整度 INSUFFICIENT，無法產生成本分析表。</div>${missing ? `<ul class="list-disc ps-5 mt-2 text-sm">${missing}</ul>` : ''}</div></div>`;
+                }
+                const systemValidation = json.costAnalysisValidation || null;
+                const geminiValidation = json.geminiValidation || null;
+                if (systemValidation) {
+                    const systemWarnings = (systemValidation.warnings || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                    const systemClass = Number(systemValidation.unmappedBoqItemCount || 0) === 0 && Number(systemValidation.duplicateCostItemCount || 0) === 0 && Number(systemValidation.duplicateBoqMappingCount || 0) === 0 && Number(systemValidation.quantityMismatchCount || 0) === 0 ? 'kt-alert-success' : 'kt-alert-warning';
+                    status.innerHTML += `<div class="kt-alert ${systemClass} mt-3"><div class="kt-alert-content"><div class="font-medium">系統資料驗算</div><div class="text-sm mt-1">工程成本分類 ${Number(systemValidation.costCategoryCount || 0).toLocaleString()} 類｜成本明細 ${Number(systemValidation.costItemCount || 0).toLocaleString()}｜應分類 BOQ ${Number(systemValidation.eligibleBoqItemCount || 0).toLocaleString()}｜已納入 ${Number(systemValidation.mappedBoqItemCount || 0).toLocaleString()}｜未分類 ${Number(systemValidation.unmappedBoqItemCount || 0).toLocaleString()}｜涵蓋率 ${Number(systemValidation.coveragePercent || 0).toFixed(2)}%</div><div class="text-xs text-secondary-foreground mt-1">成本分類用於備標成本分析，不代表採購包或分包策略；分包於得標後專案預算／採購規劃階段處理。</div><div class="text-sm mt-1">重複成本項目 ${Number(systemValidation.duplicateCostItemCount || 0)}｜BOQ 重複 Mapping ${Number(systemValidation.duplicateBoqMappingCount || 0)}｜數量不一致 ${Number(systemValidation.quantityMismatchCount || 0)}</div>${systemWarnings ? `<ul class="list-disc ps-5 mt-2 text-sm">${systemWarnings}</ul>` : ''}</div></div>`;
+                }
+                if (geminiValidation && geminiValidation.enabled) {
+                    const geminiWarnings = (geminiValidation.warnings || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                    const geminiRecommendations = (geminiValidation.recommendations || []).map(x => `<li>${escapeHtml(x)}</li>`).join('');
+                    const geminiClass = geminiValidation.success ? (String(geminiValidation.riskLevel || '').toUpperCase() === 'HIGH' ? 'kt-alert-warning' : 'kt-alert-success') : 'kt-alert-warning';
+                    const usdCostText = geminiValidation.estimatedUsdCost == null ? '' : `｜US$ ${Number(geminiValidation.estimatedUsdCost).toFixed(4)}`;
+                    const twdCostText = geminiValidation.estimatedTwdCost == null ? '' : `｜約 NT$ ${Number(geminiValidation.estimatedTwdCost).toFixed(2)}`;
+                    const thinkingText = Number(geminiValidation.thinkingTokens || 0) > 0 ? `｜Thinking ${Number(geminiValidation.thinkingTokens).toLocaleString()}` : '';
+                    status.innerHTML += `<div class="kt-alert ${geminiClass} mt-3"><div class="kt-alert-content"><div class="font-medium">Gemini 交叉驗算 ${geminiValidation.success ? '完成' : '未完成'}</div><div class="text-sm mt-1">${geminiValidation.success ? `風險 ${escapeHtml(geminiValidation.riskLevel || '-')}｜${escapeHtml(geminiValidation.summary || '')}` : escapeHtml(geminiValidation.errorMessage || 'Gemini 驗算未完成，不影響主分析結果。')}</div><div class="text-xs text-secondary-foreground mt-1">${escapeHtml(geminiValidation.model || '')}｜Input ${Number(geminiValidation.inputTokens || 0).toLocaleString()}｜Output ${Number(geminiValidation.outputTokens || 0).toLocaleString()}${thinkingText}${usdCostText}${twdCostText}</div>${geminiWarnings ? `<div class="text-sm mt-2 font-medium">警告</div><ul class="list-disc ps-5 mt-1 text-sm">${geminiWarnings}</ul>` : ''}${geminiRecommendations ? `<div class="text-sm mt-2 font-medium">建議</div><ul class="list-disc ps-5 mt-1 text-sm">${geminiRecommendations}</ul>` : ''}</div></div>`;
+                }
+            } else status.innerHTML = '';
+        } catch (err) {
+            if (userInterrupted || err?.name === 'AbortError') {
+                await cleanupServerState();
+                resetAfterInterrupt();
+                userInterrupted = false;
+                return;
+            }
+            isRunning = false; activeAbortController = null; stopBtn?.classList.add('hidden');
+            clearInterval(timer);
+            loadingPanel.classList.add('hidden');
+            const payload = err?.payload || {};
+            const hasDiagnostics = payload && (payload.errorCode || payload.errorStage || payload.manifestFileCount || payload.retrievalTotalChunks);
+            if (hasDiagnostics) {
+                uploadPanel.classList.add('hidden');
+                resultPanel.classList.remove('hidden');
+                analyzeBtn.classList.remove('hidden');
+                cancelBtn.classList.remove('hidden');
+                openBtn.classList.add('hidden');
+                setModalMode('result');
+                const resultAlert = document.getElementById('bid-agent-result-alert');
+                if (resultAlert) {
+                    resultAlert.className = 'kt-alert kt-alert-destructive';
+                    resultAlert.innerHTML = `<div class="kt-alert-icon"><i class="ki-filled ki-information"></i></div><div class="kt-alert-content"><div class="font-semibold">Agent 執行失敗</div><div class="text-sm mt-1">${escapeHtml(err.message || '分析失敗。')}</div></div>`;
+                }
+                document.getElementById('bid-agent-result-time').textContent = formatElapsed(Number(payload.durationMilliseconds || (Date.now()-startedAt)));
+                document.getElementById('bid-agent-result-cost').textContent = payload.estimatedTwdCost == null ? '失敗前未完成估算' : `約 NT$ ${Number(payload.estimatedTwdCost).toFixed(2)}`;
+                document.getElementById('bid-agent-completeness-status').innerHTML = `<div class="kt-card"><div class="kt-card-content p-4 text-sm grid gap-2"><div><span class="text-secondary-foreground">錯誤代碼：</span><span class="font-medium text-mono">${escapeHtml(payload.errorCode || 'AGENT_EXECUTION_FAILED')}</span></div><div><span class="text-secondary-foreground">執行階段：</span><span class="font-medium">${escapeHtml(payload.errorStage || '-')}</span></div><div><span class="text-secondary-foreground">HTTP：</span>${escapeHtml(payload.httpStatusCode ?? err.httpStatus ?? '-')}　<span class="text-secondary-foreground">Request ID：</span>${escapeHtml(payload.requestId || '-')}</div><div><span class="text-secondary-foreground">Finish Reason：</span>${escapeHtml(payload.finishReason || '-')}</div></div></div>`;
+                const manifest = Array.isArray(payload.fileManifest) ? payload.fileManifest : [];
+                const manifestRows = manifest.map(item => `<tr><td class="px-3 py-2 align-top break-all">${escapeHtml(item.path)}</td><td class="px-3 py-2 whitespace-nowrap">${escapeHtml(item.extension)}</td><td class="px-3 py-2 whitespace-nowrap text-end">${formatBytes(item.sizeBytes)}</td><td class="px-3 py-2 whitespace-nowrap">${escapeHtml(item.status)}</td><td class="px-3 py-2 whitespace-nowrap text-end">${Number(item.extractedCharacters || 0).toLocaleString()}</td><td class="px-3 py-2 align-top">${escapeHtml(item.note || '')}</td></tr>`).join('');
+                const diag = document.getElementById('bid-agent-extraction-diagnostics');
+                diag.innerHTML = `<div class="grid gap-3"><div class="kt-accordion" data-kt-accordion="true" id="bid-agent-error-diagnostics-accordion"><div class="kt-accordion-item border border-border rounded-lg overflow-hidden bg-white" data-kt-accordion-item="true" aria-expanded="true"><button type="button" class="kt-accordion-toggle w-full flex items-center justify-between gap-3 px-4 py-3 text-start bg-white" data-kt-accordion-toggle="true"><span><span class="font-medium">Agent Error Diagnostics</span><span class="block text-xs text-secondary-foreground mt-1">${escapeHtml(payload.errorCode || 'AGENT_EXECUTION_FAILED')}｜${escapeHtml(payload.errorStage || '-')}</span></span><i class="ki-filled ki-down text-sm"></i></button><div class="kt-accordion-content bg-white" data-kt-accordion-content="true"><div class="kt-accordion-wrapper"><div class="p-4 border-t border-border grid gap-3 text-sm"><div class="grid grid-cols-2 md:grid-cols-4 gap-3"><div class="rounded-lg border p-3"><div class="text-secondary-foreground">原始上傳</div><div class="font-semibold">${formatBytes(payload.originalUploadBytes)}</div></div><div class="rounded-lg border p-3"><div class="text-secondary-foreground">解壓後容量</div><div class="font-semibold">${formatBytes(payload.expandedBytes)}</div></div><div class="rounded-lg border p-3"><div class="text-secondary-foreground">抽取文字</div><div class="font-semibold">${Number(payload.extractedTextCharacters || 0).toLocaleString()} 字元</div></div><div class="rounded-lg border p-3"><div class="text-secondary-foreground">Retrieval</div><div class="font-semibold">${Number(payload.retrievalCharacters || 0).toLocaleString()} 字元｜${Number(payload.retrievalSelectedChunks || 0)}/${Number(payload.retrievalTotalChunks || 0)} Chunks</div></div></div><div><div class="font-medium mb-1">Diagnostic Preview</div><pre class="whitespace-pre-wrap break-words rounded-lg bg-muted p-3 max-h-[220px] overflow-auto text-xs">${escapeHtml(payload.diagnosticPreview || err.message || '')}</pre></div></div></div></div></div></div><div class="kt-accordion" data-kt-accordion="true" id="bid-agent-failure-manifest-accordion"><div class="kt-accordion-item border border-border rounded-lg overflow-hidden bg-white" data-kt-accordion-item="true" aria-expanded="false"><button type="button" class="kt-accordion-toggle w-full flex items-center justify-between gap-3 px-4 py-3 text-start bg-white" data-kt-accordion-toggle="true"><span><span class="font-medium">File Manifest / Extraction Diagnostics</span><span class="block text-xs text-secondary-foreground mt-1">發現 ${Number(payload.manifestFileCount || 0).toLocaleString()}｜成功解析 ${Number(payload.parsedFileCount || 0).toLocaleString()}｜跳過 ${Number(payload.skippedFileCount || 0).toLocaleString()}｜失敗 ${Number(payload.failedFileCount || 0).toLocaleString()}</span></span><i class="ki-filled ki-down text-sm"></i></button><div class="kt-accordion-content hidden bg-white" data-kt-accordion-content="true"><div class="kt-accordion-wrapper"><div class="p-4 border-t border-border"><div class="overflow-auto max-h-[360px] border rounded-lg"><table class="w-full min-w-[860px] text-xs"><thead class="sticky top-0 bg-white"><tr><th class="px-3 py-2 text-start">來源路徑</th><th class="px-3 py-2">格式</th><th class="px-3 py-2 text-end">大小</th><th class="px-3 py-2">狀態</th><th class="px-3 py-2 text-end">字元</th><th class="px-3 py-2">備註</th></tr></thead><tbody>${manifestRows || '<tr><td colspan="6" class="px-3 py-4 text-center">沒有 Manifest 資料</td></tr>'}</tbody></table></div></div></div></div></div></div></div>`;
+                document.getElementById('bid-agent-cost-status').innerHTML = '<div class="text-sm text-secondary-foreground">本次失敗結果未建立 Workspace，也不會寫入備標資料。修正後可直接重新執行分析。</div>';
+                if (window.KTAccordion) {
+                    ['bid-agent-error-diagnostics-accordion','bid-agent-failure-manifest-accordion'].forEach(id => { const el=document.getElementById(id); if(el) window.KTAccordion.getOrCreateInstance(el); });
+                }
+                errorBox.classList.add('hidden');
+            } else {
+                uploadPanel.classList.remove('hidden');
+                resultPanel.classList.add('hidden');
+                analyzeBtn.classList.remove('hidden');
+                cancelBtn.classList.remove('hidden');
+                setModalMode('upload');
+                showError(err.message);
+            }
+        }
+    });
+
+    openBtn.addEventListener('click', async () => {
+        if (!workspaceId) return;
+        if (reanalyzeProjectId > 0) {
+            const token = form.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+            const fd = new FormData();
+            fd.append('bidAgentWorkspaceId', workspaceId);
+            fd.append('projectId', String(reanalyzeProjectId));
+            fd.append('__RequestVerificationToken', token);
+            openBtn.disabled = true;
+            try {
+                const res = await fetch('@Url.Action("ApplyBidAgentReanalysis", "Projects", new { area = "Project" })', { method:'POST', body:fd, credentials:'same-origin' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.success) throw new Error(data.message || '重新分析套用失敗。');
+                window.location.href = data.redirectUrl;
+            } catch (err) { showError(err.message || '重新分析套用失敗。'); openBtn.disabled = false; }
+            return;
+        }
+        window.location.href = '@Url.Action("CreateBid", "Projects", new { area = "Project" })' + '?bidAgentWorkspaceId=' + encodeURIComponent(workspaceId);
+    });
+})();
+</script>

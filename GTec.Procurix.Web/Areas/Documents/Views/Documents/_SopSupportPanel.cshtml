@@ -1,0 +1,40 @@
+@model InternalDocumentDto
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@inject IInternalDocumentAccessService DocumentAccess
+@using System.Security.Claims
+@{
+    var items=ViewBag.SopSupportDocuments as IReadOnlyList<InternalDocumentListItemDto> ?? Array.Empty<InternalDocumentListItemDto>();
+    var scope=InternalDocumentManagementScope.FromPrincipal(User);
+    var canCreate=(await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Create")).Succeeded && scope.CanManageRoot(InternalDocumentConstants.SopSupport);
+    var canEdit=(await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Edit")).Succeeded;
+    var canHistory=(await AuthorizationService.AuthorizeAsync(User, null, "Documents.Versions.View")).Succeeded;
+    var canDownload=(await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Download")).Succeeded;
+}
+@if (Model.DocumentType == InternalDocumentConstants.Sop)
+{
+<section class="kt-card mt-5">
+    <div class="kt-card-header"><h3 class="kt-card-title">@SharedText["Documents.Type.SOP_SUPPORT"]</h3>
+    @if (canCreate && Model.IsActive && (Model.Status == "Draft" || Model.Status == "Published")) {
+        <a class="kt-btn kt-btn-primary" asp-area="Documents" asp-controller="Documents" asp-action="Create" asp-route-documentType="SOP_SUPPORT" asp-route-parentInternalDocumentId="@Model.Id">@SharedText["Documents.SopSupport.Add"]</a>
+    }</div>
+    <div class="kt-card-content overflow-x-auto"><table class="kt-table"><thead><tr>
+        <th>@SharedText["Documents.SopSupport.Document"]</th><th>@SharedText["Documents.SopSupport.Type"]</th><th>@SharedText["Documents.SopSupport.Current"]</th><th>@SharedText["Documents.SopSupport.Applicable"]</th><th>@SharedText["Documents.SopSupport.Status"]</th><th>@SharedText["Documents.SopSupport.PublishDate"]</th><th>@SharedText["Documents.SopSupport.Sort"]</th><th>@SharedText["Documents.SopSupport.Actions"]</th>
+    </tr></thead><tbody>
+    @foreach (var item in items) {
+        var downloadAllowed=canDownload && await DocumentAccess.CanDownloadAsync(item.Id, User.FindFirstValue(ClaimTypes.NameIdentifier));
+        <tr><td>@item.DocumentCode @item.DocumentName</td><td>@item.SupportTypeName</td><td>@item.CurrentVersionNo</td><td>@item.ApplicableParentVersionNo
+            @if (item.NeedsParentVersionReview) { <span class="kt-badge kt-badge-warning">@SharedText["Documents.SopSupport.NeedsReview"]</span> }</td>
+            <td>@SharedText["Documents.SopSupport.Status." + item.Status]</td><td>@item.CurrentPublishDate?.ToString("yyyy/MM/dd")</td>
+            <td>@if (canEdit && scope.CanManage(item.DocumentType,item.CategoryCode)) {
+                <form method="post" asp-area="Documents" asp-controller="Documents" asp-action="SetSupportSortOrder" asp-route-id="@item.Id" class="flex gap-2">@Html.AntiForgeryToken()<input name="sortOrder" type="number" value="@item.SortOrder" class="kt-input w-20" /><button class="kt-btn kt-btn-sm kt-btn-outline">@SharedText["Documents.SopSupport.Sort"]</button></form>
+            } else { @item.SortOrder }</td>
+            <td><a class="text-primary" asp-area="Documents" asp-controller="Documents" asp-action="Details" asp-route-id="@item.Id">@SharedText["Documents.SopSupport.View"]</a>
+            @if (canHistory) { <a class="text-primary" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@item.Id">@SharedText["Documents.SopSupport.History"]</a> }
+            @if (downloadAllowed && item.CurrentFileMasterId.HasValue) {
+                <a class="text-primary" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id">@SharedText["Documents.SopSupport.Download"]</a>
+                <a class="text-primary" asp-area="Pwa" asp-controller="Attachments" asp-action="Preview" asp-route-id="@item.CurrentFileMasterId">@SharedText["Documents.SopSupport.Preview"]</a>
+            }</td></tr>
+    }
+    </tbody></table></div>
+</section>
+}

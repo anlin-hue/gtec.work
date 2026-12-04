@@ -1,0 +1,15 @@
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment TestingEnvironment
+@inject Microsoft.Extensions.Localization.IStringLocalizer<GTec.Procurix.Web.SharedResource> TestingText
+@{
+    var action = ViewContext.ActionDescriptor as Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor;
+    var isTesting = action != null && GTec.Procurix.Web.Infrastructure.ProductionTestingGuardFilter.IsTestingAction(action);
+}
+@if (GTec.Procurix.Web.Infrastructure.SystemCompleteTestEnvironment.IsProduction(TestingEnvironment) && User.Identity?.IsAuthenticated == true)
+{
+    @if (isTesting && User.IsInRole("SYSTEM_ADMINISTRATOR"))
+    {
+        <div class="kt-alert kt-alert-warning mb-5"><i class="ki-filled ki-information-2"></i><span>@TestingText["Testing.Production.Warning"]</span></div>
+    }
+    <script id="gtec-production-testing" type="application/json">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(new { confirmation = TestingText["Testing.Production.Confirmation"].Value }))</script>
+    <script src="~/js/production-testing-confirmation.js" asp-append-version="true"></script>
+}

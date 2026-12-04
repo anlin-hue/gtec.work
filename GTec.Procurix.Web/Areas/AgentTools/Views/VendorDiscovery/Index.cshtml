@@ -1,0 +1,680 @@
+﻿@using System.Globalization
+@using GTec.Procurix.Web.Areas.AgentTools.Models
+@model VendorDiscoveryIndexViewModel
+@{
+    ViewData["Title"] = "供應商探索";
+    ViewData["VendorDiscoveryTab"] = "INDEX";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var search = ViewBag.Search as string ?? string.Empty;
+    var createdBy = ViewBag.CreatedBy as string ?? string.Empty;
+    var level = ViewBag.Level as string ?? string.Empty;
+    var createdDateFrom = ViewBag.CreatedDateFrom as DateTime?;
+    var createdDateTo = ViewBag.CreatedDateTo as DateTime?;
+    var sortField = ViewBag.SortField as string ?? "CreatedAt";
+    var sortDirection = ViewBag.SortDirection as string ?? "desc";
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(Model.Filter.SearchNo) || Model.Filter.ProjectId.HasValue || !string.IsNullOrWhiteSpace(Model.Filter.Status) || !string.IsNullOrWhiteSpace(level)
+        || !string.IsNullOrWhiteSpace(createdBy) || createdDateFrom.HasValue || createdDateTo.HasValue;
+    var selectedProjectText = ViewBag.SelectedProjectText as string ?? string.Empty;
+    var showProjectPicker = string.Equals(level, "project", StringComparison.OrdinalIgnoreCase) || Model.Filter.ProjectId.HasValue;
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    string Status(string value) => value switch { "Draft" => "草稿", "Analyzing" => "執行中", "Completed" => "成功", "Failed" => "失敗", "Cancelled" => "已取消", _ => value };
+    string StatusClass(string value) => value switch { "Completed" => "kt-badge-success", "Analyzing" => "kt-badge-primary", "Failed" => "kt-badge-destructive", "Cancelled" => "kt-badge-warning", _ => "kt-badge-secondary" };
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    string BuildIndexUrl(int page, string? field = null, string? direction = null) => Url.Action("Index", "VendorDiscovery", new
+    {
+        area = "AgentTools", Search = search, SearchNo = Model.Filter.SearchNo, RequirementName = Model.Filter.RequirementName,
+        ProjectId = Model.Filter.ProjectId, Status = Model.Filter.Status, ExcludeFailed = Model.ExcludeFailed, Level = level, CreatedBy = createdBy,
+        CreatedDateFrom = DateValue(createdDateFrom), CreatedDateTo = DateValue(createdDateTo), PageIndex = page,
+        PageSize = Model.PageSize, SortField = field ?? sortField, SortDirection = direction ?? sortDirection
+    }) ?? "#";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">供應商探索</h1><div class="text-sm font-normal text-secondary-foreground">搜尋、篩選與管理供應商探索案件。</div></div>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav class="flex items-center"><span class="px-4 py-3 border-b-2 border-primary text-primary text-sm font-medium">供應商探索</span></nav>
+        <div class="flex items-center gap-2 pb-2">@if (Model.Enabled) { <a asp-action="Create" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i>新增搜尋</a> }</div>
+    </div>
+    @if (!Model.Enabled) { <div class="kt-alert kt-alert-warning mb-5"><i class="ki-filled ki-information-2"></i><span>系統目前停用新增與執行；歷史案件與結果仍可查閱。</span></div> }
+    @if (TempData["Error"] != null) { <div class="kt-alert kt-alert-danger mb-5">@TempData["Error"]</div> }
+    @if (TempData["Success"] != null) { <div class="kt-alert kt-alert-success mb-5">@TempData["Success"]</div> }
+
+    <div class="grid gap-5 lg:gap-7.5">
+        <div class="kt-card kt-card-grid min-w-full">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                    <h3 class="kt-card-title">搜尋案件清單</h3>
+                    <form method="get" asp-area="AgentTools" asp-controller="VendorDiscovery" asp-action="Index" class="flex items-center ms-auto">
+                        <input type="hidden" name="SearchNo" value="@Model.Filter.SearchNo" /><input type="hidden" name="RequirementName" value="@Model.Filter.RequirementName" />
+                        <input type="hidden" name="ProjectId" value="@Model.Filter.ProjectId" />
+                        <input type="hidden" name="Level" value="@level" /><input type="hidden" name="CreatedBy" value="@createdBy" />
+                        <input type="hidden" name="CreatedDateFrom" value="@DateValue(createdDateFrom)" /><input type="hidden" name="CreatedDateTo" value="@DateValue(createdDateTo)" />
+                        <input type="hidden" name="PageIndex" value="1" /><input type="hidden" name="PageSize" value="@Model.PageSize" />
+                        <input type="hidden" name="SortField" value="@sortField" /><input type="hidden" name="SortDirection" value="@sortDirection" />
+                        <input type="hidden" id="vendor_discovery_exclude_failed_value" name="ExcludeFailed" value="@Model.ExcludeFailed.ToString().ToLowerInvariant()" />
+                        <input type="hidden" name="Status" value="@Model.Filter.Status" />
+                        <label class="kt-label justify-start gap-2 me-3 whitespace-nowrap cursor-pointer"><input id="vendor_discovery_exclude_failed" type="checkbox" class="kt-switch" checked="@Model.ExcludeFailed" /><span>排除失敗</span></label>
+                        <label class="kt-input w-72"><i class="ki-filled ki-magnifier"></i><input type="search" name="Search" value="@search" placeholder="搜尋編號 / 需求名稱" onchange="this.form.submit()" /></label>
+                    </form>
+                    <button type="button" id="vendor_discovery_advanced_search_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                            data-kt-accordion-toggle="true" data-kt-tooltip="#vendor_discovery_advanced_search_tooltip" data-kt-tooltip-placement="bottom-start"
+                            aria-controls="vendor_discovery_advanced_search_content" aria-label="進階搜尋"><i class="ki-filled ki-filter-search"></i></button>
+                    <div id="vendor_discovery_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+                    <div id="vendor_discovery_advanced_search_content" class="kt-accordion-content @(hasAdvancedFilter ? string.Empty : "hidden") basis-full w-full" aria-labelledby="vendor_discovery_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper"><div class="border-t border-border pt-5 mt-5">
+                            <form method="get" asp-area="AgentTools" asp-controller="VendorDiscovery" asp-action="Index" class="grid gap-5">
+                                <input type="hidden" name="Search" value="@search" /><input type="hidden" name="PageIndex" value="1" /><input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" /><input type="hidden" name="SortDirection" value="@sortDirection" />
+                                <input type="hidden" name="ExcludeFailed" value="@Model.ExcludeFailed.ToString().ToLowerInvariant()" />
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground"><i class="ki-filled ki-filter-search"></i><span>進階搜尋</span></div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">搜尋編號</label>
+                                        <input class="kt-input" name="SearchNo" value="@Model.Filter.SearchNo" />
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">需求名稱</label>
+                                        <input class="kt-input" name="RequirementName" value="@Model.Filter.RequirementName" />
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">執行狀態</label>
+                                        <select class="kt-select w-full" name="Status">
+                                            <option value="">全部狀態</option>
+                                            <option value="ExcludeFailed" selected="@(Model.ExcludeFailed && string.IsNullOrWhiteSpace(Model.Filter.Status))">排除失敗</option>
+                                            @foreach (var item in new[] { "Draft", "Analyzing", "Completed", "Failed", "Cancelled" })
+                                            {
+                                                <option value="@item" selected="@(Model.Filter.Status == item)">@Status(item)</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    @if (Model.CanManageAll)
+                                    {
+                                        <div class="flex flex-col gap-2.5">
+                                            <label class="kt-form-label">建立人</label>
+                                            <input type="hidden" id="CreatedBy" name="CreatedBy" value="@createdBy" />
+                                            <div class="kt-input">
+                                                <i class="ki-filled ki-user"></i>
+                                                <input id="CreatedBy_PickerText"
+                                                       class="grow cursor-pointer"
+                                                       value="@createdBy"
+                                                       placeholder="請選擇建立人"
+                                                       readonly
+                                                       data-user-employee-picker-open="true"
+                                                       data-picker-title="選取建立人"
+                                                       data-picker-field-id="CreatedBy"
+                                                       data-picker-field-name="CreatedBy_PickerText"
+                                                       data-picker-url="@Url.Action("CreatorLookup", "VendorDiscovery", new { area = "AgentTools" })" />
+                                                <button type="button"
+                                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                        data-user-employee-picker-clear="true"
+                                                        data-picker-field-id="CreatedBy"
+                                                        data-picker-field-name="CreatedBy_PickerText"
+                                                        aria-label="清除建立人">
+                                                    <i class="ki-filled ki-cross"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="hidden md:block"></div>
+                                    }
+
+                                    <div style="grid-column:1 / -1;">
+                                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                            <div class="flex flex-col gap-2.5">
+                                                <label class="kt-form-label">層級</label>
+                                                <div class="flex flex-wrap items-center gap-6 min-h-[42px]">
+                                                    <label class="kt-label cursor-pointer gap-2.5">
+                                                        <input type="radio"
+                                                               class="kt-radio"
+                                                               name="Level"
+                                                               value="company"
+                                                               checked="@(string.IsNullOrWhiteSpace(level) || level == "company")" />
+                                                        <span class="kt-radio-label">公司層級</span>
+                                                    </label>
+
+                                                    <label class="kt-label cursor-pointer gap-2.5">
+                                                        <input type="radio"
+                                                               class="kt-radio"
+                                                               name="Level"
+                                                               value="project"
+                                                               checked="@(level == "project")" />
+                                                        <span class="kt-radio-label">專案層級</span>
+                                                    </label>
+                                                </div>
+                                            </div>
+
+                                            <div id="vendor_discovery_project_picker_field"
+                                                 class="flex flex-col gap-2.5 @(showProjectPicker ? string.Empty : "hidden")">
+                                                <label class="kt-form-label">關聯專案</label>
+                                                <input type="hidden" id="ProjectId" name="ProjectId" value="@Model.Filter.ProjectId" />
+                                                <div class="kt-input w-full">
+                                                    <i class="ki-filled ki-briefcase"></i>
+                                                    <input id="ProjectId_PickerText"
+                                                           class="grow cursor-pointer"
+                                                           value="@selectedProjectText"
+                                                           placeholder="請選擇專案"
+                                                           readonly
+                                                           data-vendor-discovery-project-picker-open="true" />
+                                                    <button type="button"
+                                                            class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                            data-vendor-discovery-project-picker-clear="true"
+                                                            aria-label="清除專案">
+                                                        <i class="ki-filled ki-cross"></i>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">建立日期起</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text"
+                                                   name="CreatedDateFrom"
+                                                   value="@DateValue(createdDateFrom)"
+                                                   class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="請選擇日期"
+                                                   readonly />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">建立日期迄</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text"
+                                                   name="CreatedDateTo"
+                                                   value="@DateValue(createdDateTo)"
+                                                   class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="請選擇日期"
+                                                   readonly />
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="flex flex-wrap justify-end gap-2.5">
+                                    <a class="kt-btn kt-btn-outline" asp-area="AgentTools" asp-controller="VendorDiscovery" asp-action="Index" asp-route-PageSize="@Model.PageSize" asp-route-SortField="@sortField" asp-route-SortDirection="@sortDirection">清除條件</a>
+                                    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-filter-search"></i>套用搜尋</button>
+                                </div>
+                            </form>
+                        </div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="vendor_discovery_table_region" class="kt-card-table w-full max-w-full min-w-0 overflow-hidden gtec-datatable-scope">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain gtec-datatable-scroll">
+                    <table class="kt-table kt-table-border table-fixed" style="width:1580px;min-width:1580px" data-kt-datatable-table="true">
+                        <colgroup><col style="width:180px" /><col style="width:280px" /><col style="width:240px" /><col style="width:240px" /><col style="width:190px" /><col style="width:120px" /><col style="width:120px" /><col style="width:140px" /><col style="width:70px" /></colgroup>
+                        <thead><tr>
+                            <th class="sticky left-0 z-40 bg-white whitespace-nowrap gtec-datatable-sticky-start" style="width:180px;min-width:180px;max-width:180px"><a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "SearchNo", ToggleSortDirection("SearchNo"))'><span class="kt-table-col-label">搜尋編號</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap"><a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "RequirementName", ToggleSortDirection("RequirementName"))'><span class="kt-table-col-label">需求名稱</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap">關聯專案</th><th class="whitespace-nowrap">建立人</th>
+                            <th class="whitespace-nowrap"><a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "CreatedAt", ToggleSortDirection("CreatedAt"))'><span class="kt-table-col-label">建立日期</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap">執行狀態</th><th class="text-end whitespace-nowrap">候選數</th><th class="text-end whitespace-nowrap">API 費用</th>
+                            <th class="sticky right-0 z-40 bg-white text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:70px;min-width:70px;max-width:70px">操作</th>
+                        </tr></thead>
+                        <tbody>
+                            @if (!Model.Items.Any()) { <tr><td colspan="9" class="text-center text-secondary-foreground py-10">目前沒有符合條件的資料。</td></tr> }
+                            else
+                            {
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr>
+                                        <td class="sticky left-0 z-[1] bg-white whitespace-nowrap gtec-datatable-sticky-start">
+                                            <a asp-action="Details" asp-route-id="@item.Id" class="kt-link kt-link-mono kt-link-underline hover:text-primary font-medium text-sm">@item.SearchNo</a>
+                                        </td>
+                                        <td class="align-top">
+                                            <a asp-action="Details" asp-route-id="@item.Id" class="kt-link kt-link-mono kt-link-underline hover:text-primary whitespace-normal break-words">@item.RequirementName</a>
+                                        </td>
+                                        <td class="align-top">
+                                            <a asp-action="Details" asp-route-id="@item.Id" class="kt-link kt-link-mono kt-link-underline hover:text-primary whitespace-normal break-words">@(item.ProjectId.HasValue && Model.ProjectDisplays.TryGetValue(item.ProjectId.Value, out var project) ? project : "公司層級")</a>
+                                        </td>
+                                        <td class="whitespace-nowrap">
+                                            <button type="button" class="kt-link kt-link-mono kt-link-underline hover:text-primary" data-vendor-discovery-creator-card="@item.Id" data-kt-drawer-toggle="#vendor_discovery_creator_drawer">@item.CreatedByName</button>
+                                        </td>
+                                        <td class="whitespace-nowrap">
+                                            @item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")
+                                        </td>
+                                        <td class="whitespace-nowrap"><span class="kt-badge kt-badge-xs kt-badge-outline @StatusClass(item.Status)">@Status(item.Status)</span></td>
+                                        <td class="text-end whitespace-nowrap">@item.Candidates.Count</td><td class="text-end whitespace-nowrap">@item.TotalApiCost.ToString("N2")</td>
+                                        <td class="sticky right-0 z-[1] bg-white text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="搜尋案件操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-48" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看明細</span></a></div>
+                                                    @if (item.Status == "Draft") { <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div> }
+                                                    @if (item.Status is "Failed" or "Completed" or "Cancelled") { <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-start" data-vendor-discovery-research-open="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-arrows-circle"></i></span><span class="kt-menu-title">重新搜尋</span></button></div> }
+                                                </div>
+                                            </div></div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="vendor_discovery_footer_region" class="kt-card-footer flex flex-col md:flex-row items-center justify-between gap-4 py-4 px-7">
+                <form method="get" asp-area="AgentTools" asp-controller="VendorDiscovery" asp-action="Index" class="flex items-center gap-3 order-2 md:order-1">
+                    <input type="hidden" name="Search" value="@search" /><input type="hidden" name="SearchNo" value="@Model.Filter.SearchNo" /><input type="hidden" name="RequirementName" value="@Model.Filter.RequirementName" />
+                    <input type="hidden" name="ProjectId" value="@Model.Filter.ProjectId" /><input type="hidden" name="Status" value="@Model.Filter.Status" /><input type="hidden" name="ExcludeFailed" value="@Model.ExcludeFailed.ToString().ToLowerInvariant()" /><input type="hidden" name="Level" value="@level" />
+                    <input type="hidden" name="CreatedBy" value="@createdBy" /><input type="hidden" name="CreatedDateFrom" value="@DateValue(createdDateFrom)" /><input type="hidden" name="CreatedDateTo" value="@DateValue(createdDateTo)" />
+                    <input type="hidden" name="PageIndex" value="1" /><input type="hidden" name="SortField" value="@sortField" /><input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <span class="text-sm text-secondary-foreground">顯示</span><select name="PageSize" class="kt-select w-24" onchange="this.form.submit()">@foreach (var size in new[] { 10, 20, 50, 100 }) { <option value="@size" selected="@(Model.PageSize == size)">@size</option> }</select><span class="text-sm text-secondary-foreground">筆 / 頁</span>
+                </form>
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span class="text-sm text-secondary-foreground">共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1) { <button type="button" class="kt-datatable-pagination-button disabled" disabled>←</button> } else { <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex - 1)'>←</a> }
+                        @for (var n = pageWindowStart; n <= pageWindowEnd; n++) { if (n == pageIndex) { <button type="button" class="kt-datatable-pagination-button active disabled" disabled>@n</button> } else { <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(n)'>@n</a> } }
+                        @if (pageIndex >= totalPages) { <button type="button" class="kt-datatable-pagination-button disabled" disabled>→</button> } else { <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex + 1)'>→</a> }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<button type="button" class="hidden" data-kt-drawer-toggle="#vendor_discovery_creator_drawer" id="vendor_discovery_creator_drawer_toggle"></button>
+<div id="vendor_discovery_creator_drawer" class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden" data-kt-drawer="true" data-kt-drawer-container="body" style="width:min(440px,100vw);min-width:min(440px,100vw);max-width:100vw;">
+    <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0">
+        <div class="grid gap-1"><h3 class="text-sm font-semibold text-mono">員工人員電子名片</h3><div class="text-sm text-secondary-foreground">公司內部基本聯絡資料。</div></div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+    </div>
+    <div class="kt-drawer-content grow min-h-0 overflow-y-auto p-5">
+        <div id="vendor_discovery_creator_loading" class="flex items-center gap-2 text-sm text-secondary-foreground py-5"><span class="kt-spinner kt-spinner-sm"></span><span>讀取人員資料中...</span></div>
+        <div id="vendor_discovery_creator_error" class="hidden kt-alert kt-alert-danger"></div>
+        <div id="vendor_discovery_creator_content" class="hidden grid gap-5">
+            <div class="kt-card shadow-none"><div class="kt-card-content p-5"><div class="flex items-start gap-4"><div class="size-12 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0"><i class="ki-filled ki-user text-2xl"></i></div><div class="min-w-0"><div id="vendor_discovery_creator_name" class="text-lg font-semibold text-mono break-words">—</div><div id="vendor_discovery_creator_title" class="text-sm text-secondary-foreground mt-1 break-words">—</div></div></div></div></div>
+            <div class="grid gap-4">
+                <div class="grid grid-cols-[88px_1fr] gap-3 text-sm"><span class="text-secondary-foreground">員工編號</span><span id="vendor_discovery_creator_no" class="text-foreground break-words">—</span></div>
+                <div class="grid grid-cols-[88px_1fr] gap-3 text-sm"><span class="text-secondary-foreground">部門</span><span id="vendor_discovery_creator_department" class="text-foreground break-words">—</span></div>
+                <div class="grid grid-cols-[88px_1fr] gap-3 text-sm"><span class="text-secondary-foreground">Email</span><a id="vendor_discovery_creator_email" class="kt-link kt-link-mono kt-link-underline hover:text-primary break-all" href="#">—</a></div>
+                <div class="grid grid-cols-[88px_1fr] gap-3 text-sm"><span class="text-secondary-foreground">分機</span><span id="vendor_discovery_creator_extension" class="text-foreground break-words">—</span></div>
+                <div class="grid grid-cols-[88px_1fr] gap-3 text-sm"><span class="text-secondary-foreground">辦公室</span><span id="vendor_discovery_creator_office" class="text-foreground break-words">—</span></div>
+                <div class="grid grid-cols-[88px_1fr] gap-3 text-sm"><span class="text-secondary-foreground">手機</span><span id="vendor_discovery_creator_mobile" class="text-foreground break-words">—</span></div>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-center justify-end px-5 py-4 border-t border-border shrink-0"><button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button></div>
+</div>
+<script>
+(() => {
+    if (window.vendorDiscoveryCreatorCard) return;
+    const endpoint = '@Url.Action("CreatorCard", "VendorDiscovery", new { area = "AgentTools" })';
+    const byId = id => document.getElementById(id);
+    const display = value => value == null || String(value).trim() === '' ? '—' : String(value);
+    const setText = (id, value) => { const el = byId(id); if (el) el.textContent = display(value); };
+    const open = async searchId => {
+        const id = Number(searchId); if (!id) return;
+        byId('vendor_discovery_creator_loading')?.classList.remove('hidden');
+        byId('vendor_discovery_creator_content')?.classList.add('hidden');
+        byId('vendor_discovery_creator_error')?.classList.add('hidden');
+        try {
+            const url = new URL(endpoint, window.location.origin); url.searchParams.set('id', String(id));
+            const response = await fetch(url, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
+            if (!response.ok) throw new Error(`讀取人員資料失敗（HTTP ${response.status}）`);
+            const data = await response.json();
+            setText('vendor_discovery_creator_name', data.displayName);
+            setText('vendor_discovery_creator_title', data.jobTitle);
+            setText('vendor_discovery_creator_no', data.employeeNo);
+            setText('vendor_discovery_creator_department', data.departmentName);
+            setText('vendor_discovery_creator_extension', data.extensionNo);
+            setText('vendor_discovery_creator_office', data.officeName);
+            setText('vendor_discovery_creator_mobile', data.mobile);
+            const email = byId('vendor_discovery_creator_email'); if (email) { email.textContent = display(data.email); email.href = data.email ? `mailto:${data.email}` : '#'; }
+            byId('vendor_discovery_creator_loading')?.classList.add('hidden');
+            byId('vendor_discovery_creator_content')?.classList.remove('hidden');
+        } catch (error) {
+            byId('vendor_discovery_creator_loading')?.classList.add('hidden');
+            const box = byId('vendor_discovery_creator_error'); if (box) { box.textContent = error.message || '讀取人員資料失敗。'; box.classList.remove('hidden'); }
+        }
+    };
+    document.addEventListener('click', event => { const trigger = event.target.closest('[data-vendor-discovery-creator-card]'); if (!trigger) return; event.preventDefault(); open(trigger.dataset.vendorDiscoveryCreatorCard); });
+    window.vendorDiscoveryCreatorCard = { open };
+})();
+</script>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#vendor_discovery_project_picker_drawer"
+        id="vendor_discovery_project_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="vendor_discovery_project_picker_drawer"
+     style="width:min(440px,100vw);min-width:min(440px,100vw);max-width:100vw;">
+
+    <div class="flex items-center justify-between gap-2.5 px-5 py-4 border-b border-border shrink-0">
+        <h3 class="text-base font-semibold text-mono">選取專案</h3>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                data-kt-drawer-dismiss="true"
+                aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full overflow-hidden">
+        <div class="px-5 pt-5 pb-4 shrink-0">
+            <label class="kt-input w-full">
+                <i class="ki-filled ki-magnifier"></i>
+                <input id="vendor_discovery_project_picker_search"
+                       class="grow"
+                       type="search"
+                       autocomplete="off"
+                       placeholder="輸入關鍵字搜尋" />
+            </label>
+            <div id="vendor_discovery_project_picker_selected"
+                 class="mt-3 text-sm text-secondary-foreground">
+                @if (Model.Filter.ProjectId.HasValue && !string.IsNullOrWhiteSpace(selectedProjectText))
+                {
+                    @selectedProjectText
+                }
+                else
+                {
+                    <text>尚未暫選資料</text>
+                }
+            </div>
+        </div>
+
+        <div class="border-t border-border shrink-0"></div>
+
+        <div id="vendor_discovery_project_picker_list"
+             class="kt-scrollable-y-auto grow min-h-0 px-5 py-5 overflow-y-auto overscroll-contain">
+            <div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground">
+                <i class="ki-filled ki-magnifier text-3xl"></i>
+                <div class="text-sm">請輸入關鍵字後搜尋。</div>
+            </div>
+        </div>
+
+        <div class="border-t border-border px-5 py-4 shrink-0">
+            <div class="flex justify-end">
+                <button type="button"
+                        class="kt-btn kt-btn-outline"
+                        data-kt-drawer-dismiss="true">取消</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<partial name="~/Areas/Admin/Views/Users/_UserEmployeePickerDrawerPartial.cshtml" />
+
+<partial name="_ResearchDrawer" />
+<partial name="_VendorDiscoveryAgentModal" />
+
+<script>
+(() => {
+    const toggle = document.getElementById('vendor_discovery_exclude_failed');
+    const hidden = document.getElementById('vendor_discovery_exclude_failed_value');
+    if (!toggle || !hidden) return;
+
+    const setAllExcludeFailedFields = (value) => {
+        document.querySelectorAll('input[name="ExcludeFailed"]').forEach(input => {
+            input.value = value ? 'true' : 'false';
+        });
+    };
+
+    const refreshGrid = async (excludeFailed) => {
+        const previous = !excludeFailed;
+        toggle.disabled = true;
+        toggle.setAttribute('aria-busy', 'true');
+
+        const url = new URL(window.location.href);
+        url.searchParams.set('ExcludeFailed', excludeFailed ? 'true' : 'false');
+        url.searchParams.set('PageIndex', '1');
+        if (!excludeFailed && url.searchParams.get('Status') === 'ExcludeFailed') {
+            url.searchParams.delete('Status');
+        }
+
+        try {
+            const response = await fetch(url.toString(), {
+                method: 'GET',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const html = await response.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const nextTable = doc.getElementById('vendor_discovery_table_region');
+            const nextFooter = doc.getElementById('vendor_discovery_footer_region');
+            const currentTable = document.getElementById('vendor_discovery_table_region');
+            const currentFooter = document.getElementById('vendor_discovery_footer_region');
+            if (!nextTable || !nextFooter || !currentTable || !currentFooter) {
+                throw new Error('Vendor Discovery grid region not found.');
+            }
+
+            currentTable.replaceWith(nextTable);
+            currentFooter.replaceWith(nextFooter);
+            hidden.value = excludeFailed ? 'true' : 'false';
+            setAllExcludeFailedFields(excludeFailed);
+            window.history.replaceState({}, '', url.toString());
+        }
+        catch (error) {
+            if (error?.name === 'AbortError') return;
+            toggle.checked = previous;
+            hidden.value = previous ? 'true' : 'false';
+            setAllExcludeFailedFields(previous);
+            console.error('切換排除失敗失敗：', error);
+        }
+        finally {
+            toggle.disabled = false;
+            toggle.removeAttribute('aria-busy');
+        }
+    };
+
+    toggle.addEventListener('change', () => refreshGrid(toggle.checked));
+})();
+</script>
+
+<script>
+(() => {
+    const projectLookupUrl = '@Url.Action("ProjectLookup", "VendorDiscovery", new { area = "AgentTools" })';
+    const levelRadios = document.querySelectorAll('input[name="Level"]');
+    const projectField = document.getElementById('vendor_discovery_project_picker_field');
+    const projectId = document.getElementById('ProjectId');
+    const projectText = document.getElementById('ProjectId_PickerText');
+    const drawerToggle = document.getElementById('vendor_discovery_project_picker_drawer_toggle');
+    const drawer = document.getElementById('vendor_discovery_project_picker_drawer');
+    const search = document.getElementById('vendor_discovery_project_picker_search');
+    const list = document.getElementById('vendor_discovery_project_picker_list');
+    const selectedText = document.getElementById('vendor_discovery_project_picker_selected');
+
+    let debounceTimer = null;
+    let lookupController = null;
+
+    const escapeHtml = (value) => String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+
+    const getSelectedLevel = () =>
+        document.querySelector('input[name="Level"]:checked')?.value || 'company';
+
+    const renderInitialState = () => {
+        lookupController?.abort();
+        if (list) {
+            list.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground">
+                    <i class="ki-filled ki-magnifier text-3xl"></i>
+                    <div class="text-sm">請輸入關鍵字後搜尋。</div>
+                </div>`;
+        }
+        if (selectedText) {
+            selectedText.textContent = projectId?.value && projectText?.value
+                ? projectText.value
+                : '尚未暫選資料';
+        }
+    };
+
+    const syncProjectField = () => {
+        const isProject = getSelectedLevel() === 'project';
+        projectField?.classList.toggle('hidden', !isProject);
+
+        if (!isProject) {
+            if (projectId) projectId.value = '';
+            if (projectText) projectText.value = '';
+            if (search) search.value = '';
+            renderInitialState();
+        }
+    };
+
+    const renderLoading = () => {
+        if (!list) return;
+        list.innerHTML = `
+            <div class="flex items-center justify-center min-h-[120px] text-sm text-secondary-foreground gap-2">
+                <i class="ki-filled ki-loading"></i><span>搜尋中...</span>
+            </div>`;
+    };
+
+    const renderNoData = () => {
+        if (!list) return;
+        list.innerHTML = `
+            <div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground">
+                <i class="ki-filled ki-magnifier text-3xl"></i><div class="text-sm">查無資料。</div>
+            </div>`;
+    };
+
+    const renderError = () => {
+        if (!list) return;
+        list.innerHTML = `
+            <div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground">
+                <i class="ki-filled ki-information-2 text-3xl"></i><div class="text-sm">專案資料載入失敗。</div>
+            </div>`;
+    };
+
+    const renderProjects = (items) => {
+        if (!list) return;
+        if (!Array.isArray(items) || items.length === 0) {
+            renderNoData();
+            return;
+        }
+
+        list.innerHTML = items.map(item => `
+            <button type="button"
+                    class="w-full text-start border-b border-border px-3 py-3 hover:bg-muted/40"
+                    data-vendor-discovery-project-select="${escapeHtml(item.id)}"
+                    data-vendor-discovery-project-text="${escapeHtml(item.text)}">
+                <div class="text-sm font-medium text-mono whitespace-normal break-words">${escapeHtml(item.text)}</div>
+            </button>`).join('');
+    };
+
+    const loadProjects = async (keyword) => {
+        if (!list) return;
+        const term = String(keyword ?? '').trim();
+
+        if (!term) {
+            renderInitialState();
+            return;
+        }
+
+        lookupController?.abort();
+        lookupController = new AbortController();
+        renderLoading();
+
+        try {
+            const url = new URL(projectLookupUrl, window.location.origin);
+            url.searchParams.set('keyword', term);
+
+            const response = await fetch(url.toString(), {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' },
+                signal: lookupController.signal
+            });
+
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+            const items = await response.json();
+            renderProjects(items);
+        }
+        catch (error) {
+            if (error?.name === 'AbortError') return;
+            renderError();
+        }
+    };
+
+    levelRadios.forEach(radio => {
+        radio.addEventListener('change', syncProjectField);
+    });
+
+    document.addEventListener('click', event => {
+        if (event.target.closest('[data-vendor-discovery-project-picker-clear="true"]')) {
+            event.preventDefault();
+            if (projectId) projectId.value = '';
+            if (projectText) projectText.value = '';
+            renderInitialState();
+            return;
+        }
+
+        if (event.target.closest('[data-vendor-discovery-project-picker-open="true"]')) {
+            event.preventDefault();
+            if (search) search.value = '';
+            renderInitialState();
+            drawerToggle?.click();
+            window.setTimeout(() => search?.focus(), 120);
+            return;
+        }
+
+        const selected = event.target.closest('[data-vendor-discovery-project-select]');
+        if (!selected) return;
+
+        const id = selected.dataset.vendorDiscoveryProjectSelect || '';
+        const text = selected.dataset.vendorDiscoveryProjectText || '';
+
+        if (projectId) projectId.value = id;
+        if (projectText) projectText.value = text;
+        if (selectedText) selectedText.textContent = text || '尚未暫選資料';
+
+        const instance = window.KTDrawer?.getInstance?.(drawer)
+            || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+        if (instance?.hide) instance.hide();
+        else drawer?.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+    });
+
+    search?.addEventListener('input', () => {
+        window.clearTimeout(debounceTimer);
+        const keyword = search.value.trim();
+
+        if (!keyword) {
+            renderInitialState();
+            return;
+        }
+
+        debounceTimer = window.setTimeout(() => loadProjects(keyword), 300);
+    });
+
+    syncProjectField();
+})();
+</script>

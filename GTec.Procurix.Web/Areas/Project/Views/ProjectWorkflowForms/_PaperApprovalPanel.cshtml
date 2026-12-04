@@ -1,0 +1,151 @@
+﻿@model GTec.Application.Project.Dtos.ProjectWorkflowFormEditDto
+@using GTec.Application.Project.Dtos
+@{
+    var attachments = ViewBag.ApprovalAttachments as IReadOnlyList<ProjectBusinessAttachmentDto> ?? Array.Empty<ProjectBusinessAttachmentDto>();
+    var approvalFiles = attachments.Where(x => x.FileCategory == "APPROVAL_DOCUMENT").OrderByDescending(x => x.CreatedAt).ToList();
+    var latestApprovalFile = approvalFiles.FirstOrDefault();
+    var isLocalOrDevelopmentEnvironment = string.Equals(ViewData["IsLocalOrDevelopmentEnvironment"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+}
+@if (Model.Id.HasValue)
+{
+    <div id="paper-approval-section" class="kt-card">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">紙本簽核文件</h3>
+                <div class="kt-card-description">@(isLocalOrDevelopmentEnvironment ? "Local / Development 不執行檔案上傳，可直接測試核准或退回。" : "核准時可直接拖拉／選擇簽核 PDF；重新上傳會新增版本，舊檔保留備查。")</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7 grid gap-5">
+            <div class="grid gap-2">
+                @if (approvalFiles.Count == 0)
+                {
+                    <div class="text-sm text-muted-foreground">尚未上傳已簽核文件。</div>
+                }
+                else
+                {
+                    <div class="text-sm font-medium">簽核文件歷程</div>
+                    @for (var i = 0; i < approvalFiles.Count; i++)
+                    {
+                        var file = approvalFiles[i];
+                        <div class="flex items-center gap-3 border border-border rounded-lg p-3">
+                            <i class="ki-filled ki-file text-xl"></i>
+                            <div class="grow">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-medium">@file.DisplayName</span>
+                                    @if (i == 0) { <span class="kt-badge kt-badge-sm kt-badge-primary">目前</span> }
+                                    else { <span class="kt-badge kt-badge-sm kt-badge-secondary">舊版</span> }
+                                </div>
+                                <div class="text-xs text-muted-foreground">@file.SizeText ・ @file.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+                            </div>
+                            <a asp-action="DownloadApprovalDocument" asp-route-id="@Model.Id" asp-route-projectId="@Model.ProjectId" asp-route-fileMasterId="@file.FileMasterId" class="kt-btn kt-btn-sm kt-btn-outline"><i class="ki-filled ki-cloud-download"></i>下載</a>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="flex justify-end gap-2">
+        @if (Model.CanReturn)
+        {
+            <form asp-action="Return" method="post" class="flex items-center gap-2">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                <input type="text" name="reason" class="kt-input w-64" placeholder="退回原因" required />
+                <button class="kt-btn kt-btn-outline" type="submit"><i class="ki-filled ki-arrow-left"></i>退回</button>
+            </form>
+        }
+        @if (Model.CanApprove)
+        {
+            <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#workflow_form_approve_modal">
+                <i class="ki-filled ki-check-circle"></i>核准
+            </button>
+        }
+    </div>
+
+    @if (Model.CanApprove)
+    {
+        <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="workflow_form_approve_modal">
+            <form asp-action="Approve" method="post" enctype="multipart/form-data" class="kt-modal-content mx-auto" style="width:min(640px,calc(100vw - 2rem));max-width:640px;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                <div class="kt-modal-header">
+                    <div class="flex flex-col gap-0.5">
+                        <h3 class="kt-modal-title">核准 @Model.FormTypeName</h3>
+                        <span class="text-xs text-muted-foreground">確認紙本簽核結果後完成核准</span>
+                    </div>
+                    <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#workflow_form_approve_modal"><i class="ki-filled ki-cross text-xl"></i></button>
+                </div>
+                <div class="kt-modal-body py-5">
+                    @if (isLocalOrDevelopmentEnvironment)
+                    {
+                        <div class="kt-alert kt-alert-info"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">Local / Development</div><div class="kt-alert-description">本機開發環境不要求簽核 PDF，可直接確認核准。</div></div></div>
+                    }
+                    else
+                    {
+                        <div class="grid gap-4">
+                            @if (latestApprovalFile != null)
+                            {
+                                <div class="kt-alert kt-alert-info"><div class="kt-alert-icon"><i class="ki-filled ki-check-circle"></i></div><div class="kt-alert-content"><div class="kt-alert-title">已有簽核文件</div><div class="kt-alert-description">目前：@latestApprovalFile.DisplayName。可直接核准，或選擇新版 PDF；新版會新增保存，不覆蓋舊檔。</div></div></div>
+                            }
+                            else
+                            {
+                                <div class="kt-alert kt-alert-warning"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-description">正式／測試環境核准前必須提供已完成紙本簽核的 PDF。</div></div></div>
+                            }
+                            <div class="kt-form-item flex flex-col gap-2.5" data-workflow-approval-upload="true">
+                                <label class="kt-form-label">已簽核 PDF @(latestApprovalFile == null ? "*" : "（選填：重新上傳新版）")</label>
+                                <input type="file" name="approvalFile" accept="application/pdf,.pdf" class="hidden" data-workflow-approval-file="true" />
+                                <div class="border border-dashed border-border rounded-xl p-6 cursor-pointer hover:border-primary transition" data-workflow-approval-dropzone="true">
+                                    <div class="flex flex-col items-center justify-center text-center gap-2">
+                                        <i class="ki-filled ki-cloud-add text-3xl text-primary"></i>
+                                        <div class="font-medium">拖曳 PDF 到這裡，或點擊選擇檔案</div>
+                                        <div class="text-xs text-secondary-foreground">重新上傳會新增一筆簽核文件版本，既有版本保留備查。</div>
+                                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline mt-2" data-workflow-approval-browse="true">選擇 PDF</button>
+                                    </div>
+                                </div>
+                                <div class="hidden text-sm" data-workflow-approval-preview="true"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5">
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#workflow_form_approve_modal">取消</button>
+                    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check-circle"></i>確認核准</button>
+                </div>
+            </form>
+        </div>
+    }
+}
+
+<script>
+(function workflowApprovalUploadInit(){
+    const root = document.querySelector('[data-workflow-approval-upload="true"]');
+    if (!root) return;
+    const input = root.querySelector('[data-workflow-approval-file="true"]');
+    const zone = root.querySelector('[data-workflow-approval-dropzone="true"]');
+    const browse = root.querySelector('[data-workflow-approval-browse="true"]');
+    const preview = root.querySelector('[data-workflow-approval-preview="true"]');
+    if (!input || !zone) return;
+    const setFile = (file) => {
+        if (!file) return;
+        const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+        if (!isPdf) {
+            if (preview) { preview.textContent = '只接受 PDF 文件。'; preview.classList.remove('hidden'); preview.classList.add('text-destructive'); }
+            input.value = '';
+            return;
+        }
+        const dt = new DataTransfer();
+        dt.items.add(file);
+        input.files = dt.files;
+        if (preview) { preview.textContent = `已選擇：${file.name}`; preview.classList.remove('hidden','text-destructive'); }
+    };
+    browse?.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); input.click(); });
+    zone.addEventListener('click', e => { if (!e.target.closest('[data-workflow-approval-browse="true"]')) input.click(); });
+    input.addEventListener('change', () => setFile(input.files?.[0]));
+    ['dragenter','dragover'].forEach(name => zone.addEventListener(name, e => { e.preventDefault(); zone.classList.add('border-primary','bg-primary/5'); }));
+    ['dragleave','drop'].forEach(name => zone.addEventListener(name, e => { e.preventDefault(); zone.classList.remove('border-primary','bg-primary/5'); }));
+    zone.addEventListener('drop', e => setFile(e.dataTransfer?.files?.[0]));
+})();
+</script>

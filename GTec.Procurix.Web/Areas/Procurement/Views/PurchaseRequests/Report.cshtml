@@ -1,0 +1,478 @@
+﻿@using System
+@using System.Linq
+@using System.Collections.Generic
+@using System.Globalization
+@using GTec.Application.Procurement.PR.Dtos
+@using GTec.Domain.Entities
+@model PurchaseRequestDto
+@{
+    Layout = null;
+    var autoPrint = ViewData["AutoPrint"] as bool? == true;
+    var printTimestamp = ViewData["PrintTimestamp"] is DateTimeOffset ts ? ts : DateTimeOffset.Now;
+    var showApprovedWatermark = ViewData["ShowApprovedWatermark"] as bool? == true;
+    var suggestedVendors = ViewData["SuggestedVendors"] as IReadOnlyList<PurchaseRequestSuggestedVendor> ?? Array.Empty<PurchaseRequestSuggestedVendor>();
+    var finalProcurement = ViewData["FinalProcurement"] as bool? == true;
+    var finalPurchaseOrders = ViewData["FinalPurchaseOrders"] as IReadOnlyList<PurchaseOrder> ?? Array.Empty<PurchaseOrder>();
+    var finalPurchaseOrderItems = ViewData["FinalPurchaseOrderItems"] as IReadOnlyList<PurchaseOrderItem> ?? Array.Empty<PurchaseOrderItem>();
+    var finalRecommendation = ViewData["FinalRecommendation"] as ProcurementRecommendation;
+    var finalRecommendationItems = ViewData["FinalRecommendationItems"] as IReadOnlyList<ProcurementRecommendationItem> ?? Array.Empty<ProcurementRecommendationItem>();
+    var finalQuotationItems = ViewData["FinalQuotationItems"] as IReadOnlyList<ProcurementVendorQuotationItem> ?? Array.Empty<ProcurementVendorQuotationItem>();
+    var finalInquiryVendors = ViewData["FinalInquiryVendors"] as IReadOnlyList<ProcurementInquiryVendor> ?? Array.Empty<ProcurementInquiryVendor>();
+    var finalSubmittedQuotations = ViewData["FinalSubmittedQuotations"] as IReadOnlyList<ProcurementVendorQuotation> ?? Array.Empty<ProcurementVendorQuotation>();
+    var finalVendorShortNames = ViewData["FinalVendorShortNames"] as IReadOnlyDictionary<int, string> ?? new Dictionary<int, string>();
+    var category = (Model.RequestCategoryCode ?? "OTHER").Trim().ToUpperInvariant();
+    var requestUnit = string.IsNullOrWhiteSpace(Model.DepartmentName) ? string.Empty : Model.DepartmentName;
+    var note = string.Join("　", new[] { Model.Description, Model.Remark }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    var itemRows = (Model.Items ?? Array.Empty<PurchaseRequestItemDto>()).Take(4).ToList();
+    var quotationItemById = finalQuotationItems.ToDictionary(x => x.Id);
+    var finalRecommendationRows = finalRecommendationItems.Take(4).ToList();
+    var finalInquiryVendorById = finalInquiryVendors.ToDictionary(x => x.Id);
+    var finalQuotationRows = finalSubmittedQuotations
+        .Where(x => finalInquiryVendorById.ContainsKey(x.ProcurementInquiryVendorId))
+        .OrderBy(x => finalInquiryVendorById[x.ProcurementInquiryVendorId].SortOrder)
+        .ThenBy(x => x.Id)
+        .Take(3)
+        .ToList();
+    // 895：附件資料區塊完全依 PM-PurchaseRequisition.svg 原始欄線定位。
+    // SVG Y：256.67 / 277.98 / 299.17 / 320.49 -> A4 mm。
+    var attachmentRowBounds = new[]
+    {
+        (Top: 90.5468m, Bottom: 98.0644m),
+        (Top: 98.0644m, Bottom: 105.5397m),
+        (Top: 105.5397m, Bottom: 113.0609m)
+    };
+    var firstPurchaseOrder = finalPurchaseOrders.FirstOrDefault();
+    var proposalVendorText = finalPurchaseOrders.Count == 0
+        ? string.Empty
+        : string.Join("、", finalPurchaseOrders.Select(x => x.VendorNameSnapshot).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct());
+    var proposalDeliveryDate = finalPurchaseOrders
+        .Where(x => x.ExpectedDate.HasValue)
+        .Select(x => x.ExpectedDate)
+        .FirstOrDefault();
+    var proposalDeliveryRocYear = proposalDeliveryDate.HasValue ? (proposalDeliveryDate.Value.Year - 1911).ToString(CultureInfo.InvariantCulture) : string.Empty;
+    var proposalDeliveryMonth = proposalDeliveryDate.HasValue ? proposalDeliveryDate.Value.Month.ToString(CultureInfo.InvariantCulture) : string.Empty;
+    var proposalDeliveryDay = proposalDeliveryDate.HasValue ? proposalDeliveryDate.Value.Day.ToString(CultureInfo.InvariantCulture) : string.Empty;
+    var proposalPaymentText = finalPurchaseOrders.Count == 0
+        ? string.Empty
+        : string.Join("、", finalPurchaseOrders.Select(x => x.PaymentTerms).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct());
+    var negotiationNote = finalRecommendation == null
+        ? string.Empty
+        : string.Join("　", new[] { finalRecommendation.SelectionReason, finalRecommendation.ProcurementComment }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    string Money(decimal? value) => value.HasValue ? value.Value.ToString("#,0.##", CultureInfo.InvariantCulture) : string.Empty;
+    string Qty(decimal value) => value == 0 ? string.Empty : value.ToString("#,0.####", CultureInfo.InvariantCulture);
+    string DateText(DateTime? value) => value?.ToString("yyyy/M/d", CultureInfo.InvariantCulture) ?? string.Empty;
+    string ItemName(PurchaseRequestItemDto item)
+        => (!string.IsNullOrWhiteSpace(item.MaterialName) ? item.MaterialName : item.Description) ?? string.Empty;
+    string ItemSpec(PurchaseRequestItemDto item)
+        => item.Spec ?? string.Empty;
+    string InquiryVendorDisplayName(ProcurementInquiryVendor vendor)
+        => finalVendorShortNames.TryGetValue(vendor.VendorId, out var shortName) && !string.IsNullOrWhiteSpace(shortName)
+            ? shortName
+            : vendor.VendorNameSnapshot;
+    string RecommendationVendorDisplayName(ProcurementRecommendationItem item)
+        => finalInquiryVendorById.TryGetValue(item.ProcurementInquiryVendorId, out var vendor)
+            ? InquiryVendorDisplayName(vendor)
+            : item.VendorNameSnapshot;
+    decimal FinalQuotationUntaxedAmount(ProcurementVendorQuotation quotation)
+    {
+        var subtotal = quotation.SubtotalAmount - quotation.DiscountAmount + quotation.FreightAmount;
+        if (subtotal != 0)
+        {
+            return subtotal;
+        }
+
+        var lineAmount = finalQuotationItems
+            .Where(x => x.ProcurementVendorQuotationId == quotation.Id)
+            .Sum(x => x.LineAmount);
+
+        return lineAmount != 0 ? lineAmount : quotation.TotalAmount;
+    }
+    decimal? ProcurementQuoteUntaxedUnitPrice(ProcurementVendorQuotationItem? item)
+        => item?.UnitPrice;
+    decimal? ProcurementQuoteUntaxedAmount(ProcurementVendorQuotationItem? item)
+        => item?.LineAmount;
+    decimal ProcurementRecommendationUntaxedUnitPrice(ProcurementRecommendationItem item)
+        => item.RecommendedUnitPrice;
+    decimal ProcurementRecommendationUntaxedAmount(ProcurementRecommendationItem item)
+        => item.RecommendedAmount;
+}
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>@(finalProcurement ? "完整請購單" : "請購單")－@Model.PRNumber</title>
+<style>
+@@page { size:A4 landscape; margin:0; }
+* { box-sizing:border-box; }
+html,body { margin:0; padding:0; background:#eceef2; color:#040000; }
+body { font-family:"DFKai-SB","BiauKai","標楷體","AR PL UKai TW","Noto Serif CJK TC",serif; }
+.toolbar {
+    width:297mm; margin:10px auto; display:flex; justify-content:flex-end; gap:8px;
+    font-family:"Microsoft JhengHei",sans-serif;
+}
+.toolbar a,.toolbar button {
+    border:1px solid #999; background:#fff; border-radius:4px; padding:7px 12px;
+    cursor:pointer; color:#222; text-decoration:none;
+}
+.report-page {
+    position:relative; width:297mm; height:210mm; margin:0 auto 12px; background:#fff; overflow:hidden;
+    box-shadow:0 1px 5px rgba(0,0,0,.12);
+}
+.template-bg { position:absolute; inset:0; width:297mm; height:210mm; z-index:0; display:block; }
+.logo {
+    position:absolute; left:13mm; top:7.5mm; width:55mm; height:auto; z-index:3;
+}
+.field {
+    position:absolute; z-index:4;
+    font-size:9pt; line-height:1.2; overflow:hidden; white-space:nowrap;
+    font-family:Calibri,Arial,"DFKai-SB","BiauKai","標楷體","AR PL UKai TW","Noto Serif CJK TC",serif;
+}
+.field.wrap { white-space:normal; overflow-wrap:anywhere; }
+.numeric { font-family:Calibri,Arial,sans-serif !important; font-variant-numeric:tabular-nums; }
+.large-copy { font-size:12pt !important; line-height:1.15 !important; white-space:normal !important; overflow:visible !important; }
+.center { text-align:center; }
+.right { text-align:right; }
+.category-mark { position:absolute; z-index:5; display:flex; align-items:center; justify-content:center; width:8.8mm; height:6.2mm; font-family:Calibri,Arial,sans-serif; font-size:11.5pt; font-weight:400; line-height:1; font-variant-numeric:tabular-nums; }
+/* 表頭 */
+.project-code { left:34.4mm; top:23.65mm; width:73.5mm; font-size:12pt; }
+.project-name { left:34.4mm; top:32.15mm; width:73.5mm; height:4.8mm; line-height:1.1; }
+.request-no { left:205.0mm; top:18.3mm; width:72.5mm; overflow:visible; text-align:right; font-size:10pt; }
+.request-date { left:258.5mm; top:23.95mm; width:19.3mm; height:5.2mm; display:flex; align-items:center; justify-content:center; text-align:center; font-size:12pt; }
+.request-unit { left:217.9mm; top:31.65mm; width:59.4mm; height:5.2mm; display:flex; align-items:center; padding-left:3.0mm; font-size:12pt; }
+.cat-raw { left:124.2mm; top:24.4mm; }
+.cat-material { left:159.0mm; top:24.4mm; }
+.cat-equipment { left:180.4mm; top:23.35mm; }
+.cat-operating { left:124.2mm; top:31.8mm; }
+.cat-manufacturing { left:159.0mm; top:31.8mm; }
+.cat-other { left:181.0mm; top:31.8mm; }
+/* 請購明細：SVG 固定四列；只有有資料的列才顯示日期 / 地點 */
+.detail-header-relabel {
+    position:absolute; left:137.0mm; top:40.0mm; width:25.0mm; height:5.2mm; z-index:3;
+    display:flex; align-items:center; justify-content:center; background:#fff;
+    font-family:"DFKai-SB","BiauKai","標楷體","AR PL UKai TW","Noto Serif CJK TC",serif;
+    font-size:9pt; line-height:1; white-space:nowrap;
+}
+.item-name { left:25.0mm; width:85.8mm; height:5.4mm; padding:0; }
+.item-spec { left:25.0mm; width:85.8mm; height:5.4mm; padding:0; }
+.item-unit { left:111.9mm; width:8.2mm; }
+.item-qty { left:120.5mm; width:10.0mm; padding-right:.7mm; }
+.item-unit-price { left:131.2mm; width:18.8mm; padding-right:.7mm; }
+.item-amount { left:150.5mm; width:27.5mm; padding-right:.8mm; }
+.item-required { left:178.8mm; width:18.3mm; }
+.item-location { left:197.8mm; width:24.9mm; }
+.item-row { height:5.0mm; padding-top:0; line-height:1.05; font-size:10pt; }
+/* 附件資料：895 完全依 PM-PurchaseRequisition.svg 原始欄線定位，不修改 SVG。
+   SVG X：55.72 / 111.92 / 152.87 / 195.37 / 316.81 / 383.58 / 790.38。 */
+.attachment-cell { display:flex; align-items:center; line-height:1.05; font-size:10pt; }
+.vendor-name { left:19.6568mm; width:19.8261mm; padding:0 .8mm; white-space:nowrap; overflow:hidden; justify-content:flex-start; }
+.vendor-qty { left:39.4829mm; width:14.4462mm; padding:0; justify-content:center; text-align:center; }
+.vendor-unit-price { left:53.9291mm; width:14.9931mm; padding:0 .7mm 0 0; justify-content:flex-end; text-align:right; }
+.vendor-amount { left:68.9222mm; width:42.8413mm; padding:0 .8mm 0 0; justify-content:flex-end; text-align:right; }
+.vendor-contact { left:111.7635mm; width:23.5550mm; padding:0 .6mm; justify-content:center; text-align:center; }
+.attachment-note {
+    left:135.3185mm; top:90.5468mm; width:143.5100mm; height:22.5141mm;
+    display:flex; align-items:center; justify-content:flex-start; padding:0 1.4mm;
+}
+
+/* 採購部門填單：890 依 PM-PurchaseRequisition.svg 的實際欄線定位 */
+/* 欄界約為 19.928 / 39.483 / 53.929 / 68.922 / 111.763 / 138.511 / 165.174 mm。 */
+.proc-vendor { left:20.20mm; width:19.00mm; white-space:nowrap; overflow:hidden; text-align:center; padding:0 .5mm; }
+.proc-quote-qty { left:39.80mm; width:13.85mm; padding:0 .55mm; text-align:right; }
+.proc-quote-unit { left:54.25mm; width:14.40mm; padding:0 .55mm; text-align:right; }
+.proc-quote-amount { left:69.25mm; width:42.20mm; padding:0 .75mm; text-align:right; }
+.proc-neg-unit { left:112.10mm; width:26.15mm; padding:0 .65mm; text-align:right; }
+.proc-neg-total { left:138.85mm; width:26.05mm; padding:0 .75mm; text-align:right; }
+.proc-row { display:flex; align-items:center; height:auto; line-height:1; font-size:9.5pt; }
+.proc-row.center { justify-content:center; }
+.proc-row.right { justify-content:flex-end; }
+.proc-explanation { left:161.8mm; top:119.2mm; width:57.2mm; height:42.8mm; padding:1.0mm 1.4mm; font-size:9pt; line-height:1.25; }
+/* 擬辦 */
+.proposal-vendor { left:54.0mm; top:162.9mm; width:100.0mm; height:5.8mm; display:flex; align-items:center; font-size:12pt; line-height:1.15; }
+.proposal-delivery-year { left:46.3mm; top:171.25mm; width:25.2mm; height:5.8mm; display:flex; align-items:center; justify-content:center; font-size:12pt; line-height:1.15; text-align:center; }
+.proposal-delivery-month { left:91.8mm; top:171.25mm; width:20.0mm; height:5.8mm; display:flex; align-items:center; justify-content:center; font-size:12pt; line-height:1.15; text-align:center; }
+.proposal-delivery-day { left:134.5mm; top:171.25mm; width:19.0mm; height:5.8mm; display:flex; align-items:center; justify-content:center; font-size:12pt; line-height:1.15; text-align:center; }
+.proposal-payment { left:54.0mm; top:179.9mm; width:100.0mm; height:5.5mm; font-size:12pt; line-height:1.15; }
+
+/* 921：完整請購單多頁列印；第一頁維持原請購套表，後續每張 PO 獨立一頁。 */
+.purchase-order-page {
+    position:relative; width:297mm; min-height:210mm; margin:0 auto 12px; padding:15mm 18mm;
+    background:#fff; box-shadow:0 1px 5px rgba(0,0,0,.12);
+    font-family:"Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC",Arial,sans-serif;
+    color:#111;
+}
+.po-header { display:flex; align-items:flex-start; justify-content:space-between; gap:12mm; border-bottom:1.2pt solid #111; padding-bottom:5mm; margin-bottom:5mm; }
+.po-company { display:flex; align-items:center; gap:5mm; }
+.po-company img { width:48mm; height:auto; }
+.po-title { font-size:22pt; font-weight:700; letter-spacing:.12em; white-space:nowrap; }
+.po-meta { width:100%; border-collapse:collapse; margin-bottom:5mm; table-layout:fixed; }
+.po-meta th,.po-meta td { border:1px solid #b8bcc5; padding:2.2mm 2.5mm; font-size:10pt; vertical-align:middle; overflow-wrap:anywhere; }
+.po-meta th { width:25mm; background:#f5f6f8; text-align:left; font-weight:600; white-space:nowrap; }
+.po-items { width:100%; border-collapse:collapse; table-layout:fixed; }
+.po-items th,.po-items td { border:1px solid #8f949e; padding:2.2mm 2mm; font-size:10pt; vertical-align:top; overflow-wrap:anywhere; }
+.po-items th { background:#f5f6f8; text-align:center; font-weight:600; vertical-align:middle; }
+.po-items .c-line { width:12mm; text-align:center; }
+.po-items .c-item { width:60mm; }
+.po-items .c-spec { width:62mm; }
+.po-items .c-qty { width:20mm; text-align:right; }
+.po-items .c-unit { width:16mm; text-align:center; }
+.po-items .c-price { width:31mm; text-align:right; }
+.po-items .c-amount { width:34mm; text-align:right; }
+.po-summary { display:flex; justify-content:flex-end; margin-top:4mm; }
+.po-summary table { border-collapse:collapse; min-width:80mm; }
+.po-summary th,.po-summary td { border:1px solid #8f949e; padding:2.2mm 3mm; font-size:10.5pt; }
+.po-summary th { background:#f5f6f8; text-align:left; }
+.po-summary td { text-align:right; font-family:Calibri,Arial,sans-serif; font-variant-numeric:tabular-nums; }
+.po-footer { margin-top:5mm; border-top:1px solid #c7cbd2; padding-top:3mm; display:flex; justify-content:space-between; gap:8mm; font-size:9pt; color:#555; }
+.po-status { display:inline-flex; align-items:center; gap:1.5mm; font-size:9pt; font-weight:600; }
+
+/* 已核准浮水印 */
+.approved-watermark {
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-12deg); z-index:6;
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:58mm; height:24mm; padding:0 7mm;
+    border:3pt solid rgba(20,120,60,.16); border-radius:5mm;
+    font-family:"Microsoft JhengHei UI","Microsoft JhengHei","微軟正黑體",Arial,sans-serif;
+    font-size:42pt; font-weight:700; letter-spacing:.10em;
+    color:rgba(20,120,60,.16); white-space:nowrap; pointer-events:none;
+}
+/* Date / Time Stamp：置於主表格右下方，頂端與左側「註：」說明列對齊。 */
+.datetime-stamp {
+    position:absolute; right:19.0mm; top:188.8mm; width:46mm; z-index:7;
+    font-family:Calibri,Arial,sans-serif; font-size:9pt; line-height:1.15;
+    text-align:right; white-space:nowrap; color:#555;
+}
+@@media print {
+    html,body { width:297mm; height:210mm; background:#fff; }
+    .toolbar { display:none!important; }
+    .report-page { margin:0; box-shadow:none; width:297mm; height:210mm; page-break-after:always; break-after:page; }
+    .purchase-order-page { margin:0; box-shadow:none; width:297mm; min-height:210mm; page-break-after:always; break-after:page; }
+    .purchase-order-page:last-of-type { page-break-after:auto; break-after:auto; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <button type="button" onclick="window.print()">@(finalProcurement ? "列印完整請購單" : "列印／另存 PDF")</button>
+    <a href="/Procurement/PR/Details/@Model.Id">返回請購流程</a>
+</div>
+
+<div class="report-page">
+    <img class="template-bg" src="/media/reports/PM-PurchaseRequisition.svg" alt="請採購單 A4 套表" />
+    <img class="logo" src="/media/brand/gtec-logo-full.svg" alt="吉大工程股份有限公司" />
+
+    @if (showApprovedWatermark)
+    {
+        <div class="approved-watermark">已核准</div>
+    }
+
+    <div class="field numeric project-code">@Model.AccountingCode</div>
+    <div class="field project-name wrap">@Model.AccountingName</div>
+    <div class="field numeric request-no">@Model.PRNumber</div>
+    <div class="field numeric request-date">@DateText(Model.RequestDate)</div>
+    <div class="field request-unit">@requestUnit</div>
+
+    @if (category == "RAW_MATERIAL") { <div class="category-mark cat-raw">X</div> }
+    @if (category == "MATERIAL") { <div class="category-mark cat-material">X</div> }
+    @if (category == "EQUIPMENT") { <div class="category-mark cat-equipment">X</div> }
+    @if (category == "OPERATING_EXPENSE") { <div class="category-mark cat-operating">X</div> }
+    @if (category == "MANUFACTURING_EXPENSE") { <div class="category-mark cat-manufacturing">X</div> }
+    @if (category == "OTHER") { <div class="category-mark cat-other">X</div> }
+
+
+    @for (var i = 0; i < itemRows.Count; i++)
+    {
+        var item = itemRows[i];
+        var top = 54.05m + (i * 7.50m);
+        var valueTop = top + 1.00m;
+        var requiredDate = item.RequiredDate ?? Model.RequiredDate;
+        var deliveryLocation = !string.IsNullOrWhiteSpace(item.DeliveryLocation) ? item.DeliveryLocation : Model.DeliveryLocation;
+        <div class="field wrap large-copy item-name" style="top:@(top.ToString(CultureInfo.InvariantCulture))mm">@ItemName(item)</div>
+        <div class="field wrap large-copy item-spec" style="top:@((top + 5.5m).ToString(CultureInfo.InvariantCulture))mm">@ItemSpec(item)</div>
+        <div class="field center item-unit item-row" style="top:@(valueTop.ToString(CultureInfo.InvariantCulture))mm">@item.Unit</div>
+        <div class="field numeric right item-qty item-row" style="top:@(valueTop.ToString(CultureInfo.InvariantCulture))mm">@Qty(item.Quantity)</div>
+        <div class="field numeric right item-unit-price item-row" style="top:@(valueTop.ToString(CultureInfo.InvariantCulture))mm">@Money(item.UnitPrice)</div>
+        <div class="field numeric right item-amount item-row" style="top:@(valueTop.ToString(CultureInfo.InvariantCulture))mm">@Money(item.Amount)</div>
+        <div class="field numeric center item-required item-row" style="top:@(valueTop.ToString(CultureInfo.InvariantCulture))mm">@DateText(requiredDate)</div>
+        <div class="field center item-location item-row" style="top:@(valueTop.ToString(CultureInfo.InvariantCulture))mm">@deliveryLocation</div>
+    }
+
+
+    @if (finalProcurement && finalQuotationRows.Count > 0)
+    {
+        @for (var i = 0; i < finalQuotationRows.Count; i++)
+        {
+            var quotation = finalQuotationRows[i];
+            var vendor = finalInquiryVendorById[quotation.ProcurementInquiryVendorId];
+            var rowTop = attachmentRowBounds[i].Top;
+            var rowHeight = attachmentRowBounds[i].Bottom - attachmentRowBounds[i].Top;
+            var attachmentRowStyle = $"top:{rowTop.ToString(CultureInfo.InvariantCulture)}mm;height:{rowHeight.ToString(CultureInfo.InvariantCulture)}mm";
+            <div class="field attachment-cell vendor-name" style="@attachmentRowStyle">@InquiryVendorDisplayName(vendor)</div>
+            <div class="field numeric attachment-cell vendor-qty" style="@attachmentRowStyle">1</div>
+            <div class="field numeric attachment-cell vendor-unit-price" style="@attachmentRowStyle">@Money(FinalQuotationUntaxedAmount(quotation))</div>
+            <div class="field numeric attachment-cell vendor-amount" style="@attachmentRowStyle">@Money(FinalQuotationUntaxedAmount(quotation))</div>
+            <div class="field attachment-cell vendor-contact" style="@attachmentRowStyle">@vendor.ContactPersonSnapshot</div>
+        }
+    }
+    else
+    {
+        @for (var i = 0; i < Math.Min(3, suggestedVendors.Count); i++)
+        {
+            var vendor = suggestedVendors[i];
+            var rowTop = attachmentRowBounds[i].Top;
+            var rowHeight = attachmentRowBounds[i].Bottom - attachmentRowBounds[i].Top;
+            var attachmentRowStyle = $"top:{rowTop.ToString(CultureInfo.InvariantCulture)}mm;height:{rowHeight.ToString(CultureInfo.InvariantCulture)}mm";
+            <div class="field attachment-cell vendor-name" style="@attachmentRowStyle">@(string.IsNullOrWhiteSpace(vendor.VendorShortNameSnapshot) ? vendor.VendorNameSnapshot : vendor.VendorShortNameSnapshot)</div>
+            <div class="field numeric attachment-cell vendor-qty" style="@attachmentRowStyle">@(vendor.Quantity?.ToString("#,0.####", CultureInfo.InvariantCulture) ?? string.Empty)</div>
+            <div class="field numeric attachment-cell vendor-unit-price" style="@attachmentRowStyle">@Money(vendor.UnitPrice)</div>
+            <div class="field numeric attachment-cell vendor-amount" style="@attachmentRowStyle">@Money(vendor.Amount)</div>
+            <div class="field attachment-cell vendor-contact" style="@attachmentRowStyle">@vendor.ContactPerson</div>
+        }
+    }
+    <div class="field wrap large-copy attachment-note">@note</div>
+
+    @if (finalProcurement)
+    {
+        @for (var i = 0; i < finalRecommendationRows.Count; i++)
+        {
+            var row = finalRecommendationRows[i];
+            quotationItemById.TryGetValue(row.ProcurementVendorQuotationItemId, out var quoteItem);
+            // 887：直接使用原始 SVG 的資料列上下界，而不是用固定增量猜位置。
+            // SVG 採購部門三筆資料列邊界：129.106 / 137.354 / 144.826 / 152.347 mm。
+            // 每個欄位都填滿該列高度並用 flex 垂直置中，避免文字 baseline 壓到橫線。
+            var rowBounds = new[]
+            {
+                (Top: 129.106m, Bottom: 137.354m),
+                (Top: 137.354m, Bottom: 144.826m),
+                (Top: 144.826m, Bottom: 152.347m)
+            };
+            var rowTop = rowBounds[i].Top;
+            var rowHeight = rowBounds[i].Bottom - rowBounds[i].Top;
+            var rowStyle = $"top:{rowTop.ToString(CultureInfo.InvariantCulture)}mm;height:{rowHeight.ToString(CultureInfo.InvariantCulture)}mm";
+            <div class="field proc-vendor proc-row" style="@rowStyle">@RecommendationVendorDisplayName(row)</div>
+            <div class="field numeric center proc-quote-qty proc-row" style="@rowStyle">@(quoteItem == null ? string.Empty : Qty(quoteItem.Quantity))</div>
+            <div class="field numeric right proc-quote-unit proc-row" style="@rowStyle">@(quoteItem == null ? string.Empty : Money(ProcurementQuoteUntaxedUnitPrice(quoteItem)))</div>
+            <div class="field numeric right proc-quote-amount proc-row" style="@rowStyle">@(quoteItem == null ? string.Empty : Money(ProcurementQuoteUntaxedAmount(quoteItem)))</div>
+            <div class="field numeric right proc-neg-unit proc-row" style="@rowStyle">@Money(ProcurementRecommendationUntaxedUnitPrice(row))</div>
+            <div class="field numeric right proc-neg-total proc-row" style="@rowStyle">@Money(ProcurementRecommendationUntaxedAmount(row))</div>
+        }
+        <div class="field wrap proc-explanation">@(string.IsNullOrWhiteSpace(negotiationNote) ? string.Join("　", finalRecommendationRows.Select(x => x.ItemReason).Where(x => !string.IsNullOrWhiteSpace(x))) : negotiationNote)</div>
+        <div class="field wrap proposal-vendor">@proposalVendorText</div>
+        <div class="field proposal-delivery-year">@proposalDeliveryRocYear</div>
+        <div class="field proposal-delivery-month">@proposalDeliveryMonth</div>
+        <div class="field proposal-delivery-day">@proposalDeliveryDay</div>
+        <div class="field wrap proposal-payment">@proposalPaymentText</div>
+    }
+
+    <div class="datetime-stamp numeric">@printTimestamp.ToString("yyyy/MM/dd HH:mm:ss")</div>
+</div>
+
+@if (finalProcurement && finalPurchaseOrders.Count > 0)
+{
+    @foreach (var po in finalPurchaseOrders)
+    {
+        var poItems = finalPurchaseOrderItems
+            .Where(x => x.PurchaseOrderId == po.Id)
+            .OrderBy(x => x.LineNo)
+            .ThenBy(x => x.Id)
+            .ToList();
+        var poLineTotal = poItems.Sum(x => x.Amount);
+        var poTotal = po.TotalAmount ?? poLineTotal;
+        <section class="purchase-order-page">
+            @if (po.ApprovedAt.HasValue)
+            {
+                <div class="approved-watermark">已核准</div>
+            }
+            <div class="po-header">
+                <div class="po-company">
+                    <img src="/media/brand/gtec-logo-full.svg" alt="吉大工程股份有限公司" />
+                </div>
+                <div class="po-title">採購單</div>
+            </div>
+
+            <table class="po-meta">
+                <tr>
+                    <th>採購單號</th><td class="numeric">@po.PONo</td>
+                    <th>來源請購單</th><td class="numeric">@Model.PRNumber</td>
+                    <th>採購日期</th><td class="numeric">@DateText(po.OrderDate)</td>
+                </tr>
+                <tr>
+                    <th>供應商</th><td>@po.VendorNameSnapshot</td>
+                    <th>聯絡人</th><td>@po.ContactPersonSnapshot</td>
+                    <th>聯絡電話</th><td class="numeric">@po.ContactPhoneSnapshot</td>
+                </tr>
+                <tr>
+                    <th>幣別</th><td class="numeric">@po.CurrencyCode</td>
+                    <th>預計交貨</th><td class="numeric">@DateText(po.ExpectedDate)</td>
+                    <th>交貨地點</th><td>@po.DeliveryPlace</td>
+                </tr>
+                <tr>
+                    <th>付款條件</th><td colspan="2">@po.PaymentTerms</td>
+                    <th>交貨條件</th><td colspan="2">@po.ShippingTerms</td>
+                </tr>
+            </table>
+
+            <table class="po-items">
+                <thead>
+                    <tr>
+                        <th class="c-line">項次</th>
+                        <th class="c-item">品項</th>
+                        <th class="c-spec">規格／型號</th>
+                        <th class="c-qty">數量</th>
+                        <th class="c-unit">單位</th>
+                        <th class="c-price">未稅單價</th>
+                        <th class="c-amount">未稅金額</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (poItems.Count == 0)
+                    {
+                        <tr><td colspan="7" style="text-align:center;padding:8mm 2mm;color:#777;">此採購單目前沒有品項資料。</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in poItems)
+                        {
+                            var specText = string.Join(" / ", new[] { item.Spec, item.BrandModel }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                            <tr>
+                                <td class="c-line numeric">@item.LineNo</td>
+                                <td class="c-item">@item.Description</td>
+                                <td class="c-spec">@specText</td>
+                                <td class="c-qty numeric">@Qty(item.Quantity)</td>
+                                <td class="c-unit">@item.Unit</td>
+                                <td class="c-price numeric">@Money(item.UnitPrice)</td>
+                                <td class="c-amount numeric">@Money(item.Amount)</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+
+            <div class="po-summary">
+                <table>
+                    <tr><th>採購總額（未稅）</th><td>@Money(poTotal)</td></tr>
+                </table>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(po.Remark))
+            {
+                <table class="po-meta" style="margin-top:5mm;">
+                    <tr><th>備註</th><td>@po.Remark</td></tr>
+                </table>
+            }
+
+            <div class="po-footer">
+                <div>完整請購單附件 · 採購單 @po.PONo</div>
+                <div class="numeric">列印時間 @printTimestamp.ToString("yyyy/MM/dd HH:mm:ss")</div>
+            </div>
+        </section>
+    }
+}
+
+@if (autoPrint)
+{
+<script>window.addEventListener('load', function(){ window.print(); });</script>
+}
+</body>
+</html>

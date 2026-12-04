@@ -1,0 +1,99 @@
+@model FormalReceiveDocument
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var itemReturnUrl = GTec.Procurix.Web.Inventory.Lookup.StockLookupNavigation.ItemReturnUrl(Url, Context.Request.Query["returnUrl"]);
+    var singleReceive = ViewData["SingleReceiveDocument"] is true;
+    ViewData["Title"] = InventoryText["Receive.Title"].Value;
+}
+
+<div class="container-fixed grid gap-5 min-w-0">
+    <div class="flex flex-wrap justify-between gap-3">
+        <h1 class="text-xl font-medium">@InventoryText["Receive.Title"] · @Model.Batch.BatchCode</h1>
+        <div class="flex flex-wrap gap-2.5">
+            <a class="kt-btn kt-btn-outline" asp-action="Print" asp-route-id="@Model.Batch.Id" target="_blank" rel="noopener">@InventoryText["Receive.Print"]</a>
+            <a class="kt-btn kt-btn-outline" asp-action="Pdf" asp-route-id="@Model.Batch.Id">PDF</a>
+            @if (itemReturnUrl != null)
+            {
+                <a class="kt-btn kt-btn-outline" href="@itemReturnUrl">返回庫存品項明細</a>
+            }
+            else if (singleReceive)
+            {
+                <a class="kt-btn kt-btn-outline" asp-controller="SingleReceive" asp-action="Index"><i class="ki-filled ki-arrow-left" aria-hidden="true"></i>返回一般入庫</a>
+            }
+            else
+            {
+                <a class="kt-btn kt-btn-outline" asp-controller="CaptureOffice" asp-action="Index">@InventoryText["Office.Back"]</a>
+            }
+        </div>
+    </div>
+    @if (singleReceive)
+    {
+        <partial name="_SingleReceiveReadonly" model="Model" />
+    }
+    else
+    {
+    <div class="kt-card">
+        <div class="kt-card-content p-5 grid gap-3">
+            <div>@Model.Warehouse · @Model.Batch.OpeningDate.ToString("yyyy-MM-dd") · @InventoryDisplay.Batch(Model.Batch.Status)</div>
+            <div>@InventoryText["Receive.ReceiptSource"]: @InventoryDisplay.Type(Model.Batch.BatchType)</div>
+            <div>@InventoryText["Receive.Operator"]: @Model.Batch.PostedBy · @(Model.Batch.PostedAt?.ToString("yyyy-MM-dd HH:mm:ss")) UTC</div>
+            <div>@InventoryText["Receive.Count"]: @Model.Rows.Count</div>
+        </div>
+    </div>
+    <div class="kt-card gtec-datatable-scope">
+        <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+            <table class="kt-table kt-table-border min-w-[1300px]">
+                <thead>
+                    <tr>
+                        @foreach (var key in new[] { "Item", "Specification", "Quantity", "Unit", "Location", "Bin", "SourceType", "Session", "Source" })
+                        {
+                            <th>@(InventoryText["Receive." + key])</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr>
+                            <td>@row.ItemCode / @row.ItemName</td>
+                            <td>@row.Specification</td>
+                            <td>@row.Quantity.ToString("0.####")</td>
+                            <td>@row.Unit</td>
+                            <td>@row.Location</td>
+                            <td>@(row.Bin ?? InventoryText["Receive.Loose"].Value)</td>
+                            <td>@(row.SourceType == null ? "—" : InventoryText["Capture.Source." + row.SourceType].Value)</td>
+                            <td>@row.SessionName</td>
+                            <td>
+                                @if (row.DraftId.HasValue)
+                                {
+                                    <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="Trace" asp-route-itemId="@row.ItemId">@InventoryText["Receive.Source"] #@row.DraftId</a>
+                                }
+                                @if (row.TransactionId.HasValue)
+                                {
+                                    <div>
+                                        <a class="text-primary" asp-action="Trace" asp-route-transactionId="@row.TransactionId">@InventoryText["Receive.Transaction"] #@row.TransactionId</a>
+                                    </div>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    }
+</div>
+
+
+@section Scripts {
+    @if (TempData["SingleReceiveSuccess"] is string receiveSuccess)
+    {
+        <span id="single-receive-success" class="hidden" data-message="@receiveSuccess"></span>
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const message = document.getElementById('single-receive-success').dataset.message;
+                window.gtecShowToast?.({ type: 'success', message });
+            }, { once: true });
+        </script>
+    }
+}

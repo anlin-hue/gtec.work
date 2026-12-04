@@ -1,0 +1,81 @@
+@model GTec.Application.Inventory.OpeningImagePage
+@using GTec.Application.Inventory
+@using System.Text.Json
+@{
+    Layout="~/Views/Shared/_Layout.cshtml";ViewData["Title"]="批次入庫 · 圖片匯入";var draft=Model.BatchStatus=="Draft";
+    var edit=draft && ViewData["CanEditImages"] is true;
+    var pages=Math.Max(1,(Model.TotalImages+19)/20);
+    string? PageUrl(int page)=>Url.RouteUrl("Inventory.OpeningImageImport.Index",new{batchId=Model.BatchId,page,keyword=Model.Keyword,status=Model.StatusFilter});
+
+    string Usage(string? json)
+    {
+        if(string.IsNullOrEmpty(json))return "尚無成功辨識紀錄";
+        try{using var doc=JsonDocument.Parse(json);var e=doc.RootElement;return $"{e.GetProperty("DurationMs").GetInt64()/1000d:0.0} 秒 · Input {e.GetProperty("InputTokens")} / Output {e.GetProperty("OutputTokens")} tokens · USD {(e.GetProperty("CostUsd").ValueKind==JsonValueKind.Null?"費率未設定":e.GetProperty("CostUsd").ToString())}";}
+        catch(Exception ex) when(ex is JsonException or KeyNotFoundException or InvalidOperationException or FormatException){return "用量詳見 AI 使用紀錄";}
+    }
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory/opening-batch-related.css" asp-append-version="true"/>
+}
+<div class="container-fixed min-w-0 max-w-full">
+<div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">批次入庫 · 圖片來源</h1>
+        <div class="text-sm font-normal text-secondary-foreground">檢視 @Model.BatchCode 的圖片及辨識明細。</div>
+    </div>
+</div>
+<div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+    <nav class="flex items-center gap-1" aria-label="圖片來源頁籤">
+        <a href="@PageUrl(Model.Page)" class="px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium" aria-current="page">圖片來源</a>
+    </nav>
+    <div class="flex flex-wrap items-center justify-end ms-auto gap-2.5 pb-2" data-gtec-page-tools="true">
+        @if(edit){<button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#opening-image-upload"><i class="ki-filled ki-plus" aria-hidden="true"></i>上傳圖片</button>}
+        <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="圖片來源工具">
+            <a asp-controller="OpeningBalances" asp-action="Details" asp-route-id="@Model.BatchId" class="kt-btn kt-btn-icon" title="返回批次" aria-label="返回批次"><i class="ki-filled ki-arrow-left" aria-hidden="true"></i></a>
+        </div>
+    </div>
+</div>
+<form id="opening-image-filter" method="get" action="@Url.RouteUrl("Inventory.OpeningImageImport.Index")" class="flex flex-wrap items-center gap-2.5 mb-5 min-w-0">
+    <input type="hidden" name="batchId" value="@Model.BatchId"/>
+    <label class="kt-input w-72 min-w-0 max-w-full"><i class="ki-filled ki-magnifier" aria-hidden="true"></i><input type="search" name="keyword" value="@Model.Keyword" placeholder="搜尋原始檔名" aria-label="搜尋原始檔名"/></label>
+    <select class="kt-select w-40 max-w-full" name="status" aria-label="圖片狀態">
+        <option value="">全部狀態</option>
+        @foreach(var status in OpeningImageStatus.All){<option value="@status" selected="@(Model.StatusFilter==status)">@OpeningImageStatus.Text(status)</option>}
+    </select>
+    <button class="kt-btn kt-btn-outline" type="submit">搜尋</button>
+    <a class="kt-btn kt-btn-outline" asp-route="Inventory.OpeningImageImport.Index" asp-route-batchId="@Model.BatchId">清除</a>
+</form>
+@if(TempData["OpeningError"] is string error){<div class="kt-alert kt-alert-danger mb-5" role="alert">@error</div>}
+@if(TempData["OpeningSuccess"] is string success){<div class="kt-alert kt-alert-success mb-5" role="status">@success</div>}
+<div id="opening-image-selection-error" class="kt-alert kt-alert-danger mb-5 hidden" role="alert"></div>
+<div class="grid gap-5 lg:gap-7.5">
+<div class="kt-card"><div class="kt-card-header"><h3 class="kt-card-title">@Model.BatchCode <span class="kt-badge kt-badge-outline">@InventoryDisplay.Batch(Model.BatchStatus)</span></h3></div><div class="kt-card-content p-7"><p class="text-sm text-secondary-foreground">上傳只保存原圖，之後勾選圖片再執行 AI。辨識結果須先 Preview、人工修正／確認及驗證，再匯入 Draft；正式入庫仍由批次 Posting 處理。</p></div></div>
+<form id="opening-image-selection" asp-action="Preview" method="get" class="grid gap-5" data-recognize-url="@Url.Action("Recognize")" data-batch-id="@Model.BatchId" data-refresh-url="@PageUrl(Model.Page)">
+<input name="batchId" value="@Model.BatchId" type="hidden"/>
+<div class="kt-card kt-card-grid min-w-0"><div class="kt-card-header flex-wrap gap-3"><h3 class="kt-card-title">圖片來源 · @Model.TotalImages 張</h3><div class="flex flex-wrap items-center gap-2.5">
+@if(edit){<select id="opening-image-provider" class="kt-select w-[260px]" aria-label="AI Provider / Model"><option value="">選擇支援圖片的 AI</option>@foreach(var p in Model.Providers){<option value="@p.Code">@p.Name / @p.Model</option>}</select><button id="opening-image-run" type="button" class="kt-btn kt-btn-outline" data-kt-modal-toggle="#opening-image-recognize">批次 AI 辨識</button>}
+@if(draft){<button type="submit" class="kt-btn kt-btn-outline">預覽所選圖片</button>}</div></div>
+@if(edit&&Model.Providers.Count==0){<div class="kt-card-content p-7"><div class="kt-alert kt-alert-warning">尚無可用的 Vision Provider。請至 AI Provider 管理啟用支援圖片的 OpenAI／Gemini Model 並設定現有 API Key。文字模型不會收到圖片 Request。</div></div>}
+<div class="kt-card-table gtec-datatable-scope min-w-0 max-w-full"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative"><table class="kt-table kt-table-border table-fixed opening-image-table" data-kt-datatable-table="true"><thead><tr>@if(draft){<th class="w-[60px]"><input id="opening-image-all" type="checkbox" class="kt-checkbox" aria-label="選取本頁前十張可處理圖片"/></th>}<th class="w-[90px] sticky left-0 bg-background gtec-datatable-sticky-start">順序</th><th class="w-[300px]">圖片／檔名</th><th class="w-[200px]">上傳時間／人員</th><th class="w-[160px]">狀態</th><th class="w-[100px]">候選／匯入</th><th class="w-[360px]">AI 執行／錯誤</th><th class="w-[88px] text-center sticky right-0 bg-background gtec-datatable-sticky-end">操作</th></tr></thead><tbody>
+@if(Model.Images.Count==0){<tr><td colspan="@(draft?8:7)" class="text-center py-10 text-secondary-foreground">@(Model.Keyword!=null || Model.StatusFilter!=null?"沒有符合條件的圖片。":"尚未上傳圖片。")</td></tr>}
+@foreach(var image in Model.Images){<tr>@if(draft){<td><input name="images" value="@image.Id" type="checkbox" class="kt-checkbox opening-image-checkbox" data-image-status="@image.Status" disabled="@(draft&&image.Status==OpeningImageStatus.Imported)"/></td>}<td class="sticky left-0 bg-background gtec-datatable-sticky-start">@image.SortOrder</td><td><a asp-action="Image" asp-route-batchId="@Model.BatchId" asp-route-imageId="@image.Id" target="_blank" rel="noopener"><img src="@Url.Action("Image",new{batchId=Model.BatchId,imageId=image.Id})" loading="lazy" alt="@image.FileName" class="rounded-lg border border-border" style="width:100px;height:72px;object-fit:contain;"/>@image.FileName</a></td><td>@image.UploadedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss")<div class="text-xs text-secondary-foreground">@image.UploadedBy</div></td><td><span class="kt-badge kt-badge-outline @OpeningPresentation.Badge(image.Status)">@OpeningImageStatus.Text(image.Status)</span></td><td>@image.CandidateCount / @image.ImportedCount</td><td><div>@image.Provider / @image.Model</div><div class="text-xs text-secondary-foreground">@Usage(image.ExecutionSummaryJson)</div>@if(image.Error!=null){<div class="text-xs text-destructive">@image.Error</div>}</td><td class="sticky right-0 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell"><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-overflow="true" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a asp-action="Image" asp-route-batchId="@Model.BatchId" asp-route-imageId="@image.Id" target="_blank" rel="noopener" class="kt-menu-link">查看原圖</a></div><div class="kt-menu-item"><a asp-action="Preview" asp-route-batchId="@Model.BatchId" asp-route-images="@image.Id" class="kt-menu-link">Preview／辨識明細</a></div></div></div></div></td></tr>}
+</tbody></table></div></div>
+<div class="kt-card-footer flex flex-wrap items-center justify-between gap-3 text-sm text-secondary-foreground">
+    <span>共 @Model.TotalImages 張 · 每頁 20 張</span>
+    <nav class="kt-datatable-pagination" aria-label="圖片來源分頁">
+        @if(Model.Page>1){<a class="kt-datatable-pagination-button" href="@PageUrl(Model.Page-1)" aria-label="上一頁">←</a>}
+        @for(var number=Math.Max(1,Model.Page-2);number<=Math.Min(pages,Model.Page+2);number++)
+        {
+            <a class="kt-datatable-pagination-button @(number==Model.Page?"active":null)" aria-current="@(number==Model.Page?"page":null)" href="@PageUrl(number)">@number</a>
+        }
+        @if(Model.Page<pages){<a class="kt-datatable-pagination-button" href="@PageUrl(Model.Page+1)" aria-label="下一頁">→</a>}
+    </nav>
+</div></div></form>
+</div></div>
+@if(edit){
+<div id="opening-image-upload" class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true"><form id="opening-image-upload-form" asp-action="Upload" method="post" enctype="multipart/form-data" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="batchId" value="@Model.BatchId" type="hidden"/><div class="kt-modal-header"><h3 class="kt-modal-title">圖片匯入 · 上傳原圖</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-image-upload"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-5"><div id="opening-image-upload-error" class="kt-alert kt-alert-danger hidden" role="alert"></div><p>@Model.BatchCode</p><label class="kt-form-label" for="opening-images">JPG／JPEG／PNG 圖片</label><input id="opening-images" name="files" type="file" accept=".jpg,.jpeg,.png" multiple required class="kt-input"/><label class="flex items-start gap-2.5"><input class="kt-checkbox" name="allowDuplicate" value="true" type="checkbox"/><span>已確認要上傳內容相同的圖片</span></label><p class="text-sm text-secondary-foreground">每次最多 10 張，每張最多 6 MB。上傳後進入待辨識，不會立即呼叫 AI。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-image-upload">取消</button><button type="submit" class="kt-btn kt-btn-primary">保存圖片</button></div></form></div>
+<div id="opening-image-recognize" class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true"><div class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;"><div class="kt-modal-header"><h3 class="kt-modal-title">批次 AI 辨識</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-image-recognize"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-5"><div id="opening-image-recognition-error" class="kt-alert kt-alert-danger hidden" role="alert"></div><p id="opening-image-recognition-summary">請先勾選圖片並選擇 Provider。</p><p>辨識可能產生 API 費用。每張圖片結果獨立保存，失敗不會丟棄其他成功圖片。</p><label class="flex items-start gap-3"><input id="opening-image-replace" type="checkbox" class="kt-checkbox"/><span>明確重新辨識：取代所選圖片既有候選與人工修正。已匯入圖片仍不能重跑。</span></label></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-image-recognize">取消</button><button id="opening-image-confirm-run" type="button" class="kt-btn kt-btn-primary">確認 AI 辨識</button></div></div></div>
+<form id="opening-image-csrf" method="post" class="hidden">@Html.AntiForgeryToken()</form>
+}
+<div id="opening-image-results" class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true"><div class="kt-modal-content mx-auto" style="width:min(640px,calc(100vw - 2rem));max-width:640px;"><div class="kt-modal-header"><h3 id="opening-image-results-title" class="kt-modal-title">AI 辨識結果</h3></div><div class="kt-modal-body grid gap-4"><p id="opening-image-results-summary"></p><div id="opening-image-results-body" class="grid gap-3"></div></div><div class="kt-modal-footer justify-end"><a href="@PageUrl(Model.Page)" class="kt-btn kt-btn-primary">查看圖片及 Preview</a></div></div></div>
+@section Scripts{<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script><script src="~/js/inventory/opening-images.js" asp-append-version="true"></script>}

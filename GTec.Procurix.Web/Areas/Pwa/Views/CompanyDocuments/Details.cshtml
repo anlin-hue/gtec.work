@@ -1,0 +1,45 @@
+@using GTec.Application.Documents
+@using GTec.Application.Documents.Dtos
+@model InternalDocumentDto
+@{
+    Layout="_PwaLayout";
+    ViewData["Title"]=Model.DocumentName;
+    var items=ViewBag.SopSupportDocuments as IReadOnlyList<InternalDocumentListItemDto> ?? Array.Empty<InternalDocumentListItemDto>();
+    var file=ViewBag.CurrentFile as InternalDocumentDownloadFileDto;
+    var canDownload=ViewBag.CanDownload is bool allowed && allowed;
+}
+<section class="kt-card kt-card-content p-5 grid gap-3">
+    <h1 class="text-xl">@Model.DocumentCode @Model.DocumentName</h1>
+    <div>@InternalDocumentDisplay.Type(Model.DocumentType,SharedText)</div>
+    <div>@SharedText["Documents.SopSupport.Current"]: @Model.CurrentVersionNo</div>
+    <div>@SharedText["Documents.SopSupport.Status"]: @SharedText["Documents.SopSupport.Status."+Model.Status]</div>
+    @if(Model.DocumentType == InternalDocumentConstants.SopSupport) {
+        <div>@SharedText["Documents.SopSupport.Type"]: @Model.SupportTypeName</div>
+        <div>@SharedText["Documents.SopSupport.Parent"]: @Model.ParentInternalDocumentCode @Model.ParentInternalDocumentName
+            @if(Model.ParentLifecycle is "Deleted" or "Inactive" or "Archived") { <span>@SharedText["Documents.SopSupport.Parent."+Model.ParentLifecycle]</span> }
+        </div>
+        @if(Model.ParentCanView) { <a class="text-primary" asp-area="Pwa" asp-controller="CompanyDocuments" asp-action="Details" asp-route-id="@Model.ParentInternalDocumentId">@SharedText["Documents.SopSupport.Back"]</a> }
+        <div>@SharedText["Documents.SopSupport.Applicable"]: @(Model.ApplicableParentVersionNo ?? "—") | @SharedText["Documents.SopSupport.ParentCurrent"]: @(Model.ParentCurrentVersionNo ?? "—")</div>
+        @if(Model.NeedsParentVersionReview) { <span class="kt-badge kt-badge-xs kt-badge-warning">@SharedText["Documents.SopSupport.NeedsReview"]</span> }
+    }
+    @if(canDownload && file != null && file.IsDownloadable) {
+        <a class="kt-btn kt-btn-outline" asp-area="Pwa" asp-controller="Attachments" asp-action="Preview" asp-route-id="@file.FileMasterId" asp-route-returnUrl="@($"/Pwa/CompanyDocuments/Details/{Model.Id}")">@SharedText["Documents.SopSupport.Preview"]</a>
+        <a class="kt-btn kt-btn-outline" asp-area="Pwa" asp-controller="Attachments" asp-action="Download" asp-route-id="@file.FileMasterId">@SharedText["Documents.SopSupport.Download"]</a>
+    }
+</section>
+@if (Model.DocumentType == InternalDocumentConstants.Sop)
+{
+    <section class="kt-card mt-5">
+        <div class="kt-card-header"><h2 class="kt-card-title">@SharedText["Documents.Type.SOP_SUPPORT"]</h2></div>
+        <div class="kt-card-content p-5">
+            @if (items.Count > 0)
+            {
+                <partial name="_SopSupportLinks" model="items" />
+            }
+            else
+            {
+                <p class="text-sm text-secondary-foreground">目前沒有可查閱的已發布配套文件。</p>
+            }
+        </div>
+    </section>
+}

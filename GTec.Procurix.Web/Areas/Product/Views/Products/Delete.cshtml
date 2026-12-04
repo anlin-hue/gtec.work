@@ -1,0 +1,122 @@
+@model GTec.Procurix.Web.Areas.Product.Models.ProductDeleteViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var product = Model.Review.Product;
+    var action = Model.Restore ? "Restore" : "Delete";
+    var title = Model.Restore ? "復原物料" : "刪除物料";
+    var returnUrl = Model.Restore ? Url.Action("Deleted") : Url.Action("Edit", new { id = product.Id });
+    ViewData["Title"] = product.ProductName;
+    var sections = new[] { ("data", "物料資料"), ("checks", Model.Restore ? "復原檢查" : "刪除檢查"), ("actions", "執行") };
+    var fields = new (string Label, string Value)[] {
+        ("物料代碼", product.ProductCode), ("物料名稱", product.ProductName), ("物料分類", product.ProductCategory.CategoryName),
+        ("品牌", product.ProductBrand?.BrandName ?? "—"), ("基本單位", product.BaseUnit.UnitName),
+        ("目前啟用狀態", product.IsActive ? "啟用" : "停用"), ("旗下 SKU 數量", Model.Review.SkuCount.ToString()) };
+}
+<div class="container-fixed min-w-0 max-w-full">
+    <div class="flex flex-col gap-2 pb-7.5">
+        <h1 class="text-xl font-medium text-mono break-words">@product.ProductName</h1>
+        <p class="text-sm text-secondary-foreground break-words">@product.ProductCode</p>
+    </div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav aria-label="物料資訊"><a href="@Context.Request.Path" aria-current="page" class="inline-block px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium">物料資訊</a></nav>
+        <div class="flex items-center justify-end ms-auto gap-2.5" data-gtec-page-tools="true">
+            <a href="@returnUrl" class="kt-btn kt-btn-outline kt-btn-icon"
+               aria-label="@(Model.Restore ? "返回已刪除物料" : "返回物料編輯")" title="@(Model.Restore ? "返回已刪除物料" : "返回物料編輯")"
+               data-kt-tooltip="#lifecycle-return-hint" data-kt-tooltip-placement="bottom" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body">
+                <i class="ki-filled ki-abstract-14" aria-hidden="true"></i>
+                <span id="lifecycle-return-hint" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">@(Model.Restore ? "返回已刪除物料" : "返回物料編輯")</span>
+            </a>
+        </div>
+    </div>
+    @if (Model.Error != null)
+    {
+        <div class="kt-alert kt-alert-destructive mb-5 break-words" role="alert">@Model.Error</div>
+    }
+    <div class="flex items-start gap-5 lg:gap-7.5 min-w-0">
+        <aside class="gtec-page-sidebar hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="gtec-page-sidebar__sticky" data-gtec-page-sidebar-sticky="true">
+                <nav aria-label="物料作業章節" class="flex flex-col gap-1" data-kt-scrollspy="true" data-kt-scrollspy-target="body" data-kt-scrollspy-offset="110px">
+                    @foreach (var (key, label) in sections)
+                    {
+                        <a href="#lifecycle-@key" data-kt-scrollspy-anchor="true" class="rounded-lg px-4 py-3 text-sm kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary">@label</a>
+                    }
+                </nav>
+            </div>
+        </aside>
+        <div class="flex flex-col gap-5 lg:gap-7.5 w-0 min-w-0 flex-1">
+            <section class="kt-card scroll-mt-28" id="lifecycle-data">
+                <div class="kt-card-header"><h2 class="kt-card-title">物料資料</h2></div>
+                <div class="kt-card-content kt-form grid gap-5 p-5">
+                    @for (var i = 0; i < fields.Length; i++)
+                    {
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label for="lifecycle-field-@i" class="kt-form-label">@fields[i].Label</label>
+                            <input id="lifecycle-field-@i" class="kt-input w-full" value="@fields[i].Value" readonly />
+                        </div>
+                    }
+                </div>
+            </section>
+            <section class="kt-card scroll-mt-28" id="lifecycle-checks">
+                <div class="kt-card-header"><h2 class="kt-card-title">@(Model.Restore ? "復原檢查" : "刪除檢查")</h2></div>
+                <div class="kt-card-content p-5">
+                    <div class="overflow-x-auto">
+                        <table class="kt-table w-full">
+                            <thead><tr><th scope="col">檢查項目</th><th scope="col">結果</th><th scope="col">阻擋原因</th></tr></thead>
+                            <tbody>
+                                <tr><th scope="row">旗下 SKU 數量</th><td>@Model.Review.SkuCount</td><td>—</td></tr>
+                                @foreach (var check in Model.Review.Checks)
+                                {
+                                    <tr><th scope="row">@check.Label</th><td><span class="kt-badge kt-badge-outline @(check.Blocker == null ? "kt-badge-success" : "kt-badge-destructive")">@(check.Blocker == null ? "通過" : "阻擋")</span></td><td class="whitespace-normal break-words">@(check.Blocker ?? "—")</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+            <section class="scroll-mt-28 flex flex-wrap justify-end gap-2.5" id="lifecycle-actions" aria-label="執行" data-gtec-page-form-actions="true">
+                <button type="button" class="kt-btn @(Model.Restore ? "kt-btn-primary" : "kt-btn-destructive")" data-kt-modal-toggle="#lifecycle-confirm" disabled="@(!Model.Review.Allowed)">
+                    <i class="ki-filled @(Model.Restore ? "ki-arrows-circle" : "ki-trash")" aria-hidden="true"></i>@title
+                </button>
+                <a href="@returnUrl" class="kt-btn kt-btn-outline">取消</a>
+            </section>
+        </div>
+    </div>
+</div>
+
+@if (Model.Review.Allowed)
+{
+    <div class="kt-modal kt-modal-center" id="lifecycle-confirm" data-kt-modal="true" aria-labelledby="lifecycle-confirm-title">
+        <form asp-action="@action" asp-route-id="@product.Id" method="post" class="kt-modal-content"
+              style="width:min(540px, calc(100vw - 2rem)); max-height:calc(100dvh - 2rem)" data-lifecycle-form>
+            <input type="hidden" name="confirmation" value="@Model.Confirmation" />
+            <div class="kt-modal-header">
+                <h2 class="kt-modal-title" id="lifecycle-confirm-title">確認@title</h2>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross" aria-hidden="true"></i></button>
+            </div>
+            <div class="kt-modal-body grid gap-3 overflow-y-auto">
+                <p class="break-words">物料代碼：@product.ProductCode</p>
+                <p class="break-words">物料名稱：@product.ProductName</p>
+                <p>旗下品項：@Model.Review.SkuCount 筆</p>
+                @if (Model.Restore)
+                {
+                    <p>物料與旗下品項將復原，保留原啟停狀態、編號及附屬資料。</p>
+                }
+                else
+                {
+                    <p>此操作將物料與旗下品項標記為已刪除。刪除後將從一般物料查詢及新交易選取中隱藏。</p>
+                    <p>資料與歷史紀錄會保留，管理者可依規則復原。</p>
+                }
+            </div>
+            <div class="kt-modal-footer justify-end gap-2">
+                <button type="submit" class="kt-btn @(Model.Restore ? "kt-btn-primary" : "kt-btn-destructive")">@(Model.Restore ? "確認復原" : "確認刪除")</button>
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+            </div>
+        </form>
+    </div>
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/product/product-lifecycle.js" asp-append-version="true"></script>
+}

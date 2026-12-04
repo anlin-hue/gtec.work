@@ -1,0 +1,519 @@
+﻿@model PagedResult<HomeAnnouncementListItemViewModel>
+@{
+    ViewData["Title"] = "首頁公告維護";
+    ViewData["ToolbarMode"] = "Index";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as HomeAnnouncementListFilterViewModel ?? new HomeAnnouncementListFilterViewModel();
+    var keyword = filter.Keyword ?? string.Empty;
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+}
+
+<style>
+    .portal-announcement-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+    }
+    .portal-announcement-table-scope .portal-announcement-sticky-start {
+        position: sticky !important;
+        left: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .portal-announcement-table-scope thead .portal-announcement-sticky-start { z-index: 2; }
+    .portal-announcement-table-scope .portal-announcement-sticky-end {
+        position: sticky !important;
+        right: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .portal-announcement-table-scope thead .portal-announcement-sticky-end { z-index: 2; }
+    .portal-announcement-table-scope .portal-announcement-action-cell { overflow: visible; }
+    .portal-announcement-table-scope .portal-announcement-action-cell:has(.kt-menu-item.show),
+    .portal-announcement-table-scope .portal-announcement-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) { z-index: 20; }
+    .portal-announcement-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+    .portal-announcement-table-scope th,
+    .portal-announcement-table-scope td {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+    .portal-announcement-table-scope .kt-table-col-label {
+        white-space: nowrap;
+        font-size: 0.8125rem;
+        line-height: 1.125rem;
+    }
+    .portal-announcement-primary-cell {
+        white-space: nowrap;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+    .portal-announcement-primary-title {
+        display: inline-block;
+        white-space: nowrap;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+    .portal-announcement-table-scope .kt-badge {
+        white-space: nowrap;
+    }
+    .portal-announcement-table-scope .kt-menu-dropdown { z-index: 30; }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">首頁公告維護</h1>
+        <p class="text-sm font-normal text-secondary-foreground">管理入口網站首頁公告、Slide 顯示、公告欄顯示與附件。</p>
+    </div>
+</div>
+
+<partial name="_HomeAnnouncementPageToolbar" />
+
+
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-4 kt-accordion-item portal-announcement-card-header-padded" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">公告清單</h3>
+                    <div class="kt-card-description">依公告分類、呈現位置、發布與啟用狀態維護入口網站首頁公告。</div>
+                </div>
+
+                <form method="get"
+                      asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="portal_01" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="CategoryCode" value="@filter.CategoryCode" />
+                    <input type="hidden" name="IsPinned" value="@filter.IsPinned" />
+                    <input type="hidden" name="DisplayInHeroSlider" value="@filter.DisplayInHeroSlider" />
+                    <input type="hidden" name="DisplayInNoticeBoard" value="@filter.DisplayInNoticeBoard" />
+                    <input type="hidden" name="IsPublished" value="@filter.IsPublished" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+
+                    <label class="kt-input w-[280px] max-w-full">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋公告代碼、標題或內文"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="home_announcement_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#home_announcement_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="home_announcement_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="home_announcement_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+                <div id="home_announcement_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="home_announcement_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="portal_01" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">公告分類</label>
+                                        <select class="kt-select" name="CategoryCode">
+                                            <option value="">全部分類</option>
+                                            @foreach (var category in HomeAnnouncementOptions.Categories)
+                                            {
+                                                <option value="@category.Value" selected='@(string.Equals(filter.CategoryCode, category.Value, StringComparison.OrdinalIgnoreCase) ? "selected" : null)'>@category.Text</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">置頂狀態</label>
+                                        <select class="kt-select" name="IsPinned">
+                                            <option value="">全部置頂</option>
+                                            <option value="true" selected='@(filter.IsPinned == true ? "selected" : null)'>置頂</option>
+                                            <option value="false" selected='@(filter.IsPinned == false ? "selected" : null)'>非置頂</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">首頁 Slide</label>
+                                        <select class="kt-select" name="DisplayInHeroSlider">
+                                            <option value="">全部 Slide</option>
+                                            <option value="true" selected='@(filter.DisplayInHeroSlider == true ? "selected" : null)'>顯示 Slide</option>
+                                            <option value="false" selected='@(filter.DisplayInHeroSlider == false ? "selected" : null)'>不顯示 Slide</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">首頁公告欄</label>
+                                        <select class="kt-select" name="DisplayInNoticeBoard">
+                                            <option value="">全部公告欄</option>
+                                            <option value="true" selected='@(filter.DisplayInNoticeBoard == true ? "selected" : null)'>顯示公告欄</option>
+                                            <option value="false" selected='@(filter.DisplayInNoticeBoard == false ? "selected" : null)'>不顯示公告欄</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">發布狀態</label>
+                                        <select class="kt-select" name="IsPublished">
+                                            <option value="">全部發布狀態</option>
+                                            <option value="true" selected='@(filter.IsPublished == true ? "selected" : null)'>已發布</option>
+                                            <option value="false" selected='@(filter.IsPublished == false ? "selected" : null)'>未發布</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select class="kt-select" name="IsActive">
+                                            <option value="">全部啟用狀態</option>
+                                            <option value="true" selected='@(filter.IsActive == true ? "selected" : null)'>啟用</option>
+                                            <option value="false" selected='@(filter.IsActive == false ? "selected" : null)'>停用</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                                       asp-action="Index"
+                                       asp-route-key="portal_01"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto portal-announcement-table-scope">
+                <table class="kt-table table-auto kt-table-border w-full min-w-[1180px]" data-kt-datatable-table="true">
+                    <thead>
+                        <tr>
+                            <th class="min-w-[420px] portal-announcement-sticky-start whitespace-nowrap text-sm gtec-datatable-sticky-start sticky left-0 bg-background">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">標題</span>
+                                </span>
+                            </th>
+                            <th class="w-[180px] min-w-[180px]">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">呈現位置</span>
+                                </span>
+                            </th>
+                            <th class="w-[140px] min-w-[140px]">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">狀態</span>
+                                </span>
+                            </th>
+                            <th class="w-[121px] min-w-[121px]">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">發布日期</span>
+                                </span>
+                            </th>
+                            <th class="w-[72px] min-w-[72px] max-w-[72px] text-center portal-announcement-sticky-end gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center text-secondary-foreground py-10">
+                                    目前沒有符合條件的公告。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr class="hover:bg-muted/50">
+                                    <td class="min-w-[420px] portal-announcement-sticky-start portal-announcement-primary-cell gtec-datatable-sticky-start sticky left-0 bg-background">
+                                        <div class="flex flex-col gap-1 min-w-max">
+                                            <div class="flex flex-nowrap items-center gap-1.5">
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline w-fit">@item.CategoryName</span>
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge @item.BadgeClass w-fit">@item.BadgeText</span>
+                                                @if (item.AttachmentCount > 0)
+                                                {
+                                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary kt-badge-outline w-fit">
+                                                        <i class="ki-filled ki-file-down"></i>
+                                                        @item.AttachmentCount
+                                                    </span>
+                                                }
+                                            </div>
+                                            <a class="portal-announcement-primary-title font-medium text-mono hover:text-primary"
+                                                                           asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                                               asp-action="Details"
+                                               asp-route-id="@item.Id"
+                                               asp-route-key="portal_01">
+                                                @item.Title
+                                            </a>
+                                        </div>
+                                    </td>
+                                    <td class="w-[180px] min-w-[180px]">
+                                        <div class="flex flex-wrap gap-1">
+                                            @if (item.DisplayInHeroSlider)
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary kt-badge-outline">Slide @item.HeroSortOrder</span>
+                                            }
+                                            @if (item.DisplayInNoticeBoard)
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-info kt-badge-outline">公告欄 @item.NoticeSortOrder</span>
+                                            }
+                                            @if (item.IsPinned)
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">置頂 @item.PinnedSortOrder</span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="w-[140px] min-w-[140px] text-center whitespace-nowrap">
+                                        <div class="flex flex-wrap gap-1">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsActive ? "kt-badge-success" : "kt-badge-secondary")">@(item.IsActive ? "啟用" : "停用")</span>
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsPublished ? "kt-badge-primary" : "kt-badge-outline")">@(item.IsPublished ? "已發布" : "未發布")</span>
+                                        </div>
+                                    </td>
+                                    <td class="w-[121px] min-w-[121px] text-secondary-foreground whitespace-nowrap text-center">
+                                        @(item.PublishedAt?.ToLocalTime().ToString("yyyy/MM/dd") ?? "-")
+                                    </td>
+                                    <td class="w-[72px] min-w-[72px] max-w-[72px] text-center portal-announcement-sticky-end portal-announcement-action-cell gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button"
+                                                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                        title="操作"
+                                                        aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a                                         asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                                                           asp-action="Details"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="portal_01"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-eye"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a                                         asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                                                           asp-action="Edit"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="portal_01"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-pencil"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">編輯</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form         asp-area="Portal"
+          asp-controller="HomeAnnouncements"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="portal_01" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="CategoryCode" value="@filter.CategoryCode" />
+                <input type="hidden" name="IsPinned" value="@filter.IsPinned" />
+                <input type="hidden" name="DisplayInHeroSlider" value="@filter.DisplayInHeroSlider" />
+                <input type="hidden" name="DisplayInNoticeBoard" value="@filter.DisplayInNoticeBoard" />
+                <input type="hidden" name="IsPublished" value="@filter.IsPublished" />
+                <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="上一頁"
+                                    aria-label="上一頁"
+                                    disabled>
+                                ←
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               asp-area="Portal"
+                               asp-controller="HomeAnnouncements"
+                               asp-action="Index"
+                               asp-route-key="portal_01"
+                               asp-route-Keyword="@keyword"
+                               asp-route-CategoryCode="@filter.CategoryCode"
+                               asp-route-IsPinned="@filter.IsPinned"
+                               asp-route-DisplayInHeroSlider="@filter.DisplayInHeroSlider"
+                               asp-route-DisplayInNoticeBoard="@filter.DisplayInNoticeBoard"
+                               asp-route-IsPublished="@filter.IsPublished"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(pageIndex - 1)"
+                               asp-route-PageSize="@Model.PageSize"
+                               title="上一頁"
+                               aria-label="上一頁">
+                                ←
+                            </a>
+                        }
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button"
+                                        class="kt-datatable-pagination-button active disabled"
+                                        disabled>
+                                    @pageNumber
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button"
+                                   asp-area="Portal"
+                                   asp-controller="HomeAnnouncements"
+                                   asp-action="Index"
+                                   asp-route-key="portal_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-CategoryCode="@filter.CategoryCode"
+                                   asp-route-IsPinned="@filter.IsPinned"
+                                   asp-route-DisplayInHeroSlider="@filter.DisplayInHeroSlider"
+                                   asp-route-DisplayInNoticeBoard="@filter.DisplayInNoticeBoard"
+                                   asp-route-IsPublished="@filter.IsPublished"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-PageIndex="@pageNumber"
+                                   asp-route-PageSize="@Model.PageSize">
+                                    @pageNumber
+                                </a>
+                            }
+                        }
+
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="下一頁"
+                                    aria-label="下一頁"
+                                    disabled>
+                                →
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               asp-area="Portal"
+                               asp-controller="HomeAnnouncements"
+                               asp-action="Index"
+                               asp-route-key="portal_01"
+                               asp-route-Keyword="@keyword"
+                               asp-route-CategoryCode="@filter.CategoryCode"
+                               asp-route-IsPinned="@filter.IsPinned"
+                               asp-route-DisplayInHeroSlider="@filter.DisplayInHeroSlider"
+                               asp-route-DisplayInNoticeBoard="@filter.DisplayInNoticeBoard"
+                               asp-route-IsPublished="@filter.IsPublished"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(pageIndex + 1)"
+                               asp-route-PageSize="@Model.PageSize"
+                               title="下一頁"
+                               aria-label="下一頁">
+                                →
+                            </a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

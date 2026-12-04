@@ -1,0 +1,75 @@
+@using System.Text.Json
+@using GTec.Procurix.Web.Infrastructure.Tutorial
+@{
+    var tutorial = ViewData["TutorialExecutionContext"] as ITutorialExecutionContext;
+    var config = ViewData["TutorialFrameworkUiConfig"] as TutorialFrameworkUiConfig;
+    var returnUrl = $"{Context.Request.Path}{Context.Request.QueryString}";
+    var unexpectedNavigation = ViewData["TutorialUnexpectedNavigation"] as bool? == true;
+}
+@if (tutorial != null && tutorial.InteractiveEnabled && config != null)
+{
+    var activeContextUrl = Url.Action(config.ActiveContextAction, config.Controller, new { area = config.Area });
+    var targetsJson = JsonSerializer.Serialize(config.Targets, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+    <link rel="stylesheet" href="~/css/tutorial-framework.css?v=593" />
+
+    <div class="mb-5 rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm tutorial-framework-bar"
+         data-tutorial-framework-execution="true"
+         data-tutorial-module="@config.ModuleCode"
+         data-tutorial-step-code="@tutorial.StepCode"
+         data-tutorial-active-context-url="@activeContextUrl">
+        <div>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary"><i class="ki-filled ki-rocket"></i></span>
+                        <span class="kt-badge kt-badge-sm kt-badge-primary">互動教學</span>
+                        <span class="font-semibold text-mono" data-tutorial-scenario>@tutorial.ScenarioCode @tutorial.ScenarioName</span>
+                        <span class="text-xs text-secondary-foreground" data-tutorial-session>@tutorial.SessionNo · @tutorial.ProgressPercent%</span>
+                    </div>
+                    <div class="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                        <span class="text-sm font-semibold text-mono" data-tutorial-step>Step @tutorial.StepNo.ToString("00") · @tutorial.StepTitle</span>
+                        <span class="text-xs text-secondary-foreground" data-tutorial-instruction>@tutorial.Instruction</span>
+                    </div>
+                    <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                        <span class="font-medium text-mono">完成條件</span>
+                        <span class="text-secondary-foreground" data-tutorial-expected>@tutorial.ExpectedResult</span>
+                        <span class="text-primary" data-tutorial-next-action><i class="ki-filled ki-pointer"></i> <span>系統會標示下一個操作位置。</span></span>
+                    </div>
+                    @if (unexpectedNavigation)
+                    {
+                        <div class="mt-1 text-xs text-secondary-foreground"><i class="ki-filled ki-information-2"></i>目前不在主要操作位置，Session 與進度仍會保留。</div>
+                    }
+                </div>
+                <div class="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-tutorial-show-hint title="重新顯示目前操作提示"><i class="ki-filled ki-information-2"></i>教學提示</button>
+                    <form asp-area="@config.Area" asp-controller="@config.Controller" asp-action="@config.ValidateAction" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="returnUrl" value="@returnUrl" />
+                        <button type="submit" class="kt-btn kt-btn-sm kt-btn-outline"><i class="ki-filled ki-check-circle"></i>檢查進度</button>
+                    </form>
+                    <a asp-area="@config.Area" asp-controller="@config.Controller" asp-action="@config.SessionAction" asp-route-id="@tutorial.SessionId" class="kt-btn kt-btn-sm kt-btn-outline"><i class="ki-filled ki-book-open"></i>返回 Session</a>
+                    <form asp-area="@config.Area" asp-controller="@config.Controller" asp-action="@config.ExitAction" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="sessionId" value="@tutorial.SessionId" />
+                        <button type="submit" class="kt-btn kt-btn-sm kt-btn-outline"><i class="ki-filled ki-cross"></i>離開互動模式</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" data-tutorial-framework-targets>@Html.Raw(targetsJson)</script>
+    <div class="tutorial-framework-target-ring hidden" data-tutorial-target-ring aria-hidden="true"></div>
+    <div class="tutorial-framework-hint hidden rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm" data-tutorial-hint role="status" aria-live="polite">
+        <div class="flex items-start gap-2">
+                <div class="kt-badge kt-badge-sm kt-badge-primary shrink-0">下一步</div>
+                <div class="min-w-0">
+                    <div class="text-sm font-semibold text-mono" data-tutorial-hint-title></div>
+                    <div class="mt-1 text-xs leading-5 text-secondary-foreground" data-tutorial-hint-text></div>
+                </div>
+            </div>
+    </div>
+
+    <script src="~/js/tutorial-framework.js?v=593"></script>
+}

@@ -1,0 +1,27 @@
+@model IReadOnlyList<GTec.Procurix.Web.Areas.Pwa.Controllers.OpeningCaptureBatch>
+@{Layout="~/Areas/Pwa/Views/Shared/_PwaLayout.cshtml";ViewData["Title"]=InventoryText["Capture.Pwa.Title"].Value;var currentPage=(int)ViewBag.Page;var total=(int)ViewBag.Total;}
+<div class="container-fixed grid gap-5 pb-7.5">
+<div class="flex items-center justify-between"><h1 class="text-xl font-medium">@InventoryText["Capture.Pwa.Title"]</h1><a asp-controller="Home" asp-action="Index" class="kt-btn kt-btn-outline">返回主選單</a></div>
+<div class="kt-alert kt-alert-info">@InventoryText["Capture.Pwa.Intro"]</div>
+@if (ViewBag.CanCreateCapture == true)
+{
+    <form method="post" asp-action="CreateSession" class="flex flex-wrap gap-2.5">
+        @Html.AntiForgeryToken()
+        <input name="name" maxlength="200" class="kt-input" placeholder="@InventoryText["Capture.Pwa.Name"]" aria-label="@InventoryText["Capture.Pwa.Name"]" />
+        <button type="submit" class="kt-btn kt-btn-primary">@InventoryText["Capture.Pwa.Create"]</button>
+    </form>
+    @foreach (var session in (IReadOnlyList<GTec.Domain.Entities.InventoryCaptureSession>)ViewBag.CaptureSessions)
+    {
+        <div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">@session.Name</h2><span class="kt-badge kt-badge-outline">@InventoryText["Capture.SessionStatus." + session.StatusCode]</span></div>
+        <div class="kt-card-content grid gap-3 p-5"><p>@session.SessionCode</p><a asp-action="Capture" asp-route-sessionId="@session.Id" class="kt-btn kt-btn-outline">@InventoryText["Capture.Pwa.Open"]</a></div></div>
+    }
+    <div class="flex gap-2.5">
+        @if ((int)ViewBag.CapturePage > 1) { <a asp-action="Index" asp-route-page="@((int)ViewBag.CapturePage-1)" asp-route-keyword="@ViewBag.Keyword" class="kt-btn kt-btn-outline">@SharedText["Dashboard.Previous"]</a> }
+        @if (((IReadOnlyList<GTec.Domain.Entities.InventoryCaptureSession>)ViewBag.CaptureSessions).Count == 20) { <a asp-action="Index" asp-route-page="@((int)ViewBag.CapturePage+1)" asp-route-keyword="@ViewBag.Keyword" class="kt-btn kt-btn-outline">@SharedText["Dashboard.Next"]</a> }
+    </div>
+}
+<form method="get" class="flex gap-2.5"><input class="kt-input" name="keyword" value="@ViewBag.Keyword" placeholder="批次／倉庫"/><button class="kt-btn kt-btn-outline">搜尋</button></form>
+@foreach(var batch in Model){<div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">@batch.BatchCode</h2><span class="kt-badge kt-badge-outline">Draft</span></div><div class="kt-card-content grid gap-3 p-5"><p>@batch.BatchName</p><p>@batch.WarehouseName · @batch.OpeningDate.ToString("yyyy/MM/dd")</p><a asp-action="Capture" asp-route-batchId="@batch.Id" class="kt-btn kt-btn-primary">進入拍照採集</a></div></div>}
+@if(Model.Count==0){<div class="kt-alert kt-alert-info">@InventoryText["Capture.Pwa.NoLegacyBatch"]</div>}
+<div class="flex justify-between items-center"><span>共 @total 批次</span><div class="kt-datatable-pagination">@for(var number=Math.Max(1,currentPage-2);number<=Math.Min((total+19)/20,currentPage+2);number++){<a asp-action="Index" asp-route-page="@number" asp-route-keyword="@ViewBag.Keyword" class="kt-datatable-pagination-button @(number==currentPage?"active":"")">@number</a>}</div></div>
+</div>

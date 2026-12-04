@@ -1,0 +1,143 @@
+<script>
+    (() => {
+        const categorySelect = document.querySelector('[data-asset-category-select="true"]');
+        const computerNameField = document.querySelector('[data-asset-computer-name-field="true"]');
+        const computerNameInput = document.getElementById('ComputerName');
+        const assetNoInput = document.getElementById('AssetNo');
+        const generateButton = document.querySelector('[data-asset-number-generate="true"]');
+        const numberMessage = document.querySelector('[data-asset-number-message="true"]');
+        const initialStatusSelect = document.querySelector('[data-asset-initial-status-select="true"]');
+        const assignedEmployeeId = document.getElementById('AssignedEmployeeId');
+
+        const computerCategoryIds = new Set(
+            (categorySelect?.dataset.computerCategoryIds || '')
+                .split(',')
+                .map(value => value.trim())
+                .filter(Boolean)
+        );
+
+        const isComputerCategory = () => computerCategoryIds.has(categorySelect?.value || '');
+
+        const syncComputerNameField = () => {
+            const show = isComputerCategory();
+            computerNameField?.classList.toggle('hidden', !show);
+
+            if (!show && computerNameInput) {
+                computerNameInput.value = '';
+            }
+        };
+
+        categorySelect?.addEventListener('change', syncComputerNameField);
+        syncComputerNameField();
+
+        const syncInitialStatus = () => {
+            if (!initialStatusSelect || !assignedEmployeeId) {
+                return;
+            }
+
+            const targetStatusId = assignedEmployeeId.value
+                ? initialStatusSelect.dataset.inUseStatusId
+                : initialStatusSelect.dataset.spareStatusId;
+
+            if (targetStatusId && initialStatusSelect.value !== targetStatusId) {
+                initialStatusSelect.value = targetStatusId;
+                initialStatusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        };
+
+        assignedEmployeeId?.addEventListener('change', syncInitialStatus);
+
+        if (!generateButton) {
+            return;
+        }
+
+        generateButton.addEventListener('click', async () => {
+            const form = generateButton.closest('form');
+            const companyId = document.getElementById('CompanyId')?.value;
+            const assetCategoryId = categorySelect?.value;
+            const purchaseDate = document.getElementById('PurchaseDate')?.value;
+            const token = form?.querySelector('input[name="__RequestVerificationToken"]')?.value;
+
+            if (!companyId) {
+                numberMessage.textContent = '請先選擇所屬公司。';
+                numberMessage.classList.add('text-destructive');
+                return;
+            }
+
+            if (!assetCategoryId) {
+                numberMessage.textContent = '請先選擇資產類別。';
+                numberMessage.classList.add('text-destructive');
+                return;
+            }
+
+            generateButton.disabled = true;
+            const originalText = generateButton.textContent;
+            generateButton.textContent = '取號中...';
+            numberMessage.classList.remove('text-destructive');
+            numberMessage.textContent = '正在預覽下一個可用資產編號...';
+
+            try {
+                const body = new URLSearchParams();
+                body.set('companyId', companyId);
+                body.set('assetCategoryId', assetCategoryId);
+                if (purchaseDate) {
+                    body.set('purchaseDate', purchaseDate);
+                }
+                if (token) {
+                    body.set('__RequestVerificationToken', token);
+                }
+
+                const response = await fetch(generateButton.dataset.generateUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: body.toString()
+                });
+
+                const payload = await response.json().catch(() => ({}));
+                if (!response.ok) {
+                    throw new Error(payload.message || '資產取號失敗。');
+                }
+
+                if (assetNoInput) {
+                    assetNoInput.value = payload.assetNo || '';
+                    assetNoInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (computerNameInput) {
+                    computerNameInput.value = payload.computerName || '';
+                }
+
+                document.getElementById('AutoNumber').value = 'true';
+                syncComputerNameField();
+                numberMessage.classList.remove('text-destructive');
+                numberMessage.textContent = payload.computerName
+                    ? `已帶入 ${payload.assetNo}，並同步產生電腦名稱 ${payload.computerName}；儲存成功後才會正式使用此編號。`
+                    : `已帶入 ${payload.assetNo}；儲存成功後才會正式使用此編號。`;
+                window.gtecShowToast?.({
+                    type: 'info',
+                    title: '資產編號已帶入',
+                    message: '此編號目前只是預覽，資產儲存成功後才會正式占用。',
+                    autoClose: true,
+                    timeout: 5000
+                });
+            } catch (error) {
+                numberMessage.classList.add('text-destructive');
+                numberMessage.textContent = error instanceof Error ? error.message : '資產取號失敗。';
+            } finally {
+                generateButton.disabled = false;
+                generateButton.textContent = originalText;
+            }
+        });
+    })();
+</script>
+
+<script>
+(() => {
+    const code = document.getElementById('AssetNo');
+    const intent = document.getElementById('AutoNumber');
+    if (code && intent) code.addEventListener('input', () => { intent.value = 'false'; });
+})();
+</script>

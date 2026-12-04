@@ -1,0 +1,568 @@
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@using Microsoft.AspNetCore.Mvc.Rendering
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment HostEnvironment
+@model ProcurementVendorQuotationEditViewModel
+@{
+    var paymentTermOptions = ViewBag.PaymentTermOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var deliveryTermOptions = ViewBag.DeliveryTermOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var warrantyTermOptions = ViewBag.WarrantyTermOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    bool Invalid(string key) => ViewData.ModelState.TryGetValue(key, out var state) && state.Errors.Count > 0;
+}
+<input asp-for="Id" type="hidden" />
+<input asp-for="ProcurementInquiryVendorId" type="hidden" />
+
+<style>
+    #quotation-form .kt-input.input-validation-error,
+    #quotation-form .kt-select.input-validation-error,
+    #quotation-form .kt-textarea.input-validation-error,
+    #quotation-form [aria-invalid="true"].kt-input,
+    #quotation-form [aria-invalid="true"].kt-select,
+    #quotation-form [aria-invalid="true"].kt-textarea,
+    #quotation-form .kt-input:has(> .input-validation-error),
+    #quotation-form .dropzone[aria-invalid="true"] {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    #quotation-form .field-validation-error {
+        color: var(--color-destructive, #dc2626);
+    }
+
+    .vendor-quotation-form-layout {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .vendor-quotation-form-layout #vendor_quotation_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .vendor-quotation-form-layout #vendor_quotation_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        align-self: flex-start;
+    }
+
+    .vendor-quotation-form-layout [id^="quotation-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div id="vendor_quotation_form_layout" class="vendor-quotation-form-layout flex grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+    <div id="vendor_quotation_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="vendor_quotation_form_inner_menu" class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body"
+                 data-gtec-page-sidebar-auto-action="false">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">廠商報價</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#quotation-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#quotation-vendor">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    詢價廠商
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#quotation-files">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    廠商報價單
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#quotation-items">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    報價品項
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#quotation-amount">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    報價金額
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full">
+        <div asp-validation-summary="ModelOnly" class="kt-alert kt-alert-destructive"></div>
+
+        <section id="quotation-basic" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7">
+                <h3 class="kt-card-title">報價基本資料</h3>
+            </div>
+            <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="QuotationDate" class="kt-form-label">報價日期 <span class="text-destructive">*</span></label>
+                    <div class="kt-input w-full flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.QuotationDate)) ? "true" : "false")">
+                        <i class="ki-outline ki-calendar"></i>
+                        <input asp-for="QuotationDate" type="text"
+                               value="@Model.QuotationDate.ToString("yyyy-MM-dd")"
+                               class="grow bg-transparent border-0 outline-none"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="請選擇報價日期" autocomplete="off" readonly />
+                    </div>
+                    <span asp-validation-for="QuotationDate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValidUntilDate" class="kt-form-label">報價有效期限 <span class="text-destructive">*</span></label>
+                    <div class="kt-input w-full flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.ValidUntilDate)) ? "true" : "false")">
+                        <i class="ki-outline ki-calendar"></i>
+                        <input asp-for="ValidUntilDate" type="text"
+                               value="@(Model.ValidUntilDate?.ToString("yyyy-MM-dd") ?? string.Empty)"
+                               class="grow bg-transparent border-0 outline-none"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="請選擇報價有效期限" autocomplete="off" readonly />
+                    </div>
+                    <span asp-validation-for="ValidUntilDate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CurrencyCode" class="kt-form-label">幣別 <span class="text-destructive">*</span></label>
+                    <input asp-for="CurrencyCode" class="kt-input w-full" maxlength="10" aria-invalid="@(Invalid(nameof(Model.CurrencyCode)) ? "true" : "false")" />
+                    <span asp-validation-for="CurrencyCode" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="TaxRate" class="kt-form-label">稅率</label>
+                    <select asp-for="TaxRate" class="kt-select w-full" data-quote-tax-rate aria-invalid="@(Invalid(nameof(Model.TaxRate)) ? "true" : "false")">
+                        <option value="0">免稅／零稅率</option>
+                        <option value="0.05">5%</option>
+                    </select>
+                    <span asp-validation-for="TaxRate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ExpectedDeliveryDate" class="kt-form-label">預計交貨日</label>
+                    <div class="kt-input w-full flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.ExpectedDeliveryDate)) ? "true" : "false")">
+                        <i class="ki-outline ki-calendar"></i>
+                        <input asp-for="ExpectedDeliveryDate" type="text"
+                               value="@(Model.ExpectedDeliveryDate?.ToString("yyyy-MM-dd") ?? string.Empty)"
+                               class="grow bg-transparent border-0 outline-none"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="請選擇預計交貨日" autocomplete="off" readonly />
+                    </div>
+                    <span asp-validation-for="ExpectedDeliveryDate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="LeadTimeDays" class="kt-form-label">交期天數</label>
+                    <input asp-for="LeadTimeDays" type="text" inputmode="numeric" data-procurement-numeric="integer" class="kt-input w-full" aria-invalid="@(Invalid(nameof(Model.LeadTimeDays)) ? "true" : "false")" />
+                    <span asp-validation-for="LeadTimeDays" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PaymentTermCode" class="kt-form-label">付款條件 <span class="text-destructive">*</span></label>
+                    <select asp-for="PaymentTermCode" asp-items="paymentTermOptions" class="kt-select w-full" data-kt-select="true" required aria-invalid="@(Invalid(nameof(Model.PaymentTermCode)) ? "true" : "false")">
+                        <option value="">請選擇付款條件</option>
+                    </select>
+                    <span asp-validation-for="PaymentTermCode" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DeliveryTermCode" class="kt-form-label">交貨條件 <span class="text-destructive">*</span></label>
+                    <select asp-for="DeliveryTermCode" asp-items="deliveryTermOptions" class="kt-select w-full" data-kt-select="true" required aria-invalid="@(Invalid(nameof(Model.DeliveryTermCode)) ? "true" : "false")">
+                        <option value="">請選擇交貨條件</option>
+                    </select>
+                    <span asp-validation-for="DeliveryTermCode" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="WarrantyTermCode" class="kt-form-label">保固條件 <span class="text-destructive">*</span></label>
+                    <select asp-for="WarrantyTermCode" asp-items="warrantyTermOptions" class="kt-select w-full" data-kt-select="true" required aria-invalid="@(Invalid(nameof(Model.WarrantyTermCode)) ? "true" : "false")">
+                        <option value="">請選擇保固條件</option>
+                    </select>
+                    <span asp-validation-for="WarrantyTermCode" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="VendorRemark" class="kt-form-label">廠商報價備註</label>
+                    <textarea asp-for="VendorRemark" rows="3" class="kt-textarea w-full"></textarea>
+                    <span asp-validation-for="VendorRemark" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="InternalRemark" class="kt-form-label">內部備註</label>
+                    <textarea asp-for="InternalRemark" rows="3" class="kt-textarea w-full"></textarea>
+                    <span asp-validation-for="InternalRemark" class="kt-form-message"></span>
+                </div>
+            </div>
+        </section>
+
+        <section id="quotation-vendor" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7"><h3 class="kt-card-title">詢價廠商</h3></div>
+            <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">詢價編號</label><input class="kt-input w-full" value="@Model.Context.InquiryNo" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">廠商代碼</label><input class="kt-input w-full" value="@(Model.Context.VendorCode ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">廠商名稱</label><input class="kt-input w-full" value="@Model.Context.VendorName" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">聯絡人</label><input class="kt-input w-full" value="@(Model.Context.ContactPerson ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">電話</label><input class="kt-input w-full" value="@(Model.Context.ContactPhone ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Email</label><input class="kt-input w-full" value="@(Model.Context.ContactEmail ?? "-")" readonly /></div>
+            </div>
+        </section>
+
+        <section id="quotation-files" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">廠商報價單</h3>
+                    <div class="kt-card-description">支援一次選取或拖拉多個報價檔案。</div>
+                </div>
+                @if (Model.ExistingAttachments.Any())
+                {
+                    <span class="kt-badge gtec-icon-badge kt-badge-outline">既有 @Model.ExistingAttachments.Count 個檔案</span>
+                }
+            </div>
+            <div class="kt-card-content px-7 pt-6 pb-7">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">上傳報價單 @if (!HostEnvironment.IsDevelopment()) { <span class="text-destructive">*</span> } else { <span class="text-xs text-secondary-foreground">（Development 測試可略過）</span> }</label>
+                    <div class="file-upload" data-vendor-quotation-file-upload="true">
+                        <input type="file"
+                               name="uploadFiles"
+                               class="hidden"
+                               multiple
+                               accept=".pdf,.xlsx,.xls,.docx,.doc,.jpg,.jpeg,.png"
+                               data-vendor-quotation-file-input="true" />
+                        <div class="dropzone dropzone-clickable" data-vendor-quotation-dropzone="true" aria-invalid="@(Invalid("uploadFiles") ? "true" : "false")">
+                            <div class="dropzone-message">
+                                <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                                <div class="dropzone-message-text">
+                                    <span class="dropzone-message-title">拖曳多個報價單到這裡，或點擊選擇檔案</span>
+                                    <span class="dropzone-message-desc">支援 PDF、Excel、Word、JPG、PNG；單檔上限 20 MB，一次最多 10 個檔案。正式送出前至少需有一個報價檔案。</span>
+                                </div>
+                                <button class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn" type="button" data-vendor-quotation-file-browse="true">
+                                    瀏覽檔案
+                                </button>
+                            </div>
+                        </div>
+                        <div class="file-upload-list hidden" data-vendor-quotation-file-list="true">
+                            <div class="dropzone-previews flex flex-col gap-2 pt-3"></div>
+                        </div>
+                    </div>
+                    @Html.ValidationMessage("uploadFiles", null, new { @class = "kt-form-message" })
+                </div>
+
+                @if (Model.ExistingAttachments.Any())
+                {
+                    <div class="mt-5 pt-5 border-t border-border">
+                        <div class="text-sm font-medium text-mono mb-3">既有報價檔案</div>
+                        <div class="flex flex-col gap-2">
+                            @foreach (var file in Model.ExistingAttachments)
+                            {
+                                <div class="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3">
+                                    <div class="flex items-center gap-3 min-w-0">
+                                        <i class="ki-filled ki-file text-primary text-lg shrink-0"></i>
+                                        <div class="min-w-0">
+                                            <div class="font-medium text-mono truncate">@file.FileName</div>
+                                            <div class="text-xs text-secondary-foreground">@((file.FileSizeBytes / 1024d).ToString("N0")) KB</div>
+                                        </div>
+                                    </div>
+                                    <a asp-action="DownloadAttachment"
+                                       asp-route-id="@Model.Id"
+                                       asp-route-attachmentId="@file.Id"
+                                       class="kt-btn kt-btn-sm kt-btn-outline shrink-0" data-gtec-download="true">
+                                        <i class="ki-filled ki-cloud-download"></i>下載
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section id="quotation-items" class="flex flex-col gap-5 lg:gap-7.5 scroll-mt-28">
+            <div class="flex items-center justify-between gap-3">
+                <h3 class="text-lg font-semibold text-mono">報價品項</h3>
+                <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.Items.Count 項</span>
+            </div>
+            @for (var i = 0; i < Model.Items.Count; i++)
+            {
+                <section class="kt-card" data-quote-row>
+                    <div class="kt-card-header py-5 px-7">
+                        <div class="kt-card-heading">
+                            <h4 class="kt-card-title">第 @Model.Items[i].LineNo 項｜@Model.Items[i].Description</h4>
+                        </div>
+                    </div>
+                    <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                        <input asp-for="Items[i].ProcurementInquiryItemId" type="hidden" />
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">品項名稱</label>
+                            <input class="kt-input w-full" value="@Model.Items[i].Description" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">規格</label>
+                            <input class="kt-input w-full" value="@(Model.Items[i].Spec ?? "-")" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">單位</label>
+                            <input class="kt-input w-full" value="@(Model.Items[i].Unit ?? "-")" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Items[i].Quantity" class="kt-form-label">報價數量 <span class="text-destructive">*</span></label>
+                            <input asp-for="Items[i].Quantity" type="text" inputmode="decimal" class="kt-input w-full text-end" data-quote-quantity data-procurement-numeric="decimal" data-procurement-numeric-scale="4" aria-invalid="@(Invalid($"Items[{i}].Quantity") ? "true" : "false")" />
+                            <span asp-validation-for="Items[i].Quantity" class="kt-form-message"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Items[i].UnitPrice" class="kt-form-label">未稅單價 <span class="text-destructive">*</span></label>
+                            <input asp-for="Items[i].UnitPrice" type="text" inputmode="numeric" value="@Model.Items[i].UnitPrice.ToString("N0")" data-gtec-money="true" data-gtec-money-decimals="0" class="kt-input w-full text-end" data-quote-unit-price data-procurement-numeric="integer" aria-invalid="@(Invalid($"Items[{i}].UnitPrice") ? "true" : "false")" />
+                            <span asp-validation-for="Items[i].UnitPrice" class="kt-form-message"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Items[i].DiscountAmount" class="kt-form-label">品項折讓</label>
+                            <input asp-for="Items[i].DiscountAmount" type="text" inputmode="numeric" value="@Model.Items[i].DiscountAmount.ToString("N0")" data-gtec-money="true" data-gtec-money-decimals="0" class="kt-input w-full text-end" data-quote-line-discount data-procurement-numeric="integer" aria-invalid="@(Invalid($"Items[{i}].DiscountAmount") ? "true" : "false")" />
+                            <span asp-validation-for="Items[i].DiscountAmount" class="kt-form-message"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">未稅小計</label>
+                            <input class="kt-input w-full text-end font-medium" value="0" readonly data-quote-line-total />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Items[i].BrandModel" class="kt-form-label">品牌／型號</label>
+                            <input asp-for="Items[i].BrandModel" class="kt-input w-full" maxlength="500" />
+                            <span asp-validation-for="Items[i].BrandModel" class="kt-form-message"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Items[i].ExpectedDeliveryDate" class="kt-form-label">交貨日</label>
+                            <div class="kt-input w-full flex items-center gap-2">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input asp-for="Items[i].ExpectedDeliveryDate" type="text"
+                                       value="@(Model.Items[i].ExpectedDeliveryDate?.ToString("yyyy-MM-dd") ?? string.Empty)"
+                                       class="grow bg-transparent border-0 outline-none"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false"
+                                       placeholder="請選擇交貨日" autocomplete="off" readonly />
+                            </div>
+                            <span asp-validation-for="Items[i].ExpectedDeliveryDate" class="kt-form-message"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Items[i].Remark" class="kt-form-label">備註</label>
+                            <textarea asp-for="Items[i].Remark" rows="3" class="kt-textarea w-full" maxlength="1000"></textarea>
+                            <span asp-validation-for="Items[i].Remark" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </section>
+            }
+        </section>
+
+        <section id="quotation-amount" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7"><h3 class="kt-card-title">報價金額</h3></div>
+            <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">品項未稅小計</label><input class="kt-input w-full text-end" value="0" readonly data-quote-subtotal /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="DiscountAmount" class="kt-form-label">整單折讓</label><input asp-for="DiscountAmount" type="text" inputmode="numeric" value="@Model.DiscountAmount.ToString("N0")" data-gtec-money="true" data-gtec-money-decimals="0" class="kt-input w-full text-end" data-quote-discount data-procurement-numeric="integer" aria-invalid="@(Invalid(nameof(Model.DiscountAmount)) ? "true" : "false")" /><span asp-validation-for="DiscountAmount" class="kt-form-message"></span></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="FreightAmount" class="kt-form-label">運費／其他費用</label><input asp-for="FreightAmount" type="text" inputmode="numeric" value="@Model.FreightAmount.ToString("N0")" data-gtec-money="true" data-gtec-money-decimals="0" class="kt-input w-full text-end" data-quote-freight data-procurement-numeric="integer" aria-invalid="@(Invalid(nameof(Model.FreightAmount)) ? "true" : "false")" /><span asp-validation-for="FreightAmount" class="kt-form-message"></span></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">稅額</label><input class="kt-input w-full text-end" value="0" readonly data-quote-tax /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">含稅總額</label><input class="kt-input w-full text-end font-semibold" value="0" readonly data-quote-total /></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<div class="flex justify-end gap-3 mt-5 lg:mt-7.5">
+    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存草稿</button>
+    <a asp-controller="ProcurementInquiries" asp-action="Details" asp-route-id="@Model.Context.InquiryId" class="kt-btn kt-btn-outline">取消</a>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('quotation-form');
+    if (!form) return;
+
+    const initPageSidebar = () => {
+        const menu = document.getElementById('vendor_quotation_form_inner_menu');
+        if (!menu) return;
+        menu.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (event) {
+                const href = anchor.getAttribute('href');
+                const target = href ? document.querySelector(href) : null;
+                if (!target) return;
+                event.preventDefault();
+                const headerHeight = Number.parseFloat(
+                    getComputedStyle(document.documentElement).getPropertyValue('--header-height'));
+                const offset = Number.isFinite(headerHeight) ? headerHeight + 24 : 104;
+                const top = target.getBoundingClientRect().top + window.pageYOffset - offset;
+                if (history.replaceState) history.replaceState(null, '', href);
+                window.scrollTo({ top: top, behavior: 'smooth' });
+            });
+        });
+    };
+
+    const initQuotationFiles = () => {
+        const upload = form.querySelector('[data-vendor-quotation-file-upload="true"]');
+        if (!upload) return;
+        const input = upload.querySelector('[data-vendor-quotation-file-input="true"]');
+        const dropzone = upload.querySelector('[data-vendor-quotation-dropzone="true"]');
+        const browse = upload.querySelector('[data-vendor-quotation-file-browse="true"]');
+        const list = upload.querySelector('[data-vendor-quotation-file-list="true"]');
+        const previews = list?.querySelector('.dropzone-previews');
+        if (!input || !dropzone || !list || !previews) return;
+
+        let selectedFiles = [];
+        const syncInput = () => {
+            const transfer = new DataTransfer();
+            selectedFiles.forEach(file => transfer.items.add(file));
+            input.files = transfer.files;
+        };
+        const render = () => {
+            previews.replaceChildren();
+            selectedFiles.forEach((file, index) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3';
+                const info = document.createElement('div');
+                info.className = 'flex items-center gap-3 min-w-0';
+                const icon = document.createElement('i');
+                icon.className = 'ki-filled ki-file text-primary text-lg shrink-0';
+                const text = document.createElement('div');
+                text.className = 'min-w-0';
+                const name = document.createElement('div');
+                name.className = 'font-medium text-mono truncate';
+                name.textContent = file.name;
+                const size = document.createElement('div');
+                size.className = 'text-xs text-secondary-foreground';
+                size.textContent = `${Math.ceil(file.size / 1024).toLocaleString('zh-TW')} KB`;
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.className = 'kt-btn kt-btn-sm kt-btn-outline kt-btn-icon shrink-0';
+                remove.title = '移除';
+                remove.innerHTML = '<i class="ki-filled ki-trash"></i>';
+                remove.addEventListener('click', () => {
+                    selectedFiles.splice(index, 1);
+                    syncInput();
+                    render();
+                });
+                text.append(name, size);
+                info.append(icon, text);
+                row.append(info, remove);
+                previews.append(row);
+            });
+            list.classList.toggle('hidden', selectedFiles.length === 0);
+        };
+        const addFiles = files => {
+            Array.from(files || []).forEach(file => {
+                const exists = selectedFiles.some(item =>
+                    item.name === file.name && item.size === file.size && item.lastModified === file.lastModified);
+                if (!exists && selectedFiles.length < 10) selectedFiles.push(file);
+            });
+            syncInput();
+            render();
+        };
+        dropzone.addEventListener('click', event => {
+            if (!event.target.closest('[data-vendor-quotation-file-browse="true"]')) input.click();
+        });
+        browse?.addEventListener('click', () => input.click());
+        ['dragenter', 'dragover'].forEach(name => dropzone.addEventListener(name, event => {
+            event.preventDefault();
+            dropzone.classList.add('border-primary');
+        }));
+        ['dragleave', 'drop'].forEach(name => dropzone.addEventListener(name, event => {
+            event.preventDefault();
+            dropzone.classList.remove('border-primary');
+        }));
+        dropzone.addEventListener('drop', event => addFiles(event.dataTransfer?.files));
+        input.addEventListener('change', () => addFiles(input.files));
+    };
+
+    const number = value => Number.parseFloat(String(value || '0').replace(/,/g, '')) || 0;
+
+    // Numeric fields intentionally use text/inputmode instead of type=number.
+    // This completely removes the browser-native spinner controls and prevents
+    // accidental increment/decrement by the number input widget.
+    form.querySelectorAll('[data-quote-quantity]').forEach(input => {
+        input.addEventListener('input', () => {
+            let value = String(input.value || '').replace(/[^0-9.]/g, '');
+            const dot = value.indexOf('.');
+            if (dot >= 0) {
+                value = value.slice(0, dot + 1) + value.slice(dot + 1).replace(/\./g, '');
+            }
+            input.value = value;
+        });
+    });
+
+    form.querySelectorAll('[data-quote-line-discount], [data-quote-discount], [data-quote-freight]').forEach(input => {
+        input.addEventListener('input', () => {
+            input.value = String(input.value || '').replace(/[^0-9]/g, '');
+        });
+    });
+    const format = value => Math.round(value).toLocaleString('zh-TW', { maximumFractionDigits: 0 });
+    const unitPriceInputs = Array.from(form.querySelectorAll('[data-quote-unit-price]'));
+    const formatUnitPrice = input => {
+        const raw = String(input.value || '').replace(/,/g, '').replace(/[^0-9]/g, '');
+        input.value = raw ? Number(raw).toLocaleString('zh-TW', { maximumFractionDigits: 0 }) : '';
+    };
+    unitPriceInputs.forEach(input => {
+        formatUnitPrice(input);
+        input.addEventListener('focus', () => { input.value = String(input.value || '').replace(/,/g, ''); });
+        input.addEventListener('blur', () => formatUnitPrice(input));
+        input.addEventListener('input', () => {
+            const caretAtEnd = input.selectionStart === input.value.length;
+            input.value = input.value.replace(/[^0-9]/g, '');
+            if (caretAtEnd) input.setSelectionRange(input.value.length, input.value.length);
+        });
+    });
+    const calculate = () => {
+        let subtotal = 0;
+        form.querySelectorAll('[data-quote-row]').forEach(row => {
+            const quantity = number(row.querySelector('[data-quote-quantity]')?.value);
+            const unitPrice = number(row.querySelector('[data-quote-unit-price]')?.value);
+            const discount = number(row.querySelector('[data-quote-line-discount]')?.value);
+            const lineTotal = Math.max(0, quantity * unitPrice - discount);
+            subtotal += lineTotal;
+            const output = row.querySelector('[data-quote-line-total]');
+            if (output) output.value = format(lineTotal);
+        });
+        const headerDiscount = number(form.querySelector('[data-quote-discount]')?.value);
+        const freight = number(form.querySelector('[data-quote-freight]')?.value);
+        const rate = number(form.querySelector('[data-quote-tax-rate]')?.value);
+        const taxable = Math.max(0, subtotal - headerDiscount + freight);
+        const tax = Math.round(taxable * rate);
+        const total = taxable + tax;
+        form.querySelector('[data-quote-subtotal]').value = format(subtotal);
+        form.querySelector('[data-quote-tax]').value = format(tax);
+        form.querySelector('[data-quote-total]').value = format(total);
+    };
+    form.addEventListener('input', calculate);
+    form.addEventListener('change', calculate);
+    form.addEventListener('invalid', function (event) {
+        const field = event.target;
+        field.setAttribute('aria-invalid', 'true');
+        field.closest('.kt-input')?.setAttribute('aria-invalid', 'true');
+    }, true);
+    form.addEventListener('submit', function (event) {
+        if (form.checkValidity()) {
+            unitPriceInputs.forEach(input => { input.value = String(input.value || '').replace(/,/g, ''); });
+            return;
+        }
+        event.preventDefault();
+        const firstInvalid = form.querySelector(':invalid');
+        firstInvalid?.setAttribute('aria-invalid', 'true');
+        firstInvalid?.closest('.kt-input')?.setAttribute('aria-invalid', 'true');
+        firstInvalid?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        window.gtecShowToast?.({
+            type: 'destructive',
+            title: '草稿未儲存',
+            message: '請修正紅框欄位後再試一次。',
+            autoClose: false
+        });
+    });
+    initPageSidebar();
+    initQuotationFiles();
+    calculate();
+});
+</script>

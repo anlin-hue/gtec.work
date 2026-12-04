@@ -1,0 +1,48 @@
+@model GTec.Application.Inventory.OpeningExcelSessionView
+@using GTec.Application.Inventory
+@{ViewData["Title"]=$"批次入庫 {Model.DocumentType} 匯入 · 欄位 Mapping";Layout="~/Views/Shared/_Layout.cshtml";}
+<div class="container-fixed min-w-0 max-w-full">
+<div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1></div>
+<div class="flex items-center flex-wrap justify-between border-b border-border gap-3 mb-5 lg:mb-10"><div class="kt-menu gap-3"><span class="kt-menu-link pb-4 font-bold text-sm">Worksheet / Header → Mapping → Preview → Draft 匯入</span></div><a asp-controller="OpeningBalances" asp-action="Details" asp-route-id="@Model.BatchId" class="kt-btn kt-btn-outline mb-4">返回批次</a></div>
+@if(TempData["OpeningError"] is string error){<div class="kt-alert kt-alert-danger mb-5" role="alert">@error</div>}
+@if(TempData["OpeningSuccess"] is string success){<div class="kt-alert kt-alert-success mb-5" role="status">@success</div>}
+<div class="grid gap-5 lg:gap-7.5">
+@if (Model.Sheets.Count > 1)
+{
+    <form asp-action="SelectWorksheets" method="post" class="kt-card">
+        <input name="token" value="@Model.Token" type="hidden"/>
+        <div class="kt-card-header"><h3 class="kt-card-title">@(Model.DocumentType=="PDF"?"選擇要匯入的頁面":"選擇要匯入的工作表")</h3></div>
+        <div class="kt-card-content grid gap-3 p-7">
+            @foreach(var sheet in Model.Sheets)
+            {
+                <label class="flex items-center gap-2">
+                    <input class="kt-checkbox" type="checkbox" name="worksheets" value="@sheet.Name" checked="@(Model.DocumentType=="PDF" || sheet.Name == Model.SheetName)"/>
+                    <span>@sheet.Name（列 @sheet.FirstRow–@sheet.LastRow）</span>
+                </label>
+            }
+        </div>
+        <div class="kt-card-footer justify-end"><button type="submit" class="kt-btn kt-btn-outline">套用工作表選擇</button></div>
+    </form>
+}
+@if (Model.OtherWorksheets.Count > 0)
+{
+    <nav class="flex flex-wrap gap-2" aria-label="同一來源的其他工作表">
+        @foreach(var sheet in Model.OtherWorksheets)
+        {
+            <a class="kt-btn kt-btn-outline" asp-action="Mapping" asp-route-token="@sheet.Token">@sheet.Name</a>
+        }
+    </nav>
+}
+<div class="kt-card"><div class="kt-card-header"><h3 class="kt-card-title">@Model.BatchCode · @Model.FileName</h3></div><div class="kt-card-content p-7">
+<form asp-action="Configure" method="post" class="grid gap-5 md:grid-cols-3">@Html.AntiForgeryToken()<input name="token" value="@Model.Token" type="hidden"/>
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="sheetName">Worksheet</label><select id="sheetName" name="sheetName" class="kt-select">@foreach(var s in Model.Sheets){<option value="@s.Name" selected="@(s.Name==Model.SheetName)">@s.Name（列 @s.FirstRow–@s.LastRow）</option>}</select></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="headerRow">標題列 / Header Row</label><input class="kt-input" id="headerRow" name="headerRow" type="number" min="1" value="@Model.HeaderRow" required/></div><div class="flex items-end"><button type="submit" class="kt-btn kt-btn-outline">套用 Worksheet / 標題列</button></div>
+<p class="text-sm text-secondary-foreground md:col-span-3">每張工作表獨立設定欄位並確認預覽，資料從標題列下一列開始。變更工作表或標題列後，Mapping 會重新預選。</p></form></div></div>
+<form asp-action="Map" method="post" class="grid gap-5">@Html.AntiForgeryToken()<input name="token" value="@Model.Token" type="hidden"/>
+<div class="kt-card kt-card-grid min-w-0"><div class="kt-card-header"><h3 class="kt-card-title">欄位 Mapping</h3></div><div class="kt-card-content p-7"><p class="text-sm text-secondary-foreground">至少對應 SKU／品名、儲位及數量。單位省略時採 SKU 基本單位；成本可留空。相同目標只能對應一個來源欄位。來源 Lot 沿用 638 記錄於來源說明，正式 Lot 仍由 Posting 建立。</p></div>
+<div class="kt-card-table gtec-datatable-scope"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative"><table class="kt-table kt-table-border table-fixed min-w-[700px]" data-kt-datatable-table="true"><thead><tr><th class="w-[80px] whitespace-nowrap">欄號</th><th class="whitespace-nowrap">Excel 原始欄位</th><th class="whitespace-nowrap">系統目標欄位</th></tr></thead><tbody>
+@for(var i=0;i<Model.Columns.Count;i++){var col=Model.Columns[i];var target=Model.Mapping.FirstOrDefault(x=>x.Column==col.Number)?.Target??"";<tr><td>@col.Number<input type="hidden" name="mapping[@i].Column" value="@col.Number"/></td><td>@col.Header</td><td><select name="mapping[@i].Target" class="kt-select"><option value="">不匯入此欄</option>@foreach(var field in OpeningExcelFields.All){<option value="@field.Key" selected="@(target==field.Key)">@field.Label</option>}</select></td></tr>}
+</tbody></table></div></div></div>
+<div class="flex justify-end gap-2.5"><a asp-controller="OpeningBalances" asp-action="Details" asp-route-id="@Model.BatchId" class="kt-btn kt-btn-outline">取消</a><button type="submit" class="kt-btn kt-btn-primary">解析並預覽</button></div></form>
+</div></div>
+@section Scripts{<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script>}

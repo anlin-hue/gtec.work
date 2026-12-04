@@ -1,0 +1,147 @@
+﻿@model IsoRecordDocumentVersionDto
+
+@{
+    ViewData["Title"] = "作廢記錄文件版本";
+    ViewData["ActiveTab"] = "RecordDocuments";
+    ViewData["IsoRecordDocumentsNavigatorMode"] = "VersionDelete";
+    ViewData["IsoRecordDocumentId"] = Model.RecordDocumentId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var recordKey = Context.Request.Query["key"].FirstOrDefault() ?? "iso_record_02";
+
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Archived" => "已歸檔",
+        "Returned" => "退回",
+        "Voided" => "作廢",
+        "Expired" => "保存到期",
+        _ => value
+    };
+
+    var sourceFormText = $"{Model.FormCode} {Model.FormName}".Trim();
+}
+
+<style>
+    .iso-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .iso-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+</style>
+
+<div class="iso-record-version-delete-page flex flex-col gap-5 lg:gap-7.5 w-full max-w-full min-w-0">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2 min-w-0">
+            <h1 class="text-xl font-medium leading-none text-mono">作廢記錄文件版本</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0">
+                <span>ISO 記錄管理</span>
+                <span>/</span>
+                <span>版本管理</span>
+                <span>/</span>
+                <span class="truncate">@Model.RecordNo / 版本 @Model.VersionNo</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="grid min-w-0">
+            <div class="kt-scrollable-x-auto">
+                <div class="kt-menu gap-3" data-kt-menu="true">
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary active">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-primary">記錄文件清單</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordArchives" asp-action="Create" asp-route-key="iso_record_03">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-link-hover:text-primary">記錄文件歸檔</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Index" asp-route-key="iso_record_04">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-link-hover:text-primary">預設權限</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordDocumentDownloadLogs" asp-action="Index" asp-route-key="iso_record_05">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-link-hover:text-primary">下載紀錄</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end shrink-0">
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Index" asp-route-recordDocumentId="@Model.RecordDocumentId" asp-route-key="@recordKey" title="返回版本清單" aria-label="返回版本清單" style="order: 99;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="kt-alert kt-alert-warning" role="alert">
+        <i class="ki-filled ki-information-2"></i>
+        <span>此動作會將版本狀態改為「作廢」，不會刪除資料。若此版本為目前有效版本，請先設定其他版本為目前有效版本。</span>
+    </div>
+
+    <div class="kt-card w-full min-w-0 overflow-hidden">
+        <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                <h3 class="kt-card-title">確認作廢</h3>
+                <div class="kt-card-description">請確認是否將此 ISO 記錄文件版本標示為作廢。</div>
+            </div>
+        </div>
+
+        <div class="kt-card-content p-7">
+            <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">記錄編號</label>
+                    <input type="text" class="kt-input w-full" value="@TextValue(Model.RecordNo)" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">記錄標題</label>
+                    <input type="text" class="kt-input w-full" value="@TextValue(Model.RecordTitle)" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">來源表單</label>
+                    <input type="text" class="kt-input w-full" value="@TextValue(sourceFormText)" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">版本</label>
+                    <input type="text" class="kt-input w-full" value="@Model.VersionNo" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">版本狀態</label>
+                    <input type="text" class="kt-input w-full" value="@StatusText(Model.Status)" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">目前版本</label>
+                    <input type="text" class="kt-input w-full" value='@(Model.IsCurrent ? "是" : "否")' readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">檔名</label>
+                    <input type="text" class="kt-input w-full" value="@TextValue(Model.DisplayFileName ?? Model.OriginalFileName)" readonly="readonly" />
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-footer justify-end gap-2.5">
+            <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Index" asp-route-recordDocumentId="@Model.RecordDocumentId" asp-route-key="@recordKey">取消</a>
+            <form asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="DeleteConfirmed" asp-route-id="@Model.Id" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="recordDocumentId" value="@Model.RecordDocumentId" />
+                <button type="submit" class="kt-btn kt-btn-destructive">
+                    <i class="ki-filled ki-cross-circle"></i>
+                    確認作廢
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

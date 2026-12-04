@@ -1,0 +1,45 @@
+﻿@model AssetLoanDetailsDto
+@{
+    ViewData["Title"] = "借用明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var assetController = ViewBag.AssetControllerName?.ToString() ?? "Assets";
+    var assetMenuKey = ViewBag.AssetMenuKey?.ToString() ?? "general_asset_01";
+    string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    string DateTimeText(DateTime? value) => value?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-";
+    string StatusBadge() => Model.IsOverdue ? "kt-badge-destructive" : Model.StatusCode == AssetLoanStatusCodes.Returned ? "kt-badge-success" : "kt-badge-primary";
+}
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col justify-center gap-2"><h1 class="text-xl font-medium leading-none text-mono">借用明細 #@Model.Id</h1><div class="text-sm font-normal text-secondary-foreground">@Model.AssetName / @Text(Model.AssetNo)</div></div></div>
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10"><div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">借用明細</span></span></div></div></div><div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+        @if (Model.StatusCode == AssetLoanStatusCodes.Borrowed){<a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-primary" asp-action="Return" asp-route-id="@Model.Id" asp-route-key="@assetMenuKey"><i class="ki-filled ki-entrance-right"></i>歸還資產</a>}
+        <div class="kt-menu" data-kt-menu="true" style="order: 99;"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon"><i class="ki-filled ki-abstract-14"></i></button><div class="kt-menu-dropdown kt-menu-default w-[210px]" data-kt-menu-dismiss="true" style="order: 99;"><div class="kt-menu-item"><a class="kt-menu-link" asp-controller="@assetController" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="@assetMenuKey"><span class="kt-menu-icon"><i class="ki-filled ki-cube-3"></i></span><span class="kt-menu-title">資產明細</span></a></div><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Index" asp-route-key="@assetMenuKey" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><span class="kt-menu-icon"><i class="ki-filled ki-abstract-14"></i></span><span class="kt-menu-title">借用清單</span></a></div></div></div></div>
+        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="@assetController" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="@assetMenuKey" asp-fragment="asset-detail-loans-card" title="返回資產明細" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+    </div></div>
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="xl:col-span-2 grid gap-5 lg:gap-7.5">
+            <section class="kt-card"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">借用資訊</h3><div class="kt-card-description">借用人、期間與用途。</div></div><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusBadge()">@Model.StatusName</span></div><div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div><div class="text-xs text-secondary-foreground">資產</div><div class="mt-1 font-medium">@Model.AssetName</div><div class="text-xs text-secondary-foreground mt-1">@Text(Model.AssetNo) / 目前狀態：@Model.AssetStatusName</div></div>
+                <div><div class="text-xs text-secondary-foreground">借用人</div><div class="mt-1 font-medium">@Model.BorrowerEmployeeName</div><div class="text-xs text-secondary-foreground mt-1">@Text(Model.BorrowerEmployeeNo)@(!string.IsNullOrWhiteSpace(Model.BorrowerDepartmentCode) ? $" / {Model.BorrowerDepartmentCode}" : string.Empty)</div></div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5"><div><div class="text-xs text-secondary-foreground">借出日期</div><div class="mt-1">@DateText(Model.LoanDate)</div></div><div><div class="text-xs text-secondary-foreground">預計歸還日</div><div class="mt-1 @(Model.IsOverdue ? "text-destructive font-semibold" : string.Empty)">@DateText(Model.ExpectedReturnDate)</div>@if(Model.IsOverdue){<div class="text-xs text-destructive mt-1">已逾期 @Model.DaysOverdue 天</div>}</div><div><div class="text-xs text-secondary-foreground">實際歸還日</div><div class="mt-1">@DateText(Model.ReturnedDate)</div></div></div>
+                <div><div class="text-xs text-secondary-foreground">借用用途</div><div class="mt-1 whitespace-pre-line">@Model.Purpose</div></div>
+                @if (!string.IsNullOrWhiteSpace(Model.LoanRemarks)){<div><div class="text-xs text-secondary-foreground">借出備註</div><div class="mt-1 whitespace-pre-line">@Model.LoanRemarks</div></div>}
+            </div></section>
+
+            <section class="kt-card"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">歸還處理</h3><div class="kt-card-description">歸還狀況與關聯資產異動。</div></div></div><div class="kt-card-content p-7 grid gap-5">
+                @if (Model.StatusCode == AssetLoanStatusCodes.Borrowed){<div class="kt-alert kt-alert-info" role="alert"><i class="ki-filled ki-information-2"></i><div><div class="font-semibold">資產目前仍在借用中</div><div class="mt-1">歸還時會同步建立「歸還」資產異動並回復為備用。</div></div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.ReturnCondition)){<div><div class="text-xs text-secondary-foreground">歸還狀況</div><div class="mt-1 whitespace-pre-line">@Model.ReturnCondition</div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.ReturnRemarks)){<div><div class="text-xs text-secondary-foreground">歸還備註</div><div class="mt-1 whitespace-pre-line">@Model.ReturnRemarks</div></div>}
+                <div class="text-xs text-secondary-foreground">關聯異動：借出 #@Model.LoanMovementId / 歸還 #@(Model.ReturnMovementId?.ToString() ?? "-")</div>
+            </div></section>
+        </div>
+
+        <section class="kt-card h-fit"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading"><h3 class="kt-card-title">操作稽核</h3></div></div><div class="kt-card-content p-7 grid gap-5">
+            <div><div class="text-xs text-secondary-foreground">借出經手人</div><div class="mt-1">@(Model.LoanedByName ?? Model.LoanedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.LoanedAt)</div></div>
+            <div><div class="text-xs text-secondary-foreground">歸還經手人</div><div class="mt-1">@(Model.ReturnedByName ?? Model.ReturnedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.ReturnedAt)</div></div>
+        </div></section>
+    </div>
+</div>

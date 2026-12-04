@@ -1,0 +1,144 @@
+@using System.Text
+@model IReadOnlyList<GTec.Procurix.Web.Areas.Pwa.Models.PwaVendorLookupItemViewModel>
+
+@foreach (var item in Model)
+{
+    var share = new StringBuilder();
+    share.AppendLine("【供應商資料】");
+    share.AppendLine(item.VendorName);
+    if (!string.IsNullOrWhiteSpace(item.VendorCode)) share.AppendLine($"供應商代碼：{item.VendorCode}");
+    if (!string.IsNullOrWhiteSpace(item.ShortName)) share.AppendLine($"簡稱：{item.ShortName}");
+    if (!string.IsNullOrWhiteSpace(item.TaxIdNumber)) share.AppendLine($"統一編號：{item.TaxIdNumber}");
+    if (item.CategoryNames.Count > 0) share.AppendLine($"類別：{string.Join("、", item.CategoryNames)}");
+    if (!string.IsNullOrWhiteSpace(item.Phone)) share.AppendLine($"電話：{item.Phone}");
+    if (!string.IsNullOrWhiteSpace(item.Email)) share.AppendLine($"Email：{item.Email}");
+    if (!string.IsNullOrWhiteSpace(item.Address)) share.AppendLine($"地址：{item.Address}");
+
+    if (item.Contacts.Count > 0)
+    {
+        share.AppendLine();
+        share.AppendLine("【聯絡人】");
+        for (var contactIndex = 0; contactIndex < item.Contacts.Count; contactIndex++)
+        {
+            var contact = item.Contacts[contactIndex];
+            var contactTags = new[]
+            {
+                contact.IsPrimary ? "主要聯絡人" : null,
+                contact.RoleName
+            }.Where(x => !string.IsNullOrWhiteSpace(x)).ToArray();
+
+            share.AppendLine($"{contactIndex + 1}. {contact.ContactName}{(contactTags.Length > 0 ? $"（{string.Join("／", contactTags)}）" : string.Empty)}");
+
+            var departmentAndTitle = new[] { contact.DepartmentName, contact.JobTitle }
+                .Where(x => !string.IsNullOrWhiteSpace(x))
+                .ToArray();
+            if (departmentAndTitle.Length > 0) share.AppendLine($"   部門／職稱：{string.Join("／", departmentAndTitle)}");
+            if (!string.IsNullOrWhiteSpace(contact.Mobile)) share.AppendLine($"   手機：{contact.Mobile}");
+            if (!string.IsNullOrWhiteSpace(contact.Phone)) share.AppendLine($"   電話：{contact.Phone}{(!string.IsNullOrWhiteSpace(contact.PhoneExtension) ? $" #{contact.PhoneExtension}" : string.Empty)}");
+            if (!string.IsNullOrWhiteSpace(contact.Email)) share.AppendLine($"   Email：{contact.Email}");
+        }
+    }
+
+    <article class="kt-card min-w-0 overflow-visible" data-pwa-vendor-card>
+        <textarea class="hidden" hidden aria-hidden="true" tabindex="-1" data-pwa-vendor-share-text>@share.ToString().TrimEnd()</textarea>
+
+        <div class="kt-card-content px-5 py-5 sm:px-7 sm:py-6">
+            <div class="flex min-w-0 items-start gap-3">
+                <div class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted/60 text-primary sm:size-12">
+                    <i class="ki-filled ki-shop text-xl"></i>
+                </div>
+
+                <div class="min-w-0 grow">
+                    <div class="flex min-w-0 items-start justify-between gap-3">
+                        <div class="min-w-0 grow">
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if (!string.IsNullOrWhiteSpace(item.VendorCode))
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-primary kt-badge-outline">@item.VendorCode</span>
+                                }
+                                @foreach (var category in item.CategoryNames)
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-outline">@category</span>
+                                }
+                                <span class="kt-badge kt-badge-sm @(item.IsActive ? "kt-badge-success" : "kt-badge-secondary")">@(item.IsActive ? "啟用" : "停用")</span>
+                            </div>
+
+                            <h2 class="mt-2 break-words text-base font-semibold text-mono sm:text-lg">@item.VendorName</h2>
+                        </div>
+
+                        <button type="button"
+                                class="kt-btn kt-btn-sm kt-btn-primary kt-btn-icon shrink-0"
+                                title="分享供應商資料"
+                                aria-label="分享供應商資料"
+                                data-pwa-vendor-share>
+                            <i class="ki-filled ki-paper-plane"></i>
+                        </button>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(item.ShortName) || !string.IsNullOrWhiteSpace(item.TaxIdNumber))
+                    {
+                        <div class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-secondary-foreground">
+                            @if (!string.IsNullOrWhiteSpace(item.ShortName)) { <span>簡稱：@item.ShortName</span> }
+                            @if (!string.IsNullOrWhiteSpace(item.TaxIdNumber)) { <span>統編：@item.TaxIdNumber</span> }
+                        </div>
+                    }
+
+                    <div class="mt-3 grid gap-1.5 text-sm text-secondary-foreground">
+                        @if (!string.IsNullOrWhiteSpace(item.Phone))
+                        {
+                            <a class="inline-flex min-w-0 items-center gap-2 hover:text-primary" href="tel:@item.Phone"><i class="ki-filled ki-phone"></i><span class="break-all">@item.Phone</span></a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.Email))
+                        {
+                            <a class="inline-flex min-w-0 items-center gap-2 hover:text-primary" href="mailto:@item.Email"><i class="ki-filled ki-sms"></i><span class="break-all">@item.Email</span></a>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(item.Address))
+                        {
+                            <span class="inline-flex min-w-0 items-start gap-2"><i class="ki-filled ki-geolocation mt-0.5"></i><span class="break-words">@item.Address</span></span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @if (item.Contacts.Count > 0)
+            {
+                <section class="mt-5 border-t border-border pt-4" aria-label="聯絡人">
+                    <div class="mb-1 text-sm font-semibold text-mono">聯絡人</div>
+
+                    <div class="divide-y divide-border">
+                        @foreach (var contact in item.Contacts)
+                        {
+                            <div class="py-3.5 first:pt-2 last:pb-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-medium text-mono">@contact.ContactName</span>
+                                    @if (contact.IsPrimary) { <span class="kt-badge kt-badge-sm kt-badge-success kt-badge-outline">主要聯絡人</span> }
+                                    @if (!string.IsNullOrWhiteSpace(contact.RoleName)) { <span class="kt-badge kt-badge-sm kt-badge-outline">@contact.RoleName</span> }
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(contact.DepartmentName) || !string.IsNullOrWhiteSpace(contact.JobTitle))
+                                {
+                                    <div class="mt-1 text-xs text-secondary-foreground">@string.Join(" / ", new[] { contact.DepartmentName, contact.JobTitle }.Where(x => !string.IsNullOrWhiteSpace(x)))</div>
+                                }
+
+                                <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1.5 text-sm text-secondary-foreground">
+                                    @if (!string.IsNullOrWhiteSpace(contact.Mobile))
+                                    {
+                                        <a class="inline-flex items-center gap-1.5 hover:text-primary" href="tel:@contact.Mobile"><i class="ki-filled ki-phone"></i>@contact.Mobile</a>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(contact.Phone))
+                                    {
+                                        <a class="inline-flex items-center gap-1.5 hover:text-primary" href="tel:@contact.Phone"><i class="ki-filled ki-call"></i>@contact.Phone@if (!string.IsNullOrWhiteSpace(contact.PhoneExtension)) { <text> #@contact.PhoneExtension</text> }</a>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(contact.Email))
+                                    {
+                                        <a class="inline-flex min-w-0 items-center gap-1.5 hover:text-primary" href="mailto:@contact.Email"><i class="ki-filled ki-sms"></i><span class="break-all">@contact.Email</span></a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    </article>
+}

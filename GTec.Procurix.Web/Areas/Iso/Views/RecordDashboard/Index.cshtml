@@ -1,0 +1,359 @@
+﻿@model IsoRecordDashboardDto
+
+@{
+    ViewData["Title"] = "ISO 記錄文件總覽";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    string FormatDate(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy/MM/dd") : "-";
+    string FormatNumber(int value) => value.ToString("N0");
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Archived" => "已歸檔",
+        "Returned" => "退回",
+        "Voided" => "已作廢",
+        "Expired" => "保存到期",
+        _ => value
+    };
+    string StatusClass(string value) => value switch
+    {
+        "Archived" => "kt-badge-success",
+        "Draft" => "kt-badge-warning",
+        "Returned" => "kt-badge-info",
+        "Voided" => "kt-badge-destructive",
+        "Expired" => "kt-badge-destructive",
+        _ => "kt-badge-outline"
+    };
+    string AccessText(string value) => value switch
+    {
+        "Public" => "公開",
+        "Department" => "部門",
+        "Project" => "專案",
+        "Restricted" => "限制",
+        "Private" => "私人",
+        _ => value
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">ISO 記錄文件總覽</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            ISO 記錄管理 / 記錄文件總覽
+        </div>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+        <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02">
+            記錄文件維護
+        </a>
+        <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordArchives" asp-action="Create" asp-route-key="iso_record_03">
+            新增歸檔
+        </a>
+    </div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">記錄文件總數</span>
+                    <span class="text-2xl font-semibold text-mono">@FormatNumber(Model.Summary.TotalRecords)</span>
+                </div>
+                <div class="kt-btn kt-btn-icon kt-btn-light rounded-full">
+                    <i class="ki-filled ki-file-sheet text-xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">本月歸檔</span>
+                    <span class="text-2xl font-semibold text-mono">@FormatNumber(Model.Summary.ThisMonthArchivedCount)</span>
+                </div>
+                <div class="kt-btn kt-btn-icon kt-btn-light rounded-full">
+                    <i class="ki-filled ki-archive-tick text-xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">機密文件</span>
+                    <span class="text-2xl font-semibold text-mono">@FormatNumber(Model.Summary.ConfidentialRecords)</span>
+                </div>
+                <div class="kt-btn kt-btn-icon kt-btn-light rounded-full">
+                    <i class="ki-filled ki-shield-tick text-xl"></i>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex items-center justify-between gap-4">
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">保存即將到期</span>
+                    <span class="text-2xl font-semibold text-mono">@FormatNumber(Model.Summary.RetentionDueSoonCount)</span>
+                </div>
+                <div class="kt-btn kt-btn-icon kt-btn-light rounded-full">
+                    <i class="ki-filled ki-calendar-tick text-xl"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card xl:col-span-2">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">記錄狀態</h3>
+                    <span class="kt-card-description">ISO 記錄文件歸檔與版本統計</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid grid-cols-2 md:grid-cols-4 gap-3">
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Archived</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@FormatNumber(Model.Summary.ArchivedRecords)</p>
+                    <p class="text-xs text-secondary-foreground">已歸檔</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Voided</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@FormatNumber(Model.Summary.VoidedRecords)</p>
+                    <p class="text-xs text-secondary-foreground">已作廢 / 停用</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Versions</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@FormatNumber(Model.Summary.TotalVersionCount)</p>
+                    <p class="text-xs text-secondary-foreground">記錄版本</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Downloads</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@FormatNumber(Model.Summary.DownloadCount)</p>
+                    <p class="text-xs text-secondary-foreground">累計下載</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">保存期限</h3>
+                    <span class="kt-card-description">依保存到期日統計</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">30 天內到期</span>
+                    <span class="text-lg font-semibold text-mono">@FormatNumber(Model.Summary.RetentionDueSoonCount)</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">已逾保存期限</span>
+                    <span class="text-lg font-semibold text-mono">@FormatNumber(Model.Summary.RetentionExpiredCount)</span>
+                </div>
+                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                    <span class="text-sm text-secondary-foreground">本月下載</span>
+                    <span class="text-lg font-semibold text-mono">@FormatNumber(Model.Summary.ThisMonthDownloadCount)</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card xl:col-span-2 kt-card-grid min-w-full">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">最近歸檔文件</h3>
+                <a class="kt-btn kt-btn-light kt-btn-sm ms-auto" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02">
+                    查看全部
+                </a>
+            </div>
+            <div class="kt-card-table">
+                <div class="kt-scrollable-x-auto">
+                    <table class="kt-table kt-table-border table-auto kt-table-auto">
+                        <thead>
+                            <tr>
+                                <th class="min-w-64 gtec-datatable-sticky-start sticky left-0 bg-background">記錄編號</th>
+                                <th class="min-w-56">來源表單</th>
+                                <th class="min-w-36">歸屬</th>
+                                <th class="min-w-24">版本</th>
+                                <th class="min-w-28">記錄日期</th>
+                                <th class="min-w-24">狀態</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.RecentRecords.Any())
+                            {
+                                <tr>
+                                    <td colspan="6" class="text-center text-secondary-foreground py-8">目前尚無 ISO 記錄文件。</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in Model.RecentRecords)
+                                {
+                                    <tr>
+                                        <td class="gtec-datatable-sticky-start sticky left-0 bg-background">
+                                            <div class="flex flex-col gap-1">
+                                                <a class="kt-link font-medium" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@item.Id" asp-route-key="iso_record_02">
+                                                    @item.RecordNo
+                                                </a>
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-xs text-secondary-foreground">@item.RecordTitle</span>
+                                                    @if (item.IsConfidential)
+                                                    {
+                                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive">機密</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="flex flex-col gap-1">
+                                                <span class="font-medium text-mono">@item.FormName</span>
+                                                <span class="text-xs text-secondary-foreground">@item.FormCode</span>
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <div class="flex flex-col gap-1">
+                                                <span>@(item.OwnerDepartmentName ?? "-")</span>
+                                                <span class="text-xs text-secondary-foreground">@(string.IsNullOrWhiteSpace(item.ProjectNo) ? AccessText(item.AccessLevel) : $"{item.ProjectNo} {item.ProjectName}")</span>
+                                            </div>
+                                        </td>
+                                        <td>@(item.CurrentVersionNo ?? "-")</td>
+                                        <td>@FormatDate(item.RecordDate)</td>
+                                        <td><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(item.Status)">@StatusText(item.Status)</span></td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">依部門統計</h3>
+                    <span class="kt-card-description">依歸屬部門彙總</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-4">
+                @if (!Model.DepartmentStats.Any())
+                {
+                    <div class="text-sm text-secondary-foreground py-5">目前尚無部門統計資料。</div>
+                }
+                else
+                {
+                    @foreach (var department in Model.DepartmentStats)
+                    {
+                        <div class="grid gap-2">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="flex flex-col">
+                                    <span class="text-sm font-medium text-mono">@department.DepartmentCode @department.DepartmentName</span>
+                                    <span class="text-xs text-secondary-foreground">機密 @department.ConfidentialCount / 到期 @department.DueSoonCount</span>
+                                </div>
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@department.RecordCount</span>
+                            </div>
+                            <div class="kt-progress kt-progress-sm">
+                                <div class="kt-progress-indicator" style="width:@(Math.Min(100, department.RecordCount * 8))%"></div>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">來源表單統計</h3>
+                    <span class="kt-card-description">依標準表單彙總記錄文件</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-4">
+                @if (!Model.SourceFormStats.Any())
+                {
+                    <div class="text-sm text-secondary-foreground py-5">目前尚無來源表單統計資料。</div>
+                }
+                else
+                {
+                    @foreach (var form in Model.SourceFormStats)
+                    {
+                        <div class="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3">
+                            <div class="flex flex-col gap-1 min-w-0">
+                                <span class="text-sm font-medium text-mono truncate">@form.FormName</span>
+                                <span class="text-xs text-secondary-foreground">@form.FormCode / 下載 @form.DownloadCount</span>
+                            </div>
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@form.RecordCount</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">保存期限提醒</h3>
+                <a class="kt-btn kt-btn-light kt-btn-sm ms-auto" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02">
+                    查看清單
+                </a>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                @if (!Model.RetentionAlerts.Any())
+                {
+                    <div class="text-sm text-secondary-foreground py-5">目前沒有即將到期的保存紀錄。</div>
+                }
+                else
+                {
+                    @foreach (var item in Model.RetentionAlerts)
+                    {
+                        <div class="rounded-lg border border-border px-4 py-3 grid gap-2">
+                            <div class="flex items-center justify-between gap-3">
+                                <a class="kt-link text-sm font-medium" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@item.Id" asp-route-key="iso_record_02">
+                                    @item.RecordNo
+                                </a>
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsExpired ? "kt-badge-destructive" : "kt-badge-warning")">@(item.IsExpired ? "已逾期" : "即將到期")</span>
+                            </div>
+                            <div class="text-xs text-secondary-foreground">@item.FormName / @(item.OwnerDepartmentName ?? "-")</div>
+                            <div class="text-xs text-secondary-foreground">保存至：@FormatDate(item.RetentionUntil)</div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">最近下載紀錄</h3>
+                <a class="kt-btn kt-btn-light kt-btn-sm ms-auto" asp-area="Iso" asp-controller="RecordDocumentDownloadLogs" asp-action="Index" asp-route-key="iso_record_05">
+                    查看紀錄
+                </a>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                @if (!Model.RecentDownloads.Any())
+                {
+                    <div class="text-sm text-secondary-foreground py-5">目前尚無下載紀錄。</div>
+                }
+                else
+                {
+                    @foreach (var item in Model.RecentDownloads)
+                    {
+                        <div class="rounded-lg border border-border px-4 py-3 grid gap-2">
+                            <div class="flex items-center justify-between gap-3">
+                                <a class="kt-link text-sm font-medium" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@item.RecordDocumentId" asp-route-key="iso_record_02">
+                                    @item.RecordNo
+                                </a>
+                                <span class="text-xs text-secondary-foreground">@item.DownloadedAt.ToString("yyyy/MM/dd HH:mm")</span>
+                            </div>
+                            <div class="text-xs text-secondary-foreground truncate">@(item.DownloadFileName ?? item.RecordTitle)</div>
+                            <div class="text-xs text-secondary-foreground">下載者：@(item.DownloadedByName ?? item.DownloadedById ?? "-") / 版本：@(item.VersionNo ?? "-")</div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,110 @@
+@model GTec.Application.Project.Dtos.ProjectBusinessAttachmentSectionDto
+@{
+    var categories = Model.ReferenceType switch
+    {
+        "PROJECT_CONTRACT_BILLING" => new[] { ("BILLING_STATEMENT","請款單"), ("INVOICE_REQUEST","發票申請單"), ("INVOICE","發票"), ("APPROVAL_DOCUMENT","簽核文件"), ("RECEIPT_PROOF","收款證明"), ("OTHER","其他附件") },
+        "PROJECT_CONTRACT_VALUATION" => new[] { ("VALUATION_STATEMENT","估驗單"), ("VENDOR_BILLING","廠商請款單"), ("INVOICE","發票"), ("APPROVAL_DOCUMENT","簽核文件"), ("DEDUCTION_DETAIL","扣款明細"), ("PAYMENT_PROOF","付款證明"), ("OTHER","其他附件") },
+        _ => new[] { ("CONTRACT_DOCUMENT","合約文件"), ("QUOTATION","報價／議價文件"), ("CHANGE_DOCUMENT","合約變更文件"), ("APPROVAL_DOCUMENT","簽核文件"), ("WARRANTY_DOCUMENT","保固文件"), ("OTHER","其他附件") }
+    };
+}
+<section id="business-attachments-card" class="kt-card scroll-mt-28" data-project-attachment-root="true">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-3">
+        <div>
+            <h3 class="kt-card-title">@Model.Title</h3>
+            <p class="text-sm text-secondary-foreground mt-1">支援多檔拖放上傳，單檔上限 50 MB。</p>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 flex flex-col gap-5">
+        <form asp-area="Project" asp-controller="@Model.ControllerName" asp-action="UploadAttachments" method="post" enctype="multipart/form-data" class="flex flex-col gap-4" data-project-attachment-form="true">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" value="@Model.ReferenceId" />
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div class="kt-form-item flex flex-col gap-2">
+                    <label class="kt-form-label">附件類型</label>
+                    <select class="kt-select" name="fileCategory">
+                        @foreach (var item in categories)
+                        {
+                            if (item.Item1 == Model.DefaultCategory)
+                            {
+                                <option value="@item.Item1" selected>@item.Item2</option>
+                            }
+                            else
+                            {
+                                <option value="@item.Item1">@item.Item2</option>
+                            }
+                        }
+                    </select>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2">
+                    <label class="kt-form-label">共同備註</label>
+                    <input class="kt-input" type="text" name="description" maxlength="1000" placeholder="可留空" />
+                </div>
+            </div>
+            <div class="file-upload" data-project-attachment-upload="true">
+                <input class="hidden" type="file" name="files" multiple data-project-attachment-input="true" />
+                <div class="dropzone dropzone-clickable" data-project-attachment-dropzone="true">
+                    <div class="dropzone-message">
+                        <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                        <div class="dropzone-message-text">
+                            <span class="dropzone-message-title">拖曳多個檔案到這裡，或點擊選擇檔案</span>
+                            <span class="dropzone-message-desc">PDF、Word、Excel、圖片及掃描檔皆使用既有 FileMaster／Cloud Storage 流程。</span>
+                        </div>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-project-attachment-browse="true">選擇檔案</button>
+                    </div>
+                </div>
+                <div class="hidden mt-3 rounded-lg border border-border p-3 text-sm" data-project-attachment-list="true"></div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-cloud-add"></i>上傳附件</button>
+            </div>
+        </form>
+
+        <div class="border-t border-border pt-5">
+            @if (Model.Files.Count == 0)
+            {
+                <div class="text-center text-secondary-foreground py-8">目前沒有附件。</div>
+            }
+            else
+            {
+                <div class="overflow-x-auto border border-border rounded-lg">
+                    <table class="kt-table min-w-[780px] table-auto">
+                        <thead><tr><th>類型</th><th>檔案名稱</th><th>大小</th><th>上傳時間</th><th class="w-20 text-center">操作</th></tr></thead>
+                        <tbody>
+                        @foreach (var file in Model.Files)
+                        {
+                            <tr>
+                                <td class="whitespace-nowrap">@file.FileCategoryName</td>
+                                <td><div class="font-medium">@file.DisplayName</div>@if (!string.IsNullOrWhiteSpace(file.Description)){<div class="text-xs text-secondary-foreground mt-1">@file.Description</div>}</td>
+                                <td class="whitespace-nowrap">@file.SizeText</td>
+                                <td class="whitespace-nowrap">@file.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                <td class="text-center whitespace-nowrap">
+                                    <div class="inline-flex items-center justify-center gap-1">
+                                        <a asp-area="Project" asp-controller="@Model.ControllerName" asp-action="DownloadAttachment" asp-route-id="@Model.ReferenceId" asp-route-fileMasterId="@file.FileMasterId" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline" title="下載" data-gtec-download="true"><i class="ki-filled ki-cloud-download"></i></a>
+                                        <form asp-area="Project" asp-controller="@Model.ControllerName" asp-action="DeleteAttachment" method="post" class="inline" onsubmit="return confirm('確定刪除此附件？');">
+                                            @Html.AntiForgeryToken()<input type="hidden" name="id" value="@Model.ReferenceId" /><input type="hidden" name="fileMasterId" value="@file.FileMasterId" />
+                                            <button class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline" type="submit" title="刪除"><i class="ki-filled ki-trash"></i></button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </div>
+    </div>
+</section>
+<script>
+(function(){
+ document.querySelectorAll('[data-project-attachment-upload="true"]:not([data-ready])').forEach(function(root){
+  root.dataset.ready='1'; const input=root.querySelector('[data-project-attachment-input]'); const zone=root.querySelector('[data-project-attachment-dropzone]'); const browse=root.querySelector('[data-project-attachment-browse]'); const list=root.querySelector('[data-project-attachment-list]');
+  if(!input||!zone||!browse||!list)return;
+  const render=()=>{ const files=Array.from(input.files||[]); list.classList.toggle('hidden',files.length===0); list.innerHTML=files.map((f,i)=>`<div class="flex justify-between gap-3 py-1"><span>${i+1}. ${f.name}</span><span class="text-secondary-foreground">${(f.size/1024/1024).toFixed(2)} MB</span></div>`).join(''); };
+  browse.addEventListener('click',e=>{e.stopPropagation();input.click();}); zone.addEventListener('click',()=>input.click()); input.addEventListener('change',render);
+  ['dragenter','dragover'].forEach(n=>zone.addEventListener(n,e=>{e.preventDefault();e.stopPropagation();zone.classList.add('border-primary','bg-primary/5');}));
+  ['dragleave','drop'].forEach(n=>zone.addEventListener(n,e=>{e.preventDefault();e.stopPropagation();zone.classList.remove('border-primary','bg-primary/5');}));
+  zone.addEventListener('drop',e=>{if(e.dataTransfer?.files?.length){input.files=e.dataTransfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));}});
+ });
+})();
+</script>

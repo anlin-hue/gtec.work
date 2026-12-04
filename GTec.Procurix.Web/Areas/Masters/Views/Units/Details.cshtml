@@ -1,0 +1,46 @@
+@model UnitDto
+@inject GTec.Application.Localization.ILocalizationLookupService LocalizationLookup
+@{
+    var units = await LocalizationLookup.UnitsAsync(new[] { Model.Id },Context.RequestAborted);
+    units.TryGetValue(Model.Id,out var translatedUnit);
+    ViewData["Title"] = SharedText["Units.Details"].Value;
+    ViewData["UnitSidebarMode"] = "details";
+    ViewData["UnitSidebarTitle"] = $"{Model.UnitCode} · {translatedUnit?.UnitName??Model.UnitName}";
+    ViewData["UnitFormReadOnly"] = true;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var formModel = new UnitEditDto
+    {
+        Id = Model.Id,
+        UnitCode = Model.UnitCode,
+        UnitName = translatedUnit?.UnitName??Model.UnitName,
+        DisplaySymbol = translatedUnit?.DisplaySymbol??Model.DisplaySymbol,
+        Category = Model.Category,
+        Aliases = Model.Aliases,
+        SortOrder = Model.SortOrder,
+        IsActive = Model.IsActive
+    };
+}
+
+<div class="container-fixed min-w-0 max-w-full">
+    <partial name="_MasterDataPageToolbar" />
+
+    <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <partial name="_UnitPageSidebar" />
+        <div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+            <partial name="_UnitFormPartial" model="formModel" view-data="ViewData" />
+
+            <div id="unit-system-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">系統資訊</h3></div>
+                <div class="kt-card-content p-7 flex flex-col gap-5 lg:gap-7.5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">來源</label><input class="kt-input w-full" value="@(Model.IsAutoCreated ? $"Agent 自動擴充 / {Model.CreatedSource ?? "-"}" : "人工主檔")" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">原始值</label><input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.OriginalValue) ? "-" : Model.OriginalValue)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">第一次出現專案</label><input class="kt-input w-full" value="@(Model.FirstSeenProjectId?.ToString() ?? "-")" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">第一次出現時間</label><input class="kt-input w-full" value="@(Model.FirstSeenAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-")" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.CreatedAt"]</label><input class="kt-input w-full" value="@Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.UpdatedAt"]</label><input class="kt-input w-full" value="@(Model.UpdatedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-")" readonly /></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

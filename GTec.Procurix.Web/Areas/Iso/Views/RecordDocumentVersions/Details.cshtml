@@ -1,0 +1,350 @@
+﻿@model IsoRecordDocumentVersionDto
+
+@{
+    ViewData["Title"] = "記錄文件版本明細";
+    ViewData["ActiveTab"] = "RecordDocuments";
+    ViewData["IsoRecordDocumentsNavigatorMode"] = "VersionDetails";
+    ViewData["IsoRecordDocumentId"] = Model.RecordDocumentId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Archived" => "已歸檔",
+        "Returned" => "退回",
+        "Voided" => "作廢",
+        "Expired" => "保存到期",
+        _ => value
+    };
+    string StatusClass(string value) => value switch
+    {
+        "Archived" => "kt-badge-success",
+        "Draft" => "kt-badge-outline",
+        "Returned" => "kt-badge-warning",
+        "Voided" => "kt-badge-destructive",
+        "Expired" => "kt-badge-secondary",
+        _ => "kt-badge-outline"
+    };
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string DateTimeText(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy/MM/dd HH:mm") : "-";
+    var sourceFormText = $"{Model.FormCode} {Model.FormName}".Trim();
+}
+
+<style>
+    .iso-record-version-details-layout {
+        align-items: flex-start;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .iso-record-version-details-layout #iso_record_version_menu_column {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        align-self: flex-start;
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+
+    .iso-record-version-details-layout #iso_record_version_inner_menu {
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-right: .25rem;
+    }
+
+    .iso-record-version-details-layout #iso_record_version_content {
+        min-width: 0;
+    }
+
+    .iso-record-version-details-layout [id^="record-version-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+
+    .iso-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .iso-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+</style>
+
+<div class="iso-record-version-details-page flex flex-col gap-5 lg:gap-7.5 w-full max-w-full min-w-0">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2 min-w-0">
+            <h1 class="text-xl font-medium leading-none text-mono">記錄文件版本明細</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0">
+                <span>ISO 記錄管理</span>
+                <span>/</span>
+                <span>版本管理</span>
+                <span>/</span>
+                <span class="truncate">@Model.RecordNo / 版本 @Model.VersionNo</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-end gap-2.5 border-b border-b-border pb-4 mb-5 lg:mb-10">
+        <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Edit" asp-route-id="@Model.Id" asp-route-key="iso_record_02">
+            <i class="ki-filled ki-pencil"></i>
+            編輯文件版本
+        </a>
+        <div class="kt-menu" data-kt-menu="true">
+            <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon" title="版本操作" aria-label="開啟版本操作選單">
+                    <i class="ki-filled ki-dots-vertical"></i>
+                </button>
+                <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Index" asp-route-recordDocumentId="@Model.RecordDocumentId" asp-route-key="iso_record_02">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                            <span class="kt-menu-title">返回版本清單</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@Model.RecordDocumentId" asp-route-key="iso_record_02">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                            <span class="kt-menu-title">返回記錄文件明細</span>
+                        </a>
+                    </div>
+                    @if (Model.FileMasterId.HasValue)
+                    {
+                        <div class="kt-menu-separator"></div>
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Download" asp-route-id="@Model.RecordDocumentId" asp-route-versionId="@Model.Id" asp-route-key="iso_record_02" data-gtec-download="true">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                <span class="kt-menu-title">下載版本檔案</span>
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+<div class="iso-record-version-details-layout flex grow gap-5 lg:gap-7.5 items-start w-full max-w-full min-w-0">
+        <aside id="iso_record_version_menu_column" class="hidden lg:block">
+            <div id="iso_record_version_inner_menu" class="kt-scrollable-y-auto">
+                <partial name="_RecordDocumentVersionPageSidebar" />
+            </div>
+        </aside>
+
+        <div id="iso_record_version_content" class="grow w-full min-w-0 max-w-full flex flex-col gap-5 lg:gap-7.5">
+            <section id="record-version-basic" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                        <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                            <h3 class="kt-card-title">版本基本資料</h3>
+                            <div class="kt-card-description">記錄文件版本、來源表單、目前版本與下載次數。</div>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            @if (Model.IsCurrent)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary">目前版本</span>
+                            }
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(Model.Status)">@StatusText(Model.Status)</span>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">記錄編號</label>
+                                <input class="kt-input w-full" value="@TextValue(Model.RecordNo)" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">記錄標題</label>
+                                <input class="kt-input w-full" value="@TextValue(Model.RecordTitle)" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">來源表單</label>
+                                <input class="kt-input w-full" value="@TextValue(sourceFormText)" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">版本</label>
+                                <input class="kt-input w-full" value="@Model.VersionNo" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">目前版本</label>
+                                <input class="kt-input w-full" value='@(Model.IsCurrent ? "是" : "否")' readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">版本狀態</label>
+                                <input class="kt-input w-full" value="@StatusText(Model.Status)" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">下載次數</label>
+                                <input class="kt-input w-full" value="@Model.DownloadCount" readonly />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+
+            <section id="record-version-upload" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header iso-card-header-padded py-7 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">版本檔案上傳</h3><div class="kt-card-description">版本建立後可上傳檔案；既有檔案置換時版本號不變，新檔會建立新的儲存物件。</div></div></div>
+                    <div class="kt-card-content p-7">
+                        <form asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="UploadFile" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" class="flex flex-col gap-4">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="key" value="iso_record_02" />
+                            @if (Model.FileMasterId.HasValue)
+                            {
+                                <div class="flex flex-col gap-2.5">
+                                    <label class="kt-form-label">置換原因</label>
+                                    <textarea name="replaceReason" class="kt-textarea w-full" rows="3" placeholder="請簡述置換檔案原因" required></textarea>
+                                </div>
+                            }
+                            <label class="border border-dashed border-border rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors flex flex-col items-center justify-center gap-3 px-6 py-10 cursor-pointer text-center" data-gtec-file-drop-zone="true">
+                                <i class="ki-filled ki-cloud-add text-3xl text-muted-foreground"></i>
+                                <span class="font-medium">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                <input type="file" name="uploadFile" class="hidden" required />
+                            </label>
+                            <div class="flex items-center gap-2"><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-cloud-add"></i>@(Model.FileMasterId.HasValue ? "置換檔案" : "上傳版本檔案")</button></div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <section id="record-version-file" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                        <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                            <h3 class="kt-card-title">檔案與歸檔資訊</h3>
+                            <div class="kt-card-description">版本檔案主檔、檔案名稱、歸檔時間與核准時間。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">FileMasterId</label>
+                                <input class="kt-input w-full" value='@(Model.FileMasterId?.ToString() ?? "尚未上傳")' readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">原始檔名</label>
+                                <input class="kt-input w-full" value="@TextValue(Model.OriginalFileName)" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">顯示檔名</label>
+                                <input class="kt-input w-full" value="@TextValue(Model.DisplayFileName)" readonly />
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">歸檔時間</label>
+                                <div class="kt-input w-full">
+                                    <i class="ki-filled ki-calendar"></i>
+                                    <input class="grow" value="@DateTimeText(Model.ArchivedAt)" readonly />
+                                </div>
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">核准時間</label>
+                                <div class="kt-input w-full">
+                                    <i class="ki-filled ki-calendar"></i>
+                                    <input class="grow" value="@DateTimeText(Model.ApprovedAt)" readonly />
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="record-version-change" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                        <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                            <h3 class="kt-card-title">變更說明</h3>
+                            <div class="kt-card-description">版本變更原因、變更摘要與備註。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">變更原因</label>
+                                <textarea class="kt-textarea w-full min-h-24" readonly>@TextValue(Model.ChangeReason)</textarea>
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">變更摘要</label>
+                                <textarea class="kt-textarea w-full min-h-28" readonly>@TextValue(Model.ChangeSummary)</textarea>
+                            </div>
+                            <div class="flex flex-col gap-2.5">
+                                <label class="kt-form-label">備註</label>
+                                <textarea class="kt-textarea w-full min-h-24" readonly>@TextValue(Model.Remark)</textarea>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var anchors = Array.prototype.slice.call(document.querySelectorAll('[data-kt-scrollspy-anchor="true"]'));
+            var sections = anchors.map(function (anchor) {
+                var href = anchor.getAttribute('href');
+                return href && href.startsWith('#') ? document.querySelector(href) : null;
+            });
+
+            function setActive(anchor) {
+                anchors.forEach(function (item) {
+                    item.classList.remove('active', 'bg-secondary-active', 'text-primary', 'font-medium');
+                    var dot = item.querySelector('[data-sidebar-dot="true"]');
+                    if (dot) {
+                        dot.classList.remove('before:bg-primary');
+                    }
+                });
+
+                if (anchor) {
+                    anchor.classList.add('active', 'bg-secondary-active', 'text-primary', 'font-medium');
+                    var activeDot = anchor.querySelector('[data-sidebar-dot="true"]');
+                    if (activeDot) {
+                        activeDot.classList.add('before:bg-primary');
+                    }
+                }
+            }
+
+            anchors.forEach(function (anchor) {
+                anchor.addEventListener('click', function (event) {
+                    var href = anchor.getAttribute('href');
+                    if (!href || !href.startsWith('#')) {
+                        return;
+                    }
+
+                    var target = document.querySelector(href);
+                    if (!target) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    setActive(anchor);
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    if (history.pushState) {
+                        history.pushState(null, '', href);
+                    }
+                });
+            });
+
+            function updateActiveByScroll() {
+                var activeIndex = 0;
+                var offset = 150;
+                sections.forEach(function (section, index) {
+                    if (section && section.getBoundingClientRect().top <= offset) {
+                        activeIndex = index;
+                    }
+                });
+                setActive(anchors[activeIndex]);
+            }
+
+            updateActiveByScroll();
+            window.addEventListener('scroll', updateActiveByScroll, { passive: true });
+        });
+    </script>
+}

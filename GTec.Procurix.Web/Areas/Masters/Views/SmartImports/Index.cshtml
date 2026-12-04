@@ -1,0 +1,148 @@
+﻿@model GTec.Procurix.Web.Areas.Masters.Models.SmartImportViewModel
+@{
+    ViewData["Title"] = "智慧資料匯入（開發中）";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var parsed = Model.IsParsed;
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2 min-w-0">
+            <div class="flex items-center gap-3 flex-wrap">
+                <h1 class="text-xl font-medium leading-none text-mono">智慧資料匯入</h1>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning kt-badge-outline">開發中</span>
+            </div>
+            <div class="text-sm font-normal text-secondary-foreground">貼上外部 AI 整理後的欄位文字，系統會解析、檢查缺漏，確認後建立草稿資料。</div>
+        </div>
+    </div>
+
+    <form asp-area="Masters" asp-controller="SmartImports" asp-action="@(parsed ? "Confirm" : "Parse")" method="post" class="flex flex-col gap-7.5">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="kt-alert kt-alert-destructive @(ViewData.ModelState[string.Empty]?.Errors.Count > 0 ? "" : "hidden")"></div>
+
+        <section class="kt-card">
+            <div class="kt-card-header px-7 py-6 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">貼上與解析</h3>
+                    <div class="kt-card-description">每行建議使用「欄位名稱：內容」，可接受全形或半形冒號、等號。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ImportType" class="kt-form-label"></label>
+                        <select asp-for="ImportType" class="kt-select w-full" id="smart_import_type">
+                            <option value="OWNER">上包合約</option>
+                            <option value="SUBCONTRACT">下包合約</option>
+                            <option value="CONTRACT_CHANGE">合約變更申請單</option>
+                            <option value="VALUATION">工程估驗單</option>
+                        </select>
+                        <span asp-validation-for="ImportType" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SourceText" class="kt-form-label"></label>
+                        <textarea asp-for="SourceText" class="kt-textarea w-full min-h-[280px] font-mono text-sm" placeholder="例如：&#10;專案編號：24J003&#10;合約編號：JD24J003-001-01&#10;合約名稱：電氣工程下包合約&#10;廠商名稱：範例工程有限公司&#10;未稅金額：1,000,000&#10;付款條件：月結 30 天"></textarea>
+                        <span asp-validation-for="SourceText" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        @if (parsed)
+        {
+            <input asp-for="IsParsed" type="hidden" />
+            @if (Model.Warnings.Count > 0 || Model.UnmappedLines.Count > 0)
+            {
+                <section class="kt-card border-warning/40">
+                    <div class="kt-card-header px-7 py-6 min-h-0"><h3 class="kt-card-title">解析提醒</h3></div>
+                    <div class="kt-card-content p-7 flex flex-col gap-3">
+                        @foreach (var warning in Model.Warnings) { <div class="kt-alert kt-alert-warning"><i class="ki-filled ki-information-2"></i><span>@warning</span></div> }
+                        @if (Model.UnmappedLines.Count > 0)
+                        {
+                            <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm whitespace-pre-wrap">@string.Join(Environment.NewLine, Model.UnmappedLines)</div>
+                        }
+                    </div>
+                </section>
+            }
+
+            <section class="kt-card">
+                <div class="kt-card-header px-7 py-6 min-h-0">
+                    <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">檢查與補正</h3><div class="kt-card-description">紅色欄位必須修正；確認送出後才會建立資料。</div></div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <input asp-for="ProjectId" type="hidden" /><input asp-for="VendorId" type="hidden" /><input asp-for="ProjectContractId" type="hidden" />
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProjectNo" class="kt-form-label"></label><input asp-for="ProjectNo" class="kt-input w-full" /><span asp-validation-for="ProjectId" class="kt-form-message"></span></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProjectName" class="kt-form-label"></label><input asp-for="ProjectName" class="kt-input w-full" /></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="VendorName" class="kt-form-label"></label><input asp-for="VendorName" class="kt-input w-full" /><span asp-validation-for="VendorId" class="kt-form-message"></span></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="TaxIdNumber" class="kt-form-label"></label><input asp-for="TaxIdNumber" class="kt-input w-full" /></div>
+                        <div class="child-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ParentContractNo" class="kt-form-label"></label><input asp-for="ParentContractNo" class="kt-input w-full" /><span asp-validation-for="ProjectContractId" class="kt-form-message"></span></div>
+
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ContractNo" class="kt-form-label"></label><input asp-for="ContractNo" class="kt-input w-full" /><span asp-validation-for="ContractNo" class="kt-form-message"></span></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ContractName" class="kt-form-label"></label><input asp-for="ContractName" class="kt-input w-full" /><span asp-validation-for="ContractName" class="kt-form-message"></span></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="CurrencyCode" class="kt-form-label"></label><input asp-for="CurrencyCode" class="kt-input w-full" /></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="OriginalAmount" class="kt-form-label"></label><input asp-for="OriginalAmount" class="kt-input w-full" type="number" step="0.01" /><span asp-validation-for="OriginalAmount" class="kt-form-message"></span></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="TaxAmount" class="kt-form-label"></label><input asp-for="TaxAmount" class="kt-input w-full" type="number" step="0.01" /></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="TotalAmount" class="kt-form-label"></label><input asp-for="TotalAmount" class="kt-input w-full" type="number" step="0.01" /><span asp-validation-for="TotalAmount" class="kt-form-message"></span></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="SignedDate" class="kt-form-label"></label><input asp-for="SignedDate" value="@DateValue(Model.SignedDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ContractStartDate" class="kt-form-label"></label><input asp-for="ContractStartDate" value="@DateValue(Model.ContractStartDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ContractEndDate" class="kt-form-label"></label><input asp-for="ContractEndDate" value="@DateValue(Model.ContractEndDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /><span asp-validation-for="ContractEndDate" class="kt-form-message"></span></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="PaymentTermText" class="kt-form-label"></label><textarea asp-for="PaymentTermText" class="kt-textarea w-full" rows="3"></textarea></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ProgressPaymentText" class="kt-form-label"></label><textarea asp-for="ProgressPaymentText" class="kt-textarea w-full" rows="3"></textarea></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="WarrantyText" class="kt-form-label"></label><textarea asp-for="WarrantyText" class="kt-textarea w-full" rows="3"></textarea></div>
+                        <div class="contract-fields kt-form-item flex flex-col gap-2.5"><label asp-for="Remark" class="kt-form-label"></label><textarea asp-for="Remark" class="kt-textarea w-full" rows="3"></textarea></div>
+
+                        <div class="change-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ChangeNo" class="kt-form-label"></label><input asp-for="ChangeNo" class="kt-input w-full" /><span asp-validation-for="ChangeNo" class="kt-form-message"></span></div>
+                        <div class="change-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ChangeTypeCode" class="kt-form-label"></label><select asp-for="ChangeTypeCode" class="kt-select w-full"><option value="ADD">追加</option><option value="DEDUCT">追減</option></select></div>
+                        <div class="change-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ChangeDate" class="kt-form-label"></label><input asp-for="ChangeDate" value="@DateValue(Model.ChangeDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /><span asp-validation-for="ChangeDate" class="kt-form-message"></span></div>
+                        <div class="change-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ChangeAmount" class="kt-form-label"></label><input asp-for="ChangeAmount" class="kt-input w-full" type="number" step="0.01" /><span asp-validation-for="ChangeAmount" class="kt-form-message"></span></div>
+                        <div class="change-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ChangeDescription" class="kt-form-label"></label><textarea asp-for="ChangeDescription" class="kt-textarea w-full" rows="4"></textarea></div>
+
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationNo" class="kt-form-label"></label><input asp-for="ValuationNo" class="kt-input w-full" /><span asp-validation-for="ValuationNo" class="kt-form-message"></span></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationName" class="kt-form-label"></label><input asp-for="ValuationName" class="kt-input w-full" /><span asp-validation-for="ValuationName" class="kt-form-message"></span></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationDate" class="kt-form-label"></label><input asp-for="ValuationDate" value="@DateValue(Model.ValuationDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationPeriodNo" class="kt-form-label"></label><input asp-for="ValuationPeriodNo" class="kt-input w-full" type="number" /></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationPeriodStartDate" class="kt-form-label"></label><input asp-for="ValuationPeriodStartDate" value="@DateValue(Model.ValuationPeriodStartDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /><span asp-validation-for="ValuationPeriodStartDate" class="kt-form-message"></span></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationPeriodEndDate" class="kt-form-label"></label><input asp-for="ValuationPeriodEndDate" value="@DateValue(Model.ValuationPeriodEndDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /><span asp-validation-for="ValuationPeriodEndDate" class="kt-form-message"></span></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="WorkCompletedDate" class="kt-form-label"></label><input asp-for="WorkCompletedDate" value="@DateValue(Model.WorkCompletedDate)" class="kt-input w-full" type="text" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /><span asp-validation-for="WorkCompletedDate" class="kt-form-message"></span></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationAmountExcludingTax" class="kt-form-label"></label><input asp-for="ValuationAmountExcludingTax" class="kt-input w-full" type="number" step="0.01" /><span asp-validation-for="ValuationAmountExcludingTax" class="kt-form-message"></span></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationTaxAmount" class="kt-form-label"></label><input asp-for="ValuationTaxAmount" class="kt-input w-full" type="number" step="0.01" /></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="DeductionAmount" class="kt-form-label"></label><input asp-for="DeductionAmount" class="kt-input w-full" type="number" step="0.01" /></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="RetentionAmount" class="kt-form-label"></label><input asp-for="RetentionAmount" class="kt-input w-full" type="number" step="0.01" /></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="PayableAmount" class="kt-form-label"></label><input asp-for="PayableAmount" class="kt-input w-full" type="number" step="0.01" /></div>
+                        <div class="valuation-fields kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationDescription" class="kt-form-label"></label><textarea asp-for="ValuationDescription" class="kt-textarea w-full" rows="4"></textarea></div>
+                    </div>
+                </div>
+            </section>
+        }
+
+        <div class="flex items-center justify-end gap-3 border-t border-border pt-5">
+            <a asp-area="Masters" asp-controller="SmartImports" asp-action="Index" class="kt-btn kt-btn-light">取消</a>
+            @if (!parsed)
+            {
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-magnifier"></i>解析並檢查</button>
+            }
+            else
+            {
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>確認建立草稿</button>
+            }
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const type = document.getElementById('smart_import_type');
+            const toggle = () => {
+                const value = type?.value || 'SUBCONTRACT';
+                document.querySelectorAll('.contract-fields').forEach(x => x.classList.toggle('hidden', !['OWNER','SUBCONTRACT'].includes(value)));
+                document.querySelectorAll('.child-fields').forEach(x => x.classList.toggle('hidden', !['CONTRACT_CHANGE','VALUATION'].includes(value)));
+                document.querySelectorAll('.change-fields').forEach(x => x.classList.toggle('hidden', value !== 'CONTRACT_CHANGE'));
+                document.querySelectorAll('.valuation-fields').forEach(x => x.classList.toggle('hidden', value !== 'VALUATION'));
+            };
+            type?.addEventListener('change', toggle); toggle();
+        })();
+    </script>
+}

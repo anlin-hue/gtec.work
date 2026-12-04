@@ -1,0 +1,211 @@
+﻿@model GTec.Application.Project.Dtos.ProjectDocumentVersionDetailsDto
+@{
+    ViewData["Title"] = "專案文件版本明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<style>
+    .project-document-version-page #project_document_version_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+    }
+    .project-document-version-page [id^="version-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">文件版本明細</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.DocumentName / 版本 @Model.VersionNo</p>
+    </div>
+    <a asp-action="Details" asp-route-id="@Model.ProjectDocumentId" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline kt-btn-icon" title="返回文件明細" aria-label="返回文件明細">
+        <i class="ki-filled ki-abstract-14"></i>
+    </a>
+</div>
+
+<div class="project-document-version-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="project_document_version_menu">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">文件版本</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#version-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>版本基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#version-file">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>版本檔案
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#version-action">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>執行
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="grow w-full min-w-0 max-w-full pe-2">
+        <form asp-action="UploadVersionFile" method="post" enctype="multipart/form-data" class="flex flex-col gap-6">
+            <input type="hidden" name="versionId" value="@Model.Id" />
+            <input type="hidden" name="projectId" value="@Model.ProjectId" />
+
+            <section id="version-basic" class="kt-card">
+                <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">版本基本資料</h3></div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">文件名稱</label>
+                            <input class="kt-input w-full" value="@Model.DocumentName" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">版本</label>
+                            <input class="kt-input w-full" value="@Model.VersionNo" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">變更摘要</label>
+                            <textarea class="kt-textarea w-full" rows="3" readonly>@(Model.ChangeSummary ?? "-")</textarea>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">目前版本</label>
+                            <input class="kt-input w-full" value="@(Model.IsCurrent ? "是" : "否")" readonly />
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="version-file" class="kt-card">
+                <div class="kt-card-header py-7 px-7"><div><h3 class="kt-card-title">版本檔案</h3><p class="text-sm text-secondary-foreground mt-1">置換檔案不會變更版本號；新檔會建立新的儲存物件，原檔不直接覆寫。</p></div></div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    @if (Model.FileMasterId.HasValue)
+                    {
+                        <div class="rounded-xl border border-border p-5 flex flex-wrap justify-between items-center gap-4">
+                            <div>
+                                <div class="font-medium">@(Model.OriginalFileName ?? Model.DisplayName)</div>
+                                <div class="text-sm text-secondary-foreground">@Model.SizeText</div>
+                            </div>
+                            <a asp-action="Download" asp-route-fileMasterId="@Model.FileMasterId" class="kt-btn kt-btn-outline" data-gtec-download="true">
+                                <i class="ki-filled ki-cloud-download"></i>下載檔案
+                            </a>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rounded-xl border border-border p-5 text-secondary-foreground">尚未上傳版本檔案。</div>
+                    }
+
+                    @if (Model.FileMasterId.HasValue)
+                    {
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">置換原因</label>
+                            <textarea name="replaceReason" class="kt-textarea w-full" rows="3" placeholder="請簡述置換檔案原因" required></textarea>
+                        </div>
+                    }
+
+                    <div class="file-upload" data-project-version-file-upload="true">
+                        <input class="hidden"
+                               type="file"
+                               name="uploadFile"
+                               data-project-version-file-input="true" />
+
+                        <div class="dropzone dropzone-clickable"
+                             data-project-version-file-dropzone="true">
+                            <div class="dropzone-message">
+                                <div class="dropzone-message-icon">
+                                    <i class="ki-filled ki-cloud-add"></i>
+                                </div>
+                                <div class="dropzone-message-text">
+                                    <span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                    <span class="dropzone-message-desc">一個版本對應一個正式檔案。</span>
+                                </div>
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline"
+                                        data-project-version-file-browse="true">
+                                    選擇檔案
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="hidden mt-3 rounded-lg border border-border p-3 text-sm"
+                             data-project-version-file-list="true"></div>
+                    </div>
+                </div>
+            </section>
+
+            <div id="version-action" class="flex justify-end gap-3">
+                <button type="submit" class="kt-btn kt-btn-primary">@(Model.FileMasterId.HasValue ? "置換檔案" : "上傳版本檔案")</button>
+                <a asp-action="Details" asp-route-id="@Model.ProjectDocumentId" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+(function () {
+    document.querySelectorAll('[data-project-version-file-upload="true"]:not([data-ready])').forEach(function (root) {
+        root.dataset.ready = '1';
+
+        const input = root.querySelector('[data-project-version-file-input]');
+        const zone = root.querySelector('[data-project-version-file-dropzone]');
+        const browse = root.querySelector('[data-project-version-file-browse]');
+        const list = root.querySelector('[data-project-version-file-list]');
+
+        if (!input || !zone || !browse || !list) {
+            return;
+        }
+
+        const render = function () {
+            const file = input.files && input.files.length > 0 ? input.files[0] : null;
+            list.classList.toggle('hidden', !file);
+
+            if (!file) {
+                list.innerHTML = '';
+                return;
+            }
+
+            list.innerHTML = '<div class="flex justify-between gap-3 py-1">' +
+                '<span class="min-w-0 truncate">1. ' + file.name + '</span>' +
+                '<span class="shrink-0 text-secondary-foreground">' +
+                (file.size / 1024 / 1024).toFixed(2) + ' MB</span></div>';
+        };
+
+        browse.addEventListener('click', function (event) {
+            event.stopPropagation();
+            input.click();
+        });
+
+        zone.addEventListener('click', function () {
+            input.click();
+        });
+
+        input.addEventListener('change', render);
+
+        ['dragenter', 'dragover'].forEach(function (eventName) {
+            zone.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                zone.classList.add('border-primary', 'bg-primary/5');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(function (eventName) {
+            zone.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                zone.classList.remove('border-primary', 'bg-primary/5');
+            });
+        });
+
+        zone.addEventListener('drop', function (event) {
+            if (!event.dataTransfer || !event.dataTransfer.files || event.dataTransfer.files.length === 0) {
+                return;
+            }
+
+            const transfer = new DataTransfer();
+            transfer.items.add(event.dataTransfer.files[0]);
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+})();
+</script>

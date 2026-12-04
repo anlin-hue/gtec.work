@@ -1,0 +1,345 @@
+﻿@model GTec.Procurix.Web.Areas.Pwa.Models.PwaProfileViewModel
+@{
+    ViewData["Title"] = "我的個人檔案";
+    Layout = "_PwaLayout";
+    var hasAvatar = !string.IsNullOrWhiteSpace(Model.AvatarUrl);
+    var avatarPreviewUrl = hasAvatar
+        ? Url.Action("Avatar", "Profile", new { area = "Pwa" })
+        : null;
+    var avatarPlaceholderUrl = Url.Content("~/assets/media/avatars/blank.png");
+}
+
+<style>
+    .pwa-avatar-source-menu {
+        max-width: calc(100vw - 2rem) !important;
+    }
+
+
+    #pwa-profile-permission-accordion > [data-kt-accordion-item="true"] {
+        border-radius: 0.75rem;
+        overflow: hidden;
+    }
+</style>
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <div>
+        <h1 class="text-xl font-semibold text-mono">我的個人檔案</h1>
+        <div class="text-sm text-secondary-foreground mt-1">維護個人資料、個人照片與聯絡資訊。</div>
+    </div>
+
+    <form method="post" enctype="multipart/form-data" class="kt-card min-w-0">
+        @Html.AntiForgeryToken()
+        <div class="kt-card-header">
+            <div class="flex flex-col gap-1">
+                <h3 class="kt-card-title">個人資料</h3>
+                <span class="text-sm text-secondary-foreground">登入帳號與 Email 僅供識別；照片、顯示名稱與聯絡資訊可自行維護。</span>
+            </div>
+        </div>
+
+        <div class="kt-card-content p-7">
+            <div asp-validation-summary="ModelOnly" class="text-sm text-danger mb-5"></div>
+
+            <div class="grid gap-5">
+                <div class="kt-form-item">
+                    <div class="flex items-start gap-4 w-full flex-nowrap"
+                         style="display:flex !important; align-items:flex-start !important; gap:1rem; width:100%; flex-wrap:nowrap !important;">
+                        <div class="grow min-w-0"
+                             style="flex:1 1 auto; min-width:0;">
+                            <label class="kt-form-label mb-1 block font-medium text-foreground">個人照片</label>
+                            <div class="text-sm text-secondary-foreground leading-5 break-words">
+                                150 × 150 px，支援 JPG、PNG、WEBP，單檔上限 5 MB。
+                            </div>
+                        </div>
+
+                        <div class="shrink-0"
+                             style="flex:0 0 auto; align-self:flex-start; margin-inline-start:auto;">
+                            <div id="pwa-profile-avatar-input"
+                                 class="kt-image-input size-16 @(hasAvatar ? "" : "kt-image-input-empty")"
+                                 data-kt-image-input="true"
+                                 data-pwa-avatar-original-url="@(avatarPreviewUrl ?? string.Empty)">
+                                <button type="button"
+                                        class="kt-image-input-remove"
+                                        data-pwa-avatar-revert="true"
+                                        data-kt-tooltip="true"
+                                        data-kt-tooltip-placement="right"
+                                        data-kt-tooltip-trigger="hover"
+                                        aria-label="還原目前選取">
+                                    <i class="ki-filled ki-cross"></i>
+                                    <span class="kt-tooltip" data-kt-tooltip-content="true">還原目前選取</span>
+                                </button>
+
+                                <div class="kt-image-input-placeholder border-2 border-green-500 kt-image-input-empty:border-input bg-center bg-cover bg-no-repeat"
+                                     data-kt-image-input-placeholder="true"
+                                     style="background-image:url('@avatarPlaceholderUrl')">
+                                    <div class="kt-image-input-preview bg-center bg-cover bg-no-repeat"
+                                         data-kt-image-input-preview="true"
+                                         style="@(hasAvatar ? $"background-image:url('{avatarPreviewUrl}')" : string.Empty)">
+                                    </div>
+
+                                    <div class="kt-menu absolute left-0 right-0 bottom-0 z-10" data-kt-menu="true">
+                                        <div class="kt-menu-item w-full"
+                                             data-kt-menu-item-trigger="click"
+                                             data-kt-menu-item-toggle="dropdown"
+                                             data-kt-menu-item-placement="bottom-end"
+                                             data-kt-menu-item-placement-rtl="bottom-start"
+                                             data-kt-menu-item-overflow="true"
+                                             data-kt-menu-item-offset="0, 8px">
+                                            <button type="button"
+                                                    class="kt-menu-toggle flex w-full items-center justify-center cursor-pointer h-5 bg-black/25 hover:bg-black/35"
+                                                    aria-label="變更個人照片">
+                                                <svg class="fill-white/80" height="12" viewBox="0 0 14 12" width="14" xmlns="http://www.w3.org/2000/svg">
+                                                    <path d="M11.6665 2.64585H11.2232C11.0873 2.64749 10.9538 2.61053 10.8382 2.53928C10.7225 2.46803 10.6295 2.36541 10.5698 2.24335L10.0448 1.19918C9.91266 0.931853 9.70808 0.707007 9.45438 0.550249C9.20068 0.393491 8.90806 0.311121 8.60984 0.312517H5.38984C5.09162 0.311121 4.799 0.393491 4.5453 0.550249C4.2916 0.707007 4.08701 0.931853 3.95484 1.19918L3.42984 2.24335C3.37021 2.36541 3.27716 2.46803 3.1615 2.53928C3.04584 2.61053 2.91234 2.64749 2.7765 2.64585H2.33317C1.90772 2.64585 1.49969 2.81486 1.19885 3.1157C0.898014 3.41654 0.729004 3.82457 0.729004 4.25002V10.0834C0.729004 10.5088 0.898014 10.9168 1.19885 11.2177C1.49969 11.5185 1.90772 11.6875 2.33317 11.6875H11.6665C12.092 11.6875 12.5 11.5185 12.8008 11.2177C13.1017 10.9168 13.2707 10.5088 13.2707 10.0834V4.25002C13.2707 3.82457 13.1017 3.41654 12.8008 3.1157C12.5 2.81486 12.092 2.64585 11.6665 2.64585ZM6.99984 9.64585C6.39413 9.64585 5.80203 9.46624 5.2984 9.12973C4.79478 8.79321 4.40225 8.31492 4.17046 7.75532C3.93866 7.19572 3.87802 6.57995 3.99618 5.98589C4.11435 5.39182 4.40602 4.84613 4.83432 4.41784C5.26262 3.98954 5.80831 3.69786 6.40237 3.5797C6.99644 3.46153 7.61221 3.52218 8.1718 3.75397C8.7314 3.98576 9.2097 4.37829 9.54621 4.88192C9.88272 5.38554 10.0623 5.97765 10.0623 6.58335C10.0608 7.3951 9.73765 8.17317 9.16365 8.74716C8.58965 9.32116 7.81159 9.64431 7 9.64585Z"></path>
+                                                    <path d="M7 8.77087C8.20812 8.77087 9.1875 7.7915 9.1875 6.58337C9.1875 5.37525 8.20812 4.39587 7 4.39587C5.79188 4.39587 4.8125 5.37525 4.8125 6.58337C4.8125 7.7915 5.79188 8.77087 7 8.77087Z"></path>
+                                                </svg>
+                                            </button>
+
+                                            <div class="pwa-avatar-source-menu kt-menu-dropdown kt-menu-default w-[180px] max-w-[calc(100vw-2rem)] end-0"
+                                                 style="max-width:calc(100vw - 2rem);"
+                                                 data-kt-menu-dismiss="true">
+                                                <div class="kt-menu-item">
+                                                    <button type="button" class="kt-menu-link w-full" data-pwa-avatar-source="camera">
+                                                        <span class="kt-menu-icon w-5 shrink-0 text-primary" aria-hidden="true">
+                                                            <i class="ki-filled ki-abstract-33 text-base"></i>
+                                                        </span>
+                                                        <span class="kt-menu-title">啟用相機</span>
+                                                    </button>
+                                                </div>
+                                                <div class="kt-menu-item">
+                                                    <button type="button" class="kt-menu-link w-full" data-pwa-avatar-source="gallery">
+                                                        <span class="kt-menu-icon w-5 shrink-0 text-primary"><i class="ki-filled ki-picture text-base"></i></span>
+                                                        <span class="kt-menu-title">選取相片</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <input id="pwa-profile-camera-input"
+                           class="hidden"
+                           type="file"
+                           name="CameraAvatarFile"
+                           accept="image/jpeg,image/png,image/webp,image/*"
+                           capture="user" />
+                    <input id="pwa-profile-gallery-input"
+                           class="hidden"
+                           type="file"
+                           name="GalleryAvatarFile"
+                           accept="image/jpeg,image/png,image/webp,image/*" />
+                    <span asp-validation-for="CameraAvatarFile" class="kt-form-message"></span>
+                    <span asp-validation-for="GalleryAvatarFile" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">登入帳號</label>
+                    <input value="@Model.Username" class="kt-input" readonly />
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">Email</label>
+                    <input value="@Model.Email" class="kt-input" readonly />
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Model.EmployeeDisplayName))
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">關聯員工</label>
+                        <input value="@Model.EmployeeDisplayName" class="kt-input" readonly />
+                    </div>
+                }
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DisplayName" class="kt-form-label"></label>
+                    <input asp-for="DisplayName" class="kt-input" autocomplete="name" />
+                    <span asp-validation-for="DisplayName" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PhoneNumber" class="kt-form-label"></label>
+                    <input asp-for="PhoneNumber" class="kt-input" autocomplete="tel" inputmode="tel" />
+                    <span asp-validation-for="PhoneNumber" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PreferredLanguage" class="kt-form-label"></label>
+                    <select asp-for="PreferredLanguage" class="kt-select">
+                        <option value="zh-TW">繁體中文</option>
+                        <option value="en-US">English</option>
+                    </select>
+                    <span asp-validation-for="PreferredLanguage" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-footer justify-end gap-2">
+            <button type="submit" class="kt-btn kt-btn-primary">儲存變更</button>
+            <a asp-area="Pwa" asp-controller="Home" asp-action="Index" class="kt-btn kt-btn-outline">取消</a>
+        </div>
+    </form>
+
+    <div class="kt-card min-w-0">
+        <div class="kt-card-header">
+            <div class="flex flex-col gap-1">
+                <h3 class="kt-card-title">我的使用權限</h3>
+                <span class="text-sm text-secondary-foreground">依角色與系統權限設定產生，僅供檢視，無法在此頁修改。</span>
+            </div>
+        </div>
+
+        <div class="kt-card-content py-5 lg:py-7.5 flex flex-col gap-6">
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="text-sm font-medium text-mono">角色</div>
+                    <span class="text-xs text-secondary-foreground">有效權限共 @Model.EffectivePermissions.Count 項</span>
+                </div>
+                <div class="flex flex-wrap gap-2.5">
+                    @if (Model.RoleNames.Count == 0)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary rounded-full">未指派角色</span>
+                    }
+                    else
+                    {
+                        var roleBadgeClasses = new[]
+                        {
+                            "kt-badge-primary",
+                            "kt-badge-info",
+                            "kt-badge-success",
+                            "kt-badge-warning",
+                            "kt-badge-destructive",
+                            "kt-badge-mono",
+                            "kt-badge-secondary"
+                        };
+
+                        for (var roleIndex = 0; roleIndex < Model.RoleNames.Count; roleIndex++)
+                        {
+                            var role = Model.RoleNames[roleIndex];
+                            var roleBadgeClass = roleBadgeClasses[roleIndex % roleBadgeClasses.Length];
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @roleBadgeClass rounded-full">@role</span>
+                        }
+                    }
+                    @if (Model.HasSystemAdministratorOverride)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success rounded-full">全域管理權限</span>
+                    }
+                </div>
+            </div>
+
+            @if (Model.PermissionGroups.Count == 0)
+            {
+                <div class="text-sm text-secondary-foreground py-3">目前沒有可顯示的系統權限。</div>
+            }
+            else
+            {
+                <div id="pwa-profile-permission-accordion" data-kt-accordion="true" class="kt-accordion">
+                    @for (var groupIndex = 0; groupIndex < Model.PermissionGroups.Count; groupIndex++)
+                    {
+                        var group = Model.PermissionGroups[groupIndex];
+                        var toggleId = $"pwa_permission_group_toggle_{groupIndex}";
+                        var contentId = $"pwa_permission_group_content_{groupIndex}";
+
+                        <div data-kt-accordion-item="true" class="kt-accordion-item border border-transparent rounded-lg overflow-hidden @(groupIndex == 0 ? "active" : string.Empty)">
+                            <button id="@toggleId"
+                                    data-kt-accordion-toggle="true"
+                                    aria-controls="@contentId"
+                                    class="kt-accordion-toggle">
+                                <span class="kt-accordion-title flex items-center gap-3 min-w-0">
+                                    <span class="flex items-center justify-center size-9 rounded-lg bg-accent text-muted-foreground shrink-0">
+                                        <i class="ki-filled @group.IconClass text-lg"></i>
+                                    </span>
+                                    <span class="flex flex-col min-w-0 text-start">
+                                        <span class="font-medium text-mono truncate">@group.DisplayNameZh</span>
+                                        <span class="text-xs text-secondary-foreground truncate">@group.DisplayNameEn</span>
+                                    </span>
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">@group.Permissions.Count</span>
+                                </span>
+                                <span aria-hidden="true" class="kt-accordion-indicator shrink-0">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-plus kt-accordion-indicator-on" aria-hidden="true">
+                                        <path d="M5 12h14"></path>
+                                        <path d="M12 5v14"></path>
+                                    </svg>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-minus kt-accordion-indicator-off" aria-hidden="true">
+                                        <path d="M5 12h14"></path>
+                                    </svg>
+                                </span>
+                            </button>
+                            <div class="kt-accordion-content @(groupIndex == 0 ? string.Empty : "hidden")"
+                                 aria-labelledby="@toggleId"
+                                 id="@contentId">
+                                <div class="kt-accordion-wrapper px-5 sm:px-6">
+                                    <div class="divide-y divide-border">
+                                        @foreach (var permission in group.Permissions)
+                                        {
+                                            <div class="py-3 first:pt-1 last:pb-1 flex flex-col gap-1">
+                                                <div class="text-sm font-medium text-mono">@permission.PermissionName</div>
+                                                <div class="text-xs text-secondary-foreground font-mono break-all">@permission.PermissionCode</div>
+                                                @if (!string.IsNullOrWhiteSpace(permission.Description))
+                                                {
+                                                    <div class="text-xs text-secondary-foreground leading-5">@permission.Description</div>
+                                                }
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const imageInput = document.getElementById('pwa-profile-avatar-input');
+    if (!imageInput) return;
+
+    const preview = imageInput.querySelector('[data-kt-image-input-preview="true"]');
+    const revertButton = imageInput.querySelector('[data-pwa-avatar-revert="true"]');
+    const cameraInput = document.getElementById('pwa-profile-camera-input');
+    const galleryInput = document.getElementById('pwa-profile-gallery-input');
+    const originalUrl = imageInput.getAttribute('data-pwa-avatar-original-url') || '';
+
+    const renderOriginal = () => {
+        if (cameraInput) cameraInput.value = '';
+        if (galleryInput) galleryInput.value = '';
+        if (!preview) return;
+
+        preview.style.backgroundImage = originalUrl ? `url('${originalUrl}')` : '';
+        imageInput.classList.toggle('kt-image-input-empty', !originalUrl);
+    };
+
+    const renderFile = (input) => {
+        const file = input?.files?.[0];
+        if (!file || !preview) return;
+
+        const other = input === cameraInput ? galleryInput : cameraInput;
+        if (other) other.value = '';
+
+        const reader = new FileReader();
+        reader.addEventListener('load', () => {
+            imageInput.classList.remove('kt-image-input-empty');
+            preview.style.backgroundImage = `url('${reader.result}')`;
+        });
+        reader.readAsDataURL(file);
+    };
+
+    document.querySelectorAll('[data-pwa-avatar-source]').forEach(button => {
+        button.addEventListener('click', () => {
+            const source = button.getAttribute('data-pwa-avatar-source');
+            window.setTimeout(() => {
+                if (source === 'camera') cameraInput?.click();
+                if (source === 'gallery') galleryInput?.click();
+            }, 0);
+        });
+    });
+
+    cameraInput?.addEventListener('change', () => renderFile(cameraInput));
+    galleryInput?.addEventListener('change', () => renderFile(galleryInput));
+    revertButton?.addEventListener('click', renderOriginal);
+})();
+</script>
+}

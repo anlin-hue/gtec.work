@@ -1,0 +1,293 @@
+@{
+    Layout = "_Layout";
+    var id = (ViewData["Id"] as string) ?? "";
+}
+
+<link rel="stylesheet" href="/css/github-markdown.min.css" />
+
+<div class="container mx-auto px-6 py-6">
+    <div class="flex items-center gap-3 mb-4">
+        <a id="reloadBtn" href="javascript:void(0)" class="text-sm underline">Reload</a>
+
+        <button id="pickBtn" type="button"
+                class="inline-flex items-center px-3 py-1.5 text-sm font-medium rounded-full
+                       bg-blue-600 text-white hover:bg-blue-700 focus:outline-none
+                       focus:ring-2 focus:ring-blue-500"
+                style="cursor:pointer">
+            從本機選擇 .md
+        </button>
+        <input id="pickFile" type="file" accept=".md,.markdown,text/markdown" class="hidden" />
+
+        <span class="text-xs text-gray-500">目前檔案：<code id="mdName">@id</code></span>
+    </div>
+
+    <article id="mdHost" class="markdown-body max-w-none"></article>
+</div>
+
+@section Scripts {
+    <script src="/js/mermaid.min.js"></script>
+    <script src="/js/marked.min.js"></script>
+
+    <script>
+        const mdHost = document.getElementById('mdHost');
+        const htmlElement = document.documentElement;
+
+        // --- Dark Mode 與 Mermaid 主題切換 ---
+        function applyTheme() {
+            const isDarkMode = htmlElement.classList.contains('dark-mode');
+            mdHost.setAttribute('data-theme', isDarkMode ? 'dark' : 'light');
+
+            const mermaidConfig = {
+                startOnLoad: false,
+                securityLevel: "loose",
+            };
+
+            if (isDarkMode) {
+                mermaidConfig.theme = 'base'; // 必須使用 'base' 主題才能套用自訂變數
+                mermaidConfig.themeVariables = {
+                    'background': '#000000',        // 圖表背景 -> 黑
+                    'primaryColor': '#000000',      // 主要節點背景 -> 黑
+                    'primaryTextColor': '#FFFFFF',  // 主要節點文字 -> 白
+                    'primaryBorderColor': '#FFFFFF',// 主要節點邊框 -> 白
+                    'lineColor': '#FFFFFF',         // 線條/箭頭 -> 白
+                    'textColor': '#FFFFFF',         // 其他文字 -> 白
+                    'secondaryColor': '#000000',    // 次要節點背景 -> 黑 (覆蓋預設黃色)
+                    'tertiaryColor': '#000000',     // 其他節點背景 -> 黑 (覆蓋預設黃色)
+                    'noteBkgColor': '#000000',      // 註解背景 -> 黑
+                    'noteTextColor': '#FFFFFF',     // 註解文字 -> 白
+                    'noteBorderColor': '#FFFFFF'    // 註解邊框 -> 白
+                };
+            } else {
+                mermaidConfig.theme = 'default';
+            }
+
+            // [!!] 確保 mermaid 物件存在
+            if (typeof mermaid !== 'undefined') {
+                mermaid.initialize(mermaidConfig);
+
+                // 當主題切換時，重新渲染頁面上的 Mermaid 圖表
+                const mermaidDiagrams = mdHost.querySelectorAll('.mermaid');
+                if (mermaidDiagrams.length > 0) {
+                    mermaidDiagrams.forEach(diag => {
+                        const sourceCode = decodeURIComponent(diag.getAttribute('data-mermaid-code') || '');
+                        if (sourceCode) {
+                            diag.innerHTML = sourceCode; // 恢復原始碼以供重新渲染
+                            diag.removeAttribute('data-processed');
+                        }
+                    });
+                     // [!!] 確保 mermaid.run 被呼叫
+                    try {
+                        mermaid.run({ querySelector: "#mdHost .mermaid" });
+                    } catch (err) {
+                        console.error("Error running Mermaid:", err);
+                    }
+                }
+            } else {
+                 console.warn("Mermaid library not loaded, cannot apply theme or render diagrams.");
+            }
+        }
+
+        // --- 監聽 Dark Mode 變化 ---
+        // [!!] 確保 observer 只在 htmlElement 存在時建立
+        if (htmlElement) {
+            const observer = new MutationObserver(mutations => {
+                mutations.forEach(mutation => {
+                    if (mutation.attributeName === 'class') {
+                        applyTheme();
+                    }
+                });
+            });
+            observer.observe(htmlElement, { attributes: true });
+        } else {
+             console.error("Cannot find HTML element to observe for theme changes.");
+        }
+
+
+        // --- Markdown 渲染邏輯 ---
+        function renderMarkdown(raw) {
+            // [!!] 確保 marked 物件存在
+            if (typeof marked === 'undefined') {
+                console.error("Marked.js not loaded!");
+                mdHost.innerText = "Error: Marked library not loaded."; // 提供更明確的錯誤訊息
+                return;
+            }
+
+            try {
+                marked.setOptions({ gfm: true, breaks: true });
+                let html = marked.parse(raw);
+
+                // 處理 Mermaid 程式碼區塊
+                html = html.replace(
+                    /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g,
+                    (match, group1) => {
+                        const unescapedCode = group1.replace(/&lt;/g, '<')
+                                                     .replace(/&gt;/g, '>')
+                                                     .replace(/&amp;/g, '&');
+                        const encodedCode = encodeURIComponent(unescapedCode);
+                        return `<div class="mermaid" data-mermaid-code="${encodedCode}">${unescapedCode}</div>`;
+                    }
+                );
+
+                mdHost.innerHTML = html;
+                // 內容渲染後，立即套用正確主題並執行 Mermaid
+                applyTheme(); // applyTheme 內部會處理 mermaid.run
+            } catch (error) {
+                 console.error("Error parsing or processing Markdown:", error);
+                 mdHost.innerText = `Error processing Markdown: ${error.message}`;
+            }
+        }
+
+        async function loadById(id) {
+            if (!id) {
+                mdHost.innerHTML = '<p class="text-sm text-gray-500">未提供 id。</p>';
+                return;
+            }
+
+            // [!!] 請確保 /content/ 目錄存在於 wwwroot 下，或者修改此路徑以符合您的專案結構
+            const candidates = [ `/content/${id}.md` ];
+            let text = null;
+            let foundUrl = null; // 記錄成功找到的 URL
+            for (const url of candidates) {
+                try {
+                    const res = await fetch(url, { cache: 'no-store' }); // 禁用快取以確保拿到最新檔案
+                    console.log(`Fetching ${url}, Status: ${res.status}`); // 添加 Log
+                    if (res.ok) {
+                        text = await res.text();
+                        foundUrl = url; // 記錄成功的 URL
+                        break;
+                    }
+                } catch (err) {
+                    console.error(`Error fetching ${url}:`, err); // 添加 Log
+                    /* 忽略錯誤，繼續嘗試下一個 */
+                }
+            }
+
+            if (text == null) {
+                console.error(`Failed to load markdown file for id: ${id}. Tried paths: ${candidates.join(', ')}`); // 添加 Log
+                mdHost.innerHTML = `<p class="text-sm text-red-600">找不到檔案：${id}.md (已嘗試路徑: ${candidates.join(', ')})</p>`;
+                return;
+            }
+
+            console.log(`Successfully loaded markdown from ${foundUrl}`); // 添加 Log
+            document.getElementById('mdName').textContent = id;
+            renderMarkdown(text);
+        }
+
+        // --- 事件綁定與初次載入 ---
+        // [!!] 確保 DOMContentLoaded 事件正確觸發 loadById
+        if (document.readyState === 'loading') {
+             document.addEventListener('DOMContentLoaded', () => loadById('@id'));
+        } else {
+             // DOM 已載入
+             loadById('@id');
+        }
+
+        // [!!] 確保按鈕元素存在再綁定事件
+        const pickBtn = document.getElementById('pickBtn');
+        const pickFile = document.getElementById('pickFile');
+        const reloadBtn = document.getElementById('reloadBtn');
+
+        if (pickBtn && pickFile) {
+            pickBtn.addEventListener('click', () => pickFile.click());
+            pickFile.addEventListener('change', async (e) => {
+                const f = e.target.files && e.target.files[0];
+                if (!f) return;
+                document.getElementById('mdName').textContent = f.name;
+                try {
+                    const txt = await f.text();
+                    renderMarkdown(txt);
+                } catch (err) {
+                     console.error("Error reading file:", err);
+                     mdHost.innerText = `Error reading file: ${err.message}`;
+                }
+                // 清空 input value 允許重新選擇同一個檔案
+                e.target.value = null;
+            });
+        } else {
+             console.error("Pick button or file input not found.");
+        }
+
+        if (reloadBtn) {
+            reloadBtn.addEventListener('click', () => loadById('@id'));
+        } else {
+             console.error("Reload button not found.");
+        }
+    </script>
+
+    <style>
+        .markdown-body {
+            box-sizing: border-box;
+            min-width: 200px;
+            margin: 0 auto;
+            padding: 1rem;
+        }
+
+        #mdHost {
+            overflow-x: auto;
+        }
+
+            #mdHost .mermaid {
+                display: flex;
+                justify-content: center;
+                padding: 1em 0;
+            }
+
+        /* 修改 .markdown-body 內的水平線樣式 */
+        .markdown-body hr {
+            height: 0; /* 重置可能的高度設定 */
+            border: none; /* 清除所有邊框 */
+            border-top: 1px solid #d0d7de !important; /* 設定上方邊框為 1px 實線，顏色參考 github-markdown-css */
+            margin-top: 24px !important; /* 保持原有的上下間距 */
+            margin-bottom: 24px !important; /* 保持原有的上下間距 */
+        }
+
+        /* (可選) 暗色模式下的水平線顏色 */
+        @@media (prefers-color-scheme: dark) {
+            .markdown-body hr
+
+        {
+            border-top-color: #21262d !important; /* github-markdown.css 暗色模式的顏色 */
+        }
+
+        }
+
+        /* [!!] 如果您之前移除了 all: revert; 且 hr 樣式仍有問題，請保留下面這行 */
+        /* .markdown-body hr { all: revert; } */ /* 先註解掉或移除，如果上面沒用再試試取消註解這行，然後只保留 border-top */
+
+        /* 如果上面的規則沒有生效，嘗試增加選擇器權重 */
+        article.markdown-body hr {
+            height: 0;
+            border: none;
+            border-top: 1px solid #d0d7de !important;
+            margin-top: 24px !important;
+            margin-bottom: 24px !important;
+        }
+        @@media (prefers-color-scheme: dark) {
+            article .markdown-body hr
+
+        {
+            border-top-color: #21262d !important;
+        }
+
+        }
+
+        /* 強制重置 Metronic 等外部框架可能造成的樣式污染 */
+        /* [!!] 考慮移除或更精確地重置，避免過度影響 */
+        /*
+                .markdown-body h1,
+                .markdown-body h2,
+                .markdown-body h3,
+                .markdown-body h4,
+                .markdown-body h5,
+                .markdown-body h6,
+                .markdown-body p,
+                .markdown-body ul,
+                .markdown-body ol,
+                .markdown-body blockquote,
+                .markdown-body table,
+                .markdown-body pre {
+                    all: revert;
+                }
+                */
+    </style>
+}

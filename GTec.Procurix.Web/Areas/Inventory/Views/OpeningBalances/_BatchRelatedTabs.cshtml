@@ -1,0 +1,28 @@
+@model GTec.Procurix.Web.Areas.Inventory.Models.BatchRelatedPage
+@{
+    var batchUrl = Model.BatchId is int batchId
+        ? Url.Action("Details", "OpeningBalances", new { area = "Inventory", id = batchId, itemId = Model.ItemId })
+        : Url.Action("Index", "OpeningBalances", new { area = "Inventory" });
+    var itemId = Model.ItemId;
+    var tabs = new[]
+    {
+        (Key: "batch", Label: "批次明細", Url: batchUrl),
+        (Key: "review", Label: "物料比對", Url: itemId.HasValue ? Url.Action("Review", "MaterialReview", new { area = "Inventory", kind = "Draft", id = itemId }) : null),
+        (Key: "trace", Label: "來源追溯", Url: itemId.HasValue ? Url.Action("Trace", "OpeningBalances", new { area = "Inventory", itemId }) : null)
+    };
+}
+<nav class="flex flex-wrap items-center gap-1 min-w-0" aria-label="批次入庫頁籤">
+    @foreach (var tab in tabs)
+    {
+        var active = tab.Key == Model.Tab;
+        var style = active ? "border-primary text-primary font-medium" : "border-transparent text-secondary-foreground hover:text-primary";
+        if (tab.Url is not null)
+        {
+            <a class="px-4 py-3 text-sm border-b-2 @style" href="@tab.Url" aria-current="@(active ? "page" : null)">@tab.Label</a>
+        }
+        else if (active)
+        {
+            <span class="px-4 py-3 text-sm border-b-2 @style" aria-current="page">@tab.Label</span>
+        }
+    }
+</nav>

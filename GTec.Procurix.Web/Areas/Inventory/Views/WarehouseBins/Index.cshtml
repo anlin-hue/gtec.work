@@ -1,0 +1,49 @@
+@model WarehouseBinListViewModel
+@{ Layout="~/Views/Shared/_Layout.cshtml"; ViewData["Title"]=InventoryText["Bin.Title"].Value; var keys=new[]{"Create","Edit","Move","Retire","Reactivate","History","Name","Reason","Remark","From","To","Unassigned","MoveHelp","Confirm","SelectLevel","Loading","Loose","Warehouse","Zone","Rack","Level"}; }
+<div class="container-fixed min-w-0 max-w-full grid gap-5 lg:gap-7.5" id="bin-manager">
+<div class="flex flex-wrap items-center justify-between gap-5">
+    <div class="grid gap-2">
+        <h1 class="text-xl font-medium text-mono">@InventoryText["Bin.Title"]</h1>
+        <div class="text-sm text-secondary-foreground">@InventoryText["Management.bins.Description"]</div>
+    </div>
+    <button type="button" id="bin-create" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i>@InventoryText["Bin.Create"]</button>
+</div>
+<partial name="~/Areas/Inventory/Views/Shared/_FoundationManagementTabs.cshtml" />
+
+<div class="kt-card kt-card-grid min-w-0 max-w-full">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div class="kt-card-heading"><h3 class="kt-card-title">@InventoryText["Management.BinList"]</h3></div>
+        <form method="get" action="@Model.BaseUrl" class="flex flex-wrap items-center gap-5 ms-auto" id="bin-search">
+            <input type="hidden" name="sort" value="@Model.Sort" />
+            <input type="hidden" name="descending" value="@Model.Descending.ToString().ToLowerInvariant()" />
+            <input type="hidden" name="pageSize" value="@Model.PageSize" />
+            <input type="hidden" name="page" value="1" />
+            <label class="kt-label" for="bin-include-retired">
+                <input id="bin-include-retired" class="kt-switch" type="checkbox" name="retired" value="true" checked="@Model.IncludeRetired" onchange="this.form.requestSubmit()" />
+                @InventoryText["Bin.IncludeRetired"]
+            </label>
+            <div class="kt-input-group w-72">
+                <span class="kt-input-addon">BIN-</span>
+                <input id="bin-search-number" class="kt-input" name="binNumber" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="19" autocomplete="off" value="@Model.BinNumber" aria-label="@InventoryText["Stock.BinNumber"]" />
+            </div>
+        </form>
+    </div>
+    <div id="bin-error" class="text-destructive px-7 my-3" role="alert"></div>
+    <div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll"><table class="kt-table kt-table-border min-w-[900px]" data-kt-datatable-table="true"><thead><tr>
+        <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "BinCode", InventoryText["Bin.Code"].Value))" />
+        <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "BinName", InventoryText["Bin.Name"].Value))" />
+        <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "Location", InventoryText["Inventory.Location"].Value))" />
+        <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "Status", InventoryText["Bin.Status"].Value))" />
+        <th>@InventoryText["Bin.HasInventory"]</th><th>@SharedText["Common.Actions"]</th></tr></thead><tbody>
+@foreach(var b in Model.Items){<tr data-id="@b.Id" data-version="@b.Version" data-name="@b.BinName" data-location="@b.LocationCode" data-location-id="@b.CurrentWarehouseLocationId"><td>@b.BinCode</td><td>@b.BinName</td><td>@(b.LocationCode??InventoryText["Bin.Unassigned"].Value)</td><td><span class="kt-badge kt-badge-outline">@InventoryText["Bin.Status."+b.Status]</span></td><td>@InventoryText[b.HasInventory?"Bin.Yes":"Bin.No"]</td><td class="flex flex-wrap gap-2">@foreach(var action in b.Status=="Retired"?new[]{"Reactivate","History"}:new[]{"Edit","Move","Retire","History"}){<button class="kt-btn kt-btn-outline kt-btn-sm" type="button" data-action="@action">@InventoryText["Bin."+action]</button>}</td></tr>}
+@if (Model.Items.Count == 0)
+{
+    <tr><td colspan="6" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>
+}
+</tbody></table></div></div>
+    <partial name="~/Areas/Inventory/Views/Shared/_ManagementListFooter.cshtml" model="Model" />
+</div>
+@Html.AntiForgeryToken()
+<div class="kt-modal hidden" data-kt-modal="true" id="bin-modal"><div class="kt-modal-content max-w-[650px] top-[10%]"><div class="kt-modal-header"><h3 id="bin-dialog-title" class="kt-modal-title"></h3><button class="kt-btn kt-btn-icon kt-btn-ghost" data-kt-modal-dismiss="true" type="button"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-4"><div id="bin-form-error" class="text-destructive" role="alert"></div><label id="bin-name-wrap" class="grid gap-2">@InventoryText["Bin.Name"]<input id="bin-name" class="kt-input" maxlength="150"/></label><label id="bin-from-wrap" class="grid gap-2">@InventoryText["Bin.From"]<input id="bin-from" readonly class="kt-input"/></label><label id="bin-to-wrap" class="grid gap-2">@InventoryText["Bin.To"]<select id="bin-to" class="kt-select"></select></label><label id="bin-reason-wrap" class="grid gap-2">@InventoryText["Bin.Reason"]<textarea id="bin-reason" class="kt-textarea" maxlength="1000"></textarea></label><label id="bin-remark-wrap" class="grid gap-2">@InventoryText["Bin.Remark"]<textarea id="bin-remark" class="kt-textarea" maxlength="1000"></textarea></label><p id="bin-move-help">@InventoryText["Bin.MoveHelp"]</p><div id="bin-history" class="kt-scrollable-x-auto"></div><p id="bin-confirm-summary"></p><button id="bin-submit" class="kt-btn kt-btn-primary" type="button">@InventoryText["Bin.Confirm"]</button></div></div></div>
+</div>
+@section Scripts {<script type="application/json" id="bin-text">@Html.Raw(System.Text.Json.JsonSerializer.Serialize(keys.ToDictionary(k=>k,k=>InventoryText["Bin."+k].Value)))</script><script src="~/js/inventory/warehouse-bins.js" asp-append-version="true"></script><script src="~/js/inventory/warehouse-foundation-search.js" asp-append-version="true"></script>}

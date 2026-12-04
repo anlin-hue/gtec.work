@@ -1,0 +1,95 @@
+@using GTec.Application.Documents
+@using GTec.Application.Documents.Dtos
+@model GTec.Procurix.Web.Areas.Pwa.Models.PwaCompanyDocumentsViewModel
+@{
+    ViewData["Title"] = SharedText["Documents.Search"].Value;
+    Layout = "_PwaLayout";
+    var sop = Model.Root.DocumentType == InternalDocumentConstants.Sop;
+    var hasMore = Model.Documents.PageIndex * Model.Documents.PageSize < Model.Documents.TotalCount;
+    var returnUrl = Url.Action("Index", "CompanyDocuments", new { area = "Pwa", rootCategoryId = Model.Root.Id, categoryId = Model.CategoryId, keyword = Model.Keyword, support = Model.Support ? true : (bool?)null }) ?? "/Pwa/CompanyDocuments";
+    ViewData["CanDownload"] = Model.CanDownload;
+    ViewData["ReturnUrl"] = returnUrl;
+}
+
+<div class="flex items-start justify-between gap-4 pb-7.5">
+    <div class="min-w-0 grow flex flex-col gap-2">
+        <div class="flex items-center justify-between gap-3">
+            <h1 class="min-w-0 text-xl font-medium leading-none text-mono">@SharedText["Documents.Search"]</h1>
+            @if (!sop && Model.Root.DocumentType != InternalDocumentConstants.SopSupport)
+            {
+                <span class="kt-badge kt-badge-xs kt-badge-outline shrink-0 whitespace-nowrap" data-company-documents-count>@Model.Documents.TotalCount 筆</span>
+            }
+        </div>
+        <p class="text-sm text-secondary-foreground">查詢 @InternalDocumentDisplay.Root(Model.Root, SharedText) 公司文件。</p>
+    </div>
+</div>
+
+@Html.AntiForgeryToken()
+
+<div class="flex flex-col gap-5" data-company-documents-root="@Model.Root.Id" data-company-documents-page="1" data-company-documents-has-more="@hasMore.ToString().ToLowerInvariant()">
+    <section class="flex flex-col gap-4">
+        <form method="get" asp-area="Pwa" asp-controller="CompanyDocuments" asp-action="Index" class="grid gap-3" data-company-documents-filter>
+            <select class="kt-select w-full" name="rootCategoryId" data-company-documents-root-select aria-label="第一層分類">
+                @foreach (var root in Model.Roots)
+                {
+                    <option value="@root.Id" selected="@(Model.Root.Id == root.Id ? "selected" : null)">@InternalDocumentDisplay.Root(root, SharedText)</option>
+                }
+            </select>
+
+            @if (sop)
+            {
+                <div class="flex flex-wrap gap-2">
+                    <a class="kt-btn kt-btn-outline @(!Model.Support ? "text-primary" : "")" asp-action="Index" asp-route-rootCategoryId="@Model.Root.Id">SOP 主文件</a>
+                    <a class="kt-btn kt-btn-outline @(Model.Support ? "text-primary" : "")" asp-action="Index" asp-route-rootCategoryId="@Model.Root.Id" asp-route-support="true">搜尋 SOP 配套文件</a>
+                </div>
+            }
+            @if (Model.Support)
+            {
+                <input type="hidden" name="support" value="true" />
+            }
+            else
+            {
+            <select class="kt-select w-full" name="categoryId" aria-label="第二層分類">
+                <option value="">全部子分類</option>
+                @foreach (var category in Model.Categories.Where(x => x.Id != Model.Root.Id))
+                {
+                    <option value="@category.Id" selected="@(Model.CategoryId == category.Id ? "selected" : null)">@InternalDocumentDisplay.Option(category, SharedText)</option>
+                }
+            </select>
+            }
+
+            <label class="kt-input w-full">
+                <i class="ki-filled ki-magnifier text-secondary-foreground"></i>
+                <input type="search" name="keyword" value="@Model.Keyword" placeholder="輸入文件編號、名稱或關鍵字" autocomplete="off" />
+            </label>
+            <div class="flex flex-wrap items-center gap-2.5">
+                @if (!string.IsNullOrWhiteSpace(Model.Keyword) || Model.CategoryId.HasValue)
+                {
+                    <a class="kt-btn kt-btn-outline" asp-area="Pwa" asp-controller="CompanyDocuments" asp-action="Index" asp-route-rootCategoryId="@Model.Root.Id" asp-route-support="@(Model.Support ? "true" : null)">清除</a>
+                }
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-magnifier" aria-hidden="true"></i>搜尋</button>
+            </div>
+        </form>
+    </section>
+
+    <div class="flex flex-col gap-4" data-company-documents-items>
+        @if (Model.Documents.Items.Any())
+        {
+            <partial name="_DocumentItems" model="Model.Documents.Items.ToList()" view-data="ViewData" />
+        }
+        else if (!hasMore)
+        {
+            <div class="px-5 py-12 text-center text-sm text-secondary-foreground sm:px-7" data-company-documents-empty>目前沒有符合條件的已發布文件。</div>
+        }
+    </div>
+
+    <div class="flex justify-center py-4" data-company-documents-loading hidden>
+        <span class="inline-flex items-center gap-2 text-sm text-secondary-foreground"><i class="ki-filled ki-loading animate-spin"></i>載入更多文件…</span>
+    </div>
+    <div class="h-1" data-company-documents-sentinel></div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pwa-announcement-share.js" asp-append-version="true"></script>
+    <script src="~/js/pwa-company-documents.js" asp-append-version="true"></script>
+}

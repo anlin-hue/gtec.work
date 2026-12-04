@@ -1,0 +1,15 @@
+@model GTec.Procurix.Web.Areas.Product.Models.ProductSkuDesktopViewModel
+@{
+    var draft = ViewData["ReceiveDraft"] is true;
+    string FieldId(string name) => draft ? (Model.IsSku ? "ReceiveSku_" : "ReceiveProduct_") + name : name;
+}
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@(Model.IsSku ? "品項代碼" : "物料代碼")</label><input class="kt-input" value="@(draft ? "儲存入庫後由系統自動產生" : Model.Sku?.SkuCode ?? Model.Product.ProductCode)" readonly aria-readonly="true" /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label for="@FieldId(nameof(Model.Name))" class="kt-form-label">@(Model.IsSku ? "品項名稱" : "物料名稱") <span class="text-destructive">*</span></label><input asp-for="Name" id="@FieldId(nameof(Model.Name))" class="kt-input" required maxlength="200" /><span asp-validation-for="Name" class="kt-form-message text-destructive"></span></div>
+                    @if (Model.IsSku) {
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">所屬物料</label><input class="kt-input" value="@(draft ? "" : Model.Product.ProductCode + " / " + Model.Product.ProductName)" data-receive-product-identity="@(draft ? "true" : null)" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label for="@FieldId(nameof(Model.ManufacturerPartNumber))" class="kt-form-label">製造商料號</label><input asp-for="ManufacturerPartNumber" id="@FieldId(nameof(Model.ManufacturerPartNumber))" class="kt-input" maxlength="100" /><span asp-validation-for="ManufacturerPartNumber" class="kt-form-message text-destructive"></span></div>
+                        <div class="text-sm text-secondary-foreground"><span>建議名稱：<span data-suggested-name>@Model.SuggestedName</span></span><button type="button" class="kt-btn kt-btn-sm kt-btn-outline ms-2" data-apply-suggested>套用建議名稱</button><p class="mt-2">@(draft ? "可套用建議名稱，再確認品項草稿。" : "既有名稱不會自動覆寫；套用後仍需儲存。")</p></div>
+                    } else {
+                        <div class="kt-form-item flex flex-col gap-2.5"><label for="@FieldId(nameof(Model.ModelNumber))" class="kt-form-label">型號</label><input asp-for="ModelNumber" id="@FieldId(nameof(Model.ModelNumber))" class="kt-input" maxlength="100" /><span asp-validation-for="ModelNumber" class="kt-form-message text-destructive"></span></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label for="@FieldId(nameof(Model.Description))" class="kt-form-label">說明</label><textarea asp-for="Description" id="@FieldId(nameof(Model.Description))" class="kt-textarea" rows="4" maxlength="4000"></textarea><span asp-validation-for="Description" class="kt-form-message text-destructive"></span></div>
+                    }

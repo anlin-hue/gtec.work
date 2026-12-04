@@ -1,0 +1,107 @@
+﻿@using GTec.Procurix.Web.Areas.GeneralAssets.Models
+@model SoftwareAssetImportUploadViewModel
+@{
+    ViewData["Title"] = "匯入軟體資產";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var recentBatches = ViewBag.RecentBatches as IReadOnlyList<SoftwareAssetImportBatchListItemDto>
+        ?? Array.Empty<SoftwareAssetImportBatchListItemDto>();
+    string StatusClass(string code) => code switch
+    {
+        "COMPLETED" => "kt-badge-success",
+        "VALIDATED" => "kt-badge-info",
+        "CANCELLED" => "kt-badge-danger",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">匯入軟體資產</h1>
+            <div class="text-sm font-normal text-secondary-foreground">上傳 Excel 或文字表格，先進行主檔比對與資料驗證，再確認轉入正式軟體資產。</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Index" asp-route-key="general_asset_04"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground">軟體資產清單</span></a></div>
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Import" asp-route-key="general_asset_04"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">匯入軟體資產</span></a></div>
+            </div>
+        </div>
+        <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true">
+            <a class="kt-btn kt-btn-outline" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="ImportTemplate" data-gtec-download="true"><i class="ki-filled ki-file-down"></i>下載 CSV 範本</a>
+        </div>
+    </div>
+
+    <partial name="_Alerts" />
+
+    <div class="grid gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">上傳匯入檔案</h3><div class="kt-card-description">支援 .xlsx、.csv、.tsv、.txt，檔案上限 10 MB。</div></div></div>
+            <form asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Import" method="post" enctype="multipart/form-data">
+                @Html.AntiForgeryToken()
+                <div class="kt-card-content p-7">
+                    <div asp-validation-summary="ModelOnly" class="text-sm text-danger mb-5"></div>
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="File" class="kt-form-label">匯入檔案 <span class="text-danger">*</span></label>
+                            <input asp-for="File" type="file" accept=".xlsx,.csv,.tsv,.txt" class="kt-input w-full" />
+                            <span asp-validation-for="File" class="text-xs text-danger"></span>
+                        </div>
+                        <div class="kt-alert kt-alert-info">
+                            <i class="ki-filled ki-information-2"></i>
+                            <div class="kt-alert-content">
+                                <div class="font-medium mb-1">必要欄位</div>
+                                <div>至少需包含「廠牌」與「型號／軟體名稱」。管理員 Email、專案編號可留空；軟體序號會在暫存時立即加密。</div>
+                            </div>
+                        </div>
+                        <div class="text-sm text-secondary-foreground leading-6">
+                            系統會自動比對電腦名稱、購買廠商、使用人、所在地點及專案編號；備註中的 Autodesk 合約編號與授權期間也會嘗試自動拆解。
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-card-footer py-5 px-7 flex justify-end gap-2.5">
+                    <a class="kt-btn kt-btn-outline" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Index" asp-route-key="general_asset_04">返回清單</a>
+                    <button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-file-up"></i>上傳並驗證</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden">
+            <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">近期匯入批次</h3><div class="kt-card-description">可重新開啟驗證結果或查看已完成的匯入紀錄。</div></div></div>
+            <div class="kt-card-content p-0 w-full min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto w-full min-w-0 overflow-x-auto">
+                    <table class="kt-table kt-table-border table-auto w-full min-w-[850px] align-middle">
+                        <thead><tr><th class="min-w-[260px]">來源檔案</th><th class="min-w-[110px]">狀態</th><th class="min-w-[100px] text-center">總筆數</th><th class="min-w-[100px] text-center">可匯入</th><th class="min-w-[100px] text-center">錯誤</th><th class="min-w-[160px]">建立時間</th><th class="min-w-[90px] text-center">操作</th></tr></thead>
+                        <tbody>
+                            @if (recentBatches.Count == 0)
+                            {
+                                <tr><td colspan="7" class="py-10 text-center text-secondary-foreground">尚無匯入批次。</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var batch in recentBatches)
+                                {
+                                    <tr>
+                                        <td><a class="font-medium text-foreground hover:text-primary" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="ImportPreview" asp-route-id="@batch.Id" asp-route-key="general_asset_04">@batch.SourceFileName</a></td>
+                                        <td><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(batch.StatusCode)">@batch.StatusName</span></td>
+                                        <td class="text-center">@batch.TotalRows</td>
+                                        <td class="text-center">@batch.ReadyRows</td>
+                                        <td class="text-center">@batch.InvalidRows</td>
+                                        <td>@batch.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                        <td class="text-center"><a class="kt-btn kt-btn-sm kt-btn-outline" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="ImportPreview" asp-route-id="@batch.Id" asp-route-key="general_asset_04">檢視</a></td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

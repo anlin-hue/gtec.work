@@ -1,0 +1,203 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractValuationEditDto
+@functions {
+    private static string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+@{
+    var moneyDecimals = Math.Clamp(Model.CurrencyDecimalPlaces, 0, 6);
+    var moneyStep = moneyDecimals == 0 ? "1" : "0." + new string('0', moneyDecimals - 1) + "1";
+}
+
+<input type="hidden" asp-for="Id" />
+<input type="hidden" asp-for="ProjectContractId" />
+<input type="hidden" asp-for="CurrencyCode" />
+<input type="hidden" asp-for="CurrencyDecimalPlaces" />
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div id="project_contract_valuation_form_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">下包估驗表單</div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#valuation-inspection-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>估驗期間與檢核</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#valuation-contract-snapshot-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>契約條件快照</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-amount-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    金額資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-payment-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    付款資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-description-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    說明
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-calc-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    計算說明
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="valuation-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">下包估驗 / 計價資料</h3>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationNo" class="kt-form-label"></label>
+                    <input asp-for="ValuationNo" class="kt-input w-full" placeholder="例如：VAL-001、估驗-001" />
+                    <span asp-validation-for="ValuationNo" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationName" class="kt-form-label"></label>
+                    <input asp-for="ValuationName" class="kt-input w-full" placeholder="例如：第 1 期估驗、進度估驗" />
+                    <span asp-validation-for="ValuationName" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationStatusCode" class="kt-form-label"></label>
+                    <select asp-for="ValuationStatusCode" asp-items="ViewBag.ValuationStatusOptions" class="kt-select w-full"></select>
+                    <span asp-validation-for="ValuationStatusCode" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationPeriodNo" class="kt-form-label"></label>
+                    <input asp-for="ValuationPeriodNo" type="number" min="1" class="kt-input w-full bg-muted" readonly />
+                    <div class="text-xs text-secondary-foreground">系統依同一合約既有估驗期別自動編號。</div>
+                    <span asp-validation-for="ValuationPeriodNo" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationDate" class="kt-form-label"></label>
+                    <div class="kt-input w-full">
+                <i class="ki-filled ki-calendar"></i>
+                <input asp-for="ValuationDate" type="text" value="@DateValue(Model.ValuationDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly />
+            </div>
+                    <span asp-validation-for="ValuationDate" class="kt-form-message"></span>
+                </div>
+            </div>
+        </section>
+
+<section id="valuation-inspection-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">估驗期間與檢核</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationPeriodStartDate" class="kt-form-label">估驗期間起日</label><div class="kt-input w-full"><i class="ki-filled ki-calendar"></i><input asp-for="ValuationPeriodStartDate" type="text" value="@DateValue(Model.ValuationPeriodStartDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly required /></div><span asp-validation-for="ValuationPeriodStartDate" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationPeriodEndDate" class="kt-form-label">估驗期間迄日</label><div class="kt-input w-full"><i class="ki-filled ki-calendar"></i><input asp-for="ValuationPeriodEndDate" type="text" value="@DateValue(Model.ValuationPeriodEndDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly required /></div><span asp-validation-for="ValuationPeriodEndDate" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WorkCompletedDate" class="kt-form-label">本次估驗完成日期</label><div class="kt-input w-full"><i class="ki-filled ki-calendar"></i><input asp-for="WorkCompletedDate" type="text" value="@DateValue(Model.WorkCompletedDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly required /></div><span asp-validation-for="WorkCompletedDate" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-label justify-start gap-3"><input asp-for="IsFinalPayment" type="checkbox" class="kt-switch" /><span>完工尾款</span></label><div class="text-xs text-secondary-foreground">本期是否為完工尾款。</div></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProgressComplianceCode" class="kt-form-label">工程進度檢核</label><select asp-for="ProgressComplianceCode" class="kt-select w-full"><option value="">請選擇</option><option value="COMPLIANT">符合</option><option value="NON_COMPLIANT">不符合</option><option value="NOT_APPLICABLE">不適用</option></select><span asp-validation-for="ProgressComplianceCode" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="QualityComplianceCode" class="kt-form-label">品質／規格檢核</label><select asp-for="QualityComplianceCode" class="kt-select w-full"><option value="">請選擇</option><option value="COMPLIANT">符合</option><option value="NON_COMPLIANT">不符合</option><option value="NOT_APPLICABLE">不適用</option></select><span asp-validation-for="QualityComplianceCode" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="QuantityComplianceCode" class="kt-form-label">數量／規格檢核</label><select asp-for="QuantityComplianceCode" class="kt-select w-full"><option value="">請選擇</option><option value="COMPLIANT">符合</option><option value="NON_COMPLIANT">不符合</option><option value="NOT_APPLICABLE">不適用</option></select><span asp-validation-for="QuantityComplianceCode" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-label justify-start gap-3"><input asp-for="IsPricedByValuationDetail" type="checkbox" class="kt-switch" /><span>依估驗明細表計價</span></label><div class="text-xs text-secondary-foreground">勾選表示本期金額依估驗明細表核算。</div></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="InspectionResultDescription" class="kt-form-label"></label><textarea asp-for="InspectionResultDescription" class="kt-textarea w-full min-h-28"></textarea><span asp-validation-for="InspectionResultDescription" class="kt-form-message"></span></div></div></section>
+<section id="valuation-contract-snapshot-card" class="kt-card scroll-mt-28 bg-warning/5 shadow-sm" style="border: 1px dashed #f59e0b !important; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.12), 0 4px 12px rgba(245, 158, 11, 0.10);"><div class="kt-card-header py-7 px-7" style="border-bottom: 1px solid rgba(245, 158, 11, 0.45) !important;"><h3 class="kt-card-title text-warning-700"><i class="ki-filled ki-information-2 text-warning me-2"></i>契約金額與付款條件快照</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-alert kt-alert-warning"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="font-semibold">契約條件快照</div><div>以下資料於建立估驗時自動保存，僅供本次估驗計算與查核使用，不會隨契約後續異動而更新。</div></div></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="OriginalContractAmountSnapshot" class="kt-form-label">原始契約金額快照（未稅）</label><input asp-for="OriginalContractAmountSnapshot" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="OriginalContractAmountSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AdditionAmountSnapshot" class="kt-form-label">追加金額快照（未稅）</label><input asp-for="AdditionAmountSnapshot" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="AdditionAmountSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ReductionAmountSnapshot" class="kt-form-label">追減金額快照（未稅）</label><input asp-for="ReductionAmountSnapshot" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="ReductionAmountSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="RevisedContractAmountSnapshot" class="kt-form-label">變更後契約金額快照（未稅）</label><input asp-for="RevisedContractAmountSnapshot" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="RevisedContractAmountSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AdvancePaymentPercentSnapshot" class="kt-form-label">預付款比例快照（%）</label><input asp-for="AdvancePaymentPercentSnapshot" type="number" step="0.01" min="0" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="AdvancePaymentPercentSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProgressPaymentPercentSnapshot" class="kt-form-label">期付款比例快照（%）</label><input asp-for="ProgressPaymentPercentSnapshot" type="number" step="0.01" min="0" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="ProgressPaymentPercentSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="InstallationPaymentPercentSnapshot" class="kt-form-label">安裝款比例快照（%）</label><input asp-for="InstallationPaymentPercentSnapshot" type="number" step="0.01" min="0" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="InstallationPaymentPercentSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="FinalPaymentPercentSnapshot" class="kt-form-label">尾款比例快照（%）</label><input asp-for="FinalPaymentPercentSnapshot" type="number" step="0.01" min="0" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="FinalPaymentPercentSnapshot" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PaymentTermDaysSnapshot" class="kt-form-label">票期天數快照</label><input asp-for="PaymentTermDaysSnapshot" type="number" min="0" class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default focus:border-warning focus:ring-0" readonly aria-readonly="true" /><span asp-validation-for="PaymentTermDaysSnapshot" class="kt-form-message"></span></div></div></section>
+        <section id="valuation-amount-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">金額資料</h3>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-alert kt-alert-info"><div class="kt-alert-content">本合約幣別為 @Model.CurrencyCode，金額依幣別主檔設定保留 @moneyDecimals 位小數；「估驗金額」為本期含稅估驗金額。</div></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="TaxRate" class="kt-form-label">稅率（%）</label><input asp-for="TaxRate" type="number" step="0.01" min="0" class="kt-input w-full" /><span asp-validation-for="TaxRate" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationAmountExcludingTax" class="kt-form-label">本期估驗未稅金額</label><input asp-for="ValuationAmountExcludingTax" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full" /><span asp-validation-for="ValuationAmountExcludingTax" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ValuationTaxAmount" class="kt-form-label">本期估驗稅額</label><input asp-for="ValuationTaxAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full bg-muted" readonly /><span asp-validation-for="ValuationTaxAmount" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AdvancePaymentDeductionAmount" class="kt-form-label">預付款扣回</label><input asp-for="AdvancePaymentDeductionAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full" /><span asp-validation-for="AdvancePaymentDeductionAmount" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WithholdingAmount" class="kt-form-label">代扣款</label><input asp-for="WithholdingAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full" /><span asp-validation-for="WithholdingAmount" class="kt-form-message"></span></div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationAmount" class="kt-form-label"></label>
+                    <input asp-for="ValuationAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full bg-muted" readonly />
+                    <span asp-validation-for="ValuationAmount" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DeductionAmount" class="kt-form-label"></label>
+                    <input asp-for="DeductionAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full" />
+                    <span asp-validation-for="DeductionAmount" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="RetentionAmount" class="kt-form-label"></label>
+                    <input asp-for="RetentionAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full" />
+                    <span asp-validation-for="RetentionAmount" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PayableAmount" class="kt-form-label"></label>
+                    <input asp-for="PayableAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full bg-muted" readonly />
+                    <div class="text-xs text-secondary-foreground mt-1">系統依本期含稅估驗金額扣除預付款、一般扣款、代扣款與保留款後自動計算。</div>
+                    <span asp-validation-for="PayableAmount" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PaidAmount" class="kt-form-label"></label>
+                    <input asp-for="PaidAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="@moneyDecimals" class="kt-input w-full" />
+                    <div class="text-xs text-secondary-foreground mt-1">新台幣付款可依應付金額四捨五入至整元，系統會容許合理的尾差。</div>
+                    <span asp-validation-for="PaidAmount" class="kt-form-message"></span>
+                </div>
+            </div>
+        </section>
+
+        <section id="valuation-payment-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">付款資料</h3>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PaymentMethodCode" class="kt-form-label">付款方式</label><select asp-for="PaymentMethodCode" class="kt-select w-full"><option value="">請選擇</option><option value="CASH">現金</option><option value="CONTRACT_TERM">依合約規定</option><option value="CHECK">支票</option><option value="BANK_TRANSFER">匯款</option><option value="OTHER">其他</option></select><span asp-validation-for="PaymentMethodCode" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="CheckIssueDate" class="kt-form-label">支票開立日</label><div class="kt-input w-full"><i class="ki-filled ki-calendar"></i><input asp-for="CheckIssueDate" type="text" value="@DateValue(Model.CheckIssueDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div><span asp-validation-for="CheckIssueDate" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="CheckDueDate" class="kt-form-label">支票到期日</label><div class="kt-input w-full"><i class="ki-filled ki-calendar"></i><input asp-for="CheckDueDate" type="text" value="@DateValue(Model.CheckDueDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div><span asp-validation-for="CheckDueDate" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BankAccountLastDigits" class="kt-form-label">匯款帳戶末碼</label><input asp-for="BankAccountLastDigits" type="text" maxlength="20" class="kt-input w-full" /><span asp-validation-for="BankAccountLastDigits" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PaymentReferenceNo" class="kt-form-label">付款參考編號</label><input asp-for="PaymentReferenceNo" type="text" maxlength="100" class="kt-input w-full" /><span asp-validation-for="PaymentReferenceNo" class="kt-form-message"></span></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PaymentMethodDescription" class="kt-form-label"></label><textarea asp-for="PaymentMethodDescription" class="kt-textarea w-full min-h-24"></textarea></div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PaymentDate" class="kt-form-label"></label>
+                    <div class="kt-input w-full">
+                <i class="ki-filled ki-calendar"></i>
+                <input asp-for="PaymentDate" type="text" value="@DateValue(Model.PaymentDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly />
+            </div>
+                    <span asp-validation-for="PaymentDate" class="kt-form-message"></span>
+                </div>
+            </div>
+        </section>
+
+        <section id="valuation-description-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">說明</h3>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Description" class="kt-form-label"></label>
+                    <textarea asp-for="Description" class="kt-textarea w-full min-h-32" placeholder="請輸入下包估驗、扣款、保留款或付款備註"></textarea>
+                    <span asp-validation-for="Description" class="kt-form-message"></span>
+                </div>
+            </div>
+        </section>
+
+        <section id="valuation-calc-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">計算說明</h3>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-3 text-sm text-secondary-foreground">
+                <div>下包估驗儲存後會自動回寫合約主檔的累計工程款。</div>
+                <div>計價執行率 = 累計估驗金額 / 變更後合約金額。</div>
+                <div>應付金額 = 估驗金額 - 預付款扣回 - 扣款 - 代扣款 - 保留款。</div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+(() => {
+    const ids = ['ValuationAmountExcludingTax','TaxRate','ValuationTaxAmount','ValuationAmount','AdvancePaymentDeductionAmount','DeductionAmount','WithholdingAmount','RetentionAmount','PayableAmount','PaidAmount'];
+    const el = Object.fromEntries(ids.map(id => [id, document.getElementById(id)]));
+    const number = input => Number.parseFloat(String(input?.value || '0').replace(/,/g, '')) || 0;
+    const decimals = @moneyDecimals;
+    const factor = 10 ** decimals;
+    const round = value => Math.round((value + Number.EPSILON) * factor) / factor;
+    const calculate = () => {
+        const excludingTax = number(el.ValuationAmountExcludingTax);
+        const tax = round(excludingTax * number(el.TaxRate) / 100);
+        const includingTax = round(excludingTax + tax);
+        const payable = round(includingTax - number(el.AdvancePaymentDeductionAmount) - number(el.DeductionAmount) - number(el.WithholdingAmount) - number(el.RetentionAmount));
+        if (el.ValuationTaxAmount) el.ValuationTaxAmount.value = window.gtecMoney?.formatValue(tax, decimals) ?? tax.toFixed(decimals);
+        if (el.ValuationAmount) el.ValuationAmount.value = window.gtecMoney?.formatValue(includingTax, decimals) ?? includingTax.toFixed(decimals);
+        if (el.PayableAmount) el.PayableAmount.value = window.gtecMoney?.formatValue(payable, decimals) ?? payable.toFixed(decimals);
+        if (el.PaidAmount) {
+            const isTwd = '@(Model.CurrencyCode ?? "TWD")'.toUpperCase() === 'TWD';
+            const maximumPaid = isTwd ? Math.round(Math.max(payable, 0)) : Math.max(payable, 0);
+            el.PaidAmount.max = maximumPaid.toFixed(decimals);
+            el.PaidAmount.setCustomValidity(number(el.PaidAmount) > maximumPaid ? '已付金額不可大於應付金額；新台幣僅容許四捨五入至整元的尾差。' : '');
+        }
+    };
+    ['ValuationAmountExcludingTax','TaxRate','AdvancePaymentDeductionAmount','DeductionAmount','WithholdingAmount','RetentionAmount','PaidAmount'].forEach(id => el[id]?.addEventListener('input', calculate));
+    calculate();
+})();
+</script>

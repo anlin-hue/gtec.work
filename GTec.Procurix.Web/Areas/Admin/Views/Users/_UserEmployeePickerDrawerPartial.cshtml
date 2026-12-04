@@ -1,0 +1,279 @@
+﻿<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#user_employee_picker_drawer"
+        id="user_employee_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="user_employee_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; overflow: hidden;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="user_employee_picker_drawer_title">選取員工</span>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true"
+                aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div id="user_employee_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+    </div>
+</div>
+
+<script>
+    (function () {
+        const drawerToggle = document.getElementById('user_employee_picker_drawer_toggle');
+        const drawer = document.getElementById('user_employee_picker_drawer');
+        const drawerTitle = document.getElementById('user_employee_picker_drawer_title');
+        const drawerBody = document.getElementById('user_employee_picker_drawer_body');
+        let pendingSelection = null;
+        let searchTimer = null;
+
+        if (!drawerToggle || !drawer || !drawerTitle || !drawerBody) {
+            return;
+        }
+
+        function closeDrawer() {
+            const instance = window.KTDrawer?.getInstance?.(drawer)
+                || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+            if (instance && typeof instance.hide === 'function') {
+                instance.hide();
+                return;
+            }
+
+            drawer.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function displayText(item) {
+            const code = String(item.code ?? '').trim();
+            const text = String(item.text ?? '').trim();
+            return code ? `${code} ${text}` : text;
+        }
+
+        function buildShell(fieldId, fieldName, lookupUrl) {
+            return `<div class="flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+                <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                    <label class="kt-input w-full flex items-center gap-2 h-10">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input type="text"
+                               class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                               data-user-employee-picker-search="true"
+                               data-picker-field-id="${escapeHtml(fieldId)}"
+                               data-picker-field-name="${escapeHtml(fieldName)}"
+                               data-picker-url="${escapeHtml(lookupUrl)}"
+                               placeholder="輸入姓名、員工編號、Email、部門或職稱搜尋" />
+                    </label>
+                    <div class="text-xs text-secondary-foreground" data-user-employee-picker-pending>尚未暫選資料</div>
+                </div>
+                <div class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain" data-user-employee-picker-results></div>
+                <div class="flex items-center justify-end gap-2 px-4 py-3 border-t border-border shrink-0">
+                    <button type="button" class="kt-btn kt-btn-primary" data-user-employee-picker-confirm="true">確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-user-employee-picker-cancel="true">取消</button>
+                </div>
+            </div>`;
+        }
+
+        function resultsBox() {
+            return drawerBody.querySelector('[data-user-employee-picker-results]');
+        }
+
+        function renderPrompt(message, icon) {
+            const box = resultsBox();
+            if (!box) {
+                return;
+            }
+
+            box.innerHTML = `<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                <i class="ki-filled ${escapeHtml(icon || 'ki-magnifier')} text-2xl"></i>
+                <span>${escapeHtml(message)}</span>
+            </div>`;
+        }
+
+        function updatePending(selection) {
+            pendingSelection = selection;
+            const pending = drawerBody.querySelector('[data-user-employee-picker-pending]');
+            if (pending) {
+                pending.textContent = selection ? `已暫選：${selection.text}` : '尚未暫選資料';
+            }
+        }
+
+        function renderResults(items, fieldId, fieldName) {
+            const box = resultsBox();
+            if (!box) {
+                return;
+            }
+
+            if (!Array.isArray(items) || items.length === 0) {
+                renderPrompt('沒有符合的員工資料。', 'ki-information-2');
+                return;
+            }
+
+            box.innerHTML = items.map(function (item) {
+                const value = String(item.id ?? '');
+                const text = displayText(item);
+                const meta = String(item.meta ?? '員工主檔');
+                const code = String(item.code ?? '');
+
+                return `<button type="button"
+                                class="w-full shrink-0 text-start rounded-md border border-border bg-background px-4 py-2.5 hover:border-primary/50 hover:bg-muted/30 transition-colors"
+                                data-user-employee-picker-select="true"
+                                data-picker-value="${escapeHtml(value)}"
+                                data-picker-text="${escapeHtml(text)}"
+                                data-picker-field-id="${escapeHtml(fieldId)}"
+                                data-picker-field-name="${escapeHtml(fieldName)}">
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-sm font-medium text-mono truncate">${escapeHtml(text)}</div>
+                            <div class="text-xs text-secondary-foreground mt-1">${escapeHtml(meta)}</div>
+                        </div>
+                        ${code ? `<span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">${escapeHtml(code)}</span>` : ''}
+                    </div>
+                </button>`;
+            }).join('');
+        }
+
+        async function searchEmployees(input) {
+            const keyword = input.value.trim();
+            const url = input.dataset.pickerUrl || '';
+            const fieldId = input.dataset.pickerFieldId || '';
+            const fieldName = input.dataset.pickerFieldName || '';
+
+            updatePending(null);
+
+            if (!keyword) {
+                renderPrompt('請輸入關鍵字後搜尋。', 'ki-magnifier');
+                return;
+            }
+
+            try {
+                const separator = url.includes('?') ? '&' : '?';
+                const response = await fetch(`${url}${separator}keyword=${encodeURIComponent(keyword)}`, {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+
+                if (!response.ok) {
+                    throw new Error('lookup failed');
+                }
+
+                renderResults(await response.json(), fieldId, fieldName);
+            } catch {
+                renderPrompt('資料載入失敗，請稍後再試。', 'ki-information-2');
+                window.gtecShowToast?.({
+                    type: 'destructive',
+                    title: '資料載入失敗',
+                    message: '搜尋員工主檔失敗，請稍後再試。'
+                });
+            }
+        }
+
+        document.addEventListener('click', function (event) {
+            const clearButton = event.target.closest('[data-user-employee-picker-clear="true"]');
+            if (clearButton) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                const idInput = document.getElementById(clearButton.dataset.pickerFieldId || '');
+                const textInput = document.getElementById(clearButton.dataset.pickerFieldName || '');
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                if (textInput) {
+                    textInput.value = '';
+                    textInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+                return;
+            }
+
+            const openButton = event.target.closest('[data-user-employee-picker-open="true"]');
+            if (openButton && !drawer.contains(openButton)) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = openButton.dataset.pickerFieldId || '';
+                const fieldName = openButton.dataset.pickerFieldName || '';
+                const lookupUrl = openButton.dataset.pickerUrl || '';
+
+                drawerTitle.textContent = openButton.dataset.pickerTitle || '選取員工';
+                drawerBody.innerHTML = buildShell(fieldId, fieldName, lookupUrl);
+                updatePending(null);
+                renderPrompt('請輸入關鍵字後搜尋。', 'ki-magnifier');
+                drawerToggle.click();
+
+                window.setTimeout(function () {
+                    drawerBody.querySelector('[data-user-employee-picker-search="true"]')?.focus();
+                }, 120);
+                return;
+            }
+
+            const selectButton = event.target.closest('[data-user-employee-picker-select="true"]');
+            if (selectButton) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                drawerBody.querySelectorAll('[data-user-employee-picker-select="true"]').forEach(function (button) {
+                    button.classList.remove('border-primary', 'bg-primary/10');
+                });
+                selectButton.classList.add('border-primary', 'bg-primary/10');
+
+                updatePending({
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                });
+                return;
+            }
+
+            if (event.target.closest('[data-user-employee-picker-cancel="true"]')) {
+                event.preventDefault();
+                updatePending(null);
+                closeDrawer();
+                return;
+            }
+
+            if (event.target.closest('[data-user-employee-picker-confirm="true"]')) {
+                event.preventDefault();
+                if (pendingSelection) {
+                    const idInput = document.getElementById(pendingSelection.fieldId);
+                    const textInput = document.getElementById(pendingSelection.fieldName);
+                    if (idInput) {
+                        idInput.value = pendingSelection.value;
+                        idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                    if (textInput) {
+                        textInput.value = pendingSelection.text;
+                        textInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+                updatePending(null);
+                closeDrawer();
+            }
+        });
+
+        document.addEventListener('input', function (event) {
+            const input = event.target.closest('[data-user-employee-picker-search="true"]');
+            if (!input) {
+                return;
+            }
+
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(function () {
+                searchEmployees(input);
+            }, 250);
+        });
+    })();
+</script>

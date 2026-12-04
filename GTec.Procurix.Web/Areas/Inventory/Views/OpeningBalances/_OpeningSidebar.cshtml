@@ -1,0 +1,23 @@
+@{
+    var details=ViewData["OpeningDetails"] is true;
+    var formPage=ViewData["OpeningPage"]?.ToString()=="Edit";
+    var title=ViewData["Title"]?.ToString()??"批次入庫";
+    var links=ViewData["OpeningSidebarLinks"] as (string,string)[]
+        ?? (details?new[]{("inventory-basic-card","批次摘要"),("inventory-source-card","來源文件"),("inventory-detail-card","草稿明細"),("inventory-release-card","檢查與正式放行")}
+        :ViewData["OpeningReadOnly"] is true?new[]{("inventory-basic-card","基本資料")}:new[]{("inventory-basic-card","基本資料"),("inventory-form-actions","執行")});
+}
+<aside class="hidden lg:block w-[230px] shrink-0 @(details?"gtec-page-sidebar self-stretch":"self-start")" data-gtec-page-sidebar-shell="true">
+    <div class="@(details?"gtec-page-sidebar__sticky":"w-[230px] sticky top-[calc(var(--header-height,80px)+1rem)] self-start")" data-gtec-page-sidebar-sticky="true"
+         style="@(details?null:"position:sticky;top:calc(var(--header-height,80px) + 1rem);align-self:flex-start;")">
+        <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">@title</div>
+        <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+        @for(var n=0;n<links.Length;n++){
+            var link=links[n];
+            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(n==0?"active":"") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+               data-kt-scrollspy-anchor="@(formPage?null:"true")" data-opening-step="@(formPage?(n==0?"basic":"execute"):null)" href="#@link.Item1">
+                <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>@link.Item2
+            </a>
+        }
+        </div>
+    </div>
+</aside>

@@ -1,0 +1,163 @@
+@using GTec.Procurix.Web.Areas.Inventory.Models
+@using GTec.Infrastructure.Services.Inventory
+@model SingleReceivePageModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "一般入庫";
+    var today = DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    var sections = new[] { ("item", "入庫品項"), ("details", "入庫資料"), ("storage", "倉儲位置"), ("source", "來源與備註"), ("actions", "執行") };
+    var existingSkuOnly = ViewData["ExistingSkuOnly"] is true;
+    var backUrl = existingSkuOnly ? Url.Action("Index", "InventoryAdmin") : Url.Action("Index", "Preview");
+    var pickerViewData = new ViewDataDictionary(ViewData) { ["OpeningPagedPicker"] = true };
+}
+<div class="container-fixed min-w-0 max-w-full" id="single-receive" data-base-url="@Url.Action("Index")" data-post-action="@(existingSkuOnly ? "PostExisting" : "Post")">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">一般入庫</h1>
+            <div class="text-sm font-normal text-secondary-foreground">選取品項與倉儲位置，確認後完成入庫。</div>
+        </div>
+    </div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav class="flex items-center gap-1" aria-label="入庫作業">
+            <a href="@Url.Action("Index")" aria-current="page" class="px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium">一般入庫</a>
+        </nav>
+        <div class="flex items-center justify-end ms-auto gap-2.5" data-gtec-page-tools="true">
+            <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="頁面工具">
+                <a href="@backUrl" class="kt-btn kt-btn-icon" aria-label="返回" title="返回"><i class="ki-filled ki-arrow-left" aria-hidden="true"></i></a>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-start gap-5 lg:gap-7.5 min-w-0">
+        <aside id="receive-page-sidebar" class="gtec-page-sidebar hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="gtec-page-sidebar__sticky" data-gtec-page-sidebar-sticky="true">
+                <nav class="flex flex-col gap-1" aria-label="一般入庫章節" data-kt-scrollspy="true"
+                     data-kt-scrollspy-target="body" data-kt-scrollspy-offset="110px">
+                    @foreach (var (key, title) in sections)
+                    {
+                        <a href="#receive-section-@key" data-kt-scrollspy-anchor="true"
+                           class="rounded-lg px-4 py-3 text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary">@title</a>
+                    }
+                </nav>
+            </div>
+        </aside>
+        <div class="w-0 min-w-0 flex-1">
+            <form id="single-receive-form" class="flex flex-col gap-5 lg:gap-7.5" novalidate>
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="OperationId" value="@Guid.NewGuid()" />
+                <section id="receive-section-item" class="kt-card min-w-0 gtec-page-section">
+                    <div class="kt-card-header">
+                        <h2 class="kt-card-title">入庫品項</h2>
+                        <div class="kt-card-toolbar">
+                            <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="重新選取" aria-label="重新選取" hidden data-receive-reselect
+                                    data-asset-picker-open="true" data-picker-type="sku" data-picker-title="選取入庫品項"
+                                    data-picker-existing-only="true" data-picker-field-id="ReceiveSkuId" data-picker-field-name="ReceiveSkuId_PickerText"
+                                    data-picker-url="/Inventory/SingleReceive/Picker/sku">
+                                <i class="ki-filled ki-magnifier" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-5 lg:p-7 grid gap-5">
+                        <partial name="_PickerField" model='@(("Selection", "ReceiveSkuId", "品項", "sku", true, (string?)null, (string?)null, (string?)null, false))' />
+                        <dl class="hidden receive-item-summary divide-y divide-border text-sm" data-receive-selection-summary></dl>
+                    </div>
+                </section>
+                <section id="receive-section-details" class="kt-card min-w-0 gtec-page-section">
+                    <div class="kt-card-header"><h2 class="kt-card-title">入庫資料</h2></div>
+                    <div class="kt-card-content p-5 lg:p-7 grid gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label for="receive-quantity" class="kt-form-label">入庫數量 <span class="text-destructive">*</span></label>
+                            <input type="text" inputmode="decimal" maxlength="19" class="kt-input" name="Quantity" id="receive-quantity" required />
+                            <span class="kt-form-message text-destructive" data-valmsg-for="Quantity"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label for="ReceiveUnitId_PickerText" class="kt-form-label">基本單位</label>
+                            <input type="hidden" name="UnitId" id="ReceiveUnitId" />
+                            <input id="ReceiveUnitId_PickerText" class="kt-input" readonly aria-describedby="receive-unit-error" />
+                            <span id="receive-unit-error" class="kt-form-message text-destructive" data-valmsg-for="UnitId"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label for="receive-date" class="kt-form-label">入庫日期 <span class="text-destructive">*</span></label>
+                            <div class="kt-input">
+                                <i class="ki-filled ki-calendar" aria-hidden="true"></i>
+                                <input type="text" id="receive-date" name="ReceiveDate" value="@today" class="grow" readonly aria-required="true"
+                                       data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-allow-input="false"
+                                       data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-selected-dates='@System.Text.Json.JsonSerializer.Serialize(new[] { today })' />
+                            </div>
+                            <span class="kt-form-message text-destructive" data-valmsg-for="ReceiveDate"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5 hidden" data-receive-serial>
+                            <label for="receive-serial" class="kt-form-label">序號 <span class="text-destructive">*</span></label>
+                            <input class="kt-input" name="SerialNumber" id="receive-serial" maxlength="100" disabled />
+                            <span class="kt-form-message text-destructive" data-valmsg-for="SerialNumber"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label for="receive-cost" class="kt-form-label">單位成本</label>
+                            <input type="text" inputmode="decimal" maxlength="19" class="kt-input" name="UnitCost" id="receive-cost" />
+                            <span class="kt-form-message text-destructive" data-valmsg-for="UnitCost"></span>
+                        </div>
+                    </div>
+                </section>
+                <section id="receive-section-storage" class="kt-card min-w-0 gtec-page-section">
+                    <div class="kt-card-header"><h2 class="kt-card-title">倉儲位置</h2></div>
+                    <div class="kt-card-content p-5 lg:p-7 grid gap-5">
+                        <fieldset class="kt-form-item flex flex-col gap-2.5">
+                            <legend class="kt-form-label">放置方式</legend>
+                            <div class="flex flex-wrap gap-5 pt-2">
+                                <label class="kt-label"><input type="radio" class="kt-radio" name="PlacementMode" value="direct" checked />不放箱子</label>
+                                <label class="kt-label"><input type="radio" class="kt-radio" name="PlacementMode" value="bin" />放入箱子</label>
+                            </div>
+                        </fieldset>
+                        <div class="grid gap-5" data-receive-direct-placement>
+                            <partial name="_PickerField" model='@(("WarehouseId", "ReceiveWarehouseId", "倉庫", "warehouse", true, (string?)null, (string?)null, (string?)null, false))' />
+                            <partial name="_PickerField" model='@(("LocationId", "ReceiveLocationId", "放置位置", "location", true, (string?)null, (string?)null, "warehouseId:ReceiveWarehouseId", true))' />
+                        </div>
+                        <div class="hidden grid gap-5" data-receive-bin-placement>
+                            <partial name="_PickerField" model='@(("BinId", "ReceiveBinId", "箱號", "bin", true, (string?)null, (string?)null, (string?)null, false))' />
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label for="receive-bin-warehouse" class="kt-form-label">箱子所在倉庫</label>
+                                <input id="receive-bin-warehouse" class="kt-input" readonly />
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label for="receive-bin-location" class="kt-form-label">箱子目前位置</label>
+                                <input id="receive-bin-location" class="kt-input" readonly />
+                            </div>
+                        </div>
+                    </div>
+                </section>
+                <section id="receive-section-source" class="kt-card min-w-0 gtec-page-section">
+                    <div class="kt-card-header"><h2 class="kt-card-title">來源與備註</h2></div>
+                    <div class="kt-card-content p-5 lg:p-7 grid gap-5">
+                        <partial name="_PickerField" model='@(("Source", "ReceiveSource", "入庫來源", "source", true, Model.DefaultSource?.Code, Model.DefaultSource?.Name, (string?)null, false))' />
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label for="receive-remark" class="kt-form-label">備註</label>
+                            <textarea class="kt-textarea" name="Remark" id="receive-remark" maxlength="1000" rows="4"></textarea>
+                            <span class="kt-form-message text-destructive" data-valmsg-for="Remark"></span>
+                        </div>
+                    </div>
+                </section>
+                <section id="receive-section-actions" class="flex flex-wrap justify-end gap-2.5 gtec-page-section" data-gtec-page-form-actions="true">
+                    <button type="submit" class="kt-btn kt-btn-primary" data-receive-review>檢查入庫摘要</button>
+                    <a class="kt-btn kt-btn-outline" href="@backUrl">取消</a>
+                </section>
+            </form>
+        </div>
+    </div>
+    <partial name="_Confirm" />
+    <partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" view-data="pickerViewData" />
+</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/inventory/single-receive.css" asp-append-version="true" />
+    <style>
+        /* Preserve page width under KTUI's body scroll lock without changing the overlay viewport. */
+        body:has(#single-receive):has(.open[data-kt-drawer], .open[data-kt-modal]) {
+            padding-inline-end: var(--receive-page-scrollbar, 0px);
+        }
+    </style>
+}
+@section Scripts {
+    <script src="~/js/inventory/single-receive.js" asp-append-version="true"></script>
+}
+

@@ -1,0 +1,57 @@
+@using System.Text.Json
+@using GTec.Procurix.Web.Areas.AgentTools.Models
+@model VendorDiscoveryEditViewModel
+
+<section id="agv-specification" class="kt-card kt-card-grid gtec-page-section w-full min-w-0 overflow-hidden">
+    <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+        <div class="kt-card-heading"><h3 class="kt-card-title">規格確認</h3><div class="kt-card-description">確認供應商探索實際採用的規格內容與類型。</div></div>
+        <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-toggle="#agv_specification_drawer" data-agv-specification-add="true"><i class="ki-filled ki-plus"></i>新增規格</button>
+    </div>
+    <input asp-for="Input.ParserResultJson" type="hidden" />
+    <input asp-for="Input.ConfirmedSpecificationJson" type="hidden" />
+    <input asp-for="Input.IsParserResultManuallyModified" type="hidden" value="true" />
+    <div class="kt-card-table w-full min-w-0 max-w-full overflow-hidden">
+        <div class="kt-scrollable-x-auto relative block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain gtec-datatable-scroll" role="region" aria-label="規格確認清單，可左右捲動檢視全部欄位" tabindex="0">
+            <table class="kt-table kt-table-border table-fixed text-sm" style="width:100%;min-width:900px;">
+                <colgroup><col style="width:80px" /><col /><col style="width:130px" /><col style="width:150px" /><col style="width:80px" /></colgroup>
+                <thead><tr><th class="text-center">序號</th><th>規格內容</th><th>類型</th><th>人工修改狀態</th><th class="text-center">操作</th></tr></thead>
+                <tbody id="agv_specification_rows"></tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<div id="agv_specification_drawer" class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden" style="width:min(440px,100vw);min-width:min(440px,100vw);max-width:100vw;" data-kt-drawer="true" data-kt-drawer-container="body">
+    <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0"><div class="grid gap-1"><h3 id="agv_specification_drawer_title" class="text-sm font-semibold text-mono">新增規格</h3><div class="text-sm text-secondary-foreground">編輯規格內容與分類，儲存後回到確認清單。</div></div><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div>
+    <div class="kt-drawer-content grow min-h-0 overflow-y-auto p-5 flex flex-col gap-5">
+        <input id="agv_specification_index" type="hidden" value="-1" />
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="agv_specification_content">規格內容</label><textarea id="agv_specification_content" class="kt-textarea w-full" rows="8" maxlength="1000"></textarea></div>
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="agv_specification_type">類型</label><select id="agv_specification_type" class="kt-select w-full"><option value="Required">必要</option><option value="Normal">一般</option><option value="Bonus">加分</option></select></div>
+    </div>
+    <div class="flex items-center justify-end gap-3 px-5 py-4 border-t border-t-border shrink-0"><button type="button" class="kt-btn kt-btn-primary" id="agv_specification_save">儲存</button><button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button></div>
+</div>
+
+<script>
+(() => {
+    const rows = @Html.Raw(JsonSerializer.Serialize(Model.Input.Specifications.Select(x => new { id = x.Id, specification = x.Specification, type = x.Type, sortOrder = x.SortOrder, manuallyModified = x.IsManuallyModified })));
+    const body = document.getElementById('agv_specification_rows'), drawer = document.getElementById('agv_specification_drawer'), indexInput = document.getElementById('agv_specification_index'), contentInput = document.getElementById('agv_specification_content'), typeInput = document.getElementById('agv_specification_type'), title = document.getElementById('agv_specification_drawer_title');
+    const escapeHtml = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;');
+    const typeBadge = type => type === 'Required' ? 'kt-badge-danger' : type === 'Bonus' ? 'kt-badge-success' : 'kt-badge-info';
+    const typeText = type => type === 'Required' ? '必要' : type === 'Bonus' ? '加分' : '一般';
+    const resetDrawer = () => { indexInput.value = '-1'; contentInput.value = ''; typeInput.value = 'Normal'; title.textContent = '新增規格'; };
+    const notify = () => { body?.dispatchEvent(new Event('input', { bubbles: true })); window.agvRefreshExecutionSummary?.(); };
+    const render = () => {
+        if (!body) return;
+        body.innerHTML = rows.length ? rows.map((row, i) => `<tr><td class="text-center whitespace-nowrap">${i + 1}</td><td class="whitespace-normal break-words">${escapeHtml(row.specification)}</td><td><span class="kt-badge kt-badge-xs kt-badge-outline rounded-full ${typeBadge(row.type)}">${escapeHtml(typeText(row.type))}</span></td><td><span class="kt-badge kt-badge-xs kt-badge-outline rounded-full ${row.manuallyModified ? 'kt-badge-warning' : 'kt-badge-secondary'}">${row.manuallyModified ? '人工修改' : '系統建立'}</span></td><td class="text-center"><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="規格操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-40" data-kt-menu-dismiss="true"><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" data-agv-specification-edit="${i}" data-kt-drawer-toggle="#agv_specification_drawer"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></button></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-destructive" data-agv-specification-delete="${i}"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></button></div></div></div></div><div class="hidden"><input name="Input.Specifications[${i}].Id" value="${escapeHtml(row.id ?? '')}" /><input name="Input.Specifications[${i}].Specification" value="${escapeHtml(row.specification)}" /><input name="Input.Specifications[${i}].Type" value="${escapeHtml(row.type)}" /><input name="Input.Specifications[${i}].SortOrder" value="${i + 1}" /><input name="Input.Specifications[${i}].IsManuallyModified" value="${row.manuallyModified ? 'true' : 'false'}" /></div></td></tr>`).join('') : '<tr><td colspan="5" class="py-10 text-center text-secondary-foreground">尚未建立規格。</td></tr>';
+        window.KTMenu?.createInstances?.();
+    };
+    document.addEventListener('click', event => {
+        if (event.target.closest('[data-agv-specification-add="true"]')) { resetDrawer(); return; }
+        const edit = event.target.closest('[data-agv-specification-edit]'); if (edit) { const i = Number(edit.dataset.agvSpecificationEdit), row = rows[i]; if (!row) return; indexInput.value = String(i); contentInput.value = row.specification || ''; typeInput.value = row.type || 'Normal'; title.textContent = '編輯規格'; return; }
+        const remove = event.target.closest('[data-agv-specification-delete]'); if (remove) { rows.splice(Number(remove.dataset.agvSpecificationDelete), 1); render(); notify(); }
+    });
+    drawer?.querySelectorAll('[data-kt-drawer-dismiss="true"]').forEach(button => button.addEventListener('click', () => window.setTimeout(resetDrawer, 200)));
+    document.getElementById('agv_specification_save')?.addEventListener('click', () => { const value = contentInput.value.trim(); if (!value) { contentInput.focus(); return; } const i = Number(indexInput.value), row = { id: i >= 0 ? rows[i]?.id : null, specification: value, type: typeInput.value, sortOrder: i + 1, manuallyModified: true }; if (i >= 0) rows[i] = row; else rows.push(row); render(); notify(); const instance = window.KTDrawer?.getInstance?.(drawer) || window.KTDrawer?.getOrCreateInstance?.(drawer); if (instance?.hide) instance.hide(); else drawer?.querySelector('[data-kt-drawer-dismiss="true"]')?.click(); window.setTimeout(resetDrawer, 200); });
+    render();
+})();
+</script>

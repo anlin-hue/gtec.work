@@ -1,0 +1,181 @@
+@model InternalDocumentVersionEditDto
+@{
+    var document = ViewBag.Document as InternalDocumentDto;
+    var currentVersion = ViewBag.CurrentVersion as InternalDocumentVersionDto;
+    var isCreate = !Model.Id.HasValue;
+    string DateInputValue(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy-MM-dd") : string.Empty;
+    var documentText = document == null ? $"文件 #{Model.DocumentId}" : $"{document.DocumentCode} {document.DocumentName}".Trim();
+}
+
+@if (document?.DocumentType == InternalDocumentConstants.SopSupport)
+{
+    <div class="kt-card kt-card-content p-7 mb-5">
+        <label class="kt-form-label">@SharedText["Documents.SopSupport.Applicable"]</label>
+        <select asp-for="ApplicableParentVersionId" class="kt-select"><option value="">—</option>
+        @foreach (var option in (ViewBag.ApplicableVersions as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>())) { <option value="@option.Id">@option.DisplayName | @SharedText["Documents.SopSupport.Status."+option.Status]</option> }
+        </select>
+    </div>
+}
+<style>
+    .internal-version-form-partial {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-version-form-partial #internal_version_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .internal-version-form-partial #internal_version_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .internal-version-form-partial #internal_version_form_content {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-version-form-partial [id^="internal-version-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+
+    .internal-version-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+</style>
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input type="hidden" asp-for="Id" />
+<input type="hidden" asp-for="DocumentId" />
+
+<div class="internal-version-form-partial flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="internal_version_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="internal_version_form_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">文件版本</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-version-basic"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>版本基本資料</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-version-file"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>版本檔案</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-version-remark"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>版本說明</a>
+            </div>
+        </div>
+    </div>
+
+    <div id="internal_version_form_content" class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+            <section id="internal-version-basic" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header internal-version-card-header-padded py-7 px-7 flex-wrap gap-2"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">版本基本資料</h3><div class="kt-card-description">維護公司文件版次、日期、版本狀態與正式檔案。</div></div></div>
+                    <div class="kt-card-content p-7 flex flex-col gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">公司文件</label><div class="kt-form-control w-full"><div class="kt-input w-full flex items-center gap-2 h-10 bg-muted/20"><i class="ki-filled ki-document"></i><input type="text" class="grow" value="@documentText" readonly /></div></div></div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Status" class="kt-form-label required">版本狀態</label><div class="kt-form-control w-full"><select asp-for="Status" class="kt-select w-full">@foreach(var status in InternalDocumentConstants.Statuses){<option value="@status">@InternalDocumentConstants.GetStatusText(status)</option>}</select><span asp-validation-for="Status" class="kt-form-message"></span></div></div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="VersionNo" class="kt-form-label required">版本號</label><div class="kt-form-control w-full"><input asp-for="VersionNo" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" maxlength="50" placeholder="例如 1.0、1.1、2.0" /><div class="text-xs text-secondary-foreground mt-1">新增版本不得與既有版本號重複；若只需更換原版本檔案，請至版本明細使用「置換檔案」。</div><span asp-validation-for="VersionNo" class="kt-form-message"></span></div></div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="IsCurrent" class="kt-form-label">目前版本</label><div class="kt-form-control flex items-center gap-2.5"><input asp-for="IsCurrent" class="kt-checkbox" /><span class="text-sm text-secondary-foreground">設定為此文件的目前有效版本</span></div></div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PublishDate" class="kt-form-label required">發布日期</label><div class="kt-form-control w-full"><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="PublishDate" type="text" value="@DateInputValue(Model.PublishDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div><span asp-validation-for="PublishDate" class="kt-form-message"></span></div></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="EffectiveDate" class="kt-form-label">生效日期</label><div class="kt-form-control w-full"><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="EffectiveDate" type="text" value="@DateInputValue(Model.EffectiveDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div><span asp-validation-for="EffectiveDate" class="kt-form-message"></span></div></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="RevisionDate" class="kt-form-label">修訂日期</label><div class="kt-form-control w-full"><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="RevisionDate" type="text" value="@DateInputValue(Model.RevisionDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly /></div><span asp-validation-for="RevisionDate" class="kt-form-message"></span></div></div>
+
+                        @if (isCreate)
+                        {
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label required" for="internalVersionUploadFile">版本檔案</label>
+                                <div class="kt-form-control w-full">
+                                    <div class="file-upload" data-internal-version-file-upload="true">
+                                        <input id="internalVersionUploadFile" class="hidden" type="file" name="uploadFile" required data-internal-version-file-input="true" />
+                                        <div class="dropzone dropzone-clickable" data-kt-dropzone="true" data-internal-version-dropzone="true">
+                                            <div class="dropzone-message">
+                                                <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                                                <div class="dropzone-message-text"><span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span><span class="dropzone-message-desc">一個版本對應一個正式檔案。</span></div>
+                                                <button type="button" class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn" data-internal-version-file-browse="true">瀏覽檔案</button>
+                                            </div>
+                                        </div>
+                                        <div class="file-upload-list hidden" data-internal-version-file-list="true"><div class="dropzone-previews text-sm text-secondary-foreground"></div></div>
+                                    </div>
+                                    <span class="kt-form-message">@Html.ValidationMessage("UploadFile")</span>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <section id="internal-version-file" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header internal-version-card-header-padded py-7 px-7 flex-wrap gap-2"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">版本檔案</h3><div class="kt-card-description">維護檔案下載時使用的顯示名稱。</div></div></div>
+                    <div class="kt-card-content p-7 flex flex-col gap-5">
+                        @if (!isCreate)
+                        {
+                            <div class="kt-alert kt-alert-info"><i class="ki-filled ki-information-2"></i><div>版本檔案請至版本明細頁下載或更換。</div></div>
+                        }
+
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="DisplayFileName" class="kt-form-label">下載顯示檔名</label><div class="kt-form-control w-full"><input asp-for="DisplayFileName" class="kt-input w-full" autocomplete="off" maxlength="255" placeholder="可留空，系統將使用原始檔名" /><span asp-validation-for="DisplayFileName" class="kt-form-message"></span></div></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="internal-version-remark" class="scroll-mt-28">
+                <div class="kt-card w-full min-w-0 overflow-hidden">
+                    <div class="kt-card-header internal-version-card-header-padded py-7 px-7 flex-wrap gap-2"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">版本說明</h3><div class="kt-card-description">維護修訂摘要與版本備註。</div></div></div>
+                    <div class="kt-card-content p-7 flex flex-col gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ChangeSummary" class="kt-form-label">修訂摘要</label><div class="kt-form-control w-full"><textarea asp-for="ChangeSummary" class="kt-textarea w-full" rows="4" maxlength="4000" placeholder="輸入本版本修訂摘要或發布說明"></textarea><span asp-validation-for="ChangeSummary" class="kt-form-message"></span></div></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remark" class="kt-form-label">備註</label><div class="kt-form-control w-full"><textarea asp-for="Remark" class="kt-textarea w-full" rows="4" maxlength="2000" placeholder="輸入版本備註"></textarea><span asp-validation-for="Remark" class="kt-form-message"></span></div></div>
+                    </div>
+                </div>
+            </section>
+    </div>
+</div>
+
+@if (isCreate)
+{
+<script>
+    (function () {
+        function escapeHtml(value) { return (value || '').toString().replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#039;'); }
+        function initUpload() {
+            document.querySelectorAll('[data-internal-version-file-upload="true"]').forEach(function (upload) {
+                const input = upload.querySelector('[data-internal-version-file-input="true"]');
+                const dropzone = upload.querySelector('[data-internal-version-dropzone="true"]');
+                const browse = upload.querySelector('[data-internal-version-file-browse="true"]');
+                const list = upload.querySelector('[data-internal-version-file-list="true"]');
+                const previews = list ? list.querySelector('.dropzone-previews') : null;
+                if (!input || !dropzone) return;
+                function render() {
+                    if (!previews || !list) return;
+                    if (input.files && input.files.length) {
+                        const file = input.files[0];
+                        previews.innerHTML = '<div class="flex items-center gap-2.5 pt-2"><i class="ki-filled ki-file text-primary text-lg"></i><span class="font-medium text-mono">' + escapeHtml(file.name) + '</span><span>' + Math.ceil(file.size / 1024) + ' KB</span></div>';
+                        list.classList.remove('hidden');
+                    } else { previews.innerHTML = ''; list.classList.add('hidden'); }
+                }
+                browse?.addEventListener('click', function (event) { event.stopPropagation(); input.click(); });
+                dropzone.addEventListener('click', function (event) { if (!event.target.closest('[data-internal-version-file-browse="true"]')) input.click(); });
+                input.addEventListener('change', render);
+                ['dragenter','dragover'].forEach(function (name) { dropzone.addEventListener(name, function (event) { event.preventDefault(); event.stopPropagation(); dropzone.classList.add('border-primary','bg-primary/5'); }); });
+                ['dragleave','drop'].forEach(function (name) { dropzone.addEventListener(name, function (event) { event.preventDefault(); event.stopPropagation(); dropzone.classList.remove('border-primary','bg-primary/5'); }); });
+                dropzone.addEventListener('drop', function (event) {
+                    if (!event.dataTransfer?.files?.length) return;
+                    const transfer = new DataTransfer();
+                    transfer.items.add(event.dataTransfer.files[0]);
+                    input.files = transfer.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initUpload); else initUpload();
+    })();
+</script>
+}

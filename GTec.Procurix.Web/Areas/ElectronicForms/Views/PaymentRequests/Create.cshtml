@@ -1,0 +1,476 @@
+﻿@using System.Globalization
+@using System.Text.Json
+@model ElectronicPaymentRequestCreateViewModel
+@{
+    ViewData["Title"] = "新增一般請款單";
+    ViewData["ActiveTab"] = "PAYMENT_CREATE";
+    var departmentProjectDisplay = ViewBag.DepartmentProjectDisplay as string ?? Model.DepartmentProjectCode ?? string.Empty;
+    var currencyOptions = ViewBag.CurrencyOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var costCenterOptions = ViewBag.CostCenterOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var itemJson = JsonSerializer.Serialize(Model.Items.Select(x => new
+    {
+        description = x.Description ?? "",
+        spec = x.Spec ?? "",
+        unit = x.Unit ?? "",
+        quantity = x.Quantity,
+        unitPrice = x.UnitPrice,
+        remark = x.Remark ?? ""
+    }));
+    bool Invalid(string key) => ViewData.ModelState.TryGetValue(key, out var state) && state.Errors.Count > 0;
+}
+
+<style>
+    #electronic_payment_request_form .kt-input.input-validation-error,
+    #electronic_payment_request_form .kt-select.input-validation-error,
+    #electronic_payment_request_form .kt-textarea.input-validation-error,
+    #electronic_payment_request_form [aria-invalid="true"].kt-input,
+    #electronic_payment_request_form [aria-invalid="true"].kt-select,
+    #electronic_payment_request_form [aria-invalid="true"].kt-textarea,
+    #electronic_payment_request_form .kt-input:has(> .input-validation-error),
+    #electronic_payment_request_form .kt-input-group[aria-invalid="true"],
+    #electronic_payment_request_form [data-ep-validation-target][aria-invalid="true"],
+    #electronic_payment_item_drawer [aria-invalid="true"].kt-input,
+    #electronic_payment_item_drawer [aria-invalid="true"].kt-textarea {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    #electronic_payment_request_form [data-ep-validation-target="DepartmentProjectType"][aria-invalid="true"] {
+        border: 1px solid var(--color-destructive, #dc2626);
+        border-radius: var(--radius-md, 0.5rem);
+        box-shadow: none;
+        padding: 0.75rem;
+    }
+
+    #electronic_payment_request_form .field-validation-error,
+    #electronic_payment_request_form .kt-form-message:not(:empty),
+    #electronic_payment_item_drawer .kt-form-message:not(:empty) {
+        color: var(--color-destructive, #dc2626);
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">新增一般請款單</h1>
+        <p class="text-sm font-normal text-secondary-foreground">建立不經請購單／採購單流程的通用請款單。</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Areas/ElectronicForms/Views/Shared/_ElectronicFormsNavigator.cshtml")
+
+<form method="post" class="min-w-0" id="electronic_payment_request_form">
+    @Html.AntiForgeryToken()
+
+    <div class="flex min-w-0 gap-4 lg:gap-6">
+        <aside class="hidden lg:block w-[230px] shrink-0">
+            <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-accounting"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>費用歸屬</a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-basic"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>基本資料</a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-items"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>請款明細</a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-action"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>執行</a>
+                </div>
+            </div>
+        </aside>
+
+        <main class="w-0 min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+            <section id="payment-accounting" class="kt-card gtec-page-section">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">費用歸屬</h3></div>
+                </div>
+                <div class="kt-card-content p-4 sm:p-5 lg:p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">歸帳類型 <span class="text-destructive">*</span></label>
+                        <div class="flex flex-wrap gap-5" role="radiogroup" aria-label="歸帳類型" data-ep-validation-target="DepartmentProjectType" aria-invalid="@(Invalid(nameof(Model.DepartmentProjectType)) ? "true" : "false")">
+                            <label class="kt-label flex items-center gap-2 cursor-pointer">
+                                <input class="kt-radio" type="radio" asp-for="DepartmentProjectType" value="COST_CENTER" onchange="epAccountingTypeChanged()" />
+                                <span>成本中心</span>
+                            </label>
+                            <label class="kt-label flex items-center gap-2 cursor-pointer">
+                                <input class="kt-radio" type="radio" asp-for="DepartmentProjectType" value="PROJECT" onchange="epAccountingTypeChanged()" />
+                                <span>專案</span>
+                            </label>
+                        </div>
+                        <span asp-validation-for="DepartmentProjectType" class="kt-form-message"></span>
+                    </div>
+
+                    <input asp-for="DepartmentProjectCode" type="hidden" />
+
+                    <div id="ep_cost_center_field" class="kt-form-item flex flex-col gap-2.5">
+                        <select id="DepartmentProjectCostCenter" class="kt-select w-full" onchange="epCostCenterChanged()" aria-invalid="@(Invalid(nameof(Model.DepartmentProjectCode)) ? "true" : "false")">
+                            <option value="">請選擇成本中心</option>
+                            @foreach (var option in costCenterOptions)
+                            {
+                                if (option.Selected)
+                                {
+                                    <option value="@option.Value" selected>@option.Text</option>
+                                }
+                                else
+                                {
+                                    <option value="@option.Value">@option.Text</option>
+                                }
+                            }
+                        </select>
+                        <span asp-validation-for="DepartmentProjectCode" class="kt-form-message"></span>
+                    </div>
+
+                    <div id="ep_project_field" class="kt-form-item flex flex-col gap-2.5">
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" data-ep-validation-target="DepartmentProjectCode" aria-invalid="@(Invalid(nameof(Model.DepartmentProjectCode)) ? "true" : "false")">
+                                <i class="ki-filled ki-briefcase"></i>
+                                <input type="text" id="DepartmentProjectDisplay" class="grow cursor-pointer bg-transparent border-0 outline-none" value="@departmentProjectDisplay" placeholder="請選擇專案" readonly data-asset-picker-open="true" data-picker-type="Project" data-picker-preview="true"  data-picker-title="選取專案" data-picker-field-id="DepartmentProjectCode" data-picker-field-name="DepartmentProjectDisplay" data-picker-url="@Url.Action("ProjectAccountingLookup", "PaymentRequests", new { area = "ElectronicForms" })" />
+                            </div>
+                        </div>
+                        <span asp-validation-for="DepartmentProjectCode" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="payment-basic" class="kt-card gtec-page-section">
+                <div class="kt-card-header py-5 px-7">
+                    <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">基本資料</h3><div class="kt-card-description">填寫請款日期、支付對象與幣別。</div></div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="RequestDate" class="kt-form-label">請款日期 <span class="text-destructive">*</span></label>
+                            <div class="kt-input w-full" data-ep-validation-target="RequestDate" aria-invalid="@(Invalid(nameof(Model.RequestDate)) ? "true" : "false")"><i class="ki-filled ki-calendar"></i><input asp-for="RequestDate" class="grow" type="text" value="@Model.RequestDate.ToString("yyyy-MM-dd")" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-allow-input="false" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div>
+                            <span asp-validation-for="RequestDate" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="PaymentTarget" class="kt-form-label">支付對象 <span class="text-destructive">*</span></label>
+                            <div class="text-xs text-secondary-foreground">可直接手動輸入，也可使用 Drawer 從廠商／員工主檔選取。</div>
+                            <div class="kt-input-group w-full" aria-invalid="@(Invalid(nameof(Model.PaymentTarget)) ? "true" : "false")">
+                                <input asp-for="PaymentTarget" class="kt-input w-full" aria-invalid="@(Invalid(nameof(Model.PaymentTarget)) ? "true" : "false")" placeholder="供應商、機關、員工或其他受款對象" autocomplete="off" />
+                                <button type="button" class="kt-btn kt-btn-outline kt-btn-icon shrink-0" data-asset-picker-open="true" data-picker-type="PaymentTarget" data-picker-title="選取支付對象" data-picker-field-id="PaymentTargetPickerValue" data-picker-field-name="PaymentTarget" data-picker-preview="true" data-picker-url="@Url.Action("PaymentTargetLookup", "PaymentRequests", new { area = "ElectronicForms" })" title="選取" aria-label="選取"><i class="ki-filled ki-additem"></i></button>
+                                <input type="hidden" id="PaymentTargetPickerValue" />
+                            </div>
+                            <span asp-validation-for="PaymentTarget" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="CurrencyCode" class="kt-form-label">幣別 <span class="text-destructive">*</span></label>
+                            <select asp-for="CurrencyCode" asp-items="currencyOptions" class="kt-select" required aria-invalid="@(Invalid(nameof(Model.CurrencyCode)) ? "true" : "false")"></select>
+                            <span asp-validation-for="CurrencyCode" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remark" class="kt-form-label"></label><textarea asp-for="Remark" class="kt-textarea w-full" rows="3"></textarea><span asp-validation-for="Remark" class="kt-form-message"></span></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="payment-items" class="kt-card min-w-0 max-w-full gtec-page-section" data-ep-validation-target="Items" aria-invalid="@(Invalid(nameof(Model.Items)) ? "true" : "false")">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">請款明細</h3><div class="kt-card-description">使用右側 Drawer 新增或編輯單筆請款明細。</div></div>
+                    <button type="button" class="kt-btn kt-btn-primary kt-btn-icon" data-kt-drawer-toggle="#electronic_payment_item_drawer" onclick="epItemOpenCreate()" title="新增明細" aria-label="新增明細"><i class="ki-filled ki-plus"></i></button>
+                </div>
+                <div class="kt-card-table gtec-datatable-scope min-w-0">
+                    <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                        <table class="kt-table min-w-[900px] text-sm">
+                            <thead><tr><th class="gtec-datatable-sticky-start" style="width:80px;min-width:80px;">項次</th><th style="width:260px;min-width:260px;">項目／事由</th><th class="whitespace-nowrap" style="width:320px;min-width:320px;white-space:nowrap !important;word-break:keep-all !important;overflow-wrap:normal !important;">規格／說明</th><th style="width:100px;min-width:100px;">單位</th><th class="text-end" style="width:120px;min-width:120px;">數量</th><th class="text-end" style="width:140px;min-width:140px;">單價</th><th class="text-end" style="width:150px;min-width:150px;">金額</th><th class="text-center gtec-datatable-sticky-end" style="width:72px;min-width:72px;">操作</th></tr></thead>
+                            <tbody id="ep_item_rows"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="px-7 pb-5"><span asp-validation-for="Items" class="kt-form-message"></span></div>
+            </section>
+
+            <div id="payment-action" class="scroll-mt-28 flex justify-end gap-2.5 pt-2">
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存</button>
+                <a asp-action="Index" class="kt-btn kt-btn-outline">取消</a>
+            </div>
+        </main>
+    </div>
+</form>
+
+<div id="electronic_payment_item_drawer"
+     class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+     style="width:min(520px,100vw);min-width:min(520px,100vw);max-width:100vw;height:100vh;max-height:100vh;border-radius:0!important;overflow:hidden;"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body">
+    <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0">
+        <div class="grid gap-1">
+            <h3 id="ep_item_drawer_title" class="text-sm font-semibold text-mono">新增請款明細</h3>
+            <div class="text-sm text-secondary-foreground">完成單筆資料後加入請款明細清單。</div>
+        </div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+    </div>
+    <div class="grow min-h-0 flex flex-col gap-5 p-5 kt-scrollable-y-auto">
+        <input type="hidden" id="ep_item_index" value="-1" />
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">項目／事由 <span class="text-destructive">*</span></label><input id="ep_item_description" class="kt-input" maxlength="500" aria-invalid="false" /><span id="ep_item_description_error" class="kt-form-message"></span></div>
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">規格／說明</label><textarea id="ep_item_spec" class="kt-textarea" rows="3" maxlength="1000"></textarea></div>
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label class="kt-form-label" for="ep_item_unit">單位</label>
+            <div class="flex items-center gap-2">
+                <input id="ep_item_unit" class="kt-input min-w-0 flex-1" maxlength="50" autocomplete="off" placeholder="輸入單位" />
+                <button id="ep_unit_open" type="button" class="kt-btn kt-btn-outline shrink-0" aria-haspopup="dialog">選擇單位</button>
+            </div>
+        </div>
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">數量 <span class="text-destructive">*</span></label><input id="ep_item_quantity" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" aria-invalid="false" oninput="epNumericInput(this,2);epItemCalcAmount()" /><span id="ep_item_quantity_error" class="kt-form-message"></span></div>
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">單價</label><input id="ep_item_unit_price" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" oninput="epNumericInput(this,2);epItemCalcAmount()" /></div>
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">金額</label><input id="ep_item_amount" class="kt-input text-end" readonly /></div>
+        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea id="ep_item_remark" class="kt-textarea" rows="3" maxlength="1000"></textarea></div>
+    </div>
+    <div class="shrink-0 border-t border-border px-5 py-4 flex justify-end gap-2.5">
+        <button type="button" class="kt-btn kt-btn-primary" onclick="epItemSave()"><i class="ki-filled ki-check"></i><span id="ep_item_save_text">加入</span></button>
+        <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button>
+    </div>
+</div>
+
+<dialog id="ep_unit_dialog" aria-labelledby="ep_unit_title" class="fixed inset-0 m-auto w-[min(28rem,calc(100%-2rem))] max-h-[85dvh] overflow-y-auto rounded-lg border border-border bg-background p-0 text-foreground shadow-lg backdrop:bg-black/40">
+    <div class="grid gap-4 p-5">
+        <div class="flex items-center justify-between gap-2">
+            <h3 id="ep_unit_title" class="font-semibold">選擇單位</h3>
+            <button id="ep_unit_close" type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <section id="ep_unit_common" class="hidden grid gap-2" aria-labelledby="ep_unit_common_title">
+            <h4 id="ep_unit_common_title" class="text-sm font-medium">常用單位</h4>
+            <div id="ep_unit_common_list" class="flex flex-wrap gap-2"></div>
+        </section>
+        <section class="grid gap-2" aria-labelledby="ep_unit_all_title">
+            <h4 id="ep_unit_all_title" class="text-sm font-medium">全部單位</h4>
+            <input id="ep_unit_search" type="search" class="kt-input w-full" aria-label="搜尋單位名稱或代碼" placeholder="搜尋單位名稱或代碼" autocomplete="off" autofocus />
+            <p id="ep_unit_status" class="text-sm text-secondary-foreground" role="status" hidden></p>
+            <div id="ep_unit_results" class="max-h-56 overflow-y-auto rounded-md border border-border" hidden></div>
+        </section>
+    </div>
+</dialog>
+
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />
+
+<script>
+(() => {
+    window.epAccountingTypeChanged = () => {
+        const type = document.querySelector('input[name="DepartmentProjectType"]:checked')?.value || 'PROJECT';
+        const code = document.getElementById('DepartmentProjectCode');
+        const display = document.getElementById('DepartmentProjectDisplay');
+        const costCenter = document.getElementById('DepartmentProjectCostCenter');
+        const costField = document.getElementById('ep_cost_center_field');
+        const projectField = document.getElementById('ep_project_field');
+        if (code) code.value = '';
+        if (display) display.value = '';
+        if (costCenter) costCenter.value = '';
+        const isCostCenter = type === 'COST_CENTER';
+        costField?.classList.toggle('hidden', !isCostCenter);
+        projectField?.classList.toggle('hidden', isCostCenter);
+    };
+
+    window.epCostCenterChanged = () => {
+        const select = document.getElementById('DepartmentProjectCostCenter');
+        const code = document.getElementById('DepartmentProjectCode');
+        if (code) code.value = select?.value || '';
+    };
+
+    const epProjectInput = document.getElementById('DepartmentProjectDisplay');
+    epProjectInput?.addEventListener('focus', () => {
+        epProjectInput.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+
+    const unitDialog = document.getElementById('ep_unit_dialog');
+    const unitSearch = document.getElementById('ep_unit_search');
+    const unitStatus = document.getElementById('ep_unit_status');
+    const unitResults = document.getElementById('ep_unit_results');
+    const commonSection = document.getElementById('ep_unit_common');
+    const commonList = document.getElementById('ep_unit_common_list');
+    const commonCodes = ['M', 'UNIT', 'EA', 'SET', 'PCS', 'JOB'];
+    let units = [];
+    let unitLoad = null;
+
+    const createUnitButton = (unit, common) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = common
+            ? 'kt-btn kt-btn-sm kt-btn-outline'
+            : 'flex w-full items-center justify-between gap-2 border-b border-border px-3 py-2 text-start last:border-b-0 hover:bg-muted focus-visible:bg-muted';
+        button.textContent = common && unit.code === 'M' ? '公尺（m）' : unit.name;
+        if (!common) {
+            const code = document.createElement('span');
+            code.className = 'text-xs text-secondary-foreground';
+            code.textContent = unit.code;
+            button.append(code);
+        }
+        button.addEventListener('click', () => {
+            document.getElementById('ep_item_unit').value = unit.name;
+            unitDialog.close();
+        });
+        return button;
+    };
+
+    const showUnitStatus = message => {
+        unitStatus.textContent = message;
+        unitStatus.hidden = !message;
+    };
+
+    const renderUnitResults = () => {
+        const keyword = unitSearch.value.trim().toLowerCase();
+        const matches = units.filter(unit =>
+            unit.name.toLowerCase().includes(keyword) || unit.code.toLowerCase().includes(keyword));
+        unitResults.replaceChildren(...matches.map(unit => createUnitButton(unit, false)));
+        unitResults.hidden = matches.length === 0;
+        unitResults.scrollTop = 0;
+        showUnitStatus(matches.length ? '' : (keyword ? '找不到符合的單位。' : '目前沒有可用單位。'));
+    };
+
+    document.getElementById('ep_unit_open').addEventListener('click', async () => {
+        unitSearch.value = '';
+        unitDialog.showModal();
+        if (unitLoad) return;
+
+        unitSearch.readOnly = true;
+        commonSection.classList.add('hidden');
+        unitResults.hidden = true;
+        showUnitStatus('載入單位中…');
+        try {
+            unitLoad = fetch('@Url.Action("UnitLookup", "PaymentRequests", new { area = "ElectronicForms" })');
+            const response = await unitLoad;
+            if (!response.ok) throw new Error('Unit lookup failed');
+            units = await response.json();
+            const commonUnits = commonCodes
+                .map(code => units.find(unit => unit.code.toUpperCase() === code))
+                .filter(Boolean);
+            commonList.replaceChildren(...commonUnits.map(unit => createUnitButton(unit, true)));
+            commonSection.classList.toggle('hidden', commonUnits.length === 0);
+            renderUnitResults();
+        } catch {
+            showUnitStatus('載入單位失敗。請關閉後重新開啟，或直接輸入單位。');
+        } finally {
+            unitSearch.readOnly = false;
+            unitLoad = null;
+        }
+    });
+    document.getElementById('ep_unit_close').addEventListener('click', () => unitDialog.close());
+    unitSearch.addEventListener('input', renderUnitResults);
+
+    window.epNumericInput = (el, decimals) => {
+        if (!el) return;
+        let value = String(el.value ?? '').replace(/,/g, '').replace(/[^0-9.]/g, '');
+        const dot = value.indexOf('.');
+        if (dot >= 0) {
+            value = value.slice(0, dot + 1) + value.slice(dot + 1).replace(/\./g, '');
+            if (Number.isInteger(decimals) && decimals >= 0) value = value.slice(0, dot + 1 + decimals);
+        }
+        el.value = value;
+    };
+
+    const items = @Html.Raw(itemJson);
+    window.epItems = Array.isArray(items) ? items : [];
+
+    const esc = value => String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
+    const num = value => Number(value || 0);
+    const money = value => new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(num(value));
+    const qty = value => new Intl.NumberFormat('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(num(value));
+    const hidden = (i, name, value) => `<input type="hidden" name="Items[${i}].${name}" value="${esc(value)}">`;
+
+    window.epItemRender = () => {
+        const body = document.getElementById('ep_item_rows');
+        if (!body) return;
+        if (!window.epItems.length) {
+            body.innerHTML = '<tr><td colspan="8" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>';
+            return;
+        }
+        body.innerHTML = window.epItems.map((x, i) => {
+            const amount = num(x.quantity) * num(x.unitPrice);
+            return `<tr>
+                <td class="gtec-datatable-sticky-start bg-background font-medium">${i + 1}</td>
+                <td class="font-medium">${esc(x.description)}</td>
+                <td>${esc(x.spec)}</td>
+                <td>${esc(x.unit)}</td>
+                <td class="text-end">${qty(x.quantity)}</td>
+                <td class="text-end">${money(x.unitPrice)}</td>
+                <td class="text-end font-medium">${money(amount)}</td>
+                <td class="gtec-datatable-sticky-end bg-background text-center gtec-datatable-action-cell">
+                    <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" data-kt-drawer-toggle="#electronic_payment_item_drawer" onclick="epItemOpenEdit(${i})"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯明細</span></button></div><div class="kt-menu-separator"></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-destructive" onclick="epItemDelete(${i})"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除明細</span></button></div></div></div></div>
+                    <div class="hidden">${hidden(i,'Description',x.description)}${hidden(i,'Spec',x.spec)}${hidden(i,'Unit',x.unit)}${hidden(i,'Quantity',x.quantity)}${hidden(i,'UnitPrice',x.unitPrice)}${hidden(i,'Remark',x.remark)}</div>
+                </td>
+            </tr>`;
+        }).join('');
+        if (window.KTMenu?.createInstances) window.KTMenu.createInstances();
+    };
+
+    const setFieldError = (inputId, messageId, show, message) => {
+        const input = document.getElementById(inputId);
+        const msg = document.getElementById(messageId);
+        input?.setAttribute('aria-invalid', show ? 'true' : 'false');
+        if (msg) msg.textContent = show ? message : '';
+    };
+    window.epItemCalcAmount = () => {
+        const q = num(document.getElementById('ep_item_quantity')?.value);
+        const p = num(document.getElementById('ep_item_unit_price')?.value);
+        const el = document.getElementById('ep_item_amount');
+        if (el) el.value = money(q * p);
+    };
+
+    window.epItemOpenCreate = () => {
+        document.getElementById('ep_item_drawer_title').textContent = '新增請款明細';
+        document.getElementById('ep_item_save_text').textContent = '加入';
+        document.getElementById('ep_item_index').value = '-1';
+        document.getElementById('ep_item_description').value = '';
+        document.getElementById('ep_item_spec').value = '';
+        document.getElementById('ep_item_unit').value = '';
+        document.getElementById('ep_item_quantity').value = '1';
+        document.getElementById('ep_item_unit_price').value = '0';
+        document.getElementById('ep_item_remark').value = '';
+        setFieldError('ep_item_description', 'ep_item_description_error', false, '');
+        setFieldError('ep_item_quantity', 'ep_item_quantity_error', false, '');
+        epItemCalcAmount();
+    };
+
+    window.epItemOpenEdit = i => {
+        const x = window.epItems[i]; if (!x) return;
+        document.getElementById('ep_item_drawer_title').textContent = '編輯請款明細';
+        document.getElementById('ep_item_save_text').textContent = '更新';
+        document.getElementById('ep_item_index').value = String(i);
+        document.getElementById('ep_item_description').value = x.description || '';
+        document.getElementById('ep_item_spec').value = x.spec || '';
+        document.getElementById('ep_item_unit').value = x.unit || '';
+        document.getElementById('ep_item_quantity').value = x.quantity ?? 1;
+        document.getElementById('ep_item_unit_price').value = x.unitPrice ?? 0;
+        document.getElementById('ep_item_remark').value = x.remark || '';
+        setFieldError('ep_item_description', 'ep_item_description_error', false, '');
+        setFieldError('ep_item_quantity', 'ep_item_quantity_error', false, '');
+        epItemCalcAmount();
+    };
+
+    window.epItemSave = () => {
+        const description = (document.getElementById('ep_item_description').value || '').trim();
+        const quantity = num(document.getElementById('ep_item_quantity').value);
+        const invalidDescription = !description;
+        const invalidQuantity = quantity <= 0;
+        setFieldError('ep_item_description', 'ep_item_description_error', invalidDescription, '請輸入項目／事由。');
+        setFieldError('ep_item_quantity', 'ep_item_quantity_error', invalidQuantity, '數量必須大於 0。');
+        if (invalidDescription || invalidQuantity) return;
+        const x = {
+            description,
+            spec: (document.getElementById('ep_item_spec').value || '').trim(),
+            unit: (document.getElementById('ep_item_unit').value || '').trim(),
+            quantity,
+            unitPrice: num(document.getElementById('ep_item_unit_price').value),
+            remark: (document.getElementById('ep_item_remark').value || '').trim()
+        };
+        const index = Number(document.getElementById('ep_item_index').value);
+        if (index >= 0) window.epItems[index] = x; else window.epItems.push(x);
+        epItemRender();
+        document.querySelector('#electronic_payment_item_drawer [data-kt-drawer-dismiss="true"]')?.click();
+    };
+
+    window.epItemDelete = i => {
+        if (i < 0 || i >= window.epItems.length) return;
+        window.epItems.splice(i, 1);
+        epItemRender();
+    };
+
+    epItemRender();
+    const dpType = document.querySelector('input[name="DepartmentProjectType"]:checked')?.value || 'PROJECT';
+    const costField = document.getElementById('ep_cost_center_field');
+    const projectField = document.getElementById('ep_project_field');
+    const storedCode = document.getElementById('DepartmentProjectCode')?.value || '';
+    costField?.classList.toggle('hidden', dpType !== 'COST_CENTER');
+    projectField?.classList.toggle('hidden', dpType === 'COST_CENTER');
+    if (dpType === 'COST_CENTER') {
+        const costCenter = document.getElementById('DepartmentProjectCostCenter');
+        if (costCenter) costCenter.value = storedCode;
+    }
+})();
+</script>

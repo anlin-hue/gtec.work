@@ -1,0 +1,26 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@model bool
+@{
+    var canManageDeleted = (await AuthorizationService.AuthorizeAsync(User, null, GTec.Procurix.Web.Areas.Product.Controllers.ProductsController.DeletePermission)).Succeeded;
+    var canCreateProducts = !Model && (await AuthorizationService.AuthorizeAsync(User, null, "Product.Products.Create")).Succeeded;
+    const string active = "border-primary text-primary font-medium";
+    const string inactive = "border-transparent text-secondary-foreground hover:text-primary";
+}
+<div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+    <nav aria-label="物料管理" class="flex flex-wrap">
+        <a asp-route="ProductIndex" aria-current="@(!Model ? "page" : null)"
+           class="inline-block px-4 py-3 text-sm border-b-2 @(!Model ? active : inactive)">物料清單</a>
+        @if (canManageDeleted)
+        {
+            <a asp-action="Deleted" aria-current="@(Model ? "page" : null)"
+               class="inline-block px-4 py-3 text-sm border-b-2 @(Model ? active : inactive)">已刪除物料</a>
+        }
+    </nav>
+    @if (canCreateProducts)
+    {
+        <div class="flex flex-wrap items-center justify-end ms-auto gap-2.5" data-gtec-page-tools="true">
+            <a class="kt-btn kt-btn-primary" asp-action="Create"><i class="ki-filled ki-plus" aria-hidden="true"></i>新增物料</a>
+        </div>
+    }
+</div>

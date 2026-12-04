@@ -1,0 +1,16 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService Authorization
+@model (GTec.Domain.Entities.ProductSku Sku, IReadOnlyList<GTec.Domain.Entities.ProductSkuPhoto> Photos, bool ProductActive)
+@{
+    var sku = Model.Sku;
+    var canManage = sku.IsActive && Model.ProductActive
+        && (await Authorization.AuthorizeAsync(User, "Product.Skus.Photos.Manage")).Succeeded;
+    var photos = Model.Photos.Select(photo => new GalleryPhoto(photo.Id,
+        Url.Action("CatalogSkuPhoto", new { id = sku.ProductId, skuId = sku.Id, photoId = photo.Id })!,
+        photo.Caption ?? "預覽品項照片", photo.IsPrimary)).ToArray();
+    var gallery = new PhotoGalleryView("sku-read-gallery", photos,
+        canManage ? Url.Action("SkuPhotoUpload", new { id = sku.Id }) : null,
+        canManage ? Url.Action("SkuPhoto", new { id = sku.Id }) : null);
+}
+<partial name="~/Views/Shared/_ManagedPhotoGallery.cshtml" model="gallery" />

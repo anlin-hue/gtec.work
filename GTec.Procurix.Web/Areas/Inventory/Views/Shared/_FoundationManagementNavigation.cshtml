@@ -1,0 +1,26 @@
+@using Microsoft.AspNetCore.Authorization
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService FoundationAuthorization
+@{
+    var canManage = (await FoundationAuthorization.AuthorizeAsync(User, null, "Inventory.Foundation.Manage")).Succeeded;
+    var selected = WarehouseNavigation.Selected(Context.Request.Path.Value ?? "", null, Context.Request.Query["mode"].ToString());
+    var entries = new[] { (Key: "warehouses", Icon: "ki-home-2"), (Key: "locations", Icon: "ki-geolocation"), (Key: "bins", Icon: "ki-package") };
+}
+@if (canManage)
+{
+    <section class="grid grid-cols-1 md:grid-cols-3 gap-5" aria-label="@InventoryText["Group.masters"]">
+        @foreach (var entry in entries)
+        {
+            var feature = WarehouseNavigation.Find(entry.Key)!;
+            var active = selected == entry.Key;
+            <a href="@feature.EntryUrl" class="kt-card hover:bg-accent/60 @(active ? "active border-primary" : "")" aria-current="@(active ? "page" : null)">
+                <div class="kt-card-content p-5 flex items-center gap-3">
+                    <i class="ki-filled @entry.Icon text-2xl text-primary" aria-hidden="true"></i>
+                    <div class="grid gap-1.5">
+                        <span class="text-sm font-medium">@(InventoryText["Feature." + entry.Key])</span>
+                        <span class="text-xs text-secondary-foreground">@(InventoryText["Management." + entry.Key + ".Description"])</span>
+                    </div>
+                </div>
+            </a>
+        }
+    </section>
+}

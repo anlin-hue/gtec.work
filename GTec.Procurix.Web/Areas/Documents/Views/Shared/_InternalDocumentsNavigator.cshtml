@@ -1,0 +1,364 @@
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@{
+    var activeTab = ViewData["ActiveTab"]?.ToString() ?? "Documents";
+    var navigatorMode = ViewData["InternalDocumentsNavigatorMode"]?.ToString() ?? "Index";
+    var documentId = ViewData["InternalDocumentId"];
+    var categoryId = ViewData["InternalCategoryId"];
+    var documentVersionId = ViewData["InternalDocumentVersionId"];
+    var documentType = ViewData["InternalDocumentType"]?.ToString() ?? "REGULATION";
+    var rootNavigation = ViewBag.RootNavigation as InternalDocumentRootNavigationDto;
+    var documentKey = rootNavigation?.NavigationKey
+        ?? ViewData["InternalDocumentKey"]?.ToString()
+        ?? InternalDocumentConstants.GetNavigationKey(documentType);
+    var rootCategoryId = rootNavigation?.Id;
+    var rootCategoryName = rootNavigation == null ? null : InternalDocumentDisplay.Root(rootNavigation, SharedText);
+    var returnUrl = ViewData["InternalDocumentReturnUrl"]?.ToString();
+    var showDownloadCurrentVersion = ViewData["InternalDocumentShowDownloadCurrentVersion"]?.ToString() == "true";
+    var documentVersionHasFile = ViewData["InternalDocumentVersionHasFile"]?.ToString() == "true";
+    var canCreateDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Create")).Succeeded;
+    var canEditDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Edit")).Succeeded;
+    var canDownloadDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Download")).Succeeded;
+    var canViewVersions = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.View")).Succeeded;
+    var canCreateVersion = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.Create")).Succeeded;
+    var canEditVersion = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.Edit")).Succeeded;
+    var canCreateCategory = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Categories.Create")).Succeeded;
+    var canEditCategory = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Categories.Edit")).Succeeded;
+    var canManageCurrentDocument = ViewBag.CanManageCurrentDocument as bool? ?? false;
+    var managementScope = InternalDocumentManagementScope.FromPrincipal(User);
+    var canManageCurrentRoot = rootNavigation != null && managementScope.CanManageRoot(rootNavigation.DocumentType);
+}
+
+<div class="gtec-page-navigation flex items-center flex-wrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0 overflow-hidden">
+    <div class="grid min-w-0 max-w-full flex-1">
+        @if (activeTab != "Categories" && rootNavigation != null)
+        {
+            <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+                <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                    <div class="kt-menu-item active border-b-2 border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="Documents"
+                           asp-controller="Documents"
+                           asp-action="Index"
+                           asp-route-RootCategoryId="@rootNavigation.Id"
+                           asp-route-key="@documentKey">
+                            <span class="kt-menu-title text-nowrap text-sm kt-menu-link-hover:text-primary font-bold text-primary">
+                                @InternalDocumentDisplay.Root(rootNavigation, SharedText)
+                            </span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="flex items-center flex-wrap justify-end shrink-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0 min-w-0 max-w-full" data-gtec-page-tools="true">
+        <div class="kt-toggle-group shrink-0" data-gtec-page-icon-group="true"></div>
+        @if (activeTab == "Categories")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Categories" asp-action="Index" asp-route-key="doc_category" title="返回文件分類清單" aria-label="返回文件分類清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="分類操作" aria-label="開啟分類操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            分類操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Documents" asp-controller="Categories" asp-action="Details" asp-route-id="@categoryId" asp-route-key="doc_category">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                    <span class="kt-menu-title">查看明細</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Categories" asp-action="Index" asp-route-key="doc_category" title="返回文件分類清單" aria-label="返回文件分類清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Details")
+            {
+                @if (canEditCategory)
+                {
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="分類操作" aria-label="開啟分類操作選單">
+                                <i class="ki-filled ki-setting-2"></i>
+                                分類操作
+                                <i class="ki-filled ki-down"></i>
+                            </button>
+                            <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Documents" asp-controller="Categories" asp-action="Edit" asp-route-id="@categoryId" asp-route-key="doc_category">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                        <span class="kt-menu-title">編輯分類</span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Categories" asp-action="Index" asp-route-key="doc_category" title="返回文件分類清單" aria-label="返回文件分類清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Delete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Categories" asp-action="Index" asp-route-key="doc_category" title="返回文件分類清單" aria-label="返回文件分類清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else
+            {
+                @if (canCreateCategory)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Documents" asp-controller="Categories" asp-action="Create" asp-route-documentType="@documentType" asp-route-key="doc_category">
+                        <i class="ki-filled ki-plus"></i>
+                        新增文件分類
+                    </a>
+                }
+            }
+        }
+        else
+        {
+            if (navigatorMode == "Create")
+            {
+                @if (!string.IsNullOrWhiteSpace(returnUrl))
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" href="@returnUrl" title="返回文件清單" aria-label="返回文件清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+                }
+                else
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" title="返回文件清單" aria-label="返回文件清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+                }
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item"
+                         data-kt-menu-item-offset="0, 10px"
+                         data-kt-menu-item-placement="bottom-end"
+                         data-kt-menu-item-toggle="dropdown"
+                         data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="公司文件操作" aria-label="開啟公司文件操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            公司文件操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="Details" asp-route-id="@documentId" asp-route-key="@documentKey" asp-route-returnUrl="@returnUrl">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                    <span class="kt-menu-title">查看明細</span>
+                                </a>
+                            </div>
+                            @if (canViewVersions)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="@documentKey">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                        <span class="kt-menu-title">@((canCreateVersion || canEditVersion) && canManageCurrentDocument ? "版本管理" : "版本紀錄")</span>
+                                    </a>
+                                </div>
+                            }
+                            @if (showDownloadCurrentVersion && canDownloadDocument)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@documentId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載目前版本</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(returnUrl))
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" href="@returnUrl" title="返回文件清單" aria-label="返回文件清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+                }
+                else
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" title="返回文件清單" aria-label="返回文件清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+                }
+            }
+            else if (navigatorMode == "Details")
+            {
+                @if ((canEditDocument && canManageCurrentDocument) || canViewVersions || canDownloadDocument)
+                {
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-offset="0, 10px"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-trigger="click|lg:click">
+                            <button type="button"
+                                    class="kt-menu-toggle kt-btn kt-btn-primary"
+                                    title="文件操作"
+                                    aria-label="開啟文件操作選單">
+                                <i class="ki-filled ki-setting-2"></i>
+                                文件操作
+                                <i class="ki-filled ki-down"></i>
+                            </button>
+                            <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                                @if (canEditDocument && canManageCurrentDocument)
+                                {
+                                    <div class="kt-menu-item">
+                                        <a class="kt-menu-link"
+                                           asp-area="Documents"
+                                           asp-controller="Documents"
+                                           asp-action="Edit"
+                                           asp-route-id="@documentId"
+                                           asp-route-key="@documentKey"
+                                           asp-route-returnUrl="@returnUrl">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                            <span class="kt-menu-title">編輯文件</span>
+                                        </a>
+                                    </div>
+                                }
+                                @if (canViewVersions)
+                                {
+                                    <div class="kt-menu-item">
+                                        <a class="kt-menu-link"
+                                           asp-area="Documents"
+                                           asp-controller="DocumentVersions"
+                                           asp-action="Index"
+                                           asp-route-documentId="@documentId"
+                                           asp-route-key="@documentKey">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                            <span class="kt-menu-title">@((canCreateVersion || canEditVersion) && canManageCurrentDocument ? "版本管理" : "版本紀錄")</span>
+                                        </a>
+                                    </div>
+                                }
+                                @if (canDownloadDocument)
+                                {
+                                    if (showDownloadCurrentVersion)
+                                    {
+                                        <div class="kt-menu-item">
+                                            <a class="kt-menu-link"
+                                               asp-area="Documents"
+                                               asp-controller="Documents"
+                                               asp-action="DownloadCurrentVersion"
+                                               asp-route-id="@documentId" data-gtec-download="true">
+                                                <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                                <span class="kt-menu-title">下載最新版本</span>
+                                            </a>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="kt-menu-item" title="目前沒有可下載的最新版本">
+                                            <button type="button" class="kt-menu-link opacity-50 cursor-not-allowed" disabled aria-disabled="true">
+                                                <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                                <span class="kt-menu-title">下載最新版本</span>
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(returnUrl))
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" href="@returnUrl" title="返回文件清單" aria-label="返回文件清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+                }
+                else
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" title="返回文件清單" aria-label="返回文件清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+                }
+            }
+            else if (navigatorMode == "Versions")
+            {
+                @if (canCreateVersion && canManageCurrentDocument)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Create" asp-route-documentId="@documentId" asp-route-key="@documentKey">
+                        <i class="ki-filled ki-plus"></i>
+                        新增版本
+                    </a>
+                }
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" title="返回文件清單" aria-label="返回文件清單">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionCreate" || navigatorMode == "VersionEdit")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="@documentKey" title="返回版本清單" aria-label="返回版本清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionDetails")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="版本操作" aria-label="開啟版本操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            版本操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            @if (canEditVersion && canManageCurrentDocument)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Edit" asp-route-id="@documentVersionId" asp-route-key="@documentKey">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                        <span class="kt-menu-title">編輯文件版本</span>
+                                    </a>
+                                </div>
+                            }
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="@documentKey">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">返回版本清單</span>
+                                </a>
+                            </div>
+                            @if (documentVersionHasFile)
+                            {
+                                <div class="kt-menu-separator"></div>
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Download" asp-route-id="@documentVersionId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載版本檔案</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" title="返回文件清單" aria-label="返回文件清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionDelete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="@documentKey" title="返回版本清單" aria-label="返回版本清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Delete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" title="返回文件清單" aria-label="返回文件清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else
+            {
+                @if (canCreateDocument && canManageCurrentRoot)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Documents" asp-controller="Documents" asp-action="Create" asp-route-rootCategoryId="@rootCategoryId" asp-route-documentType="@documentType" asp-route-key="@documentKey">
+                        <i class="ki-filled ki-plus"></i>
+                        新增@(string.IsNullOrWhiteSpace(rootCategoryName) ? InternalDocumentDisplay.Type(documentType, SharedText) : rootCategoryName)
+                    </a>
+                }
+            }
+        }
+    </div>
+</div>

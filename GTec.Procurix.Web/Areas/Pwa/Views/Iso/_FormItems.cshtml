@@ -1,0 +1,145 @@
+﻿@using GTec.Application.Common.Models
+@using GTec.Application.Iso.Dtos
+@model PagedResult<IsoFormDownloadListItemDto>
+@{
+    var canDownloadLibrary = ViewBag.CanDownload is true;
+
+    string ResolveFileIcon(string? extension)
+    {
+        return (extension ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            ".pdf" => Url.Content("~/pwa/media/file-icons/pdf.svg"),
+            ".doc" or ".docx" => Url.Content("~/pwa/media/file-icons/word.svg"),
+            ".xls" or ".xlsx" or ".csv" => Url.Content("~/pwa/media/file-icons/excel.svg"),
+            ".ppt" or ".pptx" => Url.Content("~/pwa/media/file-icons/powerpoint.svg"),
+            ".zip" or ".rar" or ".7z" => Url.Content("~/pwa/media/file-icons/archive.svg"),
+            _ => Url.Content("~/pwa/media/file-icons/file.svg")
+        };
+    }
+}
+
+@for (var index = 0; index < Model.Items.Count; index++)
+{
+    var item = Model.Items[index];
+    var fileExtension = item.FileExtension;
+    var fileIcon = ResolveFileIcon(fileExtension);
+    var menuPlacement = index >= Model.Items.Count - 2 ? "top-end" : "bottom-end";
+    var canOpen = canDownloadLibrary && item.CanDownload && item.FileMasterId.HasValue;
+    var openUrl = canOpen
+        ? $"/Pwa/Attachments/{item.FileMasterId.Value}/Preview?returnUrl={Uri.EscapeDataString("/Pwa/Iso")}"
+        : "#";
+    var canPreview = canOpen && string.Equals(fileExtension, ".pdf", StringComparison.OrdinalIgnoreCase);
+    var shareTitle = $"{item.DocumentCode} {item.DocumentName}";
+    var summaryText = !string.IsNullOrWhiteSpace(item.DisplayFileName)
+        ? item.DisplayFileName
+        : !string.IsNullOrWhiteSpace(item.CategoryName)
+            ? $"文件組別：{item.CategoryName}"
+            : string.Empty;
+
+    <article class="kt-card min-w-0 overflow-visible" data-iso-item>
+        <div class="kt-card-content flex w-full min-w-0 flex-nowrap items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
+        <div class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted/60 sm:size-14"
+             title="@(string.IsNullOrWhiteSpace(fileExtension) ? "檔案" : fileExtension.TrimStart('.').ToUpperInvariant())"
+             aria-label="@(string.IsNullOrWhiteSpace(fileExtension) ? "檔案" : fileExtension.TrimStart('.').ToUpperInvariant() + " 檔案")">
+            <img src="@fileIcon"
+                 alt="@(string.IsNullOrWhiteSpace(fileExtension) ? "檔案" : fileExtension.TrimStart('.').ToUpperInvariant() + " 檔案")"
+                 class="size-8 object-contain sm:size-9" />
+        </div>
+
+        <div class="min-w-0 flex-1">
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">@item.DocumentCode</span>
+                @if (!string.IsNullOrWhiteSpace(item.VersionNo))
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">第 @item.VersionNo 版</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.FileExtension))
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">@item.FileExtension.TrimStart('.').ToUpperInvariant()</span>
+                }
+            </div>
+
+            <h2 class="mb-2 break-words text-base font-semibold sm:text-lg">
+                @if (canOpen)
+                {
+                    <a class="text-mono transition-colors hover:text-primary"
+                       href="@openUrl">
+                        @item.DocumentName
+                    </a>
+                }
+                else
+                {
+                    <span class="text-mono">@item.DocumentName</span>
+                }
+            </h2>
+
+            @if (!string.IsNullOrWhiteSpace(summaryText))
+            {
+                <p class="line-clamp-2 break-words text-sm leading-6 text-secondary-foreground">@summaryText</p>
+            }
+
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                @if (!string.IsNullOrWhiteSpace(item.CategoryName))
+                {
+                    <span class="inline-flex items-center gap-1.5">
+                        <i class="ki-filled ki-category"></i>
+                        @item.CategoryName
+                    </span>
+                }
+                @if (item.EffectiveDate.HasValue)
+                {
+                    <span class="inline-flex items-center gap-1.5">
+                        <i class="ki-filled ki-calendar"></i>
+                        生效 @item.EffectiveDate.Value.ToString("yyyy/MM/dd")
+                    </span>
+                }
+                <span class="inline-flex items-center gap-1.5">
+                    <i class="ki-filled ki-file-down"></i>
+                    @item.DownloadCount 次下載
+                </span>
+            </div>
+        </div>
+
+        @if (canOpen)
+        {
+            <div class="kt-menu flex shrink-0 self-start" data-kt-menu="true">
+                <div class="kt-menu-item"
+                     data-kt-menu-item-trigger="click|lg:click"
+                     data-kt-menu-item-toggle="dropdown"
+                     data-kt-menu-item-placement="@menuPlacement"
+                     data-kt-menu-item-offset="0, 10px">
+                    <button type="button"
+                            class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                            aria-label="最新版本操作">
+                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                    </button>
+                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[220px]" data-kt-menu-dismiss="true">
+                        @if (canPreview)
+                        {
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link w-full text-start" href="@openUrl">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                    <span class="kt-menu-title">預覽附件</span>
+                                </a>
+                            </div>
+                        }
+                        <div class="kt-menu-item">
+                            <button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="share-link" data-attachment-id="@item.FileMasterId">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-paper-plane"></i></span>
+                                <span class="kt-menu-title">分享附件</span>
+                            </button>
+                        </div>
+                        <div class="kt-menu-item">
+                            <button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="copy" data-attachment-id="@item.FileMasterId">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span>
+                                <span class="kt-menu-title">複製連結</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        </div>
+    </article>
+}
+<div data-iso-page-meta data-page="@Model.PageIndex" data-page-size="@Model.PageSize" data-total="@Model.TotalCount" hidden></div>

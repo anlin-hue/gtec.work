@@ -1,0 +1,125 @@
+﻿@model RoleDetailsViewModel
+@{
+    ViewData["Title"] = "角色明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<style>
+    .admin-role-card-header-padded { padding-block: 1.75rem !important; padding-inline: 1.75rem !important; min-height: auto !important; align-items: center; }
+    .admin-role-table-scope { position: relative; isolation: isolate; z-index: 0; }
+    .admin-role-table-scope .admin-role-sticky-start { position: sticky; left: 0; z-index: 2; background: var(--kt-page-bg, var(--kt-background, #fff)); }
+    .admin-role-table-scope thead .admin-role-sticky-start { z-index: 3; }
+    .admin-role-table-scope .admin-role-sticky-end { position: sticky; right: 0; z-index: 2; background: var(--kt-page-bg, var(--kt-background, #fff)); }
+    .admin-role-table-scope thead .admin-role-sticky-end { z-index: 3; }
+</style>
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@Model.DisplayName</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">系統管理 / 角色管理 / 明細 · @Model.Name</div>
+        </div>
+    </div>
+
+    <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="grid">
+            <div class="kt-scrollable-x-auto">
+                <div class="kt-menu gap-3" data-kt-menu="true">
+                    <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="Roles" asp-action="Index" asp-route-key="system_config_02">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">角色管理</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+            <a class="kt-btn kt-btn-primary" asp-area="Admin" asp-controller="Roles" asp-action="Edit" asp-route-id="@Model.Id" asp-route-key="system_config_02"><i class="ki-filled ki-notepad-edit"></i>編輯</a>
+            <a class="kt-btn kt-btn-outline" asp-area="Admin" asp-controller="Roles" asp-action="Permissions" asp-route-id="@Model.Id" asp-route-key="system_config_02"><i class="ki-filled ki-shield-tick"></i>指派權限</a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Admin" asp-controller="Roles" asp-action="Index" asp-route-key="system_config_02" title="返回清單" aria-label="返回清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+
+<div id="role_detail_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">角色資料</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#role-detail-info-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    角色資訊
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#role-detail-users-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    已指派使用者
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+    <section id="role-detail-info-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 admin-role-card-header-padded">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">角色資訊</h3>
+                <div class="kt-card-description">中文顯示名稱、系統角色代碼與用途說明。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7 flex flex-col gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">顯示名稱</label><input class="kt-input w-full" value="@Model.DisplayName" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">角色代碼</label><input class="kt-input w-full" value="@Model.Name" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">角色說明</label><textarea class="kt-textarea w-full min-h-[100px]" readonly>@(Model.Description ?? "-")</textarea></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">標準化名稱</label><input class="kt-input w-full" value="@Model.NormalizedName" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">RoleId</label><input class="kt-input w-full" value="@Model.Id" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">使用者數量</label><input class="kt-input w-full" value="@Model.UserCount" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">ConcurrencyStamp</label><input class="kt-input w-full" value="@Model.ConcurrencyStamp" readonly /></div>
+        </div>
+    </section>
+
+    <section id="role-detail-users-card" class="kt-card kt-card-grid admin-role-table-scope overflow-hidden scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 admin-role-card-header-padded">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">已指派使用者</h3>
+                <div class="kt-card-description">目前具有此角色的使用者。</div>
+            </div>
+        </div>
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                <table class="kt-table table-auto kt-table-border min-w-[820px]">
+                    <thead>
+                        <tr>
+                            <th class="admin-role-sticky-start min-w-[280px] gtec-datatable-sticky-start sticky left-0 bg-background"><span class="kt-table-col"><span class="kt-table-col-label">使用者</span><span class="kt-table-col-sort"></span></span></th>
+                            <th class="min-w-[220px]"><span class="kt-table-col"><span class="kt-table-col-label">員工</span><span class="kt-table-col-sort"></span></span></th>
+                            <th class="min-w-[120px]"><span class="kt-table-col"><span class="kt-table-col-label">狀態</span><span class="kt-table-col-sort"></span></span></th>
+                            <th class="admin-role-sticky-end w-[80px] min-w-[80px] max-w-[80px] gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (!Model.Users.Any())
+                    {
+                        <tr><td colspan="4" class="text-center text-secondary-foreground py-8">目前沒有使用者指派此角色。</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var user in Model.Users)
+                        {
+                            <tr>
+                                <td class="admin-role-sticky-start min-w-[280px] gtec-datatable-sticky-start sticky left-0 bg-background"><div class="flex flex-col gap-1"><span class="font-medium text-mono">@user.DisplayName</span><span class="text-xs text-secondary-foreground">@user.Email</span></div></td>
+                                <td class="min-w-[220px]">@(user.EmployeeName ?? "-")</td>
+                                <td class="min-w-[120px]"><span class="kt-badge kt-badge-sm gtec-icon-badge @(user.IsActive ? "kt-badge-success" : "kt-badge-secondary")">@(user.IsActive ? "啟用" : "停用")</span></td>
+                                <td class="admin-role-sticky-end text-center"><a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" asp-area="Admin" asp-controller="Users" asp-action="Details" asp-route-id="@user.Id" asp-route-key="system_config_01" title="使用者明細"><i class="ki-filled ki-eye"></i></a></td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+    </div>
+</div>
+</div>

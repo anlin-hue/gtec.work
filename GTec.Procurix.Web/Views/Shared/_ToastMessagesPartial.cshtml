@@ -1,0 +1,67 @@
+@{
+    var messages = new System.Collections.Generic.List<(string Type, string Title, string Icon, string IconClass, string Role, string Message, bool AutoClose, int Timeout)>();
+
+    foreach (var entry in TempData)
+    {
+        var value = entry.Value?.ToString();
+
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            continue;
+        }
+
+        var key = entry.Key ?? string.Empty;
+        var normalizedKey = key.ToLowerInvariant();
+
+        if (normalizedKey.StartsWith("gtec", StringComparison.OrdinalIgnoreCase))
+        {
+            continue;
+        }
+
+        if (normalizedKey.EndsWith("successmessage") || normalizedKey.EndsWith("success"))
+        {
+            messages.Add(("success", "作業完成", "ki-check-circle", "text-success", "status", value, true, 4500));
+            continue;
+        }
+
+        if (normalizedKey.EndsWith("infomessage") || normalizedKey.EndsWith("info"))
+        {
+            messages.Add(("info", "系統提示", "ki-information-2", "text-info", "status", value, true, 8000));
+            continue;
+        }
+
+        if (normalizedKey.EndsWith("warningmessage") || normalizedKey.EndsWith("warning"))
+        {
+            messages.Add(("warning", "注意事項", "ki-information-2", "text-warning", "status", value, false, 0));
+            continue;
+        }
+
+        if (normalizedKey.EndsWith("errormessage") || normalizedKey.EndsWith("error"))
+        {
+            messages.Add(("destructive", "作業失敗", "ki-cross-circle", "text-destructive", "alert", value, false, 0));
+        }
+    }
+}
+
+@if (messages.Count > 0)
+{
+    <div class="gtec-toast-container" aria-live="polite" aria-atomic="true" data-gtec-toast-container="true">
+        @foreach (var message in messages)
+        {
+            <div class="gtec-toast gtec-toast-@message.Type kt-card border shadow-lg" role="@message.Role" data-gtec-toast="true" data-gtec-toast-type="@message.Type" data-gtec-toast-auto-close='@(message.AutoClose ? "true" : "false")' data-gtec-toast-timeout="@message.Timeout">
+                <div class="kt-card-content p-4 flex items-start gap-3">
+                    <i class="ki-filled @message.Icon @message.IconClass text-xl mt-0.5 shrink-0"></i>
+                    <div class="flex flex-col gap-2 grow min-w-0">
+                        <div class="flex flex-col gap-1">
+                            <span class="text-sm font-semibold text-mono">@message.Title</span>
+                            <span class="text-sm text-secondary-foreground whitespace-pre-line break-words">@message.Message</span>
+                        </div>
+                    </div>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" aria-label="關閉通知" data-gtec-toast-dismiss="true">
+                        <i class="ki-filled ki-cross"></i>
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+}

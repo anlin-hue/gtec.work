@@ -1,0 +1,1989 @@
+@model GTec.Application.Project.Dtos.ProjectWorkflowFormEditDto
+@using GTec.Application.Project
+@using GTec.Application.Project.Dtos
+@{
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var attachments = ViewBag.ApprovalAttachments as IReadOnlyList<ProjectBusinessAttachmentDto> ?? Array.Empty<ProjectBusinessAttachmentDto>();
+    var approvalFiles = attachments.Where(x => x.FileCategory == "APPROVAL_DOCUMENT").ToList();
+    var previewOnly = string.Equals(ViewData["WorkflowFormPreviewOnly"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var printMode = string.Equals(ViewData["WorkflowFormPrintMode"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var isLocalOrDevelopmentEnvironment = string.Equals(ViewData["IsLocalOrDevelopmentEnvironment"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var lockedByQuotationApproval = string.Equals(ViewData["WorkflowFormLockedByQuotationApproval"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var editable = Model.CanEdit && !previewOnly && !lockedByQuotationApproval;
+    var detailSectionTitle = Model.FormTypeCode switch
+    {
+        ProjectWorkflowFormTypes.BidClosingNotice => "結案資料",
+        ProjectWorkflowFormTypes.BidOpeningReport or ProjectWorkflowFormTypes.BidClosingReport => "開標結果",
+        ProjectWorkflowFormTypes.BidCostAnalysis => "成本分析",
+        ProjectWorkflowFormTypes.QuotationAuthorization => "報價資料",
+        ProjectWorkflowFormTypes.ProjectAuthorization => "授權資料",
+        _ => "表單資料"
+    };
+    ViewData["Title"] = Model.FormTypeName;
+    ViewData["ActiveTab"] = "PROJECT_WORKFLOW_FORMS";
+    ViewData["ProjectHeaderModuleName"] = "專案流程表單";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["WorkflowFormPageTools"] = Model.Id.HasValue ? "true" : "false";
+    ViewData["WorkflowFormId"] = Model.Id?.ToString() ?? string.Empty;
+    ViewData["WorkflowFormTypeCode"] = Model.FormTypeCode;
+    ViewData["WorkflowFormTypeName"] = Model.FormTypeName;
+    ViewData["WorkflowFormStatusCode"] = Model.StatusCode;
+    ViewData["WorkflowFormCanEdit"] = Model.CanEdit && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanGenerateSignature"] = Model.CanGenerateSignature && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanSubmit"] = Model.CanSubmit && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanDelete"] = Model.CanDelete && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanVoid"] = Model.CanVoid && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanUploadApprovalDocument"] = Model.CanUploadApprovalDocument && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanApprove"] = Model.CanApprove && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormCanReturn"] = Model.CanReturn && !lockedByQuotationApproval ? "true" : "false";
+    ViewData["WorkflowFormIsApproved"] = string.Equals(Model.StatusCode, ProjectWorkflowFormStatuses.Approved, StringComparison.OrdinalIgnoreCase) ? "true" : "false";
+    ViewData["WorkflowFormHasApprovalDocument"] = approvalFiles.Count > 0 ? "true" : "false";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorHideProjectQuickActions"] = "true";
+    bool Invalid(string key) => ViewData.ModelState.TryGetValue(key, out var state) && state.Errors.Count > 0;
+    string Badge(string s) => s switch {
+        ProjectWorkflowFormStatuses.Approved => "kt-badge-success",
+        ProjectWorkflowFormStatuses.ReadyForSubmission => "kt-badge-warning",
+        ProjectWorkflowFormStatuses.Submitted or ProjectWorkflowFormStatuses.InReview => "kt-badge-primary",
+        ProjectWorkflowFormStatuses.Returned => "kt-badge-warning",
+        _ => "kt-badge-secondary"
+    };
+    string? AdaptiveMeta(string? notes, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return null;
+        const string startMarker = "[[ADAPTIVE_SOURCING]]";
+        const string endMarker = "[[/ADAPTIVE_SOURCING]]";
+        var start = notes.IndexOf(startMarker, StringComparison.Ordinal);
+        if (start < 0) return null;
+        var jsonStart = start + startMarker.Length;
+        var end = notes.IndexOf(endMarker, jsonStart, StringComparison.Ordinal);
+        if (end < 0) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(notes.Substring(jsonStart, end - jsonStart));
+            if (!doc.RootElement.TryGetProperty(propertyName, out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null) return null;
+            return value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : value.GetRawText();
+        }
+        catch { return null; }
+    }
+    string HumanNotes(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return string.Empty;
+        const string startMarker = "[[ADAPTIVE_SOURCING]]";
+        const string endMarker = "[[/ADAPTIVE_SOURCING]]";
+        var start = notes.IndexOf(startMarker, StringComparison.Ordinal);
+        if (start < 0) return notes;
+        var end = notes.IndexOf(endMarker, start + startMarker.Length, StringComparison.Ordinal);
+        if (end < 0) return notes;
+        return (notes[..start] + notes[(end + endMarker.Length)..]).Trim();
+    }
+    string ResearchTypeName(string? s) => (s ?? string.Empty).Trim().ToUpperInvariant() switch {
+        "PRODUCT" => "產品選型",
+        "MATERIAL_RATE" => "材料行情",
+        "CONSTRUCTION_RATE" => "施工單價",
+        "LABOR_RATE" => "人工行情",
+        "SERVICE_RATE" => "服務行情",
+        "SOFTWARE_LICENSE" => "軟體授權",
+        "FORMAL_QUOTE_REQUIRED" => "待正式詢價",
+        "OTHER" => "其他",
+        _ => string.IsNullOrWhiteSpace(s) ? "-" : s!
+    };
+    string ComplianceName(string? s) => (s ?? string.Empty).Trim().ToUpperInvariant() switch {
+        "MATCH" => "符合",
+        "PARTIAL" => "部分符合",
+        "UNKNOWN" => "待確認",
+        "NOT_APPLICABLE" => "不適用",
+        _ => string.IsNullOrWhiteSpace(s) ? string.Empty : s!
+    };
+    string ReviewStatusName(string? s) => (s ?? string.Empty).Trim().ToUpperInvariant() switch {
+        "AI_SUGGESTION" => "Agent 建議",
+        "PENDING_CONFIRMATION" => "待確認",
+        "CONFIRMED" => "已確認",
+        "MODIFIED" => "已修改",
+        "REJECTED" => "不採用",
+        "FORMAL_QUOTE_REQUIRED" => "待正式詢價",
+        _ => string.IsNullOrWhiteSpace(s) ? "Agent 建議" : s!
+    };
+    string ReviewBadge(string? s) => (s ?? string.Empty).Trim().ToUpperInvariant() switch {
+        "CONFIRMED" => "kt-badge-success",
+        "MODIFIED" => "kt-badge-warning",
+        "REJECTED" => "kt-badge-destructive",
+        "FORMAL_QUOTE_REQUIRED" => "kt-badge-warning",
+        "PENDING_CONFIRMATION" => "kt-badge-primary",
+        _ => "kt-badge-secondary"
+    };
+}
+
+<style>
+    .project-workflow-form-layout {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .project-workflow-form-layout #workflow_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .project-workflow-form-layout #workflow_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height) + 1rem);
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .project-workflow-form-layout [id^="workflow-"] {
+        scroll-margin-top: calc(var(--header-height) + 1.5rem);
+    }
+
+    #project_workflow_form .kt-input.input-validation-error,
+    #project_workflow_form .kt-select.input-validation-error,
+    #project_workflow_form .kt-textarea.input-validation-error,
+    #project_workflow_form [aria-invalid="true"].kt-input,
+    #project_workflow_form [aria-invalid="true"].kt-select,
+    #project_workflow_form [aria-invalid="true"].kt-textarea,
+    #project_workflow_form .kt-input[aria-invalid="true"] {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    #project_workflow_form .field-validation-error,
+    #project_workflow_form .kt-form-message:not(:empty) {
+        color: var(--color-destructive, #dc2626);
+    }
+
+    #project_workflow_form .kt-input[readonly],
+    #project_workflow_form .kt-textarea[readonly] {
+        cursor: default;
+        user-select: text;
+    }
+</style>
+
+@if (project != null)
+{
+    <partial name="~/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <form asp-action="Save" method="post" id="project_workflow_form" class="flex flex-col gap-7.5" novalidate>
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <input asp-for="ProjectId" type="hidden" />
+        <input asp-for="FormTypeCode" type="hidden" />
+        <input asp-for="ReferencedQuotationAuthorizationFormId" type="hidden" />
+        <input asp-for="StatusCode" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="kt-form-message"></div>
+
+        <nav class="lg:hidden sticky top-[var(--header-height)] z-20 -mx-1 px-1 py-2 bg-background/95 backdrop-blur border-b border-border overflow-x-auto" aria-label="頁內導覽">
+            <div class="flex min-w-max gap-2">
+                <a class="kt-btn kt-btn-sm kt-btn-outline" href="#workflow-basic">基本資料</a>
+                <a class="kt-btn kt-btn-sm kt-btn-outline" href="#workflow-detail">@detailSectionTitle</a>
+                <a class="kt-btn kt-btn-sm kt-btn-outline" href="#workflow-note">說明與備註</a>
+                <a class="kt-btn kt-btn-sm kt-btn-outline" href="#workflow-execute">執行</a>
+            </div>
+        </nav>
+
+        <div class="project-workflow-form-layout flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+            <aside id="workflow_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+                <div id="workflow_form_inner_menu" class="w-[230px]">
+                    <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                         data-kt-scrollspy="true"
+                         data-kt-scrollspy-offset="110px"
+                         data-kt-scrollspy-target="body">
+                        <div class="pl-6 pr-2.5 pt-2.5 pb-1 text-sm font-semibold text-mono">@Model.FormTypeName</div>
+                        <div class="pl-6 pr-2.5 pb-2.5 flex flex-wrap items-center gap-1.5 text-xs text-secondary-foreground">
+                            <span>@(string.IsNullOrWhiteSpace(Model.FormNo) ? "尚未編號" : Model.FormNo) ・ V@(Model.VersionNo.ToString("00")) ・</span>
+                            <span class="kt-badge kt-badge-sm @Badge(Model.StatusCode)">@Model.StatusName</span>
+                        </div>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                           data-kt-scrollspy-anchor="true" href="#workflow-basic">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            基本資料
+                        </a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                           data-kt-scrollspy-anchor="true" href="#workflow-detail">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            @detailSectionTitle
+                        </a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                           data-kt-scrollspy-anchor="true" href="#workflow-note">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            說明與備註
+                        </a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                           data-kt-scrollspy-anchor="true" href="#workflow-execute">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            執行
+                        </a>
+                    </div>
+                </div>
+            </aside>
+
+            <main id="workflow_form_content" class="grow w-full min-w-0 max-w-full pe-2">
+                <div class="flex flex-col gap-6">
+                    <section id="workflow-basic" class="kt-card">
+                        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                            <h3 class="kt-card-title">基本資料</h3>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="基本資料">
+                                <i class="ki-filled ki-information-2 text-base text-muted-foreground"></i>
+                            </button>
+                        </div>
+                        <div class="kt-card-content p-4 sm:p-5 lg:p-7">
+                            <div class="kt-form grid grid-cols-1 gap-5">
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="ProjectNoSnapshot" class="kt-form-label">備標／專案編號</label>
+                                    <input asp-for="ProjectNoSnapshot" class="kt-input w-full" readonly />
+                                    <span asp-validation-for="ProjectNoSnapshot" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="ProjectNameSnapshot" class="kt-form-label">標案／專案名稱 <span class="text-destructive">*</span></label>
+                                    <input asp-for="ProjectNameSnapshot" class="kt-input w-full" aria-invalid="@(Invalid(nameof(Model.ProjectNameSnapshot)) ? "true" : "false")" readonly="@(!editable)" />
+                                    <span asp-validation-for="ProjectNameSnapshot" class="kt-form-message"></span>
+                                </div>
+                                @if (Model.FormTypeCode is ProjectWorkflowFormTypes.BidOpeningReport or ProjectWorkflowFormTypes.BidClosingNotice or ProjectWorkflowFormTypes.BidClosingReport)
+                                {
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">實際投標採用報價授權單</label>
+                                        <input type="text" class="kt-input w-full" value="@(ViewData["ReferencedQuotationAuthorizationLabel"]?.ToString() ?? "-")" readonly />
+                                        <div class="text-xs text-secondary-foreground">此版本於「標記已投標」時鎖定，後續開標／結案文件固定引用，不隨新版報價授權單變更。</div>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="workflow-detail" class="kt-card">
+                        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                            <h3 class="kt-card-title">@detailSectionTitle</h3>
+                            <div class="flex items-center gap-2">
+                                @if (Model.FormTypeCode == ProjectWorkflowFormTypes.BidCostAnalysis)
+                                {
+                                    <div class="kt-menu" data-kt-menu="true">
+                                        <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="成本分析工具" aria-label="成本分析工具">
+                                                <i class="ki-filled ki-dots-vertical"></i>
+                                            </button>
+                                            <div class="kt-menu-dropdown kt-menu-default w-48">
+                                                <div class="kt-menu-item">
+                                                    <a asp-action="BidBoqDetails" asp-route-projectId="@Model.ProjectId" asp-route-formId="@Model.Id" class="kt-menu-link w-full">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-tablet-text-down"></i></span>
+                                                        <span class="kt-menu-title">標單明細</span>
+                                                    </a>
+                                                </div>
+                                                @if (editable)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <button type="button" class="kt-menu-link w-full" id="bid_cost_add_row" data-kt-drawer-toggle="#bid_cost_item_drawer" onclick="bidCostOpenCreate()">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                                            <span class="kt-menu-title">新增成本項目</span>
+                                                        </button>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                }
+                                @if (Model.FormTypeCode != ProjectWorkflowFormTypes.BidCostAnalysis)
+                                {
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="@detailSectionTitle">
+                                        <i class="ki-filled ki-information-2 text-base text-muted-foreground"></i>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                        <div class="kt-card-content @(Model.FormTypeCode == ProjectWorkflowFormTypes.BidCostAnalysis ? "p-0" : "p-4 sm:p-5 lg:p-7")">
+                            <div class="kt-form grid grid-cols-1 gap-5">
+                                @if (Model.FormTypeCode == ProjectWorkflowFormTypes.QuotationAuthorization)
+                                {
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="TenderAgencySnapshot" class="kt-form-label">招標機關 <span class="text-destructive">*</span></label><input asp-for="TenderAgencySnapshot" class="kt-input w-full" aria-invalid="@(Invalid(nameof(Model.TenderAgencySnapshot)) ? "true" : "false")" readonly="@(!editable)" /><span asp-validation-for="TenderAgencySnapshot" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BidDate" class="kt-form-label">投標日期</label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.BidDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="BidDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="BidDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="BidDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BidDueDate" class="kt-form-label">截標日期 <span class="text-destructive">*</span></label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.BidDueDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="BidDueDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="BidDueDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="BidDueDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BidOpeningDate" class="kt-form-label">開標日期</label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.BidOpeningDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="BidOpeningDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="BidOpeningDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="BidOpeningDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BidAmount" class="kt-form-label">預估投標金額 <span class="text-destructive">*</span></label><input asp-for="BidAmount" type="text" class="kt-input w-full" inputmode="decimal" aria-invalid="@(Invalid(nameof(Model.BidAmount)) ? "true" : "false")" readonly="@(!editable)" /><span asp-validation-for="BidAmount" class="kt-form-message"></span></div>
+                                }
+                                else if (Model.FormTypeCode == ProjectWorkflowFormTypes.BidCostAnalysis)
+                                {
+                                    <div class="flex flex-col gap-5 min-w-0 pb-5">
+                                        <input asp-for="EstimatedCostAmount" type="hidden" id="bid_cost_estimated_total" />
+                                        <div class="kt-card-table min-w-0 max-w-full gtec-datatable-scope">
+                                            <div class="kt-scrollable-x-auto relative w-full max-w-full gtec-datatable-scroll" role="region" aria-label="成本分析明細，可左右捲動檢視全部欄位" tabindex="0">
+                                                <table class="kt-table kt-table-border table-auto min-w-[760px] w-full" id="bid_cost_items_table" data-gtec-edit-mode="drawer">
+                                                    <thead>
+                                                        <tr>
+                                                            <th class="sticky left-0 z-10 bg-background w-[70px] min-w-[70px] text-center gtec-datatable-sticky-start">項次</th>
+                                                            <th class="min-w-[280px]">工項／成本項目</th>
+                                                            <th class="w-[180px] text-end whitespace-nowrap">建議金額</th>
+                                                            <th class="w-[180px] text-end whitespace-nowrap">採用金額</th>
+                                                            <th class="sticky right-0 z-10 bg-background px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap" style="width:56px;min-width:56px;max-width:56px;">操作</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody id="bid_cost_items_body">
+                                                        @for (var i = 0; i < Model.CostItems.Count; i++)
+                                                        {
+                                                            var item = Model.CostItems[i];
+                                                            <tr data-cost-row data-index="@i">
+                                                                <td class="sticky left-0 z-10 bg-background text-center text-secondary-foreground gtec-datatable-sticky-start" data-row-number>@(i + 1)</td>
+                                                                <td class="font-medium">
+                                                                    @if (Model.Id.HasValue)
+                                                                    {
+                                                                        <a asp-action="BidBoqDetails"
+                                                                           asp-route-projectId="@Model.ProjectId"
+                                                                           asp-route-formId="@Model.Id"
+                                                                           asp-route-costItemIndex="@i"
+                                                                           asp-route-costCategory="@item.Category"
+                                                                           asp-route-viewMode="detail"
+                                                                           class="text-primary hover:underline font-medium">@item.ItemName</a>
+                                                                    }
+                                                                    else
+                                                                    {
+                                                                        <span>@item.ItemName</span>
+                                                                    }
+                                                                </td>
+                                                                <td class="text-end">@((item.SuggestedAmount ?? item.Amount)?.ToString("N0") ?? "-")</td>
+                                                                <td class="text-end font-medium">@((item.Amount ?? item.SuggestedAmount)?.ToString("N0") ?? "-")</td>
+                                                                <td class="sticky right-0 z-[5] bg-background px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap" style="width:56px;min-width:56px;max-width:56px;">
+                                                                    <div class="kt-menu flex justify-center" style="width:56px;min-width:56px;max-width:56px;" data-kt-menu="true">
+                                                                        <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                                                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-44" data-kt-menu-dismiss="true">
+                                                                                <div class="kt-menu-item">
+                                                                                    <button type="button" class="kt-menu-link w-full" data-kt-drawer-toggle="#bid_cost_item_drawer" onclick="bidCostOpenEdit(@i)">
+                                                                                        <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                                                        <span class="kt-menu-title">@(editable ? "編輯" : "檢視")</span>
+                                                                                    </button>
+                                                                                </div>
+                                                                                <div class="kt-menu-item">
+                                                                                    <a asp-action="BidBoqDetails" asp-route-projectId="@Model.ProjectId" asp-route-formId="@Model.Id" asp-route-costItemIndex="@i" asp-route-costCategory="@item.Category" class="kt-menu-link w-full">
+                                                                                        <span class="kt-menu-icon"><i class="ki-filled ki-tablet-text-down"></i></span>
+                                                                                        <span class="kt-menu-title">標單明細</span>
+                                                                                    </a>
+                                                                                </div>
+                                                                                @if (editable)
+                                                                                {
+                                                                                    <div class="kt-menu-separator"></div>
+                                                                                    <div class="kt-menu-item">
+                                                                                        <button type="button" class="kt-menu-link w-full" onclick="bidCostOpenAgentSuggest(@i)">
+                                                                                            <span class="kt-menu-icon"><i class="ki-filled ki-notepad-bookmark"></i></span>
+                                                                                            <span class="kt-menu-title">Agent 建議</span>
+                                                                                        </button>
+                                                                                    </div>
+                                                                                    @if ((!item.UnitPrice.HasValue || item.UnitPrice.Value <= 0)
+                                                                                        && (!string.IsNullOrWhiteSpace(AdaptiveMeta(item.Notes, "suggestedBrand"))
+                                                                                            || !string.IsNullOrWhiteSpace(AdaptiveMeta(item.Notes, "suggestedModel"))))
+                                                                                    {
+                                                                                        <div class="kt-menu-item">
+                                                                                            <button type="button" class="kt-menu-link w-full" onclick="bidCostResearch(@i, 'PRICE_ONLY')">
+                                                                                                <span class="kt-menu-icon"><i class="ki-filled ki-dollar"></i></span>
+                                                                                                <span class="kt-menu-title">Agent 重新查價</span>
+                                                                                            </button>
+                                                                                        </div>
+                                                                                    }
+                                                                                    <div class="kt-menu-separator"></div>
+                                                                                    <div class="kt-menu-item">
+                                                                                        <button type="button" class="kt-menu-link w-full text-destructive" onclick="bidCostDelete(@i)">
+                                                                                            <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                                                                            <span class="kt-menu-title">刪除</span>
+                                                                                        </button>
+                                                                                    </div>
+                                                                                }
+                                                                            </div>
+                                                                        </div>
+                                                                    </div>
+                                                                    <div class="hidden" data-cost-hidden>
+                                                                        <input name="CostItems[@i].ItemName" value="@item.ItemName" data-field="ItemName" />
+                                                                        <input name="CostItems[@i].Unit" value="@item.Unit" data-field="Unit" />
+                                                                        <input name="CostItems[@i].Quantity" value="@item.Quantity" data-field="Quantity" />
+                                                                        <input name="CostItems[@i].UnitPrice" value="@item.UnitPrice" data-field="UnitPrice" />
+                                                                        <input name="CostItems[@i].SuggestedAmount" value="@(item.SuggestedAmount ?? item.Amount)" data-field="SuggestedAmount" />
+                                                                        <input name="CostItems[@i].Amount" value="@(item.Amount ?? item.SuggestedAmount)" data-field="Amount" />
+                                                                        <input name="CostItems[@i].IsAmountManuallyDecided" value="@item.IsAmountManuallyDecided.ToString().ToLowerInvariant()" data-field="IsAmountManuallyDecided" />
+                                                                        <input name="CostItems[@i].Category" value="@item.Category" data-field="Category" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "selectionType")" data-field="SelectionType" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "suggestedBrand")" data-field="SuggestedBrand" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "suggestedModel")" data-field="SuggestedModel" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "specification")" data-field="Specification" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "complianceStatus")" data-field="ComplianceStatus" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "priceSourceName")" data-field="PriceSourceName" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "priceSourceUrl")" data-field="PriceSourceUrl" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "priceCheckedAt")" data-field="PriceCheckedAt" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "alternativeProductsJson")" data-field="AlternativeProductsJson" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "sourcesJson")" data-field="SourcesJson" />
+                                                                        <input value="@(AdaptiveMeta(item.Notes, "reviewStatus") ?? "AI_SUGGESTION")" data-field="ReviewStatus" />
+                                                                        <input value="@AdaptiveMeta(item.Notes, "reviewNote")" data-field="ReviewNote" />
+                                                                        <input name="CostItems[@i].SourceReference" value="@item.SourceReference" data-field="SourceReference" />
+                                                                        <input name="CostItems[@i].Notes" value="@item.Notes" data-field="Notes" />
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        }
+                                                        @if (Model.CostItems.Count == 0)
+                                                        {
+                                                            <tr id="bid_cost_empty_row"><td colspan="7" class="text-center text-secondary-foreground py-10">目前沒有符合條件的資料。</td></tr>
+                                                        }
+                                                    </tbody>
+                                                    <tfoot>
+                                                        <tr>
+                                                            <td colspan="10" class="py-3 px-4 sm:px-5">
+                                                                <div class="flex items-center gap-6 font-semibold">
+                                                                    <span>預估成本合計</span>
+                                                                    <span id="bid_cost_total_display">@(Model.EstimatedCostAmount?.ToString("N0") ?? "0")</span>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    </tfoot>
+                                                </table>
+                                            </div>
+                                        </div>
+                                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 px-4 sm:px-5 lg:px-7">
+                                            <div class="kt-form-item flex flex-col gap-2.5">
+                                                <label class="kt-form-label">招標預算</label>
+                                                <input asp-for="QuotationAmount" type="hidden" />
+                                                <input type="text" class="kt-input w-full" value="@(Model.QuotationAmount?.ToString("N0") ?? "-")" readonly aria-readonly="true" />
+                                                <div class="text-xs text-secondary-foreground">由標案資料帶入，成本分析表不可修改。</div>
+                                            </div>
+                                            <div class="kt-form-item flex flex-col gap-2.5">
+                                                <label class="kt-form-label">預估成本</label>
+                                                <input value="@(Model.EstimatedCostAmount?.ToString("N0") ?? "0")" class="kt-input w-full" id="bid_cost_total_input_display" readonly />
+                                            </div>
+                                            <div class="kt-form-item flex flex-col gap-2.5">
+                                                <label class="kt-form-label">預估毛利</label>
+                                                <input value="@(Model.EstimatedGrossProfitAmount?.ToString("N0") ?? "系統計算")" class="kt-input w-full" readonly />
+                                            </div>
+                                            <div class="kt-form-item flex flex-col gap-2.5">
+                                                <label class="kt-form-label">預估毛利率</label>
+                                                <input value="@(Model.EstimatedGrossMarginRate?.ToString("N2") ?? "系統計算")" class="kt-input w-full" readonly />
+                                            </div>
+                                        </div>
+                                        <span asp-validation-for="EstimatedCostAmount" class="kt-form-message px-4 sm:px-5 lg:px-7"></span>
+                                    </div>
+                                }
+                                else if (Model.FormTypeCode == ProjectWorkflowFormTypes.BidOpeningReport || Model.FormTypeCode == ProjectWorkflowFormTypes.BidClosingReport)
+                                {
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BidResultCode" class="kt-form-label">開標／決標結果 <span class="text-destructive">*</span></label><select asp-for="BidResultCode" asp-items="ViewBag.BidOpeningResultOptions" class="kt-select w-full" aria-invalid="@(Invalid(nameof(Model.BidResultCode)) ? "true" : "false")" disabled="@(!editable)"></select><span asp-validation-for="BidResultCode" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AwardVendorName" class="kt-form-label">得標廠商</label><input asp-for="AwardVendorName" class="kt-input w-full" aria-invalid="@(Invalid(nameof(Model.AwardVendorName)) ? "true" : "false")" readonly="@(!editable)" /><span asp-validation-for="AwardVendorName" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AwardAmount" class="kt-form-label">決標金額</label><input asp-for="AwardAmount" type="text" class="kt-input w-full" inputmode="decimal" aria-invalid="@(Invalid(nameof(Model.AwardAmount)) ? "true" : "false")" readonly="@(!editable)" /><span asp-validation-for="AwardAmount" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AwardDate" class="kt-form-label">決標／得標日期</label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.AwardDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="AwardDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="AwardDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="AwardDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ResultReason" class="kt-form-label">未得標原因／開標說明</label><textarea asp-for="ResultReason" class="kt-textarea w-full" rows="4" aria-invalid="@(Invalid(nameof(Model.ResultReason)) ? "true" : "false")" readonly="@(!editable)"></textarea><span asp-validation-for="ResultReason" class="kt-form-message"></span></div>
+                                }
+                                else if (Model.FormTypeCode == ProjectWorkflowFormTypes.BidClosingNotice)
+                                {
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BidResultCode" class="kt-form-label">結案類型 <span class="text-destructive">*</span></label><select asp-for="BidResultCode" asp-items="ViewBag.BidClosingReasonOptions" class="kt-select w-full" aria-invalid="@(Invalid(nameof(Model.BidResultCode)) ? "true" : "false")" disabled="@(!editable)"></select><span asp-validation-for="BidResultCode" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AwardDate" class="kt-form-label">結案日期</label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.AwardDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="AwardDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="AwardDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="AwardDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ResultReason" class="kt-form-label">結案原因 <span class="text-destructive">*</span></label><textarea asp-for="ResultReason" class="kt-textarea w-full" rows="5" aria-invalid="@(Invalid(nameof(Model.ResultReason)) ? "true" : "false")" readonly="@(!editable)"></textarea><span asp-validation-for="ResultReason" class="kt-form-message"></span></div>
+                                }
+                                else if (Model.FormTypeCode == ProjectWorkflowFormTypes.ProjectAuthorization)
+                                {
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProjectManagerIdSnapshot" class="kt-form-label">專案經理 ID <span class="text-destructive">*</span></label><input asp-for="ProjectManagerIdSnapshot" type="text" class="kt-input w-full" inputmode="numeric" aria-invalid="@(Invalid(nameof(Model.ProjectManagerIdSnapshot)) ? "true" : "false")" readonly="@(!editable)" /><span asp-validation-for="ProjectManagerIdSnapshot" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProjectAssistantIdSnapshot" class="kt-form-label">專案助理 ID</label><input asp-for="ProjectAssistantIdSnapshot" type="text" class="kt-input w-full" inputmode="numeric" readonly="@(!editable)" /></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SiteManagerIdSnapshot" class="kt-form-label">工地主任 ID</label><input asp-for="SiteManagerIdSnapshot" type="text" class="kt-input w-full" inputmode="numeric" readonly="@(!editable)" /></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProjectEngineerIdSnapshot" class="kt-form-label">專案工程師 ID</label><input asp-for="ProjectEngineerIdSnapshot" type="text" class="kt-input w-full" inputmode="numeric" readonly="@(!editable)" /></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AddressSnapshot" class="kt-form-label">工程地址</label><input asp-for="AddressSnapshot" class="kt-input w-full" readonly="@(!editable)" /><span asp-validation-for="AddressSnapshot" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ContractStartDate" class="kt-form-label">合約起始日 <span class="text-destructive">*</span></label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.ContractStartDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="ContractStartDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="ContractStartDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="ContractStartDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ContractEndDate" class="kt-form-label">合約完成日 <span class="text-destructive">*</span></label>@if (editable) { <div class="kt-input flex items-center gap-2" aria-invalid="@(Invalid(nameof(Model.ContractEndDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="ContractEndDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="ContractEndDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="ContractEndDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WarrantyStartDate" class="kt-form-label">保固起始日</label>@if (editable) { <div class="kt-input flex items-center gap-2"><i class="ki-outline ki-calendar"></i><input asp-for="WarrantyStartDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="WarrantyStartDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="WarrantyStartDate" class="kt-form-message"></span></div>
+                                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WarrantyEndDate" class="kt-form-label">保固完成日</label>@if (editable) { <div class="kt-input flex items-center gap-2"><i class="ki-outline ki-calendar"></i><input asp-for="WarrantyEndDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div> } else { <input asp-for="WarrantyEndDate" asp-format="{0:yyyy-MM-dd}" type="text" class="kt-input w-full" readonly /> }<span asp-validation-for="WarrantyEndDate" class="kt-form-message"></span></div>
+                                }
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="workflow-note" class="kt-card">
+                        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                            <h3 class="kt-card-title">說明與備註</h3>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="說明與備註">
+                                <i class="ki-filled ki-information-2 text-base text-muted-foreground"></i>
+                            </button>
+                        </div>
+                        <div class="kt-card-content p-4 sm:p-5 lg:p-7">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Notes" class="kt-form-label">說明／備註</label>
+                                <textarea asp-for="Notes" class="kt-textarea w-full" rows="5" aria-invalid="@(Invalid(nameof(Model.Notes)) ? "true" : "false")" readonly="@(!editable)"></textarea>
+                                <span asp-validation-for="Notes" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="workflow-execute" class="flex justify-end gap-2">
+                        @if (editable)
+                        {
+                            <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存</button>
+                            <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="kt-btn kt-btn-outline"><i class="ki-filled ki-cross"></i>取消</a>
+                        }
+                    </section>
+                </div>
+            </main>
+        </div>
+    </form>
+
+    @if (Model.Id.HasValue)
+    {
+        <partial name="_WorkflowFormApprovalModals" model="Model" />
+    }
+</div>
+
+@if (Model.FormTypeCode == ProjectWorkflowFormTypes.BidCostAnalysis)
+{
+    <div id="bid_cost_item_drawer"
+         class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+         style="width:min(520px,100vw);min-width:min(520px,100vw);max-width:100vw;height:100vh;max-height:100vh;border-radius:0!important;overflow:hidden;"
+         data-kt-drawer="true"
+         data-kt-drawer-container="body">
+        <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0">
+            <div class="grid gap-1">
+                <h3 id="bid_cost_drawer_title" class="text-sm font-semibold text-mono">成本項目明細</h3>
+                <div class="text-sm text-secondary-foreground">逐筆檢視或維護工程投標成本明細。</div>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div id="bid_cost_item_drawer_scroller" class="grow min-h-0 flex flex-col gap-5 p-5 kt-scrollable-y-auto">
+            <input type="hidden" id="bid_cost_drawer_index" value="-1" />
+            <input type="hidden" id="bid_cost_drawer_original_specification" value="" />
+            <div id="bid_cost_research_status" class="hidden rounded-lg border border-border px-3 py-2 text-sm"></div>
+            <div class="flex flex-col gap-2.5 w-full">
+                <label class="kt-form-label">工項／成本項目 <span class="text-destructive">*</span></label>
+                <input id="bid_cost_drawer_item_name" class="kt-input w-full" maxlength="500" readonly="@(!editable)" />
+            </div>
+            <input id="bid_cost_drawer_unit" type="hidden" />
+            <input id="bid_cost_drawer_quantity" type="hidden" />
+            <input id="bid_cost_drawer_unit_price" type="hidden" />
+            <input id="bid_cost_drawer_amount_manual" type="hidden" />
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">建議金額</label>
+                <input id="bid_cost_drawer_suggested_amount" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" readonly />
+                <div class="text-xs text-secondary-foreground">由成本明細已採用金額加總；無明細時顯示 0，不能人工修改。</div>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">採用金額</label>
+                <input id="bid_cost_drawer_amount" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" readonly="@(!editable)" />
+                <div class="text-xs text-secondary-foreground">PM 輸入後會保留為人工決定；清空後恢復跟隨建議金額。</div>
+            </div>
+            <div class="flex flex-col gap-2.5 w-full">
+                <label class="kt-form-label">工程成本分類</label>
+                <input id="bid_cost_drawer_category" class="kt-input w-full" maxlength="100" readonly="@(!editable)" />
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">研究類型</label>
+                <select id="bid_cost_drawer_selection_type" class="kt-select w-full" disabled="@(!editable)">
+                    <option value="">未設定</option>
+                    <option value="PRODUCT">產品選型</option>
+                    <option value="MATERIAL_RATE">材料行情</option>
+                    <option value="CONSTRUCTION_RATE">施工單價</option>
+                    <option value="LABOR_RATE">人工行情</option>
+                    <option value="SERVICE_RATE">服務行情</option>
+                    <option value="SOFTWARE_LICENSE">軟體授權</option>
+                    <option value="FORMAL_QUOTE_REQUIRED">待正式詢價</option>
+                    <option value="OTHER">其他</option>
+                </select>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">建議品牌</label><input id="bid_cost_drawer_suggested_brand" class="kt-input" maxlength="200" readonly="@(!editable)" /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">建議型號／方案</label><input id="bid_cost_drawer_suggested_model" class="kt-input" maxlength="300" readonly="@(!editable)" /></div>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">規格／行情基準</label>
+                <textarea id="bid_cost_drawer_specification" class="kt-textarea" rows="4" readonly="@(!editable)" placeholder="例如：24 Port switch、HDPE 2M 管、1000VA UPS"></textarea>
+                @if (editable)
+                {
+                    <div class="text-xs text-secondary-foreground">
+                        此處保存 Item 的正式規格／行情基準；「Agent 建議」的本次補充條件改由清單三點選單開啟的 Agent Modal 輸入。
+                    </div>
+
+                }
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">符合度</label>
+                <select id="bid_cost_drawer_compliance_status" class="kt-select w-full" disabled="@(!editable)">
+                    <option value="">未設定</option>
+                    <option value="MATCH">符合</option>
+                    <option value="PARTIAL">部分符合</option>
+                    <option value="UNKNOWN">待確認</option>
+                    <option value="NOT_APPLICABLE">不適用</option>
+                </select>
+            </div>
+            <div class="rounded-lg border border-border p-4 flex flex-col gap-4">
+                <div class="font-semibold">人工確認</div>
+                <div class="flex flex-col gap-2.5">
+                    <label class="kt-form-label">確認狀態</label>
+                    <select id="bid_cost_drawer_review_status" class="kt-select w-full" disabled="@(!editable)">
+                        <option value="AI_SUGGESTION">Agent 建議</option>
+                        <option value="PENDING_CONFIRMATION">待確認</option>
+                        <option value="CONFIRMED">已確認</option>
+                        <option value="MODIFIED">已修改</option>
+                        <option value="REJECTED">不採用</option>
+                        <option value="FORMAL_QUOTE_REQUIRED">待正式詢價</option>
+                    </select>
+                </div>
+                <div class="flex flex-col gap-2.5">
+                    <label class="kt-form-label">確認備註</label>
+                    <textarea id="bid_cost_drawer_review_note" class="kt-textarea" rows="3" readonly="@(!editable)"></textarea>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">價格來源</label><input id="bid_cost_drawer_price_source_name" placeholder="例如：ABC工程總價報價、標單明細逐筆加總" class="kt-input" maxlength="300" readonly="@(!editable)" /></div>
+                <div class="flex flex-col gap-2.5">
+                    <label class="kt-form-label">查價日期</label>
+                    <div class="kt-input">
+                        <i class="ki-filled ki-calendar"></i>
+                        <input id="bid_cost_drawer_price_checked_at"
+                               class="grow"
+                               type="text"
+                               maxlength="30"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="請選擇查價日期"
+                               readonly=""
+                               disabled="@(!editable)" />
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">價格來源網址</label>
+                <div class="flex items-center gap-2">
+                    <input id="bid_cost_drawer_price_source_url" class="kt-input grow min-w-0" maxlength="1500" readonly="@(!editable)" />
+                    <a id="bid_cost_drawer_price_source_open" class="kt-btn kt-btn-outline shrink-0 hidden" href="#" target="_blank" rel="noopener noreferrer"><i class="ki-filled ki-exit-right"></i>開啟來源</a>
+                </div>
+            </div>
+            <div class="rounded-lg border border-border p-4 flex flex-col gap-4">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="font-semibold">研究來源</div>
+                        <div class="text-xs text-secondary-foreground">可保留原廠、代理商、政府決標、B2B、工程單價或人工報價等多筆依據。</div>
+                    </div>
+                    @if (editable)
+                    {
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline shrink-0" onclick="bidCostAddSource()"><i class="ki-filled ki-plus"></i>新增來源</button>
+                    }
+                </div>
+                <textarea id="bid_cost_drawer_sources_json" class="hidden" readonly></textarea>
+                <div id="bid_cost_drawer_source_list" class="flex flex-col gap-3"></div>
+                <div id="bid_cost_drawer_source_empty" class="text-sm text-secondary-foreground">目前沒有研究來源。</div>
+            </div>
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">來源／依據</label><textarea id="bid_cost_drawer_source" class="kt-textarea" rows="3" readonly="@(!editable)"></textarea><div class="text-xs text-secondary-foreground">Agent 選型、公開行情與網路價格僅作市場參考；正式成本仍應由人工確認或正式詢價。</div></div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">替代方案</label>
+                <textarea id="bid_cost_drawer_alternatives" class="hidden" readonly></textarea>
+                <div id="bid_cost_drawer_alternative_list" class="flex flex-col gap-2"></div>
+                <div id="bid_cost_drawer_alternative_empty" class="text-sm text-secondary-foreground">目前沒有可查證的替代方案。</div>
+                <div class="text-xs text-secondary-foreground">僅在文件允許同等品／替代方案且有可靠公開證據時產生。</div>
+            </div>
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea id="bid_cost_drawer_notes" class="kt-textarea" rows="4" readonly="@(!editable)"></textarea></div>
+
+        </div>
+        <div class="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-t-border shrink-0 bg-background">
+            @if (editable)
+            {
+                <button type="button" class="kt-btn kt-btn-primary" onclick="bidCostSaveDrawer()">確定</button>
+            }
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">@(editable ? "取消" : "關閉")</button>
+        </div>
+    </div>
+}
+
+@if (Model.FormTypeCode == ProjectWorkflowFormTypes.BidCostAnalysis)
+{
+    <div class="kt-modal overflow-hidden" data-kt-modal="true" id="bid_cost_agent_candidate_modal">
+        <div class="kt-modal-content max-w-[980px] top-6 flex flex-col overflow-hidden"
+             style="width:min(980px,calc(100vw - 32px));max-width:980px;max-height:calc(100dvh - 48px);">
+            <div class="kt-modal-header">
+                <div>
+                    <h3 class="kt-modal-title">Agent 建議候選方案</h3>
+                    <div class="text-sm text-secondary-foreground mt-1">依目前輸入的簡易規格提供最多 3 個產品／材料／方案候選。請人工選取後，系統才會回填工項欄位。</div>
+                </div>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#bid_cost_agent_candidate_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body px-5 py-4 grow min-h-0 overflow-y-auto">
+                <div id="bid_cost_agent_candidate_requirement" class="rounded-lg border border-border bg-muted/20 p-3 text-sm text-secondary-foreground mb-3"></div>
+                <div id="bid_cost_agent_candidate_completeness" class="hidden rounded-lg border border-border bg-muted/10 p-3 mb-4">
+                    <div class="flex items-center justify-between gap-3 flex-wrap">
+                        <div class="text-sm font-medium">規格完整度 <span id="bid_cost_agent_candidate_completeness_score">-</span></div>
+                        <span id="bid_cost_agent_candidate_completeness_badge" class="kt-badge kt-badge-sm kt-badge-secondary">待評估</span>
+                    </div>
+                    <div id="bid_cost_agent_candidate_missing" class="text-xs text-secondary-foreground mt-2 leading-5"></div>
+                </div>
+                <div id="bid_cost_agent_candidate_list" class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch"></div>
+                <div id="bid_cost_agent_candidate_empty" class="hidden text-sm text-secondary-foreground py-8 text-center">Agent 未取得可供選取的候選方案。</div>
+            </div>
+            <div class="kt-modal-footer shrink-0 flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                    <div id="bid_cost_agent_candidate_metrics" class="text-xs font-medium text-foreground mb-1"></div>
+                    <div class="text-xs text-secondary-foreground">技術符合度優先於價格；選取後會直接更新此成本項目與 DataTable，如需微調再開啟「編輯」。</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button type="button" class="kt-btn kt-btn-secondary" data-kt-modal-dismiss="#bid_cost_agent_candidate_modal">取消</button>
+                    <button type="button" id="bid_cost_agent_candidate_confirm" class="kt-btn kt-btn-primary" disabled>
+                        <i class="ki-filled ki-check"></i>選取並更新
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-modal overflow-hidden" data-kt-modal="true" id="bid_cost_agent_suggest_modal">
+        <div class="kt-modal-content max-w-[760px] top-6 flex flex-col overflow-hidden"
+             style="width:min(760px,calc(100vw - 32px));max-width:760px;max-height:calc(100dvh - 48px);">
+            <div class="kt-modal-header shrink-0">
+                <div>
+                    <h3 class="kt-modal-title">Agent 建議</h3>
+                    <div class="text-sm text-secondary-foreground mt-1">補充本次研究條件後執行；Agent 仍會一起分析目前 Item、既有規格、來源與專案資料。</div>
+                </div>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#bid_cost_agent_suggest_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+
+            <div class="kt-modal-body px-5 py-5 grow min-h-0 overflow-y-auto grid gap-5">
+                <div class="rounded-lg border border-border bg-muted/20 p-4 grid gap-2">
+                    <div class="text-xs text-secondary-foreground">目前工項</div>
+                    <div id="bid_cost_agent_suggest_item_name" class="font-medium"></div>
+                    <div id="bid_cost_agent_suggest_existing_spec_wrap" class="hidden">
+                        <div class="text-xs text-secondary-foreground mt-2">既有規格</div>
+                        <div id="bid_cost_agent_suggest_existing_spec" class="text-sm mt-1 whitespace-pre-wrap"></div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2.5">
+                    <label class="kt-form-label" for="bid_cost_agent_suggest_input">補充條件</label>
+                    <textarea id="bid_cost_agent_suggest_input"
+                              class="kt-textarea"
+                              rows="5"
+                              placeholder="例如：24 Port Gigabit switch，4 x 10G SFP+ uplink"></textarea>
+                    <div class="text-xs text-secondary-foreground">
+                        不必重新輸入既有規格，可直接用自然語言補充本次希望 Agent 特別考量的條件，也可輸入品牌偏好／指定／排除，例如「優先 Cisco、Aruba」「只要 Cisco」「不要 D-Link」。可用逗號、斜線、分號或換行，不需固定格式。
+                    </div>
+                </div>
+
+                <div class="rounded-lg border border-border p-4">
+                    <div class="text-sm font-medium mb-3">建議輸入範例</div>
+                    <div class="flex flex-wrap gap-2" id="bid_cost_agent_suggest_examples">
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="24 Port Gigabit switch，4 x 10G SFP+ uplink">網路設備</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="HDPE 管，2M，黑色，耐候型">管材</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="1000VA UPS，Online，110V，至少 4 組輸出">電力設備</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="Cat6A U/FTP 網路線，305M/箱，23AWG">弱電材料</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="不鏽鋼 304 板材，2.0mm 厚，4x8 尺">金屬材料</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="變頻分離式冷氣，約 5.0kW 冷房能力，220V">空調設備</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="優先 Cisco、Aruba、Juniper，台灣有正式代理，不要 PoE">品牌偏好</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="Windows Server Standard，16 Core 授權">軟體授權</button>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-agent-spec-example="網路設備安裝設定，含上架、配線、基本測試">施工／服務</button>
+                    </div>
+                    <div class="text-xs text-secondary-foreground mt-3">
+                        Agent 會綜合工項名稱、成本類別、單位／數量、既有規格、此處補充條件（含品牌偏好／限制）、來源／依據與專案內容，再搜尋最多 3 個可驗證候選；正式技術規格優先於品牌偏好。
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-modal-footer shrink-0 gap-2.5 justify-end">
+                <button type="button" class="kt-btn kt-btn-secondary" data-kt-modal-dismiss="#bid_cost_agent_suggest_modal">取消</button>
+                <button type="button" id="bid_cost_agent_suggest_execute" class="kt-btn kt-btn-primary">
+                    <i class="ki-filled ki-notepad-bookmark"></i>Agent 建議
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-modal overflow-hidden"
+         data-kt-modal="true"
+         data-kt-modal-backdrop-static="true"
+         data-kt-modal-keyboard="false"
+         id="bid_cost_agent_loading_modal">
+        <div class="kt-modal-content max-w-[460px] top-6 flex flex-col overflow-hidden" style="width:min(460px,calc(100vw - 32px));max-width:460px;max-height:calc(100dvh - 48px);">
+            <div class="kt-modal-header shrink-0">
+                <div>
+                    <h3 id="bid_cost_agent_loading_title" class="kt-modal-title">Agent 執行中</h3>
+                    <div class="text-sm text-secondary-foreground mt-1">執行完成或取消前，暫停其他 Agent 操作。</div>
+                </div>
+            </div>
+            <div class="kt-modal-body px-5 py-6 grow min-h-0 overflow-y-auto">
+                <div class="flex items-start gap-4">
+                    <span class="size-7 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" aria-hidden="true"></span>
+                    <div class="grow min-w-0">
+                        <div id="bid_cost_agent_loading_message" class="font-medium">Agent 正在處理目前工項…</div>
+                        <div class="text-sm text-secondary-foreground mt-2">
+                            已執行 <span id="bid_cost_agent_elapsed" class="font-medium text-foreground">00:00</span>
+                        </div>
+                        <div class="text-xs text-secondary-foreground mt-2">
+                            請勿重複執行；完成後會自動關閉此視窗並顯示候選方案或錯誤內容。
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="kt-modal-footer shrink-0">
+                <button type="button" id="bid_cost_agent_cancel" class="kt-btn kt-btn-outline">
+                    <i class="ki-filled ki-cross"></i>取消 Agent
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-modal overflow-hidden" data-kt-modal="true" id="bid_cost_boq_details_modal">
+        <div class="kt-modal-content max-w-[980px] top-6 flex flex-col overflow-hidden" style="width:min(980px,calc(100vw - 32px));max-width:980px;max-height:calc(100dvh - 48px);">
+            <div class="kt-modal-header shrink-0">
+                <div>
+                    <h3 class="kt-modal-title">成本分析來源標單細項</h3>
+                    <div id="bid_cost_boq_details_summary" class="text-sm text-secondary-foreground mt-1">讀取中…</div>
+                </div>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#bid_cost_boq_details_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body grow min-h-0 overflow-y-auto p-0">
+                <div id="bid_cost_boq_details_empty" class="hidden py-12 px-6 text-center text-secondary-foreground">目前此成本分析項目尚未建立標單明細關聯。</div>
+                <div id="bid_cost_boq_details_table_wrap" class="overflow-auto">
+                    <table class="kt-table min-w-[900px]">
+                        <thead class="sticky top-0 bg-background z-10">
+                            <tr>
+                                <th class="w-[120px]">項次</th>
+                                <th class="w-[150px]">工項代碼</th>
+                                <th class="min-w-[320px]">工項 / 標單項目</th>
+                                <th class="w-[90px]">單位</th>
+                                <th class="w-[130px] text-end">數量</th>
+                                <th class="min-w-[220px]">來源</th>
+                            </tr>
+                        </thead>
+                        <tbody id="bid_cost_boq_details_body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="kt-modal-footer shrink-0">
+                <button type="button" class="kt-btn kt-btn-secondary" data-kt-modal-dismiss="#bid_cost_boq_details_modal">關閉</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-modal overflow-hidden" data-kt-modal="true" id="bid_cost_agent_failure_modal">
+        <div class="kt-modal-content max-w-[620px] top-6 flex flex-col overflow-hidden" style="width:min(620px,calc(100vw - 32px));max-width:620px;max-height:calc(100dvh - 48px);">
+            <div class="kt-modal-header shrink-0">
+                <div>
+                    <h3 id="bid_cost_agent_failure_modal_title" class="kt-modal-title">Agent 執行未完成</h3>
+                    <div id="bid_cost_agent_failure_modal_subtitle" class="text-sm text-secondary-foreground mt-1">本次失敗結果不會保留，也不會寫入 Research Run。</div>
+                </div>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#bid_cost_agent_failure_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body grid gap-4 px-5 py-5 grow min-h-0 overflow-y-auto">
+                <div id="bid_cost_agent_failure_alert" class="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <i id="bid_cost_agent_failure_icon" class="ki-filled ki-information-2 text-destructive text-lg mt-0.5"></i>
+                    <div class="min-w-0">
+                        <div id="bid_cost_agent_failure_title" class="font-semibold text-destructive">Agent 執行失敗</div>
+                        <div class="text-xs text-secondary-foreground mt-2">本次錯誤內容</div>
+                        <div id="bid_cost_agent_failure_message" class="text-sm text-foreground mt-1 break-words whitespace-pre-wrap"></div>
+                    </div>
+                </div>
+
+                <div id="bid_cost_agent_failure_response_section" class="hidden">
+                    <div class="kt-accordion" data-kt-accordion="true">
+                        <div class="kt-accordion-item border border-border rounded-lg overflow-hidden" data-kt-accordion-item="true">
+                            <div class="flex items-center gap-2 px-4 py-3">
+                                <button type="button"
+                                        class="kt-accordion-toggle grow flex items-center justify-between gap-3 text-start"
+                                        data-kt-accordion-toggle="true">
+                                    <span class="font-medium">回傳摘要</span>
+                                    <i class="ki-filled ki-down text-sm text-secondary-foreground transition-transform"></i>
+                                </button>
+                                <button type="button" class="kt-btn kt-btn-sm kt-btn-outline shrink-0" data-agent-copy-target="bid_cost_agent_failure_response">
+                                    <i class="ki-filled ki-copy"></i>複製
+                                </button>
+                            </div>
+                            <div class="kt-accordion-content hidden" data-kt-accordion-content="true">
+                                <div class="kt-accordion-wrapper">
+                                    <div id="bid_cost_agent_failure_response"
+                                         class="text-xs leading-5 text-secondary-foreground px-4 pb-4 break-words whitespace-pre-wrap max-h-[220px] overflow-y-auto"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="bid_cost_agent_failure_diagnostic_section" class="hidden">
+                    <div class="kt-accordion" data-kt-accordion="true">
+                        <div class="kt-accordion-item border border-border rounded-lg overflow-hidden" data-kt-accordion-item="true">
+                            <div class="flex items-center gap-2 px-4 py-3">
+                                <button type="button"
+                                        class="kt-accordion-toggle grow flex items-center justify-between gap-3 text-start"
+                                        data-kt-accordion-toggle="true">
+                                    <span class="font-medium">DeepSeek 回傳 / 診斷資訊</span>
+                                    <i class="ki-filled ki-down text-sm text-secondary-foreground transition-transform"></i>
+                                </button>
+                                <button type="button" class="kt-btn kt-btn-sm kt-btn-outline shrink-0" data-agent-copy-target="bid_cost_agent_failure_diagnostic">
+                                    <i class="ki-filled ki-copy"></i>複製
+                                </button>
+                            </div>
+                            <div class="kt-accordion-content hidden" data-kt-accordion-content="true">
+                                <div class="kt-accordion-wrapper">
+                                    <pre id="bid_cost_agent_failure_diagnostic"
+                                         class="text-xs leading-5 text-secondary-foreground px-4 pb-4 break-words whitespace-pre-wrap max-h-[320px] overflow-y-auto"></pre>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="bid_cost_agent_failure_hint" class="text-sm text-secondary-foreground"></div>
+            </div>
+            <div class="kt-modal-footer shrink-0">
+                <button type="button" class="kt-btn kt-btn-secondary" data-kt-modal-dismiss="#bid_cost_agent_failure_modal">關閉</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            const editable = @(editable ? "true" : "false");
+            const formId = @(Model.Id?.ToString() ?? "null");
+            const body = document.getElementById('bid_cost_items_body');
+            const totalHidden = document.getElementById('bid_cost_estimated_total');
+            const totalDisplay = document.getElementById('bid_cost_total_display');
+            const totalInputDisplay = document.getElementById('bid_cost_total_input_display');
+            if (!body || !totalHidden) return;
+
+            const esc = value => (value ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+            const parseNumber = value => { const normalized=(value ?? '').toString().replace(/,/g,'').trim(); if(!normalized)return null; const n=Number(normalized); return Number.isFinite(n) ? n : null; };
+            const formatNumber = (value, digits = 2) => new Intl.NumberFormat('zh-TW', { maximumFractionDigits: digits }).format(value || 0);
+            const formatMoneyInput = (value, digits = 2) => {
+                const n=parseNumber(value);
+                if(n===null)return '';
+                const raw=(value ?? '').toString().replace(/,/g,'').trim();
+                const decimalPlaces=raw.includes('.') ? Math.min((raw.split('.')[1] || '').length,digits) : 0;
+                return new Intl.NumberFormat('zh-TW',{ minimumFractionDigits:decimalPlaces, maximumFractionDigits:digits }).format(n);
+            };
+            const formatMoneyFixed = (value, digits = 2) => {
+                const n=parseNumber(value);
+                return n===null ? '' : new Intl.NumberFormat('zh-TW',{ minimumFractionDigits:digits, maximumFractionDigits:digits }).format(n);
+            };
+            const researchTypeName = value => ({PRODUCT:'產品選型',MATERIAL_RATE:'材料行情',CONSTRUCTION_RATE:'施工單價',LABOR_RATE:'人工行情',SERVICE_RATE:'服務行情',SOFTWARE_LICENSE:'軟體授權',FORMAL_QUOTE_REQUIRED:'待正式詢價',OTHER:'其他'})[(value||'').toUpperCase()] || value || '-';
+            const complianceName = value => ({MATCH:'符合',PARTIAL:'部分符合',UNKNOWN:'待確認',NOT_APPLICABLE:'不適用'})[(value||'').toUpperCase()] || value || '';
+            const complianceBadgeClass = value => ({MATCH:'kt-badge-success',PARTIAL:'kt-badge-warning',UNKNOWN:'kt-badge-secondary',NOT_APPLICABLE:'kt-badge-secondary'})[(value||'').toUpperCase()] || 'kt-badge-secondary';
+            const reviewStatusName = value => ({AI_SUGGESTION:'Agent 建議',PENDING_CONFIRMATION:'待確認',CONFIRMED:'已確認',MODIFIED:'已修改',REJECTED:'不採用',FORMAL_QUOTE_REQUIRED:'待正式詢價'})[(value||'').toUpperCase()] || value || 'Agent 建議';
+            const reviewBadgeClass = value => ({CONFIRMED:'kt-badge-success',MODIFIED:'kt-badge-warning',REJECTED:'kt-badge-destructive',FORMAL_QUOTE_REQUIRED:'kt-badge-warning',PENDING_CONFIRMATION:'kt-badge-primary',AI_SUGGESTION:'kt-badge-secondary'})[(value||'').toUpperCase()] || 'kt-badge-secondary';
+            const sourceTypeName = value => ({ORIGINAL_MANUFACTURER:'原廠',AGENT_DISTRIBUTOR:'代理／經銷',GOVERNMENT_AWARD:'政府決標／契約',B2B:'B2B',ECOMMERCE:'公開電商',ENGINEERING_RATE:'工程單價',SERVICE_RATE:'服務費率',MANUAL_QUOTE:'人工報價',OTHER:'其他'})[(value||'').toUpperCase()] || value || '其他';
+            const safeHttpUrl = value => { try { const u=new URL((value||'').toString()); return ['http:','https:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
+            function resetBidCostModalScroller(modalEl){
+                const body=modalEl?.querySelector('.kt-modal-body');
+                if(!body)return;
+                body.scrollTop=0;
+                requestAnimationFrame(()=>{
+                    body.scrollTop=0;
+                    requestAnimationFrame(()=>{ body.scrollTop=0; });
+                });
+            }
+            function showBidCostModalAtTop(modalEl,modal){
+                if(!modalEl || !modal)return;
+                resetBidCostModalScroller(modalEl);
+                modal.show();
+                resetBidCostModalScroller(modalEl);
+            }
+            function initializeBidCostAccordions(root){
+                if(!root)return;
+                root.querySelectorAll('[data-kt-accordion="true"]').forEach(el=>{
+                    try{
+                        if(window.KTAccordion?.getOrCreateInstance) window.KTAccordion.getOrCreateInstance(el);
+                        else if(window.KTAccordion) new KTAccordion(el);
+                    }catch(e){ console.warn('KTAccordion init failed',e); }
+                });
+            }
+            function showBidCostAgentFailureModal(title,message,hint='',responseSummary='',diagnosticDetails='',severity='error'){
+                const modalEl=document.getElementById('bid_cost_agent_failure_modal');
+                const modalTitleEl=document.getElementById('bid_cost_agent_failure_modal_title');
+                const modalSubtitleEl=document.getElementById('bid_cost_agent_failure_modal_subtitle');
+                const titleEl=document.getElementById('bid_cost_agent_failure_title');
+                const messageEl=document.getElementById('bid_cost_agent_failure_message');
+                const hintEl=document.getElementById('bid_cost_agent_failure_hint');
+                const alertEl=document.getElementById('bid_cost_agent_failure_alert');
+                const iconEl=document.getElementById('bid_cost_agent_failure_icon');
+                const responseSection=document.getElementById('bid_cost_agent_failure_response_section');
+                const responseEl=document.getElementById('bid_cost_agent_failure_response');
+                const diagnosticSection=document.getElementById('bid_cost_agent_failure_diagnostic_section');
+                const diagnosticEl=document.getElementById('bid_cost_agent_failure_diagnostic');
+                const warning=severity==='warning';
+                const resultNotice=severity==='result';
+                if(modalTitleEl)modalTitleEl.textContent=resultNotice?'Agent 查價結果':(warning?'Agent 需要更多規格':'Agent 執行未完成');
+                if(modalSubtitleEl)modalSubtitleEl.textContent=resultNotice
+                    ?'本次 Agent 查價已完成；既有品牌／型號會保留，未取得價格時可再次查價或改由人工編輯。'
+                    :(warning
+                        ?'目前沒有執行 Web Search，也不會產生 Research Run 或 API 費用。'
+                        :'本次失敗結果不會保留，也不會寫入 Research Run。');
+                if(alertEl){
+                    alertEl.classList.toggle('border-warning/40',warning || resultNotice);
+                    alertEl.classList.toggle('bg-warning/10',warning || resultNotice);
+                    alertEl.classList.toggle('border-destructive/30',!warning && !resultNotice);
+                    alertEl.classList.toggle('bg-destructive/5',!warning && !resultNotice);
+                }
+                if(iconEl){
+                    iconEl.classList.toggle('text-warning',warning || resultNotice);
+                    iconEl.classList.toggle('text-destructive',!warning && !resultNotice);
+                }
+                if(titleEl){
+                    titleEl.textContent=title || 'Agent 執行未完成';
+                    titleEl.classList.toggle('text-warning',warning || resultNotice);
+                    titleEl.classList.toggle('text-destructive',!warning && !resultNotice);
+                }
+                if(messageEl)messageEl.textContent=message || 'Agent 未取得可用結果。';
+                if(hintEl){hintEl.textContent=hint || '';hintEl.classList.toggle('hidden',!hint);}
+                if(responseEl)responseEl.textContent=responseSummary || '';
+                if(responseSection)responseSection.classList.toggle('hidden',!responseSummary);
+                if(diagnosticEl)diagnosticEl.textContent=diagnosticDetails || '';
+                if(diagnosticSection)diagnosticSection.classList.toggle('hidden',!diagnosticDetails);
+                if(!modalEl)return;
+                initializeBidCostAccordions(modalEl);
+                const modal=(window.KTModal?.getInstance?.(modalEl)) || (window.KTModal ? new KTModal(modalEl) : null);
+                showBidCostModalAtTop(modalEl,modal);
+                // Hidden accordion sections are initialized again after the modal becomes visible.
+                requestAnimationFrame(()=>initializeBidCostAccordions(modalEl));
+            }
+            let bidCostPendingSelection=null;
+            let bidCostSelectedCandidateIndex=-1;
+
+            function parseAgentAlternativeProducts(raw){
+                try{
+                    const parsed=JSON.parse(raw||'[]');
+                    return Array.isArray(parsed) ? parsed : [];
+                }catch{return [];}
+            }
+
+            function buildAgentSelectionCandidates(result){
+                const candidates=[];
+                const selectionType=(result?.selectionType||'').toUpperCase();
+                const productLike=selectionType==='PRODUCT' || selectionType==='SOFTWARE_LICENSE';
+
+                const validCandidate = candidate => {
+                    const sourceUrl=safeHttpUrl(candidate?.sourceUrl);
+                    if(productLike){
+                        // 406: Product 候選只要品牌＋型號成立就保留。
+                        // sourceUrl 缺少時由 UI 標示「來源待驗證」，不再整筆丟棄。
+                        return !!(
+                            (candidate?.brand||'').trim()
+                            && (candidate?.model||'').trim()
+                        );
+                    }
+                    return !!(
+                        ((candidate?.specification||'').trim() || (candidate?.sourceName||'').trim())
+                        && (sourceUrl || (candidate?.sourceName||'').trim())
+                    );
+                };
+
+                const main={
+                    isPrimary:true,
+                    brand:result?.suggestedBrand||'',
+                    model:result?.suggestedModel||'',
+                    specification:result?.specification||'',
+                    complianceStatus:result?.complianceStatus||'UNKNOWN',
+                    unitPrice:result?.unitPrice,
+                    sourceName:result?.priceSourceName||'',
+                    sourceUrl:result?.priceSourceUrl||'',
+                    priceAsOf:result?.priceCheckedAt||'',
+                    sourcesJson:result?.sourcesJson||'',
+                    notes:result?.notes||''
+                };
+                if(validCandidate(main))candidates.push(main);
+
+                parseAgentAlternativeProducts(result?.alternativeProductsJson).forEach(x=>{
+                    if(candidates.length>=3)return;
+                    const candidate={
+                        isPrimary:false,
+                        brand:x.brand||x.Brand||'',
+                        model:x.model||x.Model||'',
+                        specification:x.specification||x.Specification||'',
+                        complianceStatus:x.complianceStatus||x.ComplianceStatus||'UNKNOWN',
+                        unitPrice:x.unitPrice??x.UnitPrice??null,
+                        sourceName:x.sourceName||x.SourceName||'',
+                        sourceUrl:x.sourceUrl||x.SourceUrl||'',
+                        priceAsOf:x.priceAsOf||x.PriceAsOf||'',
+                        sourcesJson:'',
+                        notes:x.reason||x.Reason||''
+                    };
+                    if(!validCandidate(candidate))return;
+                    const duplicate=candidates.some(c=>
+                        (c.brand||'').toLowerCase()===(candidate.brand||'').toLowerCase()
+                        && (c.model||'').toLowerCase()===(candidate.model||'').toLowerCase()
+                        && safeHttpUrl(c.sourceUrl)===safeHttpUrl(candidate.sourceUrl));
+                    if(duplicate)return;
+                    candidates.push(candidate);
+                });
+
+                return candidates.slice(0,3);
+            }
+
+            function formatAgentRunMetrics(run){
+                if(!run)return '';
+                const ms=Number(run.durationMilliseconds||0);
+                const seconds=ms>0 ? (ms/1000).toFixed(ms>=10000?1:2) : '0.00';
+                const twd=Number(run.estimatedTwdCost);
+                const cost=Number.isFinite(twd) ? `NT$ ${formatNumber(twd,2)}` : '費用無法估算';
+                const searchStatus=(run.webSearchStatus||'').toUpperCase();
+                const searchText=searchStatus==='CONFIRMED'
+                    ? `Web Search 已確認 (${Number(run.webSearchCallCount||0)} 次 / ${Number(run.searchSourceCount||0)} 來源)`
+                    : searchStatus==='REQUESTED_NOT_OBSERVED'
+                        ? '已要求 Web Search，但回應未提供可驗證搜尋紀錄'
+                        : '';
+                return `Agent 完成｜${seconds} 秒｜API 使用金額 ${cost}${searchText?`｜${searchText}`:''}`;
+            }
+
+            function showAgentSelectionCandidates(index,current,result,researchRun=null){
+                const candidates=buildAgentSelectionCandidates(result);
+                if(!candidates.length){
+                    showBidCostAgentFailureModal(
+                        '未取得候選方案',
+                        'Agent 沒有取得可用候選方案。產品／軟體至少需要可辨識的品牌與型號；來源缺失時會保留並標示為待驗證。',
+                        '請確認工項是否正確、規格是否與該工項一致，再重新執行 Agent 建議。');
+                    return;
+                }
+
+                bidCostPendingSelection={index,current,result,candidates,researchRun};
+                bidCostSelectedCandidateIndex=-1;
+
+                const requirement=document.getElementById('bid_cost_agent_candidate_requirement');
+                if(requirement){
+                    const original=(current?.OriginalSpecification||current?.Specification||'').trim();
+                    const supplemental=(current?.UserSupplementalInstruction||'').trim();
+                    const parts=[];
+                    if(original)parts.push(`既有規格：${original}`);
+                    if(supplemental)parts.push(`本次提示詞：${supplemental}`);
+                    requirement.textContent=parts.length
+                        ? parts.join(' ｜ ')
+                        :'目前未填寫明確規格，Agent 仍會參考工項名稱、類別與來源。';
+                }
+
+                const completenessWrap=document.getElementById('bid_cost_agent_candidate_completeness');
+                const completenessScore=document.getElementById('bid_cost_agent_candidate_completeness_score');
+                const completenessBadge=document.getElementById('bid_cost_agent_candidate_completeness_badge');
+                const missingEl=document.getElementById('bid_cost_agent_candidate_missing');
+                const score=Number(researchRun?.specificationCompletenessScore);
+                const hasScore=Number.isFinite(score);
+                const missing=Array.isArray(researchRun?.missingRequirements) ? researchRun.missingRequirements.filter(Boolean) : [];
+                if(completenessWrap)completenessWrap.classList.toggle('hidden',!hasScore);
+                if(completenessScore)completenessScore.textContent=hasScore?`${Math.max(0,Math.min(100,Math.round(score)))}%`:'-';
+                if(completenessBadge){
+                    const normalized=hasScore?Math.max(0,Math.min(100,Math.round(score))):0;
+                    completenessBadge.textContent=normalized>=80?'高':normalized>=60?'中':normalized>=40?'偏低':'低';
+                    completenessBadge.className=`kt-badge kt-badge-sm ${normalized>=80?'kt-badge-success':normalized>=60?'kt-badge-primary':normalized>=40?'kt-badge-warning':'kt-badge-secondary'}`;
+                }
+                if(missingEl)missingEl.textContent=missing.length
+                    ? `尚可補充：${missing.join('、')}。可先使用目前候選，或補充後重新執行 Agent。`
+                    : '目前規格已足以進行較可靠的候選比較；仍可由人工確認正式招標規格。';
+
+                const metrics=document.getElementById('bid_cost_agent_candidate_metrics');
+                if(metrics)metrics.textContent=formatAgentRunMetrics(researchRun);
+
+                const list=document.getElementById('bid_cost_agent_candidate_list');
+                const empty=document.getElementById('bid_cost_agent_candidate_empty');
+                const confirm=document.getElementById('bid_cost_agent_candidate_confirm');
+                if(list)list.innerHTML='';
+                if(empty)empty.classList.toggle('hidden',candidates.length>0);
+                if(confirm)confirm.disabled=true;
+
+                candidates.forEach((candidate,candidateIndex)=>{
+                    const card=document.createElement('button');
+                    card.type='button';
+                    card.className='w-full h-full text-start rounded-lg border border-border p-4 hover:border-primary transition-colors flex flex-col';
+                    card.dataset.candidateIndex=String(candidateIndex);
+
+                    const price=candidate.unitPrice!==null && candidate.unitPrice!==undefined
+                        ? `NT$ ${formatNumber(parseNumber(candidate.unitPrice),2)}`
+                        : '未取得可靠公開價格';
+                    const sourceUrl=safeHttpUrl(candidate.sourceUrl);
+                    const sourceDisplayName=(candidate.sourceName||'').trim() || (()=>{
+                        if(!sourceUrl)return '來源待驗證';
+                        try { return new URL(sourceUrl).hostname.replace(/^www\./i,''); } catch { return '查看來源網頁'; }
+                    })();
+                    const compliance=complianceName(candidate.complianceStatus||'UNKNOWN') || '待確認';
+
+                    card.innerHTML=`
+                        <div class="flex items-start justify-between gap-3 flex-1">
+                            <div class="min-w-0">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <span class="font-semibold">${esc([candidate.brand,candidate.model].filter(Boolean).join(' ') || candidate.specification || candidate.sourceName || '候選方案')}</span>
+                                    ${candidate.isPrimary?'<span class="kt-badge kt-badge-sm kt-badge-primary">Agent 建議</span>':''}
+                                    <span class="kt-badge kt-badge-sm ${complianceBadgeClass(candidate.complianceStatus)}">${esc(compliance)}</span>
+                                    ${sourceUrl?'<span class="kt-badge kt-badge-sm kt-badge-success">來源已驗證</span>':'<span class="kt-badge kt-badge-sm kt-badge-warning">來源待驗證</span>'}
+                                </div>
+                                ${candidate.specification?`<div class="text-sm text-secondary-foreground mt-2 leading-5">${esc(candidate.specification)}</div>`:''}
+                                ${candidate.notes?`<div class="text-xs text-secondary-foreground mt-2"><span class="font-medium text-foreground">推薦理由：</span>${esc(candidate.notes)}</div>`:''}
+                            </div>
+                            <span class="size-5 rounded-full border-2 border-input shrink-0 flex items-center justify-center" data-candidate-radio>
+                                <span class="size-2.5 rounded-full bg-primary hidden" data-candidate-dot></span>
+                            </span>
+                        </div>
+                        <div class="grid gap-2 mt-4 pt-3 border-t border-border text-xs text-secondary-foreground min-w-0">
+                            <div><span class="font-medium text-foreground">參考價格：</span>${esc(price)}</div>
+                            <div class="min-w-0"><span class="font-medium text-foreground">來源：</span>${sourceUrl
+                                ? `<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline break-words">${esc(sourceDisplayName)}</a>`
+                                : esc(sourceDisplayName)}</div>
+                        </div>
+                    `;
+
+                    card.addEventListener('click',()=>{
+                        bidCostSelectedCandidateIndex=candidateIndex;
+                        list?.querySelectorAll('[data-candidate-index]').forEach(el=>{
+                            const selected=Number(el.dataset.candidateIndex)===candidateIndex;
+                            el.classList.toggle('border-primary',selected);
+                            el.classList.toggle('ring-1',selected);
+                            el.classList.toggle('ring-primary',selected);
+                            el.querySelector('[data-candidate-dot]')?.classList.toggle('hidden',!selected);
+                        });
+                        if(confirm)confirm.disabled=false;
+                    });
+                    list?.appendChild(card);
+                });
+
+                const modalEl=document.getElementById('bid_cost_agent_candidate_modal');
+                const modal=(window.KTModal?.getInstance?.(modalEl)) || (window.KTModal ? new KTModal(modalEl) : null);
+                showBidCostModalAtTop(modalEl,modal);
+            }
+
+            function buildSelectedAgentResult(pending,candidate){
+                const result=pending.result;
+                let selectedSourcesJson=result.sourcesJson||'';
+
+                if(!candidate.isPrimary){
+                    const sourceUrl=safeHttpUrl(candidate.sourceUrl);
+                    selectedSourcesJson=(candidate.sourceName||sourceUrl)
+                        ? JSON.stringify([{
+                            sourceType:'OTHER',
+                            sourceName:candidate.sourceName||null,
+                            sourceUrl:sourceUrl||null,
+                            unitPrice:candidate.unitPrice??null,
+                            priceAsOf:candidate.priceAsOf||null,
+                            notes:'Agent 候選方案選取'
+                        }])
+                        :'';
+                }
+
+                return {
+                    ...result,
+                    suggestedBrand:candidate.brand||null,
+                    suggestedModel:candidate.model||null,
+                    specification:candidate.specification||result.specification||null,
+                    complianceStatus:candidate.complianceStatus||'UNKNOWN',
+                    unitPrice:candidate.unitPrice??null,
+                    priceSourceName:candidate.sourceName||null,
+                    priceSourceUrl:safeHttpUrl(candidate.sourceUrl)||null,
+                    priceCheckedAt:candidate.priceAsOf||null,
+                    sourcesJson:selectedSourcesJson
+                };
+            }
+
+            // 465：成本分類直接導向標單明細 View，並以既有 Mapping 篩選，不再使用明細 Modal。
+            window.bidCostOpenBoqDetails=function(index){
+                if(!formId)return;
+                const item=getItem(index)||{};
+                const url=new URL('@Url.Action("BidBoqDetails", "ProjectWorkflowForms", new { area = "Project" })',window.location.origin);
+                url.searchParams.set('projectId',String(@Model.ProjectId));
+                url.searchParams.set('formId',String(formId));
+                url.searchParams.set('costItemIndex',String(index));
+                if((item.Category||'').trim())url.searchParams.set('costCategory',(item.Category||'').trim());
+                window.location.href=url.toString();
+            };
+
+            document.getElementById('bid_cost_agent_candidate_confirm')?.addEventListener('click',async()=>{
+                const pending=bidCostPendingSelection;
+                if(!pending || bidCostSelectedCandidateIndex<0)return;
+                const candidate=pending.candidates[bidCostSelectedCandidateIndex];
+                if(!candidate)return;
+
+                const confirm=document.getElementById('bid_cost_agent_candidate_confirm');
+                const originalText=confirm?.innerHTML;
+                if(confirm){
+                    confirm.disabled=true;
+                    confirm.innerHTML='<span class="size-4 rounded-full border-2 border-current/30 border-t-current animate-spin"></span>更新中';
+                }
+
+                const before={...pending.current};
+                try{
+                    const selectedResult=buildSelectedAgentResult(pending,candidate);
+                    const updated=applyResearchResult(pending.index,pending.current,selectedResult,'SELECTION_ONLY');
+                    if(!updated)throw new Error('無法更新目前成本項目。');
+
+                    await persistBidCostItem(pending.index,updated);
+
+                    const modalEl=document.getElementById('bid_cost_agent_candidate_modal');
+                    const modal=window.KTModal?.getInstance?.(modalEl);
+                    if(modal)modal.hide();
+
+                    const metrics=formatAgentRunMetrics(pending.researchRun);
+                    researchStatus(`${metrics ? metrics+'；' : ''}候選方案已更新資料庫與 DataTable；如需進一步調整，請由三點選單開啟「編輯」。`);
+                    bidCostPendingSelection=null;
+                    bidCostSelectedCandidateIndex=-1;
+                }catch(error){
+                    const row=rows()[pending.index];
+                    if(row){
+                        Object.entries(before).forEach(([field,value])=>{
+                            const el=row.querySelector(`[data-field="${field}"]`);
+                            if(el)el.value=value ?? '';
+                        });
+                        render();
+                    }
+                    showBidCostAgentFailureModal(
+                        '成本項目更新失敗',
+                        error?.message || '選取候選方案後無法更新資料庫。',
+                        '本次候選不會套用；請確認資料後再試一次。');
+                }finally{
+                    if(confirm){
+                        confirm.innerHTML=originalText || '<i class="ki-filled ki-check"></i>選取並回填';
+                        confirm.disabled=bidCostSelectedCandidateIndex<0;
+                    }
+                }
+            });
+
+            const adaptiveStart='[[ADAPTIVE_SOURCING]]', adaptiveEnd='[[/ADAPTIVE_SOURCING]]';
+            const humanNotes = raw => {
+                const text=(raw||'').toString(), s=text.indexOf(adaptiveStart);
+                if(s<0)return text;
+                const e=text.indexOf(adaptiveEnd,s+adaptiveStart.length);
+                if(e<0)return text;
+                return (text.slice(0,s)+text.slice(e+adaptiveEnd.length)).trim();
+            };
+            const buildAdaptiveNotes = (item, human) => {
+                const meta={
+                    selectionType:item.SelectionType||null,
+                    suggestedBrand:item.SuggestedBrand||null,
+                    suggestedModel:item.SuggestedModel||null,
+                    specification:item.Specification||null,
+                    complianceStatus:item.ComplianceStatus||null,
+                    priceSourceName:item.PriceSourceName||null,
+                    priceSourceUrl:item.PriceSourceUrl||null,
+                    priceCheckedAt:item.PriceCheckedAt||null,
+                    alternativeProductsJson:item.AlternativeProductsJson||null,
+                    sourcesJson:item.SourcesJson||null,
+                    reviewStatus:item.ReviewStatus||'AI_SUGGESTION',
+                    reviewNote:item.ReviewNote||null
+                };
+                const hasMeta=Object.values(meta).some(v=>v!==null && v!=='');
+                const note=(human||'').trim();
+                return hasMeta ? `${adaptiveStart}${JSON.stringify(meta)}${adaptiveEnd}${note?'\n'+note:''}` : note;
+            };
+            const fieldIds = {
+                ItemName:'bid_cost_drawer_item_name',
+                Category:'bid_cost_drawer_category',
+                SelectionType:'bid_cost_drawer_selection_type',
+                SuggestedBrand:'bid_cost_drawer_suggested_brand',
+                SuggestedModel:'bid_cost_drawer_suggested_model',
+                Specification:'bid_cost_drawer_specification',
+                ComplianceStatus:'bid_cost_drawer_compliance_status',
+                Unit:'bid_cost_drawer_unit',
+                Quantity:'bid_cost_drawer_quantity',
+                UnitPrice:'bid_cost_drawer_unit_price',
+                SuggestedAmount:'bid_cost_drawer_suggested_amount',
+                Amount:'bid_cost_drawer_amount',
+                IsAmountManuallyDecided:'bid_cost_drawer_amount_manual',
+                PriceSourceName:'bid_cost_drawer_price_source_name',
+                PriceSourceUrl:'bid_cost_drawer_price_source_url',
+                PriceCheckedAt:'bid_cost_drawer_price_checked_at',
+                AlternativeProductsJson:'bid_cost_drawer_alternatives',
+                SourcesJson:'bid_cost_drawer_sources_json',
+                ReviewStatus:'bid_cost_drawer_review_status',
+                ReviewNote:'bid_cost_drawer_review_note',
+                SourceReference:'bid_cost_drawer_source',
+                Notes:'bid_cost_drawer_notes'
+            };
+
+            function rows(){ return Array.from(body.querySelectorAll('[data-cost-row]')); }
+            function getItem(index){
+                const row = rows()[index]; if(!row) return null;
+                const item = {};
+                row.querySelectorAll('[data-field]').forEach(x => item[x.dataset.field] = x.value || '');
+                return item;
+            }
+            const adaptiveFields=new Set(['SelectionType','SuggestedBrand','SuggestedModel','Specification','ComplianceStatus','PriceSourceName','PriceSourceUrl','PriceCheckedAt','AlternativeProductsJson','SourcesJson','ReviewStatus','ReviewNote']);
+            function hiddenInput(index, field, value){
+                const name=adaptiveFields.has(field)?'':` name="CostItems[${index}].${field}"`;
+                return `<input${name} value="${esc(value)}" data-field="${field}" />`;
+            }
+            function actionMenu(index,item){
+                return `<div class="kt-menu flex justify-center" style="width:56px;min-width:56px;max-width:56px;" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-44" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" data-kt-drawer-toggle="#bid_cost_item_drawer" onclick="bidCostOpenEdit(${index})"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">${editable?'編輯':'檢視'}</span></button></div>
+                            <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" onclick="bidCostOpenBoqDetails(${index})"><span class="kt-menu-icon"><i class="ki-filled ki-tablet-text-down"></i></span><span class="kt-menu-title">標單明細</span></button></div>
+                            ${editable?`<div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" onclick="bidCostOpenAgentSuggest(${index})"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-bookmark"></i></span><span class="kt-menu-title">Agent 建議</span></button></div>
+                            ${((!parseNumber(item?.UnitPrice)) && ((item?.SuggestedBrand||'').trim() || (item?.SuggestedModel||'').trim())) ? `<div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" onclick="bidCostResearch(${index},'PRICE_ONLY')"><span class="kt-menu-icon"><i class="ki-filled ki-dollar"></i></span><span class="kt-menu-title">Agent 重新查價</span></button></div>` : ''}
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-destructive" onclick="bidCostDelete(${index})"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></button></div>`:''}
+                        </div>
+                    </div>
+                </div>`;
+            }
+            function render(){
+                const items = rows().map((_, i) => getItem(i)).filter(Boolean);
+                body.innerHTML = '';
+                if(!items.length){
+                    body.innerHTML='<tr id="bid_cost_empty_row"><td colspan="5" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>';
+                    calculateTotal();
+                    return;
+                }
+                items.forEach((x,i)=>{
+                    const tr=document.createElement('tr');
+                    tr.setAttribute('data-cost-row','');
+                    tr.dataset.index=i;
+                    const suggested=parseNumber(x.SuggestedAmount ?? x.Amount);
+                    const adopted=parseNumber(x.Amount ?? x.SuggestedAmount);
+                    tr.innerHTML=`<td class="sticky left-0 z-10 bg-background text-center text-secondary-foreground gtec-datatable-sticky-start" data-row-number>${i+1}</td>
+                        <td class="font-medium">${formId ? `<button type="button" class="text-start text-primary hover:underline font-medium" onclick="bidCostOpenBoqDetails(${i})">${esc(x.ItemName||'-')}</button>` : `<span>${esc(x.ItemName||'-')}</span>`}</td>
+                        <td class="text-end">${suggested!==null?formatNumber(suggested,0):'-'}</td>
+                        <td class="text-end font-medium">${adopted!==null?formatNumber(adopted,0):'-'}</td>
+                        <td class="sticky right-0 z-[5] bg-background px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[56px] min-w-[56px] max-w-[56px] whitespace-nowrap" style="width:56px;min-width:56px;max-width:56px;">${actionMenu(i,x)}<div class="hidden" data-cost-hidden>${hiddenInput(i,'ItemName',x.ItemName)}${hiddenInput(i,'SuggestedAmount',x.SuggestedAmount)}${hiddenInput(i,'Amount',x.Amount)}${hiddenInput(i,'IsAmountManuallyDecided',x.IsAmountManuallyDecided)}${hiddenInput(i,'Unit',x.Unit)}${hiddenInput(i,'Quantity',x.Quantity)}${hiddenInput(i,'UnitPrice',x.UnitPrice)}${hiddenInput(i,'Category',x.Category)}${hiddenInput(i,'SelectionType',x.SelectionType)}${hiddenInput(i,'SuggestedBrand',x.SuggestedBrand)}${hiddenInput(i,'SuggestedModel',x.SuggestedModel)}${hiddenInput(i,'Specification',x.Specification)}${hiddenInput(i,'ComplianceStatus',x.ComplianceStatus)}${hiddenInput(i,'PriceSourceName',x.PriceSourceName)}${hiddenInput(i,'PriceSourceUrl',x.PriceSourceUrl)}${hiddenInput(i,'PriceCheckedAt',x.PriceCheckedAt)}${hiddenInput(i,'AlternativeProductsJson',x.AlternativeProductsJson)}${hiddenInput(i,'SourcesJson',x.SourcesJson)}${hiddenInput(i,'ReviewStatus',x.ReviewStatus)}${hiddenInput(i,'ReviewNote',x.ReviewNote)}${hiddenInput(i,'SourceReference',x.SourceReference)}${hiddenInput(i,'Notes',x.Notes)}</div></td>`;
+                    body.appendChild(tr);
+                });
+                calculateTotal();
+                if(window.KTMenu?.createInstances) window.KTMenu.createInstances();
+            }
+            function calculateTotal(){
+                let total=0; rows().forEach((_,i)=>{ total += parseNumber(getItem(i)?.Amount) || 0; });
+                totalHidden.value=total.toFixed(2); if(totalDisplay) totalDisplay.textContent=formatNumber(total,0); if(totalInputDisplay) totalInputDisplay.value=formatNumber(total,0);
+            }
+            let researchSources=[];
+            function normalizeResearchSource(x){
+                return {
+                    sourceType:(x?.sourceType||x?.SourceType||'OTHER').toString(),
+                    sourceName:(x?.sourceName||x?.SourceName||'').toString(),
+                    sourceUrl:(x?.sourceUrl||x?.SourceUrl||'').toString(),
+                    unitPrice:x?.unitPrice ?? x?.UnitPrice ?? '',
+                    priceAsOf:(x?.priceAsOf||x?.PriceAsOf||'').toString(),
+                    notes:(x?.notes||x?.Notes||'').toString()
+                };
+            }
+            function parseResearchSources(raw,item){
+                let items=[];
+                try{
+                    const parsed=JSON.parse(raw||'[]');
+                    if(Array.isArray(parsed))items=parsed.map(normalizeResearchSource).slice(0,10);
+                }catch{}
+                if(!items.length && (item?.PriceSourceName || item?.PriceSourceUrl)){
+                    items=[normalizeResearchSource({
+                        sourceType:'OTHER',
+                        sourceName:item.PriceSourceName,
+                        sourceUrl:item.PriceSourceUrl,
+                        unitPrice:item.UnitPrice,
+                        priceAsOf:item.PriceCheckedAt,
+                        notes:'主要價格來源'
+                    })];
+                }
+                return items;
+            }
+            function readResearchSourcesFromDom(){
+                const list=document.getElementById('bid_cost_drawer_source_list');
+                if(!list)return researchSources;
+                researchSources=[...list.querySelectorAll('[data-research-source]')].map(card=>({
+                    sourceType:card.querySelector('[data-source-field="sourceType"]')?.value?.trim() || 'OTHER',
+                    sourceName:card.querySelector('[data-source-field="sourceName"]')?.value?.trim() || '',
+                    sourceUrl:card.querySelector('[data-source-field="sourceUrl"]')?.value?.trim() || '',
+                    unitPrice:card.querySelector('[data-source-field="unitPrice"]')?.value?.trim() || '',
+                    priceAsOf:card.querySelector('[data-source-field="priceAsOf"]')?.value?.trim() || '',
+                    notes:card.querySelector('[data-source-field="notes"]')?.value?.trim() || ''
+                })).filter(x=>x.sourceName || x.sourceUrl || x.unitPrice || x.notes);
+                return researchSources;
+            }
+            function setDrawer(item,index,title){
+                document.getElementById('bid_cost_drawer_index').value=String(index);
+                const originalSpec=document.getElementById('bid_cost_drawer_original_specification');
+                if(originalSpec)originalSpec.value=item?.Specification ?? '';
+                document.getElementById('bid_cost_drawer_title').textContent=title;
+
+                const drawerScroller=document.getElementById('bid_cost_item_drawer_scroller');
+                if(drawerScroller){
+                    drawerScroller.scrollTop=0;
+                    requestAnimationFrame(()=>{ drawerScroller.scrollTop=0; });
+                }
+                Object.entries(fieldIds).forEach(([f,id])=>{
+                    const el=document.getElementById(id); if(!el)return;
+                    if(f==='Notes') el.value=humanNotes(item?.Notes);
+                    else if(f==='ReviewStatus') el.value=item?.ReviewStatus || 'AI_SUGGESTION';
+                    else if(f==='UnitPrice') el.value=formatMoneyInput(item?.[f],2);
+                    else if(f==='SuggestedAmount') el.value=formatMoneyFixed(item?.[f] ?? item?.Amount,2);
+                    else if(f==='Amount') el.value=formatMoneyFixed(item?.[f] ?? item?.SuggestedAmount,2);
+                    else if(f==='IsAmountManuallyDecided') el.value=String(item?.[f] ?? '').toLowerCase()==='true'?'true':'false';
+                    else el.value=item?.[f] ?? '';
+                });
+                const sourceOpen=document.getElementById('bid_cost_drawer_price_source_open');
+                const sourceUrl=safeHttpUrl(item?.PriceSourceUrl);
+                if(sourceOpen){
+                    if(sourceUrl){ sourceOpen.href=sourceUrl; sourceOpen.classList.remove('hidden'); }
+                    else { sourceOpen.href='#'; sourceOpen.classList.add('hidden'); }
+                }
+                renderAlternativeProducts(item?.AlternativeProductsJson);
+                researchSources=parseResearchSources(item?.SourcesJson,item);
+                renderResearchSources();
+            }
+            function researchStatus(message,isError=false){
+                const el=document.getElementById('bid_cost_research_status');
+                if(!el)return;
+                if(!message){el.textContent='';el.classList.add('hidden');return;}
+                el.textContent=message;
+                el.classList.remove('hidden');
+                el.classList.toggle('text-destructive',isError);
+            }
+            function applyResearchResult(index,current,result,mode){
+                const updated={
+                    ...current,
+                    ItemName:result.itemName ?? current.ItemName,
+                    Unit:result.unit ?? current.Unit,
+                    Quantity:result.quantity ?? current.Quantity,
+                    Category:result.category ?? current.Category,
+                    SourceReference:result.sourceReference ?? current.SourceReference,
+                    Notes:result.notes ?? current.Notes,
+                    SelectionType:result.selectionType ?? current.SelectionType,
+                    SuggestedBrand:result.suggestedBrand ?? current.SuggestedBrand,
+                    SuggestedModel:result.suggestedModel ?? current.SuggestedModel,
+                    Specification:result.specification ?? current.Specification,
+                    ComplianceStatus:result.complianceStatus ?? current.ComplianceStatus,
+                    PriceSourceName:result.priceSourceName ?? current.PriceSourceName,
+                    PriceSourceUrl:result.priceSourceUrl ?? current.PriceSourceUrl,
+                    PriceCheckedAt:result.priceCheckedAt ?? current.PriceCheckedAt,
+                    AlternativeProductsJson:result.alternativeProductsJson ?? current.AlternativeProductsJson,
+                    SourcesJson:result.sourcesJson ?? current.SourcesJson,
+                    ReviewStatus:mode==='SELECTION_ONLY'?'CONFIRMED':'AI_SUGGESTION',
+                    ReviewNote:mode==='SELECTION_ONLY'?'已由使用者選取 Agent 候選方案。':''
+                };
+                if(mode==='PRICE_ONLY'){
+                    updated.SuggestedBrand=current.SuggestedBrand;
+                    updated.SuggestedModel=current.SuggestedModel;
+                    updated.Specification=current.Specification;
+                    updated.ComplianceStatus=current.ComplianceStatus;
+                    updated.AlternativeProductsJson=current.AlternativeProductsJson;
+                    updated.SelectionType=current.SelectionType;
+                }
+                if(mode==='SELECTION_ONLY' && (result.unitPrice===null || result.unitPrice===undefined)){
+                    updated.UnitPrice=current.UnitPrice;
+                    updated.SuggestedAmount=current.SuggestedAmount;
+                    updated.Amount=current.Amount;
+                }else if(result.unitPrice!==null && result.unitPrice!==undefined){
+                    // Agent 查價只更新「建議金額」；PM 已人工決定的採用金額不可被 Agent 覆蓋。
+                    updated.UnitPrice=String(result.unitPrice);
+                    const q=parseNumber(updated.Quantity), p=parseNumber(updated.UnitPrice);
+                    const suggested=q!==null && p!==null ? (q*p).toFixed(2) : (result.estimatedAmount ?? current.SuggestedAmount ?? current.Amount ?? '');
+                    updated.SuggestedAmount=suggested;
+                    if(String(current.IsAmountManuallyDecided).toLowerCase()!=='true')
+                        updated.Amount=suggested;
+                }
+
+                updated.Notes=buildAdaptiveNotes(updated,humanNotes(updated.Notes));
+
+                const row=rows()[index];
+                if(!row)return;
+                Object.entries(updated).forEach(([f,v])=>{
+                    const el=row.querySelector(`[data-field="${f}"]`);
+                    if(el)el.value=v ?? '';
+                });
+                render();
+                return updated;
+            }
+
+            async function persistBidCostItem(index,item){
+                if(!formId)throw new Error('目前工程投標成本分析表尚未建立，無法直接更新成本項目。');
+                const token=document.querySelector('#project_workflow_form input[name="__RequestVerificationToken"]')?.value || '';
+                const payload={
+                    projectId:@Model.ProjectId,
+                    formId:formId,
+                    itemIndex:index,
+                    item:{
+                        itemName:item.ItemName||null,
+                        unit:item.Unit||null,
+                        quantity:parseNumber(item.Quantity),
+                        unitPrice:parseNumber(item.UnitPrice),
+                        suggestedAmount:parseNumber(item.SuggestedAmount),
+                        amount:parseNumber(item.Amount),
+                        isAmountManuallyDecided:String(item.IsAmountManuallyDecided).toLowerCase()==='true',
+                        category:item.Category||null,
+                        sourceReference:item.SourceReference||null,
+                        notes:item.Notes||null
+                    }
+                };
+
+                const response=await fetch('@Url.Action("SaveBidCostItem", "ProjectWorkflowForms", new { area = "Project" })',{
+                    method:'POST',
+                    headers:{'Content-Type':'application/json','RequestVerificationToken':token},
+                    body:JSON.stringify(payload)
+                });
+                const data=await response.json().catch(()=>null);
+                if(!response.ok || !data?.ok)
+                    throw new Error(data?.message || '成本項目更新失敗。');
+
+                if(data.estimatedCostAmount!==null && data.estimatedCostAmount!==undefined){
+                    totalHidden.value=String(data.estimatedCostAmount);
+                    if(totalDisplay)totalDisplay.textContent=formatNumber(Number(data.estimatedCostAmount),0);
+                    if(totalInputDisplay)totalInputDisplay.value=formatNumber(Number(data.estimatedCostAmount),0);
+                }
+                return data;
+            }
+
+            let bidCostActiveResearch=null;
+            let bidCostResearchTimer=null;
+            function getBidCostAgentLoadingModal(){
+                const modalEl=document.getElementById('bid_cost_agent_loading_modal');
+                if(!modalEl || !window.KTModal)return null;
+                return window.KTModal.getInstance?.(modalEl) || new KTModal(modalEl);
+            }
+
+            function setBidCostResearchBusy(busy,mode){
+                const title=document.getElementById('bid_cost_agent_loading_title');
+                const message=document.getElementById('bid_cost_agent_loading_message');
+                const elapsed=document.getElementById('bid_cost_agent_elapsed');
+                const modal=getBidCostAgentLoadingModal();
+
+                if(title)title.textContent=mode==='PRICE_ONLY'?'Agent 重新查價執行中':'Agent 建議執行中';
+                if(message)message.textContent=mode==='PRICE_ONLY'
+                    ?'正在確認既有方案並查詢可比市場價格與來源…'
+                    :'正在綜合目前工項、既有規格與來源資料搜尋可驗證候選方案…';
+
+                if(bidCostResearchTimer){clearInterval(bidCostResearchTimer);bidCostResearchTimer=null;}
+
+                if(busy){
+                    if(elapsed)elapsed.textContent='00:00';
+                    const modalEl=document.getElementById('bid_cost_agent_loading_modal');
+                    showBidCostModalAtTop(modalEl,modal);
+
+                    const started=Date.now();
+                    const tick=()=>{
+                        const sec=Math.floor((Date.now()-started)/1000);
+                        const mm=String(Math.floor(sec/60)).padStart(2,'0');
+                        const ss=String(sec%60).padStart(2,'0');
+                        if(elapsed)elapsed.textContent=`${mm}:${ss}`;
+                    };
+                    tick();
+                    bidCostResearchTimer=setInterval(tick,1000);
+                }else{
+                    modal?.hide();
+                }
+            }
+
+            document.getElementById('bid_cost_agent_cancel')?.addEventListener('click',()=>{
+                if(bidCostActiveResearch)bidCostActiveResearch.abort();
+            });
+
+            let bidCostSuggestIndex=-1;
+
+            function getBidCostAgentSuggestModal(){
+                const modalEl=document.getElementById('bid_cost_agent_suggest_modal');
+                if(!modalEl || !window.KTModal)return null;
+                return window.KTModal.getInstance?.(modalEl) || new KTModal(modalEl);
+            }
+
+            function openBidCostItemDrawer(){
+                const drawer=document.getElementById('bid_cost_item_drawer');
+                if(!drawer)return;
+                const instance=window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+                if(instance?.show)instance.show();
+            }
+
+            window.bidCostOpenAgentSuggest=function(index){
+                if(!editable)return;
+                if(bidCostActiveResearch){
+                    showBidCostAgentFailureModal(
+                        'Agent 執行中',
+                        '目前已有 Agent 研究正在執行。',
+                        '請等待目前執行完成或先取消。');
+                    return;
+                }
+
+                const item=getItem(index);
+                if(!item)return;
+
+                bidCostSuggestIndex=index;
+                const itemName=document.getElementById('bid_cost_agent_suggest_item_name');
+                const existingWrap=document.getElementById('bid_cost_agent_suggest_existing_spec_wrap');
+                const existing=document.getElementById('bid_cost_agent_suggest_existing_spec');
+                const input=document.getElementById('bid_cost_agent_suggest_input');
+
+                if(itemName)itemName.textContent=item.ItemName || '-';
+                const existingSpec=(item.Specification||'').trim();
+                if(existing)existing.textContent=existingSpec;
+                if(existingWrap)existingWrap.classList.toggle('hidden',!existingSpec);
+                if(input)input.value='';
+
+                const suggestModal=getBidCostAgentSuggestModal();
+                const suggestModalEl=document.getElementById('bid_cost_agent_suggest_modal');
+                showBidCostModalAtTop(suggestModalEl,suggestModal);
+                requestAnimationFrame(()=>input?.focus());
+            };
+
+            document.querySelectorAll('#bid_cost_agent_suggest_examples [data-agent-spec-example]').forEach(btn=>{
+                btn.addEventListener('click',()=>{
+                    const textarea=document.getElementById('bid_cost_agent_suggest_input');
+                    if(!textarea)return;
+                    textarea.value=btn.dataset.agentSpecExample || '';
+                    textarea.focus();
+                });
+            });
+
+            document.getElementById('bid_cost_agent_suggest_execute')?.addEventListener('click',()=>{
+                const index=bidCostSuggestIndex;
+                const current=getItem(index);
+                if(index<0 || !current)return;
+
+                const input=document.getElementById('bid_cost_agent_suggest_input');
+                const supplemental=(input?.value||'').trim();
+                const existing=(current.Specification||'').trim();
+
+                const override={
+                    ...current,
+                    OriginalSpecification:existing,
+                    Specification:existing,
+                    UserSupplementalInstruction:supplemental
+                };
+
+                getBidCostAgentSuggestModal()?.hide();
+                window.bidCostResearch(index,'SELECTION_ONLY',override);
+            });
+
+            function readBidCostDrawerItem(){
+                const item={};
+                Object.entries(fieldIds).forEach(([field,id])=>{
+                    const el=document.getElementById(id);
+                    item[field]=el?.value?.trim() ?? '';
+                });
+                item.SourcesJson=JSON.stringify(readResearchSourcesFromDom());
+                item.OriginalSpecification=document.getElementById('bid_cost_drawer_original_specification')?.value?.trim() ?? '';
+                item.Notes=buildAdaptiveNotes(item,item.Notes);
+                return item;
+            }
+
+            window.bidCostResearch=async function(index,mode,overrideItem=null){
+                if(!editable)return;
+                if(bidCostActiveResearch){
+                    researchStatus('已有 Agent 研究正在執行，請等待完成或先取消目前執行。',true);
+                    return;
+                }
+
+                const current=overrideItem || getItem(index);
+                if(!current)return;
+                if(!current.OriginalSpecification)
+                    current.OriginalSpecification=current.Specification || '';
+
+                researchStatus('');
+
+
+                const token=document.querySelector('#project_workflow_form input[name="__RequestVerificationToken"]')?.value || '';
+                const payload={
+                    projectId:@Model.ProjectId,
+                    researchMode:mode,
+                    itemName:current.ItemName,
+                    unit:current.Unit,
+                    quantity:parseNumber(current.Quantity),
+                    unitPrice:parseNumber(current.UnitPrice),
+                    category:current.Category,
+                    sourceReference:current.SourceReference,
+                    notes:humanNotes(current.Notes),
+                    selectionType:current.SelectionType,
+                    suggestedBrand:current.SuggestedBrand,
+                    suggestedModel:current.SuggestedModel,
+                    specification:current.Specification,
+                    originalSpecification:current.OriginalSpecification || '',
+                    userSupplementalInstruction:current.UserSupplementalInstruction || '',
+                    complianceStatus:current.ComplianceStatus,
+                    priceSourceName:current.PriceSourceName,
+                    priceSourceUrl:current.PriceSourceUrl,
+                    priceCheckedAt:current.PriceCheckedAt,
+                    alternativeProductsJson:current.AlternativeProductsJson,
+                    sourcesJson:current.SourcesJson,
+                    existingSelections:rows().map((_,rowIndex)=>({index:rowIndex,item:getItem(rowIndex)}))
+                        .filter(x=>x.index!==index && x.item && ((x.item.SuggestedBrand||'').trim() || (x.item.SuggestedModel||'').trim()))
+                        .map(x=>({
+                            itemName:x.item.ItemName||'',
+                            brand:x.item.SuggestedBrand||'',
+                            model:x.item.SuggestedModel||'',
+                            specification:x.item.Specification||'',
+                            complianceStatus:x.item.ComplianceStatus||'',
+                            unitPrice:parseNumber(x.item.UnitPrice)
+                        }))
+                };
+
+                const controller=new AbortController();
+                bidCostActiveResearch=controller;
+                setBidCostResearchBusy(true,mode);
+
+                try{
+                    const response=await fetch('@Url.Action("ResearchCostItem", "BidAgent", new { area = "Project" })',{
+                        method:'POST',
+                        headers:{'Content-Type':'application/json','RequestVerificationToken':token},
+                        body:JSON.stringify(payload),
+                        signal:controller.signal
+                    });
+                    const data=await response.json();
+                    if(!response.ok || !data?.ok || !data?.item)
+                        throw new Error(data?.message || 'Agent 單項研究失敗。');
+
+                    const status=(data.researchRun?.resultStatus||'').toUpperCase();
+                    const failureReason=data.researchRun?.failureReason || '';
+
+                    if(!status.startsWith('COMPLETED')){
+                        researchStatus('');
+                        const title=status==='NEED_SPECIFICATION'
+                            ?'規格資料不足，請補充研究條件'
+                            :status==='NO_EVIDENCE'
+                                ?'未取得可用研究結果'
+                                :'Agent 執行失敗';
+                        const hint=status==='NEED_SPECIFICATION'
+                            ?'請將上列建議規格補入「編輯」的規格欄位或「Agent 建議」補充條件後再執行。補充越完整，選型與查價越可靠。'
+                            :'本次失敗結果不會保留；確認條件後可重新執行單項 Agent。';
+                        showBidCostAgentFailureModal(
+                            title,
+                            failureReason || 'Agent 未取得可用結果。',
+                            hint,
+                            data.researchRun?.rawOutputPreview || '',
+                            data.researchRun?.diagnosticDetails || '',
+                            status==='NEED_SPECIFICATION'?'warning':'error');
+                        return;
+                    }
+
+                    if(mode==='SELECTION_ONLY'){
+                        researchStatus('');
+                        showAgentSelectionCandidates(index,current,data.item,data.researchRun);
+                    }else{
+                        const updated=applyResearchResult(index,current,data.item,mode);
+                        if(updated)await persistBidCostItem(index,updated);
+                        const metrics=formatAgentRunMetrics(data.researchRun);
+                        const hasPrice=parseNumber(updated?.UnitPrice)!==null;
+                        if(hasPrice){
+                            researchStatus(`${metrics ? metrics+'；' : ''}Agent 重新查價完成，已更新資料庫與 DataTable。`);
+                        }else{
+                            researchStatus('');
+                            const brand=(updated?.SuggestedBrand || current?.SuggestedBrand || '').trim();
+                            const model=(updated?.SuggestedModel || current?.SuggestedModel || '').trim();
+                            const selectedName=[brand,model].filter(Boolean).join(' ');
+                            const reason=(data.item?.reviewNote || data.item?.ReviewNote || data.researchRun?.failureReason || '').trim();
+                            showBidCostAgentFailureModal(
+                                '查價完成，但未取得可用價格',
+                                `${selectedName ? `已確認型號：${selectedName}。` : ''}本次已完成重新查價，但目前沒有足夠可靠的市場依據可寫入參考單價。`,
+                                '既有品牌／型號已保留。你可以再次執行「Agent 重新查價」放寬搜尋，或開啟「編輯」手動輸入參考單價。',
+                                data.researchRun?.rawOutputPreview || '',
+                                data.researchRun?.diagnosticDetails || reason,
+                                'result');
+                        }
+                    }
+                }catch(error){
+                    if(error?.name==='AbortError'){
+                        researchStatus('已取消本次 Agent 研究。');
+                    }else{
+                        researchStatus('');
+                        showBidCostAgentFailureModal(
+                            'Agent 執行失敗',
+                            error?.message || 'Agent 單項研究失敗。',
+                            '本次失敗結果不會保留。');
+                    }
+                }finally{
+                    bidCostActiveResearch=null;
+                    setBidCostResearchBusy(false,mode);
+                }
+            };
+
+            window.bidCostOpenCreate=function(){ if(!editable)return; setDrawer({},-1,'新增成本項目'); };
+            window.bidCostOpenEdit=function(index){ const item=getItem(index); if(!item)return; setDrawer(item,index,editable?'編輯成本項目':'成本項目明細'); };
+            document.addEventListener('click',async event=>{
+                const button=event.target.closest('[data-agent-copy-target]');
+                if(!button)return;
+                const target=document.getElementById(button.dataset.agentCopyTarget);
+                if(!target)return;
+                try{
+                    await navigator.clipboard.writeText(target.textContent || '');
+                    const original=button.innerHTML;
+                    button.textContent='已複製';
+                    setTimeout(()=>button.innerHTML=original,1200);
+                }catch{}
+            });
+
+            window.bidCostDelete=function(index){ if(!editable)return; const list=rows(); if(!list[index])return; list[index].remove(); render(); };
+            window.bidCostSaveDrawer=async function(){
+                if(!editable)return;
+                const index=Number(document.getElementById('bid_cost_drawer_index').value||-1);
+                const item={}; Object.entries(fieldIds).forEach(([f,id])=> item[f]=document.getElementById(id)?.value?.trim() ?? '');
+                item.SourcesJson=JSON.stringify(readResearchSourcesFromDom());
+                if(researchSources.length){
+                    const first=researchSources[0];
+                    if(!item.PriceSourceName)item.PriceSourceName=first.sourceName||'';
+                    if(!item.PriceSourceUrl)item.PriceSourceUrl=first.sourceUrl||'';
+                    if(!item.PriceCheckedAt)item.PriceCheckedAt=first.priceAsOf||'';
+                }
+                item.Notes=buildAdaptiveNotes(item,item.Notes);
+                if(!item.ItemName){ document.getElementById('bid_cost_drawer_item_name')?.focus(); return; }
+                const suggested=parseNumber(item.SuggestedAmount);
+                const adopted=parseNumber(item.Amount);
+                const manuallyDecided=String(item.IsAmountManuallyDecided).toLowerCase()==='true' && adopted!==null;
+                item.SuggestedAmount=(suggested ?? 0).toFixed(2);
+                item.IsAmountManuallyDecided=manuallyDecided?'true':'false';
+                item.Amount=(manuallyDecided?adopted:suggested);
+                item.Amount=item.Amount!==null && item.Amount!==undefined ? Number(item.Amount).toFixed(2) : '';
+
+                const before=index>=0 ? getItem(index) : null;
+                const saveIndex=index>=0 ? index : rows().length;
+                const confirmButton=document.querySelector('#bid_cost_item_drawer .kt-modal-footer .kt-btn-primary, #bid_cost_item_drawer .kt-drawer-footer .kt-btn-primary, #bid_cost_item_drawer button[onclick="bidCostSaveDrawer()"]');
+                const originalButtonHtml=confirmButton?.innerHTML;
+                if(confirmButton){
+                    confirmButton.disabled=true;
+                    confirmButton.innerHTML='<span class="size-4 rounded-full border-2 border-current/30 border-t-current animate-spin"></span>儲存中';
+                }
+
+                try{
+                    // 397：人工編輯與 Agent 更新共用同一個單筆儲存 API；DB 成功後才更新 DataTable / 關閉 Drawer。
+                    const persisted=await persistBidCostItem(saveIndex,item);
+                    if(persisted?.item){
+                        item.SuggestedAmount=Number(persisted.item.suggestedAmount ?? 0).toFixed(2);
+                        item.Amount=persisted.item.amount !== null && persisted.item.amount !== undefined
+                            ? Number(persisted.item.amount).toFixed(2)
+                            : '';
+                        item.IsAmountManuallyDecided=persisted.item.isAmountManuallyDecided ? 'true' : 'false';
+                    }
+
+                    if(index>=0 && rows()[index]){
+                        const row=rows()[index];
+                        Object.entries(item).forEach(([f,v])=>{ const el=row.querySelector(`[data-field="${f}"]`); if(el)el.value=v; });
+                    } else {
+                        const tr=document.createElement('tr');
+                        tr.setAttribute('data-cost-row','');
+                        tr.innerHTML='<td></td><td></td><td></td><td></td><td><div class="hidden" data-cost-hidden>'+Object.entries(item).map(([f,v])=>hiddenInput(saveIndex,f,v)).join('')+'</div></td>';
+                        body.appendChild(tr);
+                    }
+                    render();
+                    document.querySelector('#bid_cost_item_drawer [data-kt-drawer-dismiss="true"]')?.click();
+                }catch(error){
+                    if(before && index>=0 && rows()[index]){
+                        const row=rows()[index];
+                        Object.entries(before).forEach(([f,v])=>{ const el=row.querySelector(`[data-field="${f}"]`); if(el)el.value=v ?? ''; });
+                        render();
+                    }
+                    researchStatus(error?.message || '成本項目儲存失敗。',true);
+                    alert(error?.message || '成本項目儲存失敗。');
+                }finally{
+                    if(confirmButton){
+                        confirmButton.disabled=false;
+                        if(originalButtonHtml!==undefined)confirmButton.innerHTML=originalButtonHtml;
+                    }
+                }
+            };
+            ['bid_cost_drawer_item_name','bid_cost_drawer_category','bid_cost_drawer_selection_type','bid_cost_drawer_suggested_brand','bid_cost_drawer_suggested_model','bid_cost_drawer_specification','bid_cost_drawer_compliance_status','bid_cost_drawer_price_source_name','bid_cost_drawer_price_source_url','bid_cost_drawer_price_checked_at','bid_cost_drawer_source','bid_cost_drawer_review_note'].forEach(id=>{
+                document.getElementById(id)?.addEventListener('input',()=>{
+                    if(!editable)return;
+                    const status=document.getElementById('bid_cost_drawer_review_status');
+                    if(status && !['REJECTED','FORMAL_QUOTE_REQUIRED'].includes(status.value))status.value='MODIFIED';
+                });
+            });
+            const adoptedAmountInput=document.getElementById('bid_cost_drawer_amount');
+            const manualDecisionInput=document.getElementById('bid_cost_drawer_amount_manual');
+            adoptedAmountInput?.addEventListener('input',()=>{
+                if(!editable)return;
+                const raw=(adoptedAmountInput.value||'').trim();
+                if(manualDecisionInput)manualDecisionInput.value=raw?'true':'false';
+                const status=document.getElementById('bid_cost_drawer_review_status');
+                if(status && !['REJECTED','FORMAL_QUOTE_REQUIRED'].includes(status.value))status.value='MODIFIED';
+            });
+            adoptedAmountInput?.addEventListener('focus',()=>{
+                const n=parseNumber(adoptedAmountInput.value);
+                if(n!==null)adoptedAmountInput.value=String(n);
+            });
+            adoptedAmountInput?.addEventListener('blur',()=>{
+                if((adoptedAmountInput.value||'').trim())adoptedAmountInput.value=formatMoneyFixed(adoptedAmountInput.value,2);
+            });
+            calculateTotal();
+        })();
+    </script>
+}
+
+@if (printMode)
+{
+    <script>
+        window.addEventListener('load', function () { window.print(); });
+    </script>
+}

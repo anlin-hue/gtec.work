@@ -1,0 +1,46 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@model PhotoGalleryView
+@{
+    var canManage = Model.ChangeUrl != null;
+    var wholeCardSort = canManage && (Model.Id is ("sku-edit-gallery" or "product-edit-gallery") || Model.Id.StartsWith("pwa-", StringComparison.Ordinal));
+}
+<div class="gtec-gallery-grid" data-gallery-list data-photo-list="@(Model.Id == "sku-edit-gallery" ? "true" : null)"
+     data-photo-sort-url="@(Model.Id == "sku-edit-gallery" ? Model.ChangeUrl : null)">
+    @foreach (var photo in Model.Photos)
+    {
+        var video = photo.ContentType?.StartsWith("video/", StringComparison.Ordinal) == true;
+        var productMedia = Model.Id is "product-edit-gallery" or "pwa-product-gallery" or "pwa-manage-product-gallery";
+        <div class="gtec-gallery-tile" data-gallery-tile data-gallery-card-sort="@(wholeCardSort ? "true" : null)"
+             data-gallery-sort-target="@(productMedia ? Url.Action("MoveMedia", "Products", new { area = "Product", mediaId = photo.Id }) : null)" data-photo-id="@photo.Id" draggable="@(canManage ? "true" : "false")">
+            <button type="button" class="gtec-gallery-preview" data-gallery-preview="@photo.Url" data-product-photo-index="@(Model.Id == "pwa-product-gallery" ? photo.Id : null)" aria-pressed="@(Model.Id == "pwa-product-gallery" ? (Model.Photos[0].Id == photo.Id).ToString().ToLowerInvariant() : null)" data-gallery-content-type="@photo.ContentType" aria-label="@photo.Label" aria-keyshortcuts="@(wholeCardSort ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : null)">
+                @if (video)
+                {
+                    <video src="@photo.Url" preload="metadata" muted tabindex="-1" aria-hidden="true"></video>
+                }
+                else
+                {
+                    <img src="@photo.Url" alt="" loading="lazy" draggable="false" />
+                }
+            </button>
+            @if (photo.Primary)
+            {
+                <span class="gtec-gallery-primary" aria-label="主圖" title="主圖"><i class="ki-filled ki-star" aria-hidden="true"></i></span>
+            }
+            @if (canManage)
+            {
+                <div class="gtec-gallery-overlay">
+                    @if (!wholeCardSort)
+                    {
+                        <button type="button" class="kt-btn kt-btn-icon kt-btn-outline kt-btn-sm" data-photo-sort-handle aria-label="拖曳排序，或使用方向鍵" title="拖曳排序，或使用方向鍵"><i class="ki-filled ki-dots-vertical" aria-hidden="true"></i></button>
+                    }
+                    <button type="button" class="kt-btn kt-btn-icon kt-btn-outline kt-btn-sm" data-gallery-action="primary" data-gallery-url="@(productMedia ? Url.Action("SetPrimaryMedia", "Products", new { area = "Product", mediaId = photo.Id }) : null)" disabled="@photo.Primary" aria-label="@(wholeCardSort ? "我的最愛" : "設為主圖")" title="@(wholeCardSort ? "我的最愛" : "設為主圖")"><i class="@(wholeCardSort && photo.Primary ? "ki-filled" : "ki-outline") ki-star" aria-hidden="true"></i></button>
+                    <button type="button" class="kt-btn kt-btn-icon kt-btn-outline kt-btn-sm text-destructive" data-gallery-action="delete" data-gallery-url="@(productMedia ? Url.Action("DeleteMedia", "Products", new { area = "Product", mediaId = photo.Id }) : null)" aria-label="刪除照片" title="刪除照片"><i class="ki-filled ki-trash" aria-hidden="true"></i></button>
+                </div>
+            }
+        </div>
+    }
+</div>
+@if (Model.Photos.Count == 0 && Model.Id != "pwa-product-gallery")
+{
+    <p class="text-sm text-secondary-foreground">尚無照片</p>
+}

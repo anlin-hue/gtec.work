@@ -1,0 +1,187 @@
+﻿@page
+@model LoginModel
+@{
+    Layout = null;
+    ViewData["Title"] = "Sign in";
+}
+<!DOCTYPE html>
+<html class="min-h-full" data-kt-theme="true" data-kt-theme-mode="light" dir="ltr" lang="en">
+<head>
+    <base href="@Url.Content("~/")" />
+    <title>Sign in - GTec Procurix Web</title>
+    <meta charset="utf-8" />
+    <meta content="follow, index" name="robots" />
+    <meta content="width=device-width, initial-scale=1, shrink-to-fit=no" name="viewport" />
+    <meta content="GTec Hub 管理系統登入" name="description" />
+    <meta content="website" property="og:type" />
+    <meta content="GTec" property="og:site_name" />
+    <meta content="Sign in - GTec Procurix Web" property="og:title" />
+    <meta content="GTec Hub 管理系統登入" property="og:description" />
+    <link href="/images/apple-touch-icon.png" rel="apple-touch-icon" sizes="180x180" />
+    <link href="/images/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png" />
+    <link href="/images/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png" />
+    <link href="/images/favicon.ico" rel="shortcut icon" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="/assets/vendors/apexcharts/apexcharts.css" rel="stylesheet" />
+    <link href="/assets/vendors/keenicons/styles.bundle.css" rel="stylesheet" />
+    <link href="/assets/css/styles.css" rel="stylesheet" />
+</head>
+<body class="antialiased min-h-screen text-base text-foreground bg-background">
+    <script>
+            const defaultThemeMode = 'light';
+            let themeMode;
+
+            if (document.documentElement) {
+                if (localStorage.getItem('kt-theme')) {
+                    themeMode = localStorage.getItem('kt-theme');
+                } else if (document.documentElement.hasAttribute('data-kt-theme-mode')) {
+                    themeMode = document.documentElement.getAttribute('data-kt-theme-mode');
+                } else {
+                    themeMode = defaultThemeMode;
+                }
+
+                if (themeMode === 'system') {
+                    themeMode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                }
+
+                document.documentElement.classList.add(themeMode);
+            }
+    </script>
+
+    <style>
+            .page-bg {
+                background-image: url('/assets/media/images/2600x1200/bg-10.png');
+            }
+
+            .dark .page-bg {
+                background-image: url('/assets/media/images/2600x1200/bg-10-dark.png');
+            }
+
+            .login-page-shell {
+                min-height: 100vh;
+                display: flex;
+                align-items: flex-start;
+                justify-content: center;
+                overflow-y: auto;
+                padding: 2.5rem 1rem;
+            }
+
+            @@media (min-height: 760px) {
+                .login-page-shell {
+                    align-items: center;
+                }
+            }
+    </style>
+
+    <div class="login-page-shell bg-center bg-no-repeat bg-cover page-bg">
+        <div class="kt-card max-w-[370px] w-full">
+            <div class="kt-card-content flex flex-col gap-5 p-8 sm:p-10">
+                <div class="text-center mb-2.5">
+                    <h3 class="text-lg font-medium text-mono leading-none mb-2.5">
+                        Sign in
+                    </h3>
+                    <div class="flex items-center justify-center font-medium">
+                        <span class="text-sm text-secondary-foreground">
+                            GTec Hub 管理系統
+                        </span>
+                    </div>
+                </div>
+
+
+                @if ((Model.ExternalLogins?.Count ?? 0) == 0)
+                {
+                    <div class="text-sm text-destructive text-center">
+                        Google Workspace sign in is not configured. Please check the Google authentication settings.
+                    </div>
+                }
+                else
+                {
+                    <form id="external-account" asp-page="./ExternalLogin" asp-route-returnUrl="@Model.ReturnUrl" method="post">
+                        <div class="grid grid-cols-1 gap-2.5">
+                            @foreach (var provider in Model.ExternalLogins!)
+                            {
+                                if (string.Equals(provider.Name, "Google", StringComparison.OrdinalIgnoreCase) || string.Equals(provider.DisplayName, "Google", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <button type="submit"
+                                            class="kt-btn kt-btn-mono justify-center w-full text-white"
+                                            name="provider"
+                                            value="@provider.Name"
+                                            title="Use @provider.DisplayName account to sign in">
+                                        <img alt="" class="size-3.5 shrink-0" src="/assets/media/brand-logos/google.svg" />
+                                        使用公司 Google 帳號登入
+                                    </button>
+
+
+
+                                }
+                            }
+                        </div>
+                    </form>
+                }
+
+                <div class="flex items-center gap-2">
+                    <span class="border-t border-border w-full"></span>
+                    <span class="text-xs text-muted-foreground font-medium uppercase">Or</span>
+                    <span class="border-t border-border w-full"></span>
+                </div>
+
+                <form id="account" method="post" class="flex flex-col gap-5">
+                    <div class="flex flex-col gap-1">
+                        <label asp-for="Input.Email" class="kt-form-label font-normal">
+                            Email
+                        </label>
+                        <input asp-for="Input.Email" class="kt-input" autocomplete="username" aria-required="true" placeholder="email@email.com" />
+                        <span asp-validation-for="Input.Email" class="text-sm text-destructive"></span>
+                    </div>
+
+                    <div class="flex flex-col gap-1">
+                        <div class="flex items-center justify-between gap-1">
+                            <label asp-for="Input.Password" class="kt-form-label font-normal">
+                                Password
+                            </label>
+                            <span id="forgot-password" class="text-sm kt-link shrink-0 opacity-50 cursor-not-allowed text-gray-300" aria-disabled="true" style="cursor:default">
+                                Forgot Password?
+                            </span>
+                        </div>
+                        <div class="kt-input" data-kt-toggle-password="true">
+                            <input asp-for="Input.Password" autocomplete="current-password" aria-required="true" placeholder="Enter Password" />
+                            <button class="kt-btn kt-btn-sm kt-btn-ghost kt-btn-icon bg-transparent! -me-1.5" data-kt-toggle-password-trigger="true" type="button">
+                                <span class="kt-toggle-password-active:hidden">
+                                    <i class="ki-filled ki-eye text-muted-foreground"></i>
+                                </span>
+                                <span class="hidden kt-toggle-password-active:block">
+                                    <i class="ki-filled ki-eye-slash text-muted-foreground"></i>
+                                </span>
+                            </button>
+                        </div>
+                        <span asp-validation-for="Input.Password" class="text-sm text-destructive"></span>
+                    </div>
+
+                    <label asp-for="Input.RememberMe" class="kt-label">
+                        <input asp-for="Input.RememberMe" class="kt-checkbox kt-checkbox-sm" />
+                        <span class="kt-checkbox-label">
+                            Remember me
+                        </span>
+                    </label>
+
+                    <button id="login-submit" type="submit" class="kt-btn kt-btn-outline flex justify-center grow">
+                        Sign In
+                    </button>
+                </form>
+
+                <div class="flex items-center justify-center font-medium gap-1.5">
+                    <span class="text-sm  text-gray-300">Need an account?</span>
+                    <span class="text-sm kt-link opacity-50 cursor-not-allowed text-gray-300" aria-disabled="true" style="cursor:default">
+                        Sign up
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="/assets/js/core.bundle.js"></script>
+    <script src="/assets/vendors/ktui/ktui.min.js"></script>
+    <script src="/assets/vendors/apexcharts/apexcharts.min.js"></script>
+    <partial name="_ValidationScriptsPartial" />
+</body>
+</html>

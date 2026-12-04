@@ -1,0 +1,283 @@
+﻿@model AssetInventoryCreateDto
+@{
+    ViewData["Title"] = "新增資產盤點";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var companyOptions = ViewBag.CompanyOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var itAssetCategoryOptions = ViewBag.ItAssetCategoryOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var generalAssetCategoryGroupOptions = ViewBag.GeneralAssetCategoryGroupOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var generalAssetCategoryItems = ViewBag.GeneralAssetCategoryItems as IEnumerable<AssetLookupOptionDto> ?? Enumerable.Empty<AssetLookupOptionDto>();
+    string SelectedText(IEnumerable<SelectListItem> items, int? value)
+        => items.FirstOrDefault(x => x.Value == value?.ToString())?.Text ?? string.Empty;
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    string Invalid(string field) => ViewData.ModelState.TryGetValue(field, out var state) && state.Errors.Count > 0 ? "true" : "false";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">新增資產盤點</h1>
+            <div class="text-sm font-normal text-secondary-foreground">先選擇盤點資產類型；建立後系統會立即產生該類型的資產帳面快照。</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                    <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">新增盤點作業</span></span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+            <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" asp-route-key="general_asset_02" title="返回盤點清單" aria-label="返回盤點清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    <form asp-action="Create" method="post" class="space-y-6">
+        @Html.AntiForgeryToken()
+        @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+        <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+            <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+                <div class="sticky top-[calc(var(--header-height,80px)+1.5rem)] w-[230px]">
+                    <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">資產盤點</div>
+                    <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                        <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-basic"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>基本資料</a>
+                        <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-scope"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>盤點範圍</a>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grow w-full min-w-0 max-w-full pe-2">
+                <div class="flex flex-col gap-5 lg:gap-7.5">
+                    <section id="asset-inventory-basic" class="kt-card scroll-mt-28">
+                        <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">基本資料</h3><div class="kt-card-description">設定盤點名稱、公司與基準日。</div></div></div>
+                        <div class="kt-card-content p-7">
+                            <div class="kt-form grid grid-cols-1 gap-5">
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="InventoryName" class="kt-form-label"></label>
+                                    <input asp-for="InventoryName" class="kt-input w-full" placeholder="例如：2026 年度資產盤點" aria-invalid="@Invalid(nameof(Model.InventoryName))" />
+                                    <span asp-validation-for="InventoryName" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="AssetDomainCode" class="kt-form-label"></label>
+                                    <select asp-for="AssetDomainCode" class="kt-select w-full" data-kt-select="true">
+                                        <option value="@AssetDomainCodes.It">電腦資產</option>
+                                        <option value="@AssetDomainCodes.General">總務資產</option>
+                                    </select>
+                                    <span asp-validation-for="AssetDomainCode" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="CompanyId" class="kt-form-label"></label>
+                                    <input asp-for="CompanyId" type="hidden" id="CompanyId" aria-invalid="@Invalid(nameof(Model.CompanyId))" />
+                                    <div class="kt-input" aria-invalid="@Invalid(nameof(Model.CompanyId))">
+                                        <i class="ki-filled ki-office-bag"></i>
+                                        <input type="text" id="CompanyId_PickerText" class="grow cursor-pointer" value="@SelectedText(companyOptions, Model.CompanyId)" placeholder="請選擇所屬公司" readonly data-asset-picker-open="true" data-picker-type="Company" data-picker-title="選取所屬公司" data-picker-field-id="CompanyId" data-picker-field-name="CompanyId_PickerText" data-picker-url="@Url.Action("CompanyLookup", "Assets", new { area = "GeneralAssets" })" />
+                                        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="CompanyId" data-picker-field-name="CompanyId_PickerText" aria-label="清除公司"><i class="ki-filled ki-cross"></i></button>
+                                    </div>
+                                    <span asp-validation-for="CompanyId" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="InventoryDate" class="kt-form-label"></label>
+                                    <div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="InventoryDate" type="text" value="@DateValue(Model.InventoryDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="請選擇盤點基準日" readonly /></div>
+                                    <span asp-validation-for="InventoryDate" class="kt-form-message"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section id="asset-inventory-scope" class="kt-card scroll-mt-28">
+                        <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">盤點範圍</h3><div class="kt-card-description">依所選資產類型，支援全部資產、指定所在地點、指定資產群組或指定資產類別；建立後範圍即固定。</div></div></div>
+                        <div class="kt-card-content p-7">
+                            <div class="kt-form grid grid-cols-1 gap-5">
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="ScopeType" class="kt-form-label"></label>
+                                    <select asp-for="ScopeType" class="kt-select w-full" data-kt-select="true" data-inventory-scope="true">
+                                        <option value="@AssetInventoryScopeCodes.All">全部該類型資產</option>
+                                        <option value="@AssetInventoryScopeCodes.Location">指定所在地點</option>
+                                        <option value="@AssetInventoryScopeCodes.Group" data-inventory-group-scope-option="true">指定資產群組（總務資產）</option>
+                                        <option value="@AssetInventoryScopeCodes.Category">指定資產類別</option>
+                                    </select>
+                                    <span asp-validation-for="ScopeType" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5 hidden" data-inventory-location-field>
+                                    <label asp-for="AssetLocationId" class="kt-form-label"></label>
+                                    <select asp-for="AssetLocationId" asp-items="ViewBag.AssetLocationOptions" class="kt-select w-full" data-kt-select="true"></select>
+                                    <span asp-validation-for="AssetLocationId" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5 hidden" data-inventory-group-field>
+                                    <label asp-for="AssetCategoryGroupId" class="kt-form-label"></label>
+                                    <select asp-for="AssetCategoryGroupId" class="kt-select w-full" data-inventory-general-group="true">
+                                        @foreach (var option in generalAssetCategoryGroupOptions)
+                                        {
+                                            <option value="@option.Value">@option.Text</option>
+                                        }
+                                    </select>
+                                    <span asp-validation-for="AssetCategoryGroupId" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5 hidden" data-inventory-category-field>
+                                    <label asp-for="AssetCategoryId" class="kt-form-label"></label>
+                                    <input asp-for="AssetCategoryId" type="hidden" id="AssetCategoryId" />
+                                    <div data-inventory-it-category>
+                                        <select id="InventoryItCategoryId" class="kt-select w-full" data-kt-select="true">
+                                            @foreach (var option in itAssetCategoryOptions)
+                                            {
+                                                if (option.Value == Model.AssetCategoryId?.ToString())
+                                                {
+                                                    <option value="@option.Value" selected>@option.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@option.Value">@option.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="hidden" data-inventory-general-category>
+                                        <select id="InventoryGeneralCategoryId" class="kt-select w-full" data-inventory-general-category-select="true">
+                                            <option value="">請選擇總務資產類別</option>
+                                            @foreach (var category in generalAssetCategoryItems)
+                                            {
+                                                if (category.Id == Model.AssetCategoryId)
+                                                {
+                                                    <option value="@category.Id" data-group-id="@category.ParentId" selected>@category.Name</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@category.Id" data-group-id="@category.ParentId">@category.Name</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+                                    <span asp-validation-for="AssetCategoryId" class="kt-form-message"></span>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="Remarks" class="kt-form-label"></label>
+                                    <textarea asp-for="Remarks" class="kt-textarea w-full min-h-[110px]" placeholder="可填寫盤點說明或注意事項"></textarea>
+                                    <span asp-validation-for="Remarks" class="kt-form-message"></span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="flex justify-end gap-3" data-gtec-page-form-actions="true">
+                        <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>建立盤點快照</button>
+                        <a asp-action="Index" asp-route-key="general_asset_02" class="kt-btn kt-btn-outline">取消</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />
+
+<script>
+    (function () {
+        const scope = document.querySelector('[data-inventory-scope="true"]');
+        const domain = document.getElementById('AssetDomainCode');
+        const locationField = document.querySelector('[data-inventory-location-field]');
+        const groupField = document.querySelector('[data-inventory-group-field]');
+        const categoryField = document.querySelector('[data-inventory-category-field]');
+        const groupSelect = document.querySelector('[data-inventory-general-group="true"]');
+        const categoryValue = document.getElementById('AssetCategoryId');
+        const itCategoryWrap = document.querySelector('[data-inventory-it-category]');
+        const generalCategoryWrap = document.querySelector('[data-inventory-general-category]');
+        const itCategory = document.getElementById('InventoryItCategoryId');
+        const generalCategory = document.querySelector('[data-inventory-general-category-select="true"]');
+
+        function isGeneralDomain() {
+            return (domain?.value || '').toUpperCase() === '@AssetDomainCodes.General';
+        }
+
+        function activeCategorySelect() {
+            return isGeneralDomain() ? generalCategory : itCategory;
+        }
+
+        function refreshGeneralCategories(resetSelection) {
+            if (!groupSelect || !generalCategory) {
+                return;
+            }
+
+            const groupId = groupSelect.value || '';
+            let selectedIsValid = !generalCategory.value;
+
+            Array.from(generalCategory.options).forEach(option => {
+                if (!option.value) {
+                    option.hidden = false;
+                    option.disabled = false;
+                    return;
+                }
+
+                const visible = !!groupId && option.dataset.groupId === groupId;
+                option.hidden = !visible;
+                option.disabled = !visible;
+                if (visible && option.selected) {
+                    selectedIsValid = true;
+                }
+            });
+
+            if (resetSelection || !selectedIsValid) {
+                generalCategory.value = '';
+            }
+        }
+
+        function syncCategoryValue() {
+            if (!categoryValue) {
+                return;
+            }
+
+            const scopeCode = (scope?.value || '').toUpperCase();
+            categoryValue.value = scopeCode === '@AssetInventoryScopeCodes.Category'
+                ? (activeCategorySelect()?.value || '')
+                : '';
+        }
+
+        function refresh(resetDependentValues) {
+            const scopeCode = (scope?.value || '').toUpperCase();
+            const isGeneral = isGeneralDomain();
+            const usesGroup = isGeneral
+                && (scopeCode === '@AssetInventoryScopeCodes.Group' || scopeCode === '@AssetInventoryScopeCodes.Category');
+            const usesCategory = scopeCode === '@AssetInventoryScopeCodes.Category';
+
+            locationField?.classList.toggle('hidden', scopeCode !== '@AssetInventoryScopeCodes.Location');
+            groupField?.classList.toggle('hidden', !usesGroup);
+            categoryField?.classList.toggle('hidden', !usesCategory);
+            itCategoryWrap?.classList.toggle('hidden', isGeneral);
+            generalCategoryWrap?.classList.toggle('hidden', !isGeneral);
+
+            if (resetDependentValues) {
+                if (!usesGroup && groupSelect) {
+                    groupSelect.value = '';
+                }
+
+                if (itCategory) {
+                    itCategory.value = '';
+                }
+                if (generalCategory) {
+                    generalCategory.value = '';
+                }
+                if (categoryValue) {
+                    categoryValue.value = '';
+                }
+            }
+
+            refreshGeneralCategories(false);
+            syncCategoryValue();
+        }
+
+        scope?.addEventListener('change', function () { refresh(true); });
+        domain?.addEventListener('change', function () { refresh(true); });
+        groupSelect?.addEventListener('change', function () {
+            refreshGeneralCategories(true);
+            syncCategoryValue();
+        });
+        itCategory?.addEventListener('change', syncCategoryValue);
+        generalCategory?.addEventListener('change', syncCategoryValue);
+
+        refresh(false);
+    })();
+</script>
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+}

@@ -1,0 +1,112 @@
+﻿@model IReadOnlyList<GTec.Application.Project.Dtos.ProjectContractChangeListItemDto>
+@using GTec.Application.Project.Dtos
+@using System.Globalization
+@{
+    var contract = ViewBag.Contract as ProjectContractListItemDto;
+    ViewData["Title"] = "合約變更紀錄";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    ViewData["ProjectIndexNavigatorActionMode"] = "CONTRACT_CHANGE_INDEX";
+    ViewData["ContractActionContractId"] = contract?.Id;
+    ViewData["ContractActionContractTypeCode"] = contract?.ContractTypeCode;
+    ViewData["ContractProjectId"] = contract?.ProjectId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string MoneyText(decimal? value, string? symbol) => value.HasValue ? $"{symbol}{value.Value.ToString("N0", CultureInfo.InvariantCulture)}" : "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string ChangeBadge(string code) => code switch
+    {
+        "ADD" => "kt-badge-success",
+        "DEDUCT" => "kt-badge-warning",
+        _ => "kt-badge-secondary"
+    };
+}
+
+
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">合約變更紀錄</h1>
+        <p class="text-sm font-normal text-secondary-foreground">
+            @(contract == null ? "管理個別合約的追加、追減與其他變更。" : $"{contract.ContractNo}｜{contract.ContractName}")
+        </p>
+    </div>
+</div>
+
+<partial name="~/Areas/Project/Views/Shared/_ProjectIndexNavigator.cshtml" />
+
+<div class="w-full max-w-full min-w-0 overflow-hidden">
+    <div class="kt-card kt-card-grid min-w-full overflow-hidden">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div>
+                <h3 class="kt-card-title">變更清單</h3>
+                <p class="text-sm text-muted-foreground mt-1">集中檢視此合約的追加、追減與變更申請單狀態。</p>
+            </div>
+        </div>
+
+        <div class="kt-card-content p-0 min-w-0 overflow-hidden">
+            <div class="kt-card-table overflow-hidden min-w-0 max-w-full">
+                <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                    <table class="kt-table kt-table-border table-auto align-middle" style="width: 1440px; min-width: 1440px;">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background whitespace-nowrap min-w-[180px] gtec-datatable-sticky-start">變更編號</th>
+                            <th class="whitespace-nowrap min-w-[130px]">類型</th>
+                            <th class="whitespace-nowrap min-w-[130px]">變更日期</th>
+                            <th class="text-end whitespace-nowrap min-w-[150px]">變更金額</th>
+                            <th class="text-end whitespace-nowrap min-w-[160px]">變更前金額</th>
+                            <th class="text-end whitespace-nowrap min-w-[160px]">變更後金額</th>
+                            <th class="whitespace-nowrap min-w-[150px]">變更申請單</th>
+                            <th class="whitespace-nowrap min-w-[320px]">說明</th>
+                            <th class="sticky right-0 z-20 bg-background text-end whitespace-nowrap w-[72px] min-w-[72px] gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Any())
+                        {
+                            foreach (var item in Model)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-20 bg-background font-medium text-mono whitespace-nowrap min-w-[180px] gtec-datatable-sticky-start"><a asp-action="Details" asp-route-id="@item.Id" class="hover:text-primary transition-colors">@item.ChangeNo</a></td>
+                                    <td class="whitespace-nowrap min-w-[130px]"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @ChangeBadge(item.ChangeTypeCode)">@item.ChangeTypeName</span></td>
+                                    <td class="whitespace-nowrap min-w-[130px]">@DateText(item.ChangeDate)</td>
+                                    <td class="text-end text-mono whitespace-nowrap min-w-[150px]">@MoneyText(item.SignedChangeAmount, item.CurrencySymbol)</td>
+                                    <td class="text-end text-mono whitespace-nowrap min-w-[160px]">@MoneyText(item.OriginalContractAmount, item.CurrencySymbol)</td>
+                                    <td class="text-end text-mono whitespace-nowrap min-w-[160px]">@MoneyText(item.NewContractAmount, item.CurrencySymbol)</td>
+                                    <td class="whitespace-nowrap min-w-[150px]">@(item.HasChangeApplication ? "已備齊" : "未備齊")</td>
+                                    <td class="whitespace-nowrap min-w-[320px] max-w-[360px] truncate">@TextOrDash(item.Description)</td>
+                                    <td class="sticky right-0 z-20 bg-background text-end whitespace-nowrap w-[72px] min-w-[72px] gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">
+                                        <div class="kt-menu flex justify-end" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-offset="0, 10px">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                                                    <i class="ki-filled ki-dots-vertical"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageContractChanges" project-id="@item.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Delete" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageContractChanges" project-id="@item.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        else
+                        {
+                            <tr>
+                                <td colspan="9" class="text-center text-muted-foreground py-10">目前沒有合約變更紀錄。</td>
+                            </tr>
+                        }
+                    </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

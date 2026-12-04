@@ -1,0 +1,242 @@
+@model OperationManualViewModel
+@{
+    var updatedText = Model.LastUpdatedAt?.ToString("yyyy/MM/dd HH:mm") ?? "-";
+}
+
+<style>
+    .operation-manual-page {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .operation-manual-page .operation-manual-sidebar-column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .operation-manual-page .operation-manual-sidebar {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .operation-manual-content {
+        min-width: 0;
+    }
+
+    .operation-manual-mobile-toc .operation-manual-sidebar-title {
+        display: none;
+    }
+
+    .operation-manual-section p {
+        color: var(--tw-prose-body, var(--color-secondary-foreground));
+        line-height: 1.8;
+        margin: 0 0 1rem;
+    }
+
+    .operation-manual-section ul,
+    .operation-manual-section ol {
+        display: grid;
+        gap: .5rem;
+        padding-left: 1.5rem;
+        margin: 0 0 1.25rem;
+        line-height: 1.75;
+    }
+
+    .operation-manual-section ul {
+        list-style: disc;
+    }
+
+    .operation-manual-section ol {
+        list-style: decimal;
+    }
+
+    .operation-manual-section a {
+        color: var(--color-primary);
+        font-weight: 500;
+    }
+
+    .operation-manual-section a:hover {
+        text-decoration: underline;
+    }
+
+    .operation-manual-subheading {
+        color: var(--color-mono);
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 1.75rem 0 .75rem;
+        padding-top: .25rem;
+    }
+
+    .operation-manual-section blockquote {
+        border-left: 3px solid var(--color-primary);
+        background: var(--color-accent);
+        border-radius: .5rem;
+        padding: .875rem 1rem;
+        margin: 0 0 1.25rem;
+        color: var(--color-foreground);
+    }
+
+    .operation-manual-section pre {
+        overflow-x: auto;
+        border: 1px solid var(--color-border);
+        border-radius: .75rem;
+        background: var(--color-muted);
+        padding: 1rem;
+        margin: 0 0 1.25rem;
+    }
+
+    .operation-manual-section code {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: .875em;
+    }
+
+    .operation-manual-screenshot {
+        margin: 1.25rem 0 1.75rem;
+    }
+
+    .operation-manual-screenshot img,
+    .operation-manual-placeholder-frame {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16 / 9;
+        border-radius: .75rem;
+        border: 1px solid var(--color-border);
+        background: var(--color-muted);
+        object-fit: contain;
+    }
+
+    .operation-manual-image-button {
+        display: block;
+        width: 100%;
+        cursor: zoom-in;
+    }
+
+    .operation-manual-placeholder-frame {
+        border-style: dashed;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: .75rem;
+        text-align: center;
+        padding: 1.5rem;
+    }
+
+    .operation-manual-screenshot figcaption {
+        color: var(--color-secondary-foreground);
+        font-size: .8125rem;
+        margin-top: .625rem;
+        text-align: center;
+    }
+
+    .operation-manual-lightbox {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        background: rgba(0, 0, 0, .82);
+    }
+
+    .operation-manual-lightbox.is-open {
+        display: flex;
+    }
+
+    .operation-manual-lightbox img {
+        max-width: min(1920px, 96vw);
+        max-height: 92vh;
+        object-fit: contain;
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex items-center gap-3">
+            <span class="flex items-center justify-center size-10 rounded-lg bg-primary/10 text-primary">
+                <i class="@Model.IconClass text-xl"></i>
+            </span>
+            <h1 class="text-xl font-medium leading-none text-mono">@Model.Title 操作文件</h1>
+        </div>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            @Model.Description
+        </div>
+    </div>
+    <div class="flex items-center gap-2.5 text-sm text-secondary-foreground whitespace-nowrap">
+        <i class="ki-filled ki-calendar"></i>
+        最後更新：@updatedText
+    </div>
+</div>
+
+<partial name="_ManualPageTabs" model="Model.SystemKey" />
+
+<div class="operation-manual-mobile-toc lg:hidden kt-card mb-5">
+    <details>
+        <summary class="kt-card-header min-h-0 py-4 px-5 cursor-pointer font-semibold text-mono">
+            本頁目錄
+        </summary>
+        <div class="kt-card-content p-4 pt-0">
+            <partial name="_ManualPageSidebar" model="Model" />
+        </div>
+    </details>
+</div>
+
+<div class="operation-manual-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="operation-manual-sidebar-column hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="operation-manual-sidebar w-[230px] kt-scrollable-y-auto">
+            <partial name="_ManualPageSidebar" model="Model" />
+        </div>
+    </div>
+
+    <div class="operation-manual-content grow w-full min-w-0 max-w-full pe-2">
+        <div class="flex flex-col gap-5 lg:gap-7.5">
+            @Html.Raw(Model.HtmlContent)
+        </div>
+    </div>
+</div>
+
+<div id="operation_manual_lightbox" class="operation-manual-lightbox" aria-hidden="true">
+    <button type="button" class="kt-btn kt-btn-light kt-btn-icon absolute top-5 right-5" aria-label="關閉圖片">
+        <i class="ki-filled ki-cross"></i>
+    </button>
+    <img src="" alt="操作畫面原圖" />
+</div>
+
+<script>
+    (function () {
+        const lightbox = document.getElementById('operation_manual_lightbox');
+        if (!lightbox) return;
+
+        const image = lightbox.querySelector('img');
+        const closeButton = lightbox.querySelector('button');
+
+        function closeLightbox() {
+            lightbox.classList.remove('is-open');
+            lightbox.setAttribute('aria-hidden', 'true');
+            image.removeAttribute('src');
+        }
+
+        document.querySelectorAll('[data-operation-manual-image]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                image.src = button.getAttribute('data-operation-manual-image');
+                lightbox.classList.add('is-open');
+                lightbox.setAttribute('aria-hidden', 'false');
+            });
+        });
+
+        closeButton.addEventListener('click', closeLightbox);
+        lightbox.addEventListener('click', function (event) {
+            if (event.target === lightbox) closeLightbox();
+        });
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') closeLightbox();
+        });
+    })();
+</script>

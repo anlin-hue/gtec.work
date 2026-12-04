@@ -1,0 +1,575 @@
+@model AssetDto
+@using System.Globalization
+@{
+    ViewData["Title"] = "總務資產明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["AssetControllerName"] = "GeneralAssets";
+    ViewData["AssetMenuKey"] = "general_asset_03";
+    ViewData["AssetListTitle"] = "總務資產清單";
+    var assetFiles = ViewBag.AssetFiles as IReadOnlyList<AssetFileListItemDto> ?? Array.Empty<AssetFileListItemDto>();
+    var assetMovements = ViewBag.AssetMovements as IReadOnlyList<AssetMovementListItemDto> ?? Array.Empty<AssetMovementListItemDto>();
+    var assetMaintenances = ViewBag.AssetMaintenances as IReadOnlyList<AssetMaintenanceListItemDto> ?? Array.Empty<AssetMaintenanceListItemDto>();
+    var assetLoans = ViewBag.AssetLoans as IReadOnlyList<AssetLoanListItemDto> ?? Array.Empty<AssetLoanListItemDto>();
+    var assetDisposals = ViewBag.AssetDisposals as IReadOnlyList<AssetDisposalListItemDto> ?? Array.Empty<AssetDisposalListItemDto>();
+    var hasOpenLoan = assetLoans.Any(x => AssetLoanStatusCodes.IsOpen(x.StatusCode));
+    var hasOpenMaintenance = assetMaintenances.Any(x => AssetMaintenanceStatusCodes.IsOpen(x.StatusCode));
+    var hasOpenDisposal = assetDisposals.Any(x => x.StatusCode == AssetDisposalStatusCodes.Requested);
+    var canCreateMaintenance = Model.IsActive
+        && (string.Equals(Model.AssetStatusCode, AssetStatusCodes.InUse, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Model.AssetStatusCode, AssetStatusCodes.Spare, StringComparison.OrdinalIgnoreCase))
+        && !hasOpenMaintenance
+        && !hasOpenDisposal;
+    var canCreateLoan = Model.IsActive
+        && string.Equals(Model.AssetStatusCode, AssetStatusCodes.Spare, StringComparison.OrdinalIgnoreCase)
+        && !hasOpenLoan
+        && !hasOpenMaintenance
+        && !hasOpenDisposal;
+    var canCreateDisposal = Model.IsActive
+        && (string.Equals(Model.AssetStatusCode, AssetStatusCodes.InUse, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Model.AssetStatusCode, AssetStatusCodes.Spare, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(Model.AssetStatusCode, AssetStatusCodes.Retired, StringComparison.OrdinalIgnoreCase))
+        && !hasOpenLoan
+        && !hasOpenMaintenance
+        && !hasOpenDisposal;
+    string LoanBadge(AssetLoanListItemDto item) => item.IsOverdue
+        ? "kt-badge-destructive"
+        : item.StatusCode == AssetLoanStatusCodes.Returned
+            ? "kt-badge-success"
+            : "kt-badge-primary";
+    string MaintenanceBadge(string code) => code switch
+    {
+        AssetMaintenanceStatusCodes.Requested => "kt-badge-warning",
+        AssetMaintenanceStatusCodes.InProgress => "kt-badge-primary",
+        AssetMaintenanceStatusCodes.Completed => "kt-badge-success",
+        AssetMaintenanceStatusCodes.Cancelled => "kt-badge-secondary",
+        _ => "kt-badge-outline"
+    };
+    string DisposalBadge(string code) => code switch
+    {
+        AssetDisposalStatusCodes.Requested => "kt-badge-warning",
+        AssetDisposalStatusCodes.Completed => "kt-badge-destructive",
+        AssetDisposalStatusCodes.Cancelled => "kt-badge-outline",
+        _ => "kt-badge-outline"
+    };
+    var assetLabel = string.IsNullOrWhiteSpace(Model.AssetNo) ? Model.AssetName : $"{Model.AssetNo} {Model.AssetName}";
+
+    ViewData["AssetHeaderTitle"] = "總務資產明細";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "DETAILS";
+    ViewData["AssetNavigatorMode"] = "DETAILS";
+    ViewData["AssetNavigatorCanCreateMovement"] = Model.IsActive
+        && !hasOpenDisposal
+        && !string.Equals(Model.AssetStatusCode, AssetStatusCodes.Disposed, StringComparison.OrdinalIgnoreCase);
+}
+@functions {
+    private static string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "-";
+    private static string DateTimeText(DateTime? value) => value?.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture) ?? "-";
+    private static string DateTimeDateText(DateTime? value) => value?.ToLocalTime().ToString("yyyy/MM/dd", CultureInfo.InvariantCulture) ?? "-";
+    private static string DateTimeTimeText(DateTime? value) => value?.ToLocalTime().ToString("HH:mm", CultureInfo.InvariantCulture) ?? "";
+}
+<style>
+    .asset-detail-page {
+        align-items: stretch;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .asset-detail-page #asset_detail_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .asset-detail-page #asset_detail_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1.5rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 3rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .asset-detail-page #asset_detail_content {
+        flex: 1 1 0%;
+        width: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .asset-detail-page .gtec-datatable-scroll-wrap {
+        display: block;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+
+    .asset-detail-page [id^="asset-detail-"] {
+        scroll-margin-top: calc(var(--header-height) + 1.5rem);
+    }
+</style>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="Model.Id" />
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div id="asset_detail_page" class="asset-detail-page flex w-full grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="asset_detail_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="asset_detail_inner_menu" class="w-[230px]">
+            <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">
+                總務資產
+            </div>
+            <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body"
+                 data-gtec-page-sidebar-auto-action="false">
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-device-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    設備資訊
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-purchase-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    採購與保固
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-notes-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    用途與備註
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-files-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    相關檔案
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-loans-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    借用紀錄
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-maintenance-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    維修紀錄
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-disposal-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    報廢紀錄
+                </a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-detail-movements-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    異動紀錄
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="asset_detail_content" class="flex-1 min-w-0 max-w-full pe-2 flex flex-col gap-5 lg:gap-7.5">
+        <section id="asset-detail-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">資產基本資料</h3>
+                    <div class="kt-card-description">資產識別、所屬組織、使用人與目前狀態。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">財產編號</label><input class="kt-input w-full" value="@TextValue(Model.AssetNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資產名稱</label><input class="kt-input w-full" value="@TextValue(Model.AssetName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資產群組</label><input class="kt-input w-full" value="@TextValue(Model.AssetCategoryGroupName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資產類別</label><input class="kt-input w-full" value="@TextValue(Model.AssetCategoryName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資產狀態</label><input class="kt-input w-full" value="@TextValue(Model.AssetStatusName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">所屬公司</label><input class="kt-input w-full" value="@TextValue(Model.CompanyName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案編號</label><input class="kt-input w-full" value="@TextValue(string.IsNullOrWhiteSpace(Model.ProjectNo) ? null : $"{Model.ProjectNo} - {Model.ProjectName}")" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">保管部門</label><input class="kt-input w-full" value="@TextValue(Model.DepartmentName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">使用人</label><input class="kt-input w-full" value="@TextValue(Model.AssignedEmployeeName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">所在地點</label><input class="kt-input w-full" value="@TextValue(Model.AssetLocationName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">啟用狀態</label><input class="kt-input w-full" value='@(Model.IsActive ? "啟用" : "已封存")' readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="asset-detail-device-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">設備資訊</h3><div class="kt-card-description">硬體識別、設備序號、廠牌與型號。</div></div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">設備序號</label><input class="kt-input w-full" value="@TextValue(Model.SerialNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">廠牌</label><input class="kt-input w-full" value="@TextValue(Model.Brand)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">型號</label><input class="kt-input w-full" value="@TextValue(Model.Model)" readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="asset-detail-purchase-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">採購與保固</h3><div class="kt-card-description">購買廠商、單據與保固日期。</div></div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">購買廠商</label><input class="kt-input w-full" value="@TextValue(Model.VendorName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請採購單編號</label><input class="kt-input w-full" value="@TextValue(Model.PurchaseRequestNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">發票號碼</label><input class="kt-input w-full" value="@TextValue(Model.InvoiceNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">購買日期</label><input class="kt-input w-full" value="@DateText(Model.PurchaseDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">保固到期日</label><input class="kt-input w-full" value="@DateText(Model.WarrantyEndDate)" readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="asset-detail-notes-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">用途與備註</h3><div class="kt-card-description">設備用途、補充說明與系統異動時間。</div></div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">用途</label><input class="kt-input w-full" value="@TextValue(Model.Purpose)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea class="kt-textarea w-full min-h-[120px]" readonly>@TextValue(Model.Remarks)</textarea></div>
+                    <div class="grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立時間</label><input class="kt-input w-full" value="@DateTimeText(Model.CreatedAt)" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">最後更新時間</label><input class="kt-input w-full" value="@DateTimeText(Model.UpdatedAt)" readonly /></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="asset-detail-files-card" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-3">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">相關檔案</h3>
+                    <div class="kt-card-description">採購文件、發票、保固文件、設備照片與維修資料。</div>
+                </div>
+                <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">
+                    <i class="ki-filled ki-plus"></i>
+                    新增附件
+                </a>
+            </div>
+            <div class="kt-card-content p-0 w-full min-w-0 max-w-full overflow-hidden">
+                @if (assetFiles.Count > 0)
+                {
+                    <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+                        <table class="kt-table kt-table-border table-auto w-full min-w-[900px] align-middle">
+                            <thead>
+                                <tr>
+                                    <th class="w-[280px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">檔案名稱</th>
+                                    <th class="w-[140px] whitespace-nowrap">類型</th>
+                                    <th class="w-[90px] whitespace-nowrap">版本</th>
+                                    <th class="w-[100px] text-end whitespace-nowrap">大小</th>
+                                    <th class="w-[150px] whitespace-nowrap">上傳時間</th>
+                                    <th class="w-[88px] text-center whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var file in assetFiles.OrderBy(x => x.SortOrder).ThenByDescending(x => x.CreatedAt))
+                                {
+                                    <tr>
+                                        <td class="font-medium whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">@file.DisplayName</td>
+                                        <td class="whitespace-nowrap">@file.FileCategoryName</td>
+                                        <td class="whitespace-nowrap">@TextValue(file.VersionNo)</td>
+                                        <td class="text-end text-mono whitespace-nowrap">@file.SizeText</td>
+                                        <td class="whitespace-nowrap">@DateTimeText(file.CreatedAt)</td>
+                                        <td class="text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell whitespace-nowrap">
+                                            <div class="kt-menu" data-kt-menu="true">
+                                                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click">
+                                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]">
+                                                        <div class="kt-menu-item"><a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Download" asp-route-key="general_asset_03" asp-route-assetId="@Model.Id" asp-route-fileMasterId="@file.FileMasterId" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-cloud-download"></i></span><span class="kt-menu-title">下載</span></a></div>
+                                                        <div class="kt-menu-item"><a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Delete" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" asp-route-fileMasterId="@file.FileMasterId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="flex justify-end border-t border-border p-5">
+                        <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Index" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-outline">管理全部檔案</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-10 px-5 text-center text-secondary-foreground">
+                        <i class="ki-filled ki-files text-3xl"></i>
+                        <div class="text-sm">目前沒有相關檔案。</div>
+                        <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">上傳第一個附件</a>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section id="asset-detail-loans-card" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-3">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">借用紀錄</h3>
+                    <div class="kt-card-description">借出、預計歸還、逾期與實際歸還的完整歷程。</div>
+                </div>
+                @if (canCreateLoan)
+                {
+                    <a asp-area="GeneralAssets" asp-controller="AssetLoans" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">
+                        <i class="ki-filled ki-exit-right"></i>
+                        建立借用
+                    </a>
+                }
+            </div>
+            <div class="kt-card-content p-0 w-full min-w-0 max-w-full overflow-hidden">
+                @if (assetLoans.Count > 0)
+                {
+                    <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+                        <table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[1200px]">
+                            <thead><tr>
+                                <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[170px]">借用人</th>
+                                <th class="min-w-[120px]">借出日期</th>
+                                <th class="min-w-[130px]">預計歸還</th>
+                                <th class="min-w-[120px] text-center">狀態</th>
+                                <th class="min-w-[320px]">借用用途</th>
+                                <th class="min-w-[120px]">實際歸還</th>
+                                <th class="min-w-[140px]">借出經手人</th>
+                                <th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">操作</th>
+                            </tr></thead>
+                            <tbody>
+                            @foreach (var loan in assetLoans)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start"><div class="font-medium text-mono">@loan.BorrowerEmployeeName</div><div class="text-xs text-secondary-foreground mt-1">@TextValue(loan.BorrowerDepartmentCode)</div></td>
+                                    <td class="whitespace-nowrap">@DateText(loan.LoanDate)</td>
+                                    <td class="whitespace-nowrap"><span class="@(loan.IsOverdue ? "text-destructive font-semibold" : string.Empty)">@DateText(loan.ExpectedReturnDate)</span>@if(loan.IsOverdue){<div class="text-xs text-destructive mt-1">逾期 @loan.DaysOverdue 天</div>}</td>
+                                    <td class="text-center"><span class="kt-badge kt-badge-sm gtec-icon-badge @LoanBadge(loan)">@loan.StatusName</span></td>
+                                    <td><div class="whitespace-normal break-words line-clamp-2">@loan.Purpose</div></td>
+                                    <td class="whitespace-nowrap">@DateText(loan.ReturnedDate)</td>
+                                    <td class="whitespace-nowrap">@(loan.LoanedByName ?? loan.LoanedBy?.ToString() ?? "-")</td>
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end"><a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" asp-area="GeneralAssets" asp-controller="AssetLoans" asp-action="Details" asp-route-id="@loan.Id" asp-route-key="general_asset_03" title="借用明細" aria-label="借用明細"><i class="ki-filled ki-eye"></i></a></td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-10 px-5 text-center text-secondary-foreground">
+                        <i class="ki-filled ki-exit-right text-3xl"></i>
+                        <div class="text-sm">目前沒有借用紀錄。</div>
+                        @if (canCreateLoan)
+                        {
+                            <a asp-area="GeneralAssets" asp-controller="AssetLoans" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">建立第一筆借用</a>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section id="asset-detail-maintenance-card" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-3">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">維修紀錄</h3>
+                    <div class="kt-card-description">報修、送修、完成或取消的完整歷程。</div>
+                </div>
+                @if (canCreateMaintenance)
+                {
+                    <a asp-area="GeneralAssets" asp-controller="AssetMaintenances" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">
+                        <i class="ki-filled ki-wrench"></i>
+                        建立報修
+                    </a>
+                }
+            </div>
+            <div class="kt-card-content p-0 w-full min-w-0 max-w-full overflow-hidden">
+                @if (assetMaintenances.Count > 0)
+                {
+                    <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+                        <table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[1100px]">
+                            <thead><tr>
+                                <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[130px]">報修日期</th>
+                                <th class="min-w-[120px] text-center">狀態</th>
+                                <th class="min-w-[340px]">故障描述</th>
+                                <th class="min-w-[180px]">維修廠商</th>
+                                <th class="min-w-[120px] text-end">實際費用</th>
+                                <th class="min-w-[140px]">建立人員</th>
+                                <th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">操作</th>
+                            </tr></thead>
+                            <tbody>
+                            @foreach (var maintenance in assetMaintenances)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap">@DateText(maintenance.ReportedDate)</td>
+                                    <td class="text-center"><span class="kt-badge kt-badge-sm gtec-icon-badge @MaintenanceBadge(maintenance.StatusCode)">@maintenance.StatusName</span></td>
+                                    <td><div class="whitespace-normal break-words">@maintenance.FaultDescription</div></td>
+                                    <td>@TextValue(maintenance.VendorName)</td>
+                                    <td class="text-end whitespace-nowrap">@(maintenance.ActualCost.HasValue ? maintenance.ActualCost.Value.ToString("N0") : "-")</td>
+                                    <td class="whitespace-nowrap">@(maintenance.CreatedByName ?? maintenance.CreatedBy?.ToString() ?? "-")</td>
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end">
+                                        <a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" asp-area="GeneralAssets" asp-controller="AssetMaintenances" asp-action="Details" asp-route-id="@maintenance.Id" asp-route-key="general_asset_03" title="維修明細" aria-label="維修明細"><i class="ki-filled ki-eye"></i></a>
+                                    </td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-10 px-5 text-center text-secondary-foreground">
+                        <i class="ki-filled ki-wrench text-3xl"></i>
+                        <div class="text-sm">目前沒有維修紀錄。</div>
+                        @if (canCreateMaintenance)
+                        {
+                            <a asp-area="GeneralAssets" asp-controller="AssetMaintenances" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">建立第一筆報修</a>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+
+        <section id="asset-detail-disposal-card" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-3">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">報廢紀錄</h3>
+                    <div class="kt-card-description">報廢申請、最終確認、取消與生命周期異動紀錄。</div>
+                </div>
+                @if (canCreateDisposal)
+                {
+                    <a asp-area="GeneralAssets" asp-controller="AssetDisposals" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">
+                        <i class="ki-filled ki-trash"></i>
+                        建立報廢申請
+                    </a>
+                }
+            </div>
+            <div class="kt-card-content p-0 w-full min-w-0 max-w-full overflow-hidden">
+                @if (assetDisposals.Count > 0)
+                {
+                    <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain">
+                        <table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[1180px]">
+                            <thead><tr>
+                                <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[130px]">申請日期</th>
+                                <th class="min-w-[120px] text-center">狀態</th>
+                                <th class="min-w-[340px]">報廢原因</th>
+                                <th class="min-w-[220px]">處理方式</th>
+                                <th class="min-w-[120px]">報廢日期</th>
+                                <th class="min-w-[130px] text-end">回收金額</th>
+                                <th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">操作</th>
+                            </tr></thead>
+                            <tbody>
+                            @foreach (var disposal in assetDisposals)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap">@DateText(disposal.RequestedDate)</td>
+                                    <td class="text-center"><span class="kt-badge kt-badge-sm gtec-icon-badge @DisposalBadge(disposal.StatusCode)">@disposal.StatusName</span></td>
+                                    <td><div class="whitespace-normal break-words line-clamp-2">@disposal.DisposalReason</div></td>
+                                    <td><div class="whitespace-normal break-words line-clamp-2">@disposal.DisposalMethod</div></td>
+                                    <td class="whitespace-nowrap">@DateText(disposal.DisposalDate)</td>
+                                    <td class="text-end whitespace-nowrap">@(disposal.SaleAmount.HasValue ? disposal.SaleAmount.Value.ToString("N0") : "-")</td>
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end"><a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" asp-area="GeneralAssets" asp-controller="AssetDisposals" asp-action="Details" asp-route-id="@disposal.Id" asp-route-key="general_asset_03" title="報廢明細" aria-label="報廢明細"><i class="ki-filled ki-eye"></i></a></td>
+                                </tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-10 px-5 text-center text-secondary-foreground">
+                        <i class="ki-filled ki-trash text-3xl"></i>
+                        <div class="text-sm">目前沒有報廢紀錄。</div>
+                        @if (canCreateDisposal)
+                        {
+                            <a asp-area="GeneralAssets" asp-controller="AssetDisposals" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">建立第一筆報廢申請</a>
+                        }
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section id="asset-detail-movements-card" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-3">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">異動紀錄</h3>
+                    <div class="kt-card-description">領用、歸還、調撥、維修、待汰換與報廢的完整歷史。</div>
+                </div>
+                <a asp-area="GeneralAssets" asp-controller="AssetMovements" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">
+                    <i class="ki-filled ki-switch"></i>
+                    新增異動
+                </a>
+            </div>
+            <div class="kt-card-content p-0 w-full min-w-0 max-w-full overflow-hidden">
+                @if (assetMovements.Count > 0)
+                {
+                    <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto relative w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain" role="region" aria-label="異動紀錄，可左右捲動檢視中間欄位" tabindex="0">
+                        <table class="kt-table kt-table-border table-auto w-full min-w-[1450px] align-middle" aria-label="資產異動紀錄">
+                            <thead>
+                                <tr>
+                                    <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap w-[130px] min-w-[130px] max-w-[130px]">異動日期</th>
+                                    <th class="whitespace-nowrap min-w-[120px]">異動類型</th>
+                                    <th class="whitespace-nowrap min-w-[300px]">異動前</th>
+                                    <th class="whitespace-nowrap min-w-[300px]">異動後</th>
+                                    <th class="whitespace-nowrap min-w-[280px]">異動原因</th>
+                                    <th class="whitespace-nowrap min-w-[150px]">經辦人</th>
+                                    <th class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end whitespace-nowrap w-[130px] min-w-[130px] max-w-[130px]">建立時間</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var movement in assetMovements)
+                                {
+                                    <tr>
+                                        <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start font-medium whitespace-nowrap w-[130px] min-w-[130px] max-w-[130px]">@DateText(movement.MovementDate)</td>
+                                        <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@movement.MovementTypeName</span></td>
+                                        <td class="align-top">
+                                            <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm min-w-[280px]">
+                                                <span class="text-muted-foreground whitespace-nowrap">公司：</span><span class="min-w-0 break-words">@TextValue(movement.FromCompanyName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">部門：</span><span class="min-w-0 break-words">@TextValue(movement.FromDepartmentName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">使用人：</span><span class="min-w-0 break-words">@TextValue(movement.FromAssignedEmployeeName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">地點：</span><span class="min-w-0 break-words">@TextValue(movement.FromAssetLocationName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">狀態：</span><span class="min-w-0 break-words">@TextValue(movement.FromAssetStatusName)</span>
+                                            </div>
+                                        </td>
+                                        <td class="align-top">
+                                            <div class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 text-sm min-w-[280px]">
+                                                <span class="text-muted-foreground whitespace-nowrap">公司：</span><span class="min-w-0 break-words">@TextValue(movement.ToCompanyName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">部門：</span><span class="min-w-0 break-words">@TextValue(movement.ToDepartmentName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">使用人：</span><span class="min-w-0 break-words">@TextValue(movement.ToAssignedEmployeeName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">地點：</span><span class="min-w-0 break-words">@TextValue(movement.ToAssetLocationName)</span>
+                                                <span class="text-muted-foreground whitespace-nowrap">狀態：</span><span class="min-w-0 break-words">@TextValue(movement.ToAssetStatusName)</span>
+                                            </div>
+                                        </td>
+                                        <td class="align-top">
+                                            <div class="text-sm whitespace-normal break-words min-w-[250px]">@movement.Reason</div>
+                                            @if (!string.IsNullOrWhiteSpace(movement.Remarks))
+                                            {
+                                                <div class="text-xs text-muted-foreground mt-1 whitespace-normal break-words min-w-[250px]">@movement.Remarks</div>
+                                            }
+                                        </td>
+                                        <td class="align-top whitespace-normal break-words min-w-[150px]">@(string.IsNullOrWhiteSpace(movement.CreatedByName) ? (movement.CreatedBy?.ToString() ?? "-") : movement.CreatedByName)</td>
+                                        <td class="sticky right-0 z-[1] bg-background gtec-datatable-sticky-end whitespace-nowrap w-[130px] min-w-[130px] max-w-[130px]">
+                                            <div class="flex flex-col leading-5 whitespace-nowrap">
+                                                <span>@DateTimeDateText(movement.CreatedAt)</span>
+                                                @if (!string.IsNullOrWhiteSpace(DateTimeTimeText(movement.CreatedAt)))
+                                                {
+                                                    <span class="text-xs text-muted-foreground">@DateTimeTimeText(movement.CreatedAt)</span>
+                                                }
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-10 px-5 text-center text-secondary-foreground">
+                        <i class="ki-filled ki-switch text-3xl"></i>
+                        <div class="text-sm">目前沒有資產異動紀錄。</div>
+                        <a asp-area="GeneralAssets" asp-controller="AssetMovements" asp-action="Create" asp-route-assetId="@Model.Id" asp-route-key="general_asset_03" class="kt-btn kt-btn-primary kt-btn-sm">建立第一筆異動</a>
+                    </div>
+                }
+            </div>
+        </section>
+    </div>
+</div>

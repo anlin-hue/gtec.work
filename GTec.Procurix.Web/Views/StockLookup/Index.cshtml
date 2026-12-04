@@ -1,0 +1,163 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@using GTec.Application.Localization
+@using System.Text.Json
+@using System.Security.Claims
+@inject ILocalizationLookupService StockLabels
+@model StockLookupPage
+@{
+    Layout = Model.Mobile ? "~/Areas/Pwa/Views/Shared/_PwaLayout.cshtml" : "~/Views/Shared/_Layout.cshtml";
+    var desktopIndex = !Model.Mobile && Model.Kind == "Search" && Model.InitialAction == "Search";
+    ViewData["Title"] = InventoryText[desktopIndex ? "Stock.ComprehensiveTitle" : "Stock.Title"].Value;
+    var keys = new[] { "Title", "Search", "Scan", "Recent", "Item", "Layer", "Bin", "Loose", "Stock", "Transactions", "Movements", "Empty", "NoItems", "NoLocation", "NoBin", "NoStock", "Unassigned", "Code", "Name", "Specification", "Quantity", "Unit", "Status", "Location", "Warehouse", "Zone", "All", "AllWarehouses", "AllZones", "IncludeZero", "Sort", "Updated", "PageSize", "Previous", "Next", "Loading", "Retry", "Error", "ScanError", "Manual", "Continuous", "Close", "Print", "LastStock", "LastMoved", "ItemCount", "Positions", "Source", "Trace", "SourceRestricted", "Lot", "Batch", "Date", "From", "To", "Reason", "EmptyRecent", "ClearRecent", "PageInfo", "ResultCount", "InputHelp", "BackToScan", "NegativeStock", "InvalidLocation", "MissingBin", "BinLocationMismatch", "InTransitStock", "RetiredStock", "InvalidLot", "InactiveItem", "Retired", "InTransit", "History", "QrError", "LayerNoStock", "BinNoStock" };
+    var texts = keys.ToDictionary(x => x, x => InventoryText["Stock." + x].Value);
+    if (desktopIndex)
+    {
+        texts["Empty"] = SharedText["Common.Empty"].Value;
+        texts["View"] = SharedText["Common.View"].Value;
+        foreach (var key in new[] { "EmptyFormalStock", "FooterCount", "Show", "PerPage", "Type", "ItemSearchHelp", "LocationSearchHelp", "SelectLayer", "BinNumber", "BinNumberInvalid" })
+        {
+            texts[key] = InventoryText["Stock." + key].Value;
+        }
+    }
+    if (desktopIndex) foreach (var key in new[] { "ItemDetail", "ItemInfo", "Spec", "ProductCode", "Category", "Brand", "ModelNumber", "LedgerTotal", "LedgerStock", "NoPhoto", "EditItem", "ReturnList", "Active", "Inactive", "HasInventory", "NoInventory", "ActiveStatus", "LocationsCount", "AvailableStock", "InventoryStatus", "PreviousPhoto", "NextPhoto", "CreatedBy", "Reference", "TransactionType", "FromDate", "ToDate", "Content", "Attribute", "Front", "Side", "Back", "Connector", "Nameplate", "Packaging", "Other", "Actions", "Bin", "NameDesc", "CodeDesc", "DateAsc", "QuantityDesc", "LocationDesc", "UpdatedAsc" }) texts["R05." + key] = InventoryText["R05." + key].Value;
+    var codes = await StockLabels.CodeListsAsync(new[] { "INV_INVENTORY_STATUS" });
+    var statuses = codes.ToDictionary(x => x.Code, x => x.Name);
+    var binStatuses = new[] { "Active", "Unassigned", "InTransit", "Retired" }.ToDictionary(x => x, x => InventoryText["Bin.Status." + x].Value);
+    var sourceTypes = new[] { "PwaPhotoCapture", "PwaPhoto", "PwaDirectReceive", "OfficePhotoUpload", "HandwrittenAiImport", "Handwritten", "OpeningBalance", "Receive" }
+        .ToDictionary(x => x, x => { var label = InventoryText["Capture.Source." + x]; return label.ResourceNotFound ? x : label.Value; });
+    var boot = new { model = Model, texts, statuses, binStatuses, sourceTypes };
+}
+@if (desktopIndex)
+{
+    <partial name="~/Views/StockLookup/_DesktopIndex.cshtml" model="Model" />
+}
+else
+{
+<div class="container-fixed grid gap-5 min-w-0 max-w-full" id="stock-lookup">
+    <div class="flex flex-wrap justify-between items-start gap-3">
+        <div class="grid gap-2 min-w-0">
+            <h1 class="text-xl font-medium text-mono">@InventoryText["Stock.Title"]</h1>
+            @if (!Model.Mobile)
+            {
+                <nav class="text-sm text-secondary-foreground"><a href="/Inventory/Preview">@SharedText["Menu.Inventory"]</a> / @InventoryText["Stock.Title"]</nav>
+            }
+            <p class="text-sm text-secondary-foreground">@InventoryText["Stock.InputHelp"]</p>
+        </div>
+        @if (Model.Mobile)
+        {
+            <button type="button" class="kt-btn kt-btn-primary" data-stock-scan><i class="ki-filled ki-scan-barcode"></i>@InventoryText["Stock.Scan"]</button>
+        }
+    </div>
+    @if (Model.Header != null)
+    {
+        <section class="kt-card"><div class="kt-card-content p-5 grid gap-3">
+            <div class="flex items-center flex-wrap gap-2"><span class="kt-badge kt-badge-outline kt-badge-primary">@(InventoryText["Stock." + Model.Kind])</span><h2 class="text-lg font-medium break-all">@Model.Header.Code</h2></div>
+            <div>@Model.Header.Name @Model.Header.Specification</div>
+            @if (Model.Kind == "Item")
+            {
+                <div>@InventoryText["Stock.Unit"]: @Model.Header.BaseUnit</div>
+                <div class="text-sm font-medium">@InventoryText["Stock.AllStatusSummary"]</div>
+                @foreach (var total in Model.Header.Totals)
+                {
+                    <div><span class="kt-badge kt-badge-outline">@(statuses.GetValueOrDefault(total.Status, total.Status))</span> @total.Quantity.ToString("0.####") @total.Unit</div>
+                }
+            }
+            @if (Model.Header.Status != null)
+            {
+                <span class="kt-badge kt-badge-outline">@(binStatuses.GetValueOrDefault(Model.Header.Status, Model.Header.Status))</span>
+            }
+            <div class="text-sm break-words">@Model.Header.Warehouse / @Model.Header.Zone / @Model.Header.Rack / @Model.Header.Level</div>
+            @if (Model.Kind == "Bin")
+            {
+                <div>@InventoryText["Stock.Location"]: @(Model.Header.LocationCode ?? InventoryText["Stock.Unassigned"].Value)</div>
+                <div>@InventoryText["Stock.LastMoved"]: <time data-stock-time="@(Model.Header.LastMovedAt?.ToString("O"))">—</time></div>
+            }
+            <div>@InventoryText["Stock.LastStock"]: <time data-stock-time="@(Model.Header.LastStockAt?.ToString("O"))">—</time></div>
+            @if (!Model.Header.HasStock)
+            {
+                <p class="text-sm text-secondary-foreground">@InventoryText[Model.Kind == "Layer" ? "Stock.LayerNoStock" : Model.Kind == "Bin" ? "Stock.BinNoStock" : "Stock.NoStock"]</p>
+            }
+            @foreach (var warning in Model.Header.Warnings)
+            {
+                <div class="kt-alert kt-alert-warning" role="status">@(InventoryText["Stock." + warning])</div>
+            }
+            @if (!Model.Mobile && (Model.Kind is "Layer" or "Bin"))
+            {
+                <div id="stock-qr" data-code="@Model.Header.Code"></div>
+                <a class="kt-btn kt-btn-outline w-fit" href="@(Model.BaseUrl + "/Label/" + Model.Kind + "/" + Model.Id)" target="_blank" rel="noopener">@InventoryText["Stock.Print"]</a>
+            }
+        </div></section>
+    }
+    @if (Model.Kind != "Recent")
+    {
+        <form id="stock-filter" method="get" action="@Model.BaseUrl" class="grid gap-3">
+            <label class="kt-input"><i class="ki-filled ki-magnifier"></i><input name="Q" type="search" value="@Model.Filter.Q" maxlength="200" placeholder="@InventoryText["Stock.InputHelp"]" /></label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <select name="WarehouseId" class="kt-select" aria-label="@InventoryText["Stock.Warehouse"]"><option value="">@InventoryText["Stock.AllWarehouses"]</option>
+                    @foreach (var wh in Model.Options.Warehouses)
+                    {
+                        <option value="@wh.Id" selected="@(wh.Id == Model.Filter.WarehouseId)">@wh.Code / @wh.Name</option>
+                    }
+                </select>
+                <select name="ZoneId" class="kt-select" aria-label="@InventoryText["Stock.Zone"]"><option value="">@InventoryText["Stock.AllZones"]</option>
+                    @foreach (var zone in Model.Options.Zones)
+                    {
+                        <option value="@zone.Id" data-warehouse="@zone.WarehouseId" selected="@(zone.Id == Model.Filter.ZoneId)">@zone.Code / @zone.Name</option>
+                    }
+                </select>
+                <select name="Storage" class="kt-select" aria-label="@InventoryText["Stock.Stock"]"><option value="">@InventoryText["Stock.All"]</option><option value="Loose" selected="@(Model.Filter.Storage == "Loose")">@InventoryText["Stock.Loose"]</option><option value="Bin" selected="@(Model.Filter.Storage == "Bin")">@InventoryText["Stock.Bin"]</option></select>
+                <select name="Sort" class="kt-select" aria-label="@InventoryText["Stock.Sort"]">
+                    @foreach (var sort in Model.Kind == "Search" ? new[] { "Code", "Name" } : new[] { "Code", "Name", "Quantity", "Updated" })
+                    {
+                        <option value="@sort" selected="@(sort == Model.Filter.Sort)">@(InventoryText["Stock." + sort])</option>
+                    }
+                </select>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+                <label class="flex items-center gap-2"><input type="checkbox" name="IncludeZero" value="true" class="kt-checkbox" checked="@Model.Filter.IncludeZero" />@InventoryText["Stock.IncludeZero"]</label>
+                @if (!Model.Mobile)
+                {
+                    <label class="flex items-center gap-2">@InventoryText["Stock.PageSize"]<select name="PageSize" class="kt-select w-[90px]">@foreach (var size in new[] { 20, 50, 100 }) { <option value="@size" selected="@(size == Model.Filter.PageSize)">@size</option> }</select></label>
+                }
+                <button class="kt-btn kt-btn-primary" type="submit">@InventoryText["Stock.Search"]</button>
+                <a class="kt-btn kt-btn-outline" href="@Model.BaseUrl">@SharedText["Common.Back"]</a>
+            </div>
+        </form>
+    }
+    <div id="stock-message" class="text-sm text-destructive" role="alert"></div>
+    <div id="stock-results" class="grid gap-5"></div>
+    @if (Model.Mobile)
+    {
+        @if (Model.Kind == "Recent" || (Model.Kind == "Search" && Model.InitialAction == "Search"))
+        {
+        <section id="stock-recents" class="grid gap-4"><h2 class="text-base font-medium">@InventoryText["Stock.Recent"]</h2><div id="stock-recent-list" class="grid gap-4"></div><button type="button" class="kt-btn kt-btn-outline w-fit" id="stock-clear-recent">@InventoryText["Stock.ClearRecent"]</button></section>
+        }
+        <a class="kt-btn kt-btn-outline" href="/Pwa/StockLookup/Scan" id="stock-back-scan" hidden>@InventoryText["Stock.BackToScan"]</a>
+        <section class="kt-card" id="stock-scanner" hidden><div class="kt-card-content p-5 grid gap-3">
+            <h2 class="text-base font-medium">@InventoryText["Stock.Scan"]</h2><video id="stock-video" class="w-full rounded-lg" autoplay muted playsinline></video>
+            <label class="flex gap-2 items-center"><input type="checkbox" class="kt-checkbox" id="stock-continuous" />@InventoryText["Stock.Continuous"]</label>
+            <button type="button" class="kt-btn kt-btn-outline" id="stock-close-scan">@InventoryText["Stock.Close"]</button>
+        </div></section>
+    }
+</div>
+}
+@section Scripts {
+    <script type="application/json" id="stock-boot">@Html.Raw(JsonSerializer.Serialize(boot, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    @if (desktopIndex)
+    {
+        <script src="~/js/inventory/stock-lookup-desktop.js" asp-append-version="true"></script>
+    }
+    else
+    {
+        <script src="~/assets/vendors/zxing-browser/zxing-browser-0.1.5.min.js" asp-append-version="true"></script>
+        <script src="~/js/inventory/stock-lookup-scanner.js" asp-append-version="true"></script>
+        <script src="~/js/inventory/stock-lookup.js" asp-append-version="true"></script>
+    }
+}
+
+@section Styles {
+    @if (desktopIndex)
+    {
+        <link rel="stylesheet" href="~/css/stock-lookup-desktop.css" asp-append-version="true" />
+    }
+}

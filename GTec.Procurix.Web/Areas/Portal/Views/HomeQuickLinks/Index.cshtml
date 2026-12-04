@@ -1,0 +1,482 @@
+﻿@model PagedResult<HomeQuickLinkListItemViewModel>
+@{
+    ViewData["Title"] = "資源下載維護";
+    ViewData["ToolbarMode"] = "Index";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as HomeQuickLinkListFilterViewModel ?? new HomeQuickLinkListFilterViewModel();
+    var keyword = filter.Keyword ?? string.Empty;
+    var displayArea = filter.DisplayArea ?? string.Empty;
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+}
+
+<style>
+    .portal-quick-link-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+    }
+    .portal-quick-link-table-scope .portal-quick-link-sticky-start {
+        position: sticky !important;
+        left: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .portal-quick-link-table-scope thead .portal-quick-link-sticky-start { z-index: 2; }
+    .portal-quick-link-table-scope .portal-quick-link-sticky-end {
+        position: sticky !important;
+        right: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .portal-quick-link-table-scope thead .portal-quick-link-sticky-end { z-index: 2; }
+    .portal-quick-link-table-scope .portal-quick-link-action-cell { overflow: visible; }
+    .portal-quick-link-table-scope .portal-quick-link-action-cell:has(.kt-menu-item.show),
+    .portal-quick-link-table-scope .portal-quick-link-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) { z-index: 20; }
+    .portal-quick-link-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+    .portal-quick-link-table-scope th,
+    .portal-quick-link-table-scope td {
+        white-space: nowrap;
+        vertical-align: middle;
+    }
+    .portal-quick-link-table-scope .kt-table-col-label {
+        white-space: nowrap;
+        font-size: 0.8125rem;
+        line-height: 1.125rem;
+    }
+    .portal-quick-link-primary-cell {
+        white-space: nowrap;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+    .portal-quick-link-primary-title {
+        display: inline-block;
+        white-space: nowrap;
+        font-size: 0.875rem;
+        line-height: 1.25rem;
+    }
+    .portal-quick-link-table-scope .kt-menu-dropdown { z-index: 30; }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">資源下載維護</h1>
+        <p class="text-sm font-normal text-secondary-foreground">管理入口網站首頁資源下載、連結與 Cloud Storage 檔案。</p>
+    </div>
+</div>
+
+<partial name="_ResourceDownloadPageToolbar" />
+
+
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-4 kt-accordion-item portal-quick-link-card-header-padded" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">資源清單</h3>
+                    <div class="kt-card-description">依顯示位置與啟用狀態維護入口網站首頁資源下載。</div>
+                </div>
+
+                <form method="get"
+                      asp-area="Portal"
+                      asp-controller="HomeQuickLinks"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="portal_03" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="DisplayArea" value="@displayArea" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+
+                    <label class="kt-input w-[280px] max-w-full">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋標題、URL、檔名"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="home_quick_link_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#home_quick_link_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="home_quick_link_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="home_quick_link_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+                <div id="home_quick_link_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="home_quick_link_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Portal"
+                                  asp-controller="HomeQuickLinks"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="portal_03" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">顯示位置</label>
+                                        <select name="DisplayArea" class="kt-select">
+                                            <option value="" selected='@(string.IsNullOrWhiteSpace(filter.DisplayArea) ? "selected" : null)'>全部位置</option>
+                                            <option value="HOME_RIGHT" selected='@(filter.DisplayArea == "HOME_RIGHT" ? "selected" : null)'>首頁右側</option>
+                                            <option value="HOME_DOWNLOAD" selected='@(filter.DisplayArea == "HOME_DOWNLOAD" ? "selected" : null)'>首頁下載</option>
+                                            <option value="PORTAL" selected='@(filter.DisplayArea == "PORTAL" ? "selected" : null)'>入口網站</option>
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select">
+                                            <option value="" selected='@(filter.IsActive == null ? "selected" : null)'>全部啟用狀態</option>
+                                            <option value="true" selected='@(filter.IsActive == true ? "selected" : null)'>啟用</option>
+                                            <option value="false" selected='@(filter.IsActive == false ? "selected" : null)'>停用</option>
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Portal"
+                                       asp-controller="HomeQuickLinks"
+                                       asp-action="Index"
+                                       asp-route-key="portal_03"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto portal-quick-link-table-scope">
+                <table class="kt-table table-auto kt-table-border w-full min-w-[1121px]" data-kt-datatable-table="true">
+                    <thead>
+                        <tr>
+                            <th class="min-w-[360px] portal-quick-link-sticky-start whitespace-nowrap text-sm gtec-datatable-sticky-start sticky left-0 bg-background">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">資源名稱</span>
+                                </span>
+                            </th>
+                            <th class="min-w-[360px]">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">目的地 / 檔案</span>
+                                </span>
+                            </th>
+                            <th class="w-[121px] min-w-[121px] text-center">
+                                <span class="kt-table-col justify-center">
+                                    <span class="kt-table-col-label">下載次數</span>
+                                </span>
+                            </th>
+                            <th class="w-[121px] min-w-[121px]">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label">狀態</span>
+                                </span>
+                            </th>
+                            <th class="w-[72px] min-w-[72px] max-w-[72px] text-center portal-quick-link-sticky-end gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="5" class="text-center text-secondary-foreground py-10">
+                                    目前沒有符合條件的資源下載資料。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                var destination = item.LinkType == HomeQuickLinkTypes.File
+                                    ? (string.IsNullOrWhiteSpace(item.FileDisplayName) ? item.ObjectName : item.FileDisplayName)
+                                    : item.Url;
+
+                                <tr class="hover:bg-muted/50">
+                                    <td class="min-w-[360px] portal-quick-link-sticky-start portal-quick-link-primary-cell gtec-datatable-sticky-start sticky left-0 bg-background">
+                                        <div class="flex items-center gap-3 min-w-max">
+                                            <div class="flex items-center justify-center size-9 rounded-lg bg-muted border border-border shrink-0">
+                                                <i class="@item.IconClass @item.IconToneClass text-lg"></i>
+                                            </div>
+                                            <a class="portal-quick-link-primary-title font-medium text-mono hover:text-primary"
+                                               asp-area="Portal"
+                                               asp-controller="HomeQuickLinks"
+                                               asp-action="Details"
+                                               asp-route-id="@item.Id"
+                                               asp-route-key="portal_03">
+                                                @item.Title
+                                            </a>
+                                        </div>
+                                    </td>
+                                    <td class="min-w-[360px]">
+                                        <div class="text-sm text-secondary-foreground break-all">
+                                            @(string.IsNullOrWhiteSpace(destination) ? "-" : destination)
+                                        </div>
+                                    </td>
+                                    <td class="w-[121px] min-w-[121px] text-center whitespace-nowrap">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@item.DownloadCount</span>
+                                    </td>
+                                    <td class="w-[121px] min-w-[121px] text-center whitespace-nowrap">
+                                        <div class="flex flex-wrap gap-1">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsActive ? "kt-badge-success" : "kt-badge-secondary")">
+                                                @(item.IsActive ? "啟用" : "停用")
+                                            </span>
+                                        </div>
+                                    </td>
+                                    <td class="w-[72px] min-w-[72px] max-w-[72px] text-center portal-quick-link-sticky-end portal-quick-link-action-cell gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">
+                                        <div class="kt-menu" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click"
+                                                 data-kt-menu-item-placement="bottom-end">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                                                    <i class="ki-filled ki-dots-vertical"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Portal"
+                                                           asp-controller="HomeQuickLinks"
+                                                           asp-action="Details"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="portal_03"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-eye"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Portal"
+                                                           asp-controller="HomeQuickLinks"
+                                                           asp-action="Edit"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="portal_03"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-pencil"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">編輯</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Portal"
+                                                           asp-controller="HomeQuickLinks"
+                                                           asp-action="Delete"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="portal_03"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-trash"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">刪除</span>
+                                                        </a>
+                                                    </div>
+
+                                                    @if (item.LinkType == HomeQuickLinkTypes.File && item.FileMasterId.HasValue)
+                                                    {
+                                                        <div class="kt-menu-item">
+                                                            <a asp-area="Portal"
+                                                               asp-controller="HomeQuickLinks"
+                                                               asp-action="Download"
+                                                               asp-route-id="@item.Id"
+                                                               class="kt-menu-link" data-gtec-download="true">
+                                                                <span class="kt-menu-icon">
+                                                                    <i class="ki-filled ki-file-down"></i>
+                                                                </span>
+                                                                <span class="kt-menu-title">下載</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="kt-menu-item disabled">
+                                                            <span class="kt-menu-link">
+                                                                <span class="kt-menu-icon">
+                                                                    <i class="ki-filled ki-file-down"></i>
+                                                                </span>
+                                                                <span class="kt-menu-title">下載</span>
+                                                            </span>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-area="Portal"
+                  asp-controller="HomeQuickLinks"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="portal_03" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="DisplayArea" value="@displayArea" />
+                <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="上一頁"
+                                    aria-label="上一頁"
+                                    disabled>
+                                ←
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               asp-area="Portal"
+                               asp-controller="HomeQuickLinks"
+                               asp-action="Index"
+                               asp-route-key="portal_03"
+                               asp-route-Keyword="@keyword"
+                               asp-route-DisplayArea="@displayArea"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(pageIndex - 1)"
+                               asp-route-PageSize="@Model.PageSize"
+                               title="上一頁"
+                               aria-label="上一頁">
+                                ←
+                            </a>
+                        }
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button"
+                                        class="kt-datatable-pagination-button active disabled"
+                                        disabled>
+                                    @pageNumber
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button"
+                                   asp-area="Portal"
+                                   asp-controller="HomeQuickLinks"
+                                   asp-action="Index"
+                                   asp-route-key="portal_03"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-DisplayArea="@displayArea"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-PageIndex="@pageNumber"
+                                   asp-route-PageSize="@Model.PageSize">
+                                    @pageNumber
+                                </a>
+                            }
+                        }
+
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="下一頁"
+                                    aria-label="下一頁"
+                                    disabled>
+                                →
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               asp-area="Portal"
+                               asp-controller="HomeQuickLinks"
+                               asp-action="Index"
+                               asp-route-key="portal_03"
+                               asp-route-Keyword="@keyword"
+                               asp-route-DisplayArea="@displayArea"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(pageIndex + 1)"
+                               asp-route-PageSize="@Model.PageSize"
+                               title="下一頁"
+                               aria-label="下一頁">
+                                →
+                            </a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

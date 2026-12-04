@@ -1,0 +1,69 @@
+﻿@model GTec.Procurix.Web.Areas.AgentTools.Models.VendorDiscoveryCandidateDrawerViewModel
+@using System.Globalization
+@{
+    var candidate = Model.Candidate;
+    var weights = Model.WeightSnapshot;
+    var score = candidate.Score;
+    var name = candidate.FullName ?? candidate.ShortName ?? candidate.AgentOriginalName;
+    var prefix = $"vendor_candidate_{candidate.Id}";
+    string DecisionText(string value) => value switch { "Undecided" => "待確認", "Considering" => "列入考慮", "Rejected" => "不採用", _ => value };
+    string DecisionClass(string value) => value switch { "Considering" => "kt-badge-success", "Rejected" => "kt-badge-destructive", _ => "kt-badge-secondary" };
+    var importantEvidence = candidate.Evidence.OrderByDescending(x => x.IsPrimary).ThenByDescending(x => x.VerifiedAt).Take(3).ToList();
+    var radarValues = score is null ? "" : string.Join(",", new[] { score.SpecificationScore, score.ExistingVendorScore, score.SourceReliabilityScore, score.QualificationScore, score.ServiceAreaScore, score.BrandAuthorizationScore }.Select(x => x.ToString(CultureInfo.InvariantCulture)));
+}
+
+
+<div class="mb-4">
+    <div class="mb-2 flex flex-wrap items-center gap-1.5">
+        <span class="kt-badge kt-badge-xs kt-badge-outline @DecisionClass(candidate.DecisionStatus)">人工決策：@DecisionText(candidate.DecisionStatus)</span>
+        @if (candidate.VendorId.HasValue)
+        {
+            <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-primary">既有供應商@(string.IsNullOrWhiteSpace(Model.ExistingVendorCode) ? "" : $" {Model.ExistingVendorCode}")</span>
+        }
+        else
+        {
+            <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary">新候選</span>
+        }
+    </div>
+    <div class="text-base font-semibold text-mono whitespace-normal break-words">@name</div>
+</div>
+
+<div class="kt-accordion divide-y divide-border" data-kt-accordion="true" data-kt-accordion-expand-all="true">
+    <div class="kt-accordion-item active" data-kt-accordion-item="true">
+        <button id="@(prefix)_basic_toggle" type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="@(prefix)_basic_content">
+            <span class="kt-accordion-title">基本資料</span>
+            <span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span>
+        </button>
+        <div id="@(prefix)_basic_content" class="kt-accordion-content" aria-labelledby="@(prefix)_basic_toggle">
+            <div class="kt-accordion-wrapper py-3"><div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">完整公司名稱</label><input class="kt-input w-full" value="@name" readonly /></div>
+                @if (!string.IsNullOrWhiteSpace(candidate.ShortName)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">簡稱</label><input class="kt-input w-full" value="@candidate.ShortName" readonly /></div> }
+                @if (!string.IsNullOrWhiteSpace(candidate.TaxId)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">統一編號</label><input class="kt-input w-full" value="@candidate.TaxId" readonly /></div> }
+                @if (!string.IsNullOrWhiteSpace(candidate.Phone)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">電話</label><input class="kt-input w-full" value="@candidate.Phone" readonly /></div> }
+                @if (!string.IsNullOrWhiteSpace(candidate.Email)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Email</label><a class="text-primary hover:underline break-all" href="mailto:@candidate.Email">@candidate.Email</a></div> }
+                @if (!string.IsNullOrWhiteSpace(candidate.Website)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">官網</label><a class="text-primary hover:underline break-all" href="@candidate.Website" target="_blank" rel="noopener">@candidate.Website</a></div> }
+                @if (!string.IsNullOrWhiteSpace(candidate.Address)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">地址</label><input class="kt-input w-full" value="@candidate.Address" readonly /></div> }
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">候選來源</label><input class="kt-input w-full" value="@(candidate.VendorId.HasValue ? (string.IsNullOrWhiteSpace(Model.ExistingVendorCode) ? "既有供應商" : $"既有供應商 {Model.ExistingVendorCode}") : "新候選")" readonly /></div>
+                @if (!string.IsNullOrWhiteSpace(candidate.MainProductsServices)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">主要產品／服務</label><textarea class="kt-textarea w-full" rows="3" readonly>@candidate.MainProductsServices</textarea></div> }
+            </div></div>
+        </div>
+    </div>
+
+    <div class="kt-accordion-item" data-kt-accordion-item="true">
+        <button id="@(prefix)_score_toggle" type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="@(prefix)_score_content"><span class="kt-accordion-title">評分摘要</span><span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span></button>
+        <div id="@(prefix)_score_content" class="kt-accordion-content hidden" aria-labelledby="@(prefix)_score_toggle"><div class="kt-accordion-wrapper py-3 grid gap-4"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">總分</label><input class="kt-input w-full" value="@(score?.TotalScore.ToString("N2") ?? "-")" readonly /></div>@if (score != null && weights != null) { <div data-candidate-radar data-candidate-name="@name" data-values="@radarValues"></div> }</div></div>
+    </div>
+
+    <div class="kt-accordion-item" data-kt-accordion-item="true">
+        <button id="@(prefix)_evidence_toggle" type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="@(prefix)_evidence_content"><span class="kt-accordion-title">重要 Evidence (@importantEvidence.Count)</span><span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span></button>
+        <div id="@(prefix)_evidence_content" class="kt-accordion-content hidden" aria-labelledby="@(prefix)_evidence_toggle"><div class="kt-accordion-wrapper py-3 grid gap-4">
+            @if (importantEvidence.Count == 0) { <p class="text-sm text-secondary-foreground">尚無公開來源佐證。</p> }
+            @foreach (var evidence in importantEvidence) { <div class="kt-form grid grid-cols-1 gap-3 border-b border-border pb-4"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">來源</label><a class="text-primary hover:underline break-all" href="@evidence.Url" target="_blank" rel="noopener">@(evidence.PageTitle ?? evidence.Url)</a></div>@if (!string.IsNullOrWhiteSpace(evidence.EvidenceSummary)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">摘要</label><textarea class="kt-textarea w-full" rows="2" readonly>@evidence.EvidenceSummary</textarea></div> }</div> }
+        </div></div>
+    </div>
+
+    <div class="kt-accordion-item" data-kt-accordion-item="true">
+        <button id="@(prefix)_decision_toggle" type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="@(prefix)_decision_content"><span class="kt-accordion-title">人工決策摘要</span><span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span></button>
+        <div id="@(prefix)_decision_content" class="kt-accordion-content hidden" aria-labelledby="@(prefix)_decision_toggle"><div class="kt-accordion-wrapper py-3"><div class="kt-form grid grid-cols-1 gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前狀態</label><input class="kt-input w-full" value="@DecisionText(candidate.DecisionStatus)" readonly /></div>@if (!string.IsNullOrWhiteSpace(candidate.DecisionNote)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea class="kt-textarea w-full" rows="3" readonly>@candidate.DecisionNote</textarea></div> }</div></div></div>
+    </div>
+</div>

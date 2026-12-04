@@ -1,0 +1,92 @@
+@model InventoryFoundationViewModel
+@{
+    ViewData["Title"] = Model.Mode switch { "Location" => InventoryText["Inventory.CreateLocation"].Value, "Batch" => InventoryText["Inventory.CreateOpening"].Value, _ => InventoryText["Inventory.CreateWarehouse"].Value };
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="container-fixed min-w-0 max-w-full">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground"><a asp-area="Inventory" asp-controller="Preview" asp-action="Index">@SharedText["Menu.Inventory"]</a> / @InventoryText["Group.masters"] /
+                @if (Model.Mode == "Batch")
+                {
+                    <a asp-controller="OpeningBalances" asp-action="Index">@InventoryText["Feature.batch"]</a>
+                }
+                else
+                {
+                    <a asp-action="Index" asp-route-mode="@Model.Mode">@InventoryText[Model.Mode == "Location" ? "Feature.locations" : "Feature.warehouses"]</a>
+                }
+                / @SharedText["Common.Add"]</div>
+        </div>
+    </div>
+    <partial name="~/Areas/Inventory/Views/Shared/_FoundationManagementNavigation.cshtml" />
+    <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="grid">
+            <div class="kt-scrollable-x-auto">
+                <div class="kt-menu gap-3" data-kt-menu="true">
+                    <div class="kt-menu-item border-b-2 border-b-transparent @(Model.Mode == "Warehouse" ? "active" : "") kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Inventory" asp-controller="Foundation" asp-action="Create" asp-route-mode="Warehouse">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@InventoryText["Inventory.CreateWarehouse"]</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 border-b-transparent @(Model.Mode == "Location" ? "active" : "") kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Inventory" asp-controller="Foundation" asp-action="Create" asp-route-mode="Location">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@InventoryText["Inventory.CreateLocation"]</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 border-b-transparent @(Model.Mode == "Batch" ? "active" : "") kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Inventory" asp-controller="Foundation" asp-action="Create" asp-route-mode="Batch">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@InventoryText["Inventory.CreateOpening"]</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+            
+            @if (ViewData["TestOperationsEnabled"] is true) { <a class="kt-btn kt-btn-outline" asp-action="Test">測試庫存</a> }
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Inventory" asp-controller="Foundation" asp-action="Index" asp-route-mode="@(Model.Mode == "Location" ? "Location" : "Warehouse")" title="@InventoryText["Management.Back"]" aria-label="@InventoryText["Management.Back"]" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+
+    @if (TempData["InventorySuccess"] is string success) { <div class="kt-alert kt-alert-success mb-5" role="status">@success</div> }
+    <form asp-area="Inventory" asp-controller="Foundation" asp-action="Create" method="post" class="flex flex-col gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        @Html.AntiForgeryToken()
+        <input asp-for="Mode" type="hidden" />
+        <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+            <partial name="_FoundationPageSidebar" />
+            <div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+                <div asp-validation-summary="ModelOnly" class="text-sm text-destructive mb-5"></div>
+                <div id="inventory-basic-card" class="kt-card scroll-mt-28">
+                    <div class="kt-card-header py-7 px-7"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">@ViewData["Title"]</h3><div class="kt-card-description">倉儲核心基礎資料</div></div></div>
+                    <div class="kt-card-content p-7 flex flex-col gap-5 lg:gap-7.5">
+@if (Model.Mode == "Warehouse") {
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WarehouseCode" class="kt-form-label">@Html.DisplayNameFor(x => x.WarehouseCode) <span class="text-destructive">*</span></label><input asp-for="WarehouseCode" class="kt-input w-full"  placeholder="例如 WH-DY" required /><span asp-validation-for="WarehouseCode" class="text-sm text-destructive"></span></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WarehouseName" class="kt-form-label">@Html.DisplayNameFor(x => x.WarehouseName) <span class="text-destructive">*</span></label><input asp-for="WarehouseName" class="kt-input w-full"  placeholder="" required /><span asp-validation-for="WarehouseName" class="text-sm text-destructive"></span></div>
+}
+else {
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WarehouseId" class="kt-form-label">@Html.DisplayNameFor(x => x.WarehouseId) <span class="text-destructive">*</span></label><input asp-for="WarehouseId" type="text" class="kt-input w-full" inputmode="numeric" placeholder="" required /><span asp-validation-for="WarehouseId" class="text-sm text-destructive"></span></div>
+}
+@if (Model.Mode == "Location") {
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ParentLocationId" class="kt-form-label">@Html.DisplayNameFor(x => x.ParentLocationId)</label><input asp-for="ParentLocationId" type="text" class="kt-input w-full" inputmode="numeric" placeholder="Zone 留空；其他層級填入父層 ID"  /><span asp-validation-for="ParentLocationId" class="text-sm text-destructive"></span></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="LocationType" class="kt-form-label">@InventoryText["Inventory.LocationType"] <span class="text-destructive">*</span></label><select asp-for="LocationType" class="kt-select w-full" required>@foreach(var code in InventoryDisplay.Options("INV_LOCATION_TYPE").Where(x=>InventoryCodes.LocationTypes.Contains(x.Code))) { <option value="@code.Code">@code.Name</option> }</select></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SegmentCode" class="kt-form-label">@Html.DisplayNameFor(x => x.SegmentCode) <span class="text-destructive">*</span></label><input asp-for="SegmentCode" class="kt-input w-full"  placeholder="A、R03、L02" required /><span asp-validation-for="SegmentCode" class="text-sm text-destructive"></span></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="LocationName" class="kt-form-label">@Html.DisplayNameFor(x => x.LocationName) <span class="text-destructive">*</span></label><input asp-for="LocationName" class="kt-input w-full"  placeholder="" required /><span asp-validation-for="LocationName" class="text-sm text-destructive"></span></div>
+}
+@if (Model.Mode == "Batch") {
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BatchCode" class="kt-form-label">@Html.DisplayNameFor(x => x.BatchCode) <span class="text-destructive">*</span></label><input asp-for="BatchCode" class="kt-input w-full"  placeholder="例如 OB-DY-20261001-01" required /><span asp-validation-for="BatchCode" class="text-sm text-destructive"></span></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BatchName" class="kt-form-label">@Html.DisplayNameFor(x => x.BatchName) <span class="text-destructive">*</span></label><input asp-for="BatchName" class="kt-input w-full"  placeholder="" required /><span asp-validation-for="BatchName" class="text-sm text-destructive"></span></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="BatchType" class="kt-form-label">@InventoryText["Inventory.BatchType"] <span class="text-destructive">*</span></label><select asp-for="BatchType" class="kt-select w-full" required>@foreach(var code in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")) { <option value="@code.Code">@code.Name</option> }</select></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="OpeningDate" class="kt-form-label">@Html.DisplayNameFor(x => x.OpeningDate) <span class="text-destructive">*</span></label><div class="kt-form-control grow w-full"><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="OpeningDate" type="text" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-allow-input="false" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" placeholder="請選擇開帳日期" readonly="" required /></div></div><span asp-validation-for="OpeningDate" class="text-sm text-destructive"></span></div>
+}
+
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="inventory-form-actions" class="scroll-mt-28 flex items-center justify-end gap-2.5" data-gtec-page-form-actions="true">
+            <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>@SharedText["Common.Save"]</button>
+            <a class="kt-btn kt-btn-outline" asp-action="Index" asp-route-mode="@(Model.Mode == "Location" ? "Location" : "Warehouse")">@SharedText["Common.Cancel"]</a>
+        </div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

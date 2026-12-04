@@ -1,0 +1,104 @@
+﻿@model EmployeeDto
+
+@{
+    ViewData["Title"] = "停用員工主檔";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    var departmentDisplayName = !string.IsNullOrWhiteSpace(Model.DepartmentName)
+        ? string.Join(" ", new[] { Model.DepartmentId, Model.DepartmentName }.Where(x => !string.IsNullOrWhiteSpace(x)))
+        : TextValue(Model.DepartmentId);
+}
+
+
+<style>
+    .employee-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+</style>
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">停用員工主檔</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">主檔管理 / 員工主檔維護 / 停用</div>
+        </div>
+    </div>
+
+    <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="grid">
+            <div class="kt-scrollable-x-auto">
+                <div class="kt-menu gap-3" data-kt-menu="true">
+                    <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="Masters"
+                           asp-controller="Employees"
+                           asp-action="Details"
+                           asp-route-id="@Model.Id"
+                           asp-route-key="master_data_03">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">員工主檔停用</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+            <a class="kt-btn kt-btn-primary"
+               asp-area="Masters"
+               asp-controller="Employees"
+               asp-action="Details"
+               asp-route-id="@Model.Id"
+               asp-route-key="master_data_03">
+                <i class="ki-filled ki-eye"></i>
+                返回明細
+            </a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon"
+               asp-area="Masters"
+               asp-controller="Employees"
+               asp-action="Index"
+               asp-route-key="master_data_03"
+               title="返回清單"
+               aria-label="返回清單" style="order: 99;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header py-7 px-7 employee-card-header-padded">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">確認停用</h3>
+                <div class="kt-card-description">此動作會將員工主檔設為停用，不會刪除資料庫紀錄。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="kt-alert kt-alert-warning mb-5" role="alert">
+                <i class="ki-filled ki-information-2"></i>
+                <span>確定要停用「@Model.DisplayName」嗎？若此員工由 Google Workspace 同步，下一次同步可能會依 GWS 狀態重新更新。</span>
+            </div>
+
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 lg:gap-7.5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">員工姓名</label><input class="kt-input w-full" value="@TextValue(Model.DisplayName)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Email</label><input class="kt-input w-full" value="@TextValue(Model.Email)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">員工編號</label><input class="kt-input w-full" value="@TextValue(Model.EmployeeNo)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">部門</label><input class="kt-input w-full" value="@departmentDisplayName" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">職稱</label><input class="kt-input w-full" value="@TextValue(Model.JobTitle)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">狀態</label><input class="kt-input w-full" value='@(Model.IsActive ? "啟用" : "停用")' readonly /></div>
+            </div>
+        </div>
+        <div class="kt-card-footer flex justify-end gap-2.5">
+            <a class="kt-btn kt-btn-outline" asp-area="Masters" asp-controller="Employees" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="master_data_03">取消</a>
+            <form asp-area="Masters" asp-controller="Employees" asp-action="DeleteConfirmed" asp-route-id="@Model.Id" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="kt-btn kt-btn-destructive">
+                    <i class="ki-filled ki-trash"></i>
+                    確認停用
+                </button>
+            </form>
+        </div>
+    </div>
+</div>

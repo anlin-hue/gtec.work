@@ -1,0 +1,116 @@
+@model GTec.Application.Project.Dtos.ProjectWorkflowFormEditDto
+@using GTec.Application.Project
+@using GTec.Application.Project.Dtos
+@{
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var editable = Model.CanEdit;
+    ViewData["Title"] = "專案授權單";
+    ViewData["ActiveTab"] = "PROJECT_WORKFLOW_FORMS";
+    ViewData["ProjectHeaderModuleName"] = "專案授權單";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["WorkflowFormPageTools"] = Model.Id.HasValue ? "true" : "false";
+    ViewData["WorkflowFormId"] = Model.Id?.ToString() ?? string.Empty;
+    ViewData["WorkflowFormTypeCode"] = Model.FormTypeCode;
+    ViewData["WorkflowFormTypeName"] = Model.FormTypeName;
+    ViewData["WorkflowFormStatusCode"] = Model.StatusCode;
+    ViewData["WorkflowFormCanEdit"] = Model.CanEdit ? "true" : "false";
+    ViewData["WorkflowFormCanSubmit"] = Model.CanSubmit ? "true" : "false";
+    ViewData["WorkflowFormCanDelete"] = Model.CanDelete ? "true" : "false";
+    ViewData["WorkflowFormCanVoid"] = Model.CanVoid ? "true" : "false";
+    ViewData["WorkflowFormCanApprove"] = Model.CanApprove ? "true" : "false";
+    ViewData["WorkflowFormCanReturn"] = Model.CanReturn ? "true" : "false";
+    var approvalFiles = (ViewBag.ApprovalAttachments as IReadOnlyList<ProjectBusinessAttachmentDto> ?? Array.Empty<ProjectBusinessAttachmentDto>()).Where(x => x.FileCategory == "APPROVAL_DOCUMENT").ToList();
+    ViewData["WorkflowFormIsApproved"] = string.Equals(Model.StatusCode, ProjectWorkflowFormStatuses.Approved, StringComparison.OrdinalIgnoreCase) ? "true" : "false";
+    ViewData["WorkflowFormHasApprovalDocument"] = approvalFiles.Count > 0 ? "true" : "false";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorHideProjectQuickActions"] = "true";
+    string Badge(string s) => s switch {
+        ProjectWorkflowFormStatuses.Approved => "kt-badge-success",
+        ProjectWorkflowFormStatuses.Submitted or ProjectWorkflowFormStatuses.InReview => "kt-badge-primary",
+        ProjectWorkflowFormStatuses.Returned => "kt-badge-warning",
+        _ => "kt-badge-secondary"
+    };
+}
+@if (project != null)
+{
+    <partial name="~/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">專案授權單</h3>
+                <div class="kt-card-description">得標後正式專案成立、團隊與履約條件確認。@(string.IsNullOrWhiteSpace(Model.FormNo) ? "尚未編號" : Model.FormNo) ・ V@(Model.VersionNo.ToString("00"))</div>
+            </div>
+            <div class="flex items-center gap-2 ms-auto">
+                <span class="kt-badge kt-badge-sm @Badge(Model.StatusCode)">@Model.StatusName</span>
+                <a asp-action="Index" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline"><i class="ki-filled ki-arrow-left"></i>返回</a>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <form asp-action="Save" method="post" class="grid gap-7">
+                @Html.AntiForgeryToken()
+                <input asp-for="Id" type="hidden" />
+                <input asp-for="ProjectId" type="hidden" />
+                <input asp-for="FormTypeCode" type="hidden" />
+                <input asp-for="StatusCode" type="hidden" />
+                <div asp-validation-summary="ModelOnly" class="text-sm text-destructive"></div>
+
+                <section class="grid gap-5">
+                    <div>
+                        <div class="text-base font-semibold">專案基本資料</div>
+                        <div class="text-sm text-muted-foreground">本表只處理正式專案成立所需資料，不再呈現備標報價欄位。</div>
+                    </div>
+                    <div class="grid gap-5">
+                        <div class="grid gap-2"><label class="kt-form-label">來源備標／專案編號</label><input asp-for="ProjectNoSnapshot" class="kt-input" readonly /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">專案名稱 <span class="text-destructive">*</span></label><input asp-for="ProjectNameSnapshot" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">工程地址</label><input asp-for="AddressSnapshot" class="kt-input" readonly="@(!editable)" /></div>
+                    </div>
+                </section>
+
+                <div class="border-t border-border"></div>
+
+                <section class="grid gap-5">
+                    <div>
+                        <div class="text-base font-semibold">專案團隊</div>
+                        <div class="text-sm text-muted-foreground">確認專案成立後的主要執行角色。</div>
+                    </div>
+                    <div class="grid gap-5">
+                        <div class="grid gap-2"><label class="kt-form-label">專案經理（員工 ID） <span class="text-destructive">*</span></label><input asp-for="ProjectManagerIdSnapshot" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">專案助理（員工 ID）</label><input asp-for="ProjectAssistantIdSnapshot" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">工地主任（員工 ID）</label><input asp-for="SiteManagerIdSnapshot" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">專案工程師（員工 ID）</label><input asp-for="ProjectEngineerIdSnapshot" class="kt-input" readonly="@(!editable)" /></div>
+                    </div>
+                </section>
+
+                <div class="border-t border-border"></div>
+
+                <section class="grid gap-5">
+                    <div>
+                        <div class="text-base font-semibold">合約與履約期間</div>
+                        <div class="text-sm text-muted-foreground">確認專案履約與後續保固期間。</div>
+                    </div>
+                    <div class="grid gap-5">
+                        <div class="grid gap-2"><label class="kt-form-label">合約起始日 <span class="text-destructive">*</span></label><input asp-for="ContractStartDate" type="date" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">合約完成日 <span class="text-destructive">*</span></label><input asp-for="ContractEndDate" type="date" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">保固起始日</label><input asp-for="WarrantyStartDate" type="date" class="kt-input" readonly="@(!editable)" /></div>
+                        <div class="grid gap-2"><label class="kt-form-label">保固完成日</label><input asp-for="WarrantyEndDate" type="date" class="kt-input" readonly="@(!editable)" /></div>
+                    </div>
+                </section>
+
+                <div class="border-t border-border"></div>
+
+                <section class="grid gap-5">
+                    <div class="grid gap-2"><label class="kt-form-label">專案授權說明／備註</label><textarea asp-for="Notes" class="kt-textarea" rows="4" readonly="@(!editable)"></textarea></div>
+                </section>
+
+                @if (editable)
+                {
+                    <div class="flex justify-end"><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存專案授權單</button></div>
+                }
+            </form>
+        </div>
+    </div>
+    <partial name="_WorkflowFormApprovalModals" model="Model" />
+</div>

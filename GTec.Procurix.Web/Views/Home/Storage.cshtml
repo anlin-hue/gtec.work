@@ -1,0 +1,350 @@
+@model GTec.Procurix.Web.Models.Storage.CloudStorageHomeViewModel
+
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "Cloud Storage 檔案測試";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-semibold leading-none text-mono">
+                Cloud Storage 檔案測試
+            </h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+                驗證 Procurix 文件 / 附件 Bucket 上傳、列表、下載與刪除流程
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+            <a asp-controller="Home"
+               asp-action="Storage"
+               class="kt-btn kt-btn-outline">
+                <i class="ki-filled ki-home"></i>
+                返回首頁
+            </a>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(Model.StatusMessage))
+    {
+        <div class="kt-alert kt-alert-success mb-5">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-check-circle"></i>
+            </div>
+            <div class="kt-alert-title">
+                @Model.StatusMessage
+            </div>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+    {
+        <div class="kt-alert kt-alert-destructive mb-5">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-cross-circle"></i>
+            </div>
+            <div class="kt-alert-title">
+                @Model.ErrorMessage
+            </div>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="xl:col-span-1">
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <h3 class="kt-card-title">
+                        Bucket 設定
+                    </h3>
+                </div>
+                <div class="kt-card-content">
+                    <div class="grid gap-4">
+                        <div class="grid gap-1">
+                            <div class="text-sm font-medium text-secondary-foreground">Project ID</div>
+                            <div class="text-sm text-mono break-all">@Model.ProjectId</div>
+                        </div>
+
+                        <div class="grid gap-1">
+                            <div class="text-sm font-medium text-secondary-foreground">Bucket</div>
+                            <div class="text-sm text-mono break-all">@Model.BucketName</div>
+                        </div>
+
+                        <div class="grid gap-1">
+                            <div class="text-sm font-medium text-secondary-foreground">Environment Prefix</div>
+                            <div class="text-sm text-mono">@Model.EnvironmentPrefix</div>
+                        </div>
+
+                        <div class="grid gap-1">
+                            <div class="text-sm font-medium text-secondary-foreground">Bucket 連線狀態</div>
+                            @if (Model.BucketExists)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">
+                                    <i class="ki-filled ki-check-circle"></i>
+                                    可連線
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline">
+                                    <i class="ki-filled ki-cross-circle"></i>
+                                    無法連線
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card mt-5">
+                <div class="kt-card-header">
+                    <h3 class="kt-card-title">
+                        測試 Prefix
+                    </h3>
+                </div>
+                <div class="kt-card-content">
+                    <form method="get" asp-controller="Home" asp-action="Storage" class="grid gap-3">
+                        <div class="kt-input-group">
+                            <span class="kt-input-addon">
+                                <i class="ki-filled ki-folder"></i>
+                            </span>
+                            <input name="prefix"
+                                   class="kt-input"
+                                   value="@Model.Prefix"
+                                   placeholder="prod/home-test/" />
+                        </div>
+
+                        <button type="submit" class="kt-btn kt-btn-light justify-center">
+                            <i class="ki-filled ki-magnifier"></i>
+                            重新整理
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <div class="kt-card mt-5">
+                <div class="kt-card-header">
+                    <h3 class="kt-card-title">
+                        上傳測試
+                    </h3>
+                </div>
+                <div class="kt-card-content">
+                    <form method="post"
+                          enctype="multipart/form-data"
+                          asp-controller="Home"
+                          asp-action="StorageUpload"
+                          class="grid gap-4">
+                        @Html.AntiForgeryToken()
+
+                        <input type="hidden" name="prefix" value="@Model.Prefix" />
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label required" for="storageUploadFileInput">選擇檔案</label>
+                            <div class="file-upload" data-storage-upload="true">
+                                <input id="storageUploadFileInput"
+                                       type="file"
+                                       name="file"
+                                       class="hidden"
+                                       data-storage-file-input="true"
+                                       required />
+                                <div class="dropzone dropzone-clickable" data-storage-dropzone="true">
+                                    <div class="dropzone-message">
+                                        <div class="dropzone-message-icon">
+                                            <i class="ki-filled ki-cloud-add"></i>
+                                        </div>
+                                        <div class="dropzone-message-text">
+                                            <span class="dropzone-message-title">選擇單一檔案或拖拉到這裡</span>
+                                            <span class="dropzone-message-desc">測試上限 50 MB。上傳後會寫入 doc.FileMaster，下載時會寫入 doc.FileDownloadLog。</span>
+                                        </div>
+                                        <button class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn"
+                                                type="button"
+                                                data-storage-file-browse="true">
+                                            瀏覽檔案
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="file-upload-list hidden" data-storage-file-list="true">
+                                    <div class="dropzone-previews text-sm text-secondary-foreground"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="kt-btn kt-btn-primary justify-center">
+                            <i class="ki-filled ki-exit-up"></i>
+                            上傳到 Cloud Storage
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="xl:col-span-2">
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <h3 class="kt-card-title">
+                        Bucket 物件清單
+                    </h3>
+                    <div class="kt-card-toolbar">
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light">
+                            @Model.Objects.Count 筆
+                        </span>
+                    </div>
+                </div>
+
+                <div class="kt-card-content p-0">
+                    <div class="kt-scrollable-x-auto">
+                        <table class="kt-table">
+                            <thead>
+                                <tr>
+                                    <th class="min-w-[320px]">顯示名稱</th>
+                                    <th class="min-w-[140px]">Content Type</th>
+                                    <th class="min-w-[100px] text-end">Size</th>
+                                    <th class="min-w-[100px] text-end">下載次數</th>
+                                    <th class="w-[140px] text-end">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (Model.Objects.Count == 0)
+                                {
+                                    <tr>
+                                        <td colspan="5">
+                                            <div class="flex flex-col items-center justify-center gap-2 py-12">
+                                                <i class="ki-filled ki-folder text-3xl text-secondary-foreground"></i>
+                                                <div class="text-sm text-secondary-foreground">
+                                                    目前 Prefix 沒有檔案
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                                else
+                                {
+                                    foreach (var item in Model.Objects)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="flex flex-col gap-1">
+                                                    <span class="text-sm font-medium text-mono break-all">@item.DisplayName</span>
+                                                    <span class="text-xs text-secondary-foreground break-all">@item.ObjectName</span>
+                                                    @if (!item.HasDatabaseRecord)
+                                                    {
+                                                        <span class="text-xs text-warning">尚未建立 FileMaster 紀錄</span>
+                                                    }
+                                                </div>
+                                            </td>
+                                            <td>
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light">
+                                                    @item.ContentType
+                                                </span>
+                                            </td>
+                                            <td class="text-end text-sm text-secondary-foreground">
+                                                @item.SizeText
+                                            </td>
+                                            <td>
+                                                @item.DownloadCount
+                                            </td>
+                                            <td>
+                                                <div class="flex items-center justify-end gap-2">
+                                                    <a class="kt-btn kt-btn-sm kt-btn-outline kt-btn-icon"
+                                                       asp-controller="Home"
+                                                       asp-action="StorageDownload"
+                                                       asp-route-objectName="@item.ObjectName"
+                                                       title="下載" data-gtec-download="true">
+                                                        <i class="ki-filled ki-exit-down"></i>
+                                                    </a>
+
+                                                    <form method="post"
+                                                          asp-controller="Home"
+                                                          asp-action="StorageDelete"
+                                                          onsubmit="return confirm('確定要刪除此測試檔案？');">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="objectName" value="@item.ObjectName" />
+                                                        <input type="hidden" name="prefix" value="@Model.Prefix" />
+
+                                                        <button type="submit"
+                                                                class="kt-btn kt-btn-sm kt-btn-outline kt-btn-icon"
+                                                                title="刪除">
+                                                            <i class="ki-filled ki-trash"></i>
+                                                        </button>
+                                                    </form>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="kt-card-footer">
+                    <div class="text-xs text-secondary-foreground">
+                        此頁為 Home 測試用 Controller / View。目前 Home 測試頁已串接共用 FileStorageAppService；檔案清單顯示名稱優先使用 doc.FileMaster 的原始檔名。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+    <script>
+        (function () {
+            document.querySelectorAll('[data-storage-upload="true"]').forEach(function (upload) {
+                const input = upload.querySelector('[data-storage-file-input="true"]');
+                const dropzone = upload.querySelector('[data-storage-dropzone="true"]');
+                const browse = upload.querySelector('[data-storage-file-browse="true"]');
+                const list = upload.querySelector('[data-storage-file-list="true"]');
+                const preview = upload.querySelector('.dropzone-previews');
+
+                if (!input || !dropzone || !browse || !list || !preview) {
+                    return;
+                }
+
+                function renderSelectedFile() {
+                    const file = input.files && input.files.length > 0 ? input.files[0] : null;
+                    if (!file) {
+                        list.classList.add('hidden');
+                        preview.textContent = '';
+                        return;
+                    }
+
+                    list.classList.remove('hidden');
+                    preview.textContent = file.name;
+                }
+
+                browse.addEventListener('click', function () {
+                    input.click();
+                });
+
+                dropzone.addEventListener('click', function (event) {
+                    if (!event.target.closest('[data-storage-file-browse="true"]')) {
+                        input.click();
+                    }
+                });
+
+                dropzone.addEventListener('dragover', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.add('border-primary');
+                });
+
+                dropzone.addEventListener('dragleave', function () {
+                    dropzone.classList.remove('border-primary');
+                });
+
+                dropzone.addEventListener('drop', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.remove('border-primary');
+
+                    if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+                        input.files = event.dataTransfer.files;
+                        renderSelectedFile();
+                    }
+                });
+
+                input.addEventListener('change', renderSelectedFile);
+            });
+        })();
+    </script>
+}

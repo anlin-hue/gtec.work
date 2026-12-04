@@ -1,0 +1,60 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractEditDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+@functions {
+    private static string SelectedText(IEnumerable<SelectListItem>? items, object? value)
+    {
+        var valueText = value?.ToString() ?? string.Empty;
+        var selected = items?.FirstOrDefault(x =>
+            x.Selected ||
+            (!string.IsNullOrWhiteSpace(valueText) && string.Equals(x.Value, valueText, StringComparison.OrdinalIgnoreCase)));
+
+        return selected?.Text ?? string.Empty;
+    }
+}
+@{
+    ViewData["Title"] = "編輯合約";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    ViewData["ProjectIndexNavigatorHideAction"] = "false";
+    ViewData["ProjectIndexNavigatorActionMode"] = "CONTRACT_EDIT";
+    ViewData["ContractDetailsId"] = Model.Id;
+    ViewData["ContractDetailsContractTypeCode"] = Model.ContractTypeCode;
+    ViewData["ContractProjectId"] = Model.ProjectId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var projectOptions = ViewBag.ProjectOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var projectText = SelectedText(projectOptions, Model.ProjectId);
+    var pageTitle = !string.IsNullOrWhiteSpace(Model.ContractName) ? Model.ContractName : "合約名稱";
+    var pageSubtitle = !string.IsNullOrWhiteSpace(projectText)
+        ? $"{Model.ContractNo}｜{projectText}"
+        : Model.ContractNo;
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@pageTitle</h1>
+        <p class="text-sm font-normal text-secondary-foreground">
+            @pageSubtitle
+        </p>
+    </div>
+</div>
+
+<partial name="_ProjectIndexNavigator" />
+
+<form id="project-contract-edit-form" asp-action="Edit" asp-route-id="@Model.Id" method="post" class="flex flex-col gap-5 lg:gap-7.5 min-w-0">
+    <partial name="_ProjectContractFormPartial" model="Model" />
+
+    <div class="flex items-center justify-end gap-2.5 pt-2">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            <i class="ki-filled ki-check"></i>
+            儲存
+        </button>
+
+        <a asp-area="Project"
+           asp-controller="ProjectContracts"
+           asp-action="Details"
+           asp-route-id="@Model.Id"
+           class="kt-btn kt-btn-outline">
+            取消
+        </a>
+    </div>
+</form>

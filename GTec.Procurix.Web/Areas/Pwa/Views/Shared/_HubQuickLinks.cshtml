@@ -1,0 +1,24 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@model bool
+@{
+    var links = new List<(string Label, string Icon, string Url)>();
+    if (User.Identity?.IsAuthenticated == true)
+        links.Add(("現場作業", "ki-briefcase", "/Pwa/FieldOperations"));
+    if ((await AuthorizationService.AuthorizeAsync(User, null, "Masters.Vendors.View")).Succeeded)
+        links.Add(("供應商查詢", "ki-shop", "/Pwa/Vendors"));
+    if (Model)
+    {
+        if ((await GTec.Procurix.Web.Authorization.PwaPhotoManagementAccess.AllowedTypesAsync(AuthorizationService, User)).Count > 0)
+            links.Add(("照片管理", "ki-picture", "/Pwa/PhotoManagement"));
+        links.Add(("個人資料", "ki-profile-circle", "/Pwa/Profile"));
+        links.Add(("設定", "ki-setting-2", "/Pwa/Settings"));
+    }
+}
+@if (links.Count > 0)
+{
+<section class="kt-card min-w-full">
+    <div class="kt-card-header"><h2 class="kt-card-title">快速入口</h2></div>
+    <partial name="_PwaQuickEntryCards" model='links.Select(link => (link.Label, link.Icon, (string?)link.Url)).ToArray()' />
+</section>
+}

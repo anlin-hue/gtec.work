@@ -1,0 +1,150 @@
+﻿@model GTec.Application.Project.Dtos.ProjectWorkflowFormIndexDto
+@using GTec.Application.Project
+@using GTec.Application.Project.Dtos
+@{
+    var project = Model.Project;
+    var versions = Model.Forms.Where(x => x.FormTypeCode == ProjectWorkflowFormTypes.BidCostAnalysis).OrderByDescending(x => x.VersionNo).ToList();
+    var current = versions.FirstOrDefault(x => x.IsCurrent) ?? versions.FirstOrDefault();
+    ViewData["Title"] = "工程投標成本分析表";
+    ViewData["ActiveTab"] = "PROJECT_WORKFLOW_FORMS";
+    ViewData["ProjectHeaderModuleName"] = "工程投標成本分析表";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string Badge(string s) => s switch {
+        ProjectWorkflowFormStatuses.Approved => "kt-badge-success",
+        ProjectWorkflowFormStatuses.ReadyForSubmission => "kt-badge-warning",
+        ProjectWorkflowFormStatuses.Submitted => "kt-badge-primary",
+        ProjectWorkflowFormStatuses.Returned => "kt-badge-warning",
+        ProjectWorkflowFormStatuses.Void => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+    var canCreateVersion = project?.ProjectStageCode == "BIDDING"
+        && current != null
+        && current.StatusCode == ProjectWorkflowFormStatuses.Void
+        && !string.Equals(project.QuotationAuthorizationStatusCode, ProjectWorkflowFormStatuses.Approved, StringComparison.OrdinalIgnoreCase);
+    ViewData["BidCostVersionPageTools"] = "true";
+    ViewData["BidCostVersionHasAny"] = versions.Count > 0 ? "true" : "false";
+    ViewData["BidCostVersionCanCreate"] = canCreateVersion ? "true" : "false";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorHideProjectQuickActions"] = "true";
+}
+@if (project != null)
+{
+    <partial name="~/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">工程投標成本分析表版本清單</h3>
+                <div class="kt-card-description">各版本獨立保存；目前版本作為備標期間後續檢視、調整與簽核依據。</div>
+            </div>
+        </div>
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto gtec-datatable-scroll" role="region" aria-label="工程投標成本分析表版本，可左右捲動檢視全部欄位" tabindex="0">
+                <table class="kt-table kt-table-border table-fixed text-sm" style="width: 1600px; min-width: 1600px;">
+                    <colgroup>
+                        <col style="width:110px">
+                        <col style="width:220px">
+                        <col style="width:190px">
+                        <col style="width:190px">
+                        <col style="width:140px">
+                        <col style="width:260px">
+                        <col style="width:410px">
+                        <col style="width:80px">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-[3] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width:110px;min-width:110px;max-width:110px;">版本</th>
+                            <th class="sticky z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="left:110px;width:220px;min-width:220px;max-width:220px;">表單編號</th>
+                            <th class="whitespace-nowrap text-end">預估成本</th>
+                            <th class="whitespace-nowrap text-end">招標預算</th>
+                            <th class="whitespace-nowrap">狀態</th>
+                            <th class="whitespace-nowrap">送簽日期</th>
+                            <th class="whitespace-nowrap">核准日期</th>
+                            <th class="sticky right-0 z-[3] bg-background gtec-datatable-sticky-end gtec-datatable-action-cell whitespace-nowrap text-center" style="width:80px;min-width:80px;max-width:80px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (versions.Count == 0)
+                        {
+                            <tr><td colspan="8" class="py-10 text-center text-secondary-foreground">尚未建立工程投標成本分析表版本。</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var row in versions)
+                            {
+                                var canEdit = row.StatusCode is "DRAFT" or "READY_FOR_SUBMISSION";
+                                var canDelete = false;
+                                <tr>
+                                    <td class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width:110px;min-width:110px;max-width:110px;">
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-medium">V@(row.VersionNo.ToString("00"))</span>
+                                            @if (row.IsCurrent) { <span class="kt-badge kt-badge-sm kt-badge-primary">目前</span> }
+                                        </div>
+                                    </td>
+                                    <td class="sticky z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap font-medium" style="left:110px;width:220px;min-width:220px;max-width:220px;">
+                                        <a asp-action="Form"
+                                           asp-route-projectId="@Model.ProjectId"
+                                           asp-route-formTypeCode="@ProjectWorkflowFormTypes.BidCostAnalysis"
+                                           asp-route-id="@row.Id"
+                                           class="text-primary hover:underline">
+                                            @row.FormNo
+                                        </a>
+                                    </td>
+                                    <td class="whitespace-nowrap text-end">@(row.EstimatedCostAmount.HasValue ? row.EstimatedCostAmount.Value.ToString("N0") : "-")</td>
+                                    <td class="whitespace-nowrap text-end">@(row.QuotationAmount.HasValue ? row.QuotationAmount.Value.ToString("N0") : "-")</td>
+                                    <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm @Badge(row.StatusCode)">@row.StatusName</span></td>
+                                    <td class="whitespace-nowrap">@(row.SubmittedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-")</td>
+                                    <td class="whitespace-nowrap">@(row.ApprovedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-")</td>
+                                    <td class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end gtec-datatable-action-cell whitespace-nowrap text-center" style="width:80px;min-width:80px;max-width:80px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-trigger="click|lg:click"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-offset="0, 10px">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-action="Form" asp-route-projectId="@Model.ProjectId" asp-route-formTypeCode="@ProjectWorkflowFormTypes.BidCostAnalysis" asp-route-id="@row.Id" class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                            <span class="kt-menu-title">檢視</span>
+                                                        </a>
+                                                    </div>
+                                                    @if (canEdit)
+                                                    {
+                                                        <div class="kt-menu-item">
+                                                            <a asp-action="Form" asp-route-projectId="@Model.ProjectId" asp-route-formTypeCode="@ProjectWorkflowFormTypes.BidCostAnalysis" asp-route-id="@row.Id" class="kt-menu-link">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                                <span class="kt-menu-title">編輯</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                    @if (canDelete)
+                                                    {
+                                                        <div class="kt-menu-separator"></div>
+                                                        <div class="kt-menu-item">
+                                                            <button type="button" class="kt-menu-link w-full text-start text-destructive" data-kt-modal-toggle="#delete-bid-cost-modal-@row.Id">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-trash text-destructive"></i></span>
+                                                                <span class="kt-menu-title">刪除</span>
+                                                            </button>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+
+</div>

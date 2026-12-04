@@ -1,0 +1,76 @@
+﻿@model AssetMaintenanceDetailsDto
+@{
+    ViewData["Title"] = "維修明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var assetController = ViewBag.AssetControllerName?.ToString() ?? "Assets";
+    var assetMenuKey = ViewBag.AssetMenuKey?.ToString() ?? "general_asset_01";
+    string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    string DateTimeText(DateTime? value) => value?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-";
+    string Money(decimal? value) => value.HasValue ? value.Value.ToString("N0") : "-";
+    string StatusBadge(string code) => code switch
+    {
+        AssetMaintenanceStatusCodes.Requested => "kt-badge-warning",
+        AssetMaintenanceStatusCodes.InProgress => "kt-badge-primary",
+        AssetMaintenanceStatusCodes.Completed => "kt-badge-success",
+        AssetMaintenanceStatusCodes.Cancelled => "kt-badge-secondary",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2"><h1 class="text-xl font-medium leading-none text-mono">維修明細 #@Model.Id</h1><div class="text-sm font-normal text-secondary-foreground">@Model.AssetName / @Text(Model.AssetNo)</div></div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">維修明細</span></span></div></div></div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+            @if (Model.StatusCode == AssetMaintenanceStatusCodes.Requested)
+            {
+                <a class="kt-btn kt-btn-primary" asp-action="Start" asp-route-id="@Model.Id" asp-route-key="@assetMenuKey"><i class="ki-filled ki-wrench"></i>開始維修</a>
+            }
+            else if (Model.StatusCode == AssetMaintenanceStatusCodes.InProgress)
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-primary" asp-action="Complete" asp-route-id="@Model.Id" asp-route-key="@assetMenuKey"><i class="ki-filled ki-check"></i>完成維修</a>
+            }
+            <div class="kt-menu" data-kt-menu="true" style="order: 99;"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon"><i class="ki-filled ki-abstract-14"></i></button><div class="kt-menu-dropdown kt-menu-default w-[210px]" data-kt-menu-dismiss="true" style="order: 99;">
+                <div class="kt-menu-item"><a class="kt-menu-link" asp-controller="@assetController" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="@assetMenuKey"><span class="kt-menu-icon"><i class="ki-filled ki-cube-3"></i></span><span class="kt-menu-title">資產明細</span></a></div>
+                <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Index" asp-route-key="@assetMenuKey" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><span class="kt-menu-icon"><i class="ki-filled ki-abstract-14"></i></span><span class="kt-menu-title">維修清單</span></a></div>
+                @if (Model.StatusCode == AssetMaintenanceStatusCodes.Requested){<div class="kt-menu-separator"></div><div class="kt-menu-item"><a class="kt-menu-link text-destructive" asp-action="Cancel" asp-route-id="@Model.Id" asp-route-key="@assetMenuKey"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">取消報修</span></a></div>}
+            </div></div></div>
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="@assetController" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="@assetMenuKey" asp-fragment="asset-detail-maintenance-card" title="返回資產明細" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="xl:col-span-2 grid gap-5 lg:gap-7.5">
+            <section class="kt-card"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">報修資訊</h3><div class="kt-card-description">故障內容與維修廠商資料。</div></div><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusBadge(Model.StatusCode)">@Model.StatusName</span></div><div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div><div class="text-xs text-secondary-foreground">資產</div><div class="mt-1 font-medium">@Model.AssetName</div><div class="text-xs text-secondary-foreground mt-1">@Text(Model.AssetNo) / 目前狀態：@Model.AssetStatusName</div></div>
+                <div><div class="text-xs text-secondary-foreground">報修日期</div><div class="mt-1">@DateText(Model.ReportedDate)</div></div>
+                <div><div class="text-xs text-secondary-foreground">故障描述</div><div class="mt-1 whitespace-pre-line">@Model.FaultDescription</div></div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5"><div><div class="text-xs text-secondary-foreground">維修廠商</div><div class="mt-1">@Text(Model.VendorName)</div></div><div><div class="text-xs text-secondary-foreground">預估費用</div><div class="mt-1">@Money(Model.EstimatedCost)</div></div><div><div class="text-xs text-secondary-foreground">實際費用</div><div class="mt-1">@Money(Model.ActualCost)</div></div></div>
+                @if (!string.IsNullOrWhiteSpace(Model.Remarks)){<div><div class="text-xs text-secondary-foreground">報修備註</div><div class="mt-1 whitespace-pre-line">@Model.Remarks</div></div>}
+            </div></section>
+
+            <section class="kt-card"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">維修處理</h3><div class="kt-card-description">送修、完成或取消的流程結果。</div></div></div><div class="kt-card-content p-7 grid gap-5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5"><div><div class="text-xs text-secondary-foreground">送修日期</div><div class="mt-1">@DateText(Model.StartedDate)</div></div><div><div class="text-xs text-secondary-foreground">完成日期</div><div class="mt-1">@DateText(Model.CompletedDate)</div></div></div>
+                @if (!string.IsNullOrWhiteSpace(Model.StartRemarks)){<div><div class="text-xs text-secondary-foreground">送修備註</div><div class="mt-1 whitespace-pre-line">@Model.StartRemarks</div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.RepairDescription)){<div><div class="text-xs text-secondary-foreground">維修內容</div><div class="mt-1 whitespace-pre-line">@Model.RepairDescription</div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.CompletionResult)){<div><div class="text-xs text-secondary-foreground">處理結果</div><div class="mt-1 whitespace-pre-line">@Model.CompletionResult</div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.CompleteRemarks)){<div><div class="text-xs text-secondary-foreground">完成備註</div><div class="mt-1 whitespace-pre-line">@Model.CompleteRemarks</div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.CancelReason)){<div class="kt-alert kt-alert-destructive" role="alert"><i class="ki-filled ki-information-2"></i><div><div class="font-semibold">取消日期 @DateText(Model.CancelledDate)</div><div class="mt-1 whitespace-pre-line">@Model.CancelReason</div></div></div>}
+                @if (Model.StartMovementId.HasValue || Model.CompleteMovementId.HasValue){<div class="text-xs text-secondary-foreground">關聯異動：送修 #@(Model.StartMovementId?.ToString() ?? "-") / 維修完成 #@(Model.CompleteMovementId?.ToString() ?? "-")</div>}
+            </div></section>
+        </div>
+
+        <section class="kt-card h-fit"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading"><h3 class="kt-card-title">操作稽核</h3></div></div><div class="kt-card-content p-7 grid gap-5">
+            <div><div class="text-xs text-secondary-foreground">建立報修</div><div class="mt-1">@(Model.CreatedByName ?? Model.CreatedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.CreatedAt)</div></div>
+            <div><div class="text-xs text-secondary-foreground">開始維修</div><div class="mt-1">@(Model.StartedByName ?? Model.StartedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.StartedAt)</div></div>
+            <div><div class="text-xs text-secondary-foreground">完成維修</div><div class="mt-1">@(Model.CompletedByName ?? Model.CompletedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.CompletedAt)</div></div>
+            <div><div class="text-xs text-secondary-foreground">取消報修</div><div class="mt-1">@(Model.CancelledByName ?? Model.CancelledBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.CancelledAt)</div></div>
+        </div></section>
+    </div>
+</div>

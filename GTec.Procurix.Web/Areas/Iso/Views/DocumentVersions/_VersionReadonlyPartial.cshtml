@@ -1,0 +1,334 @@
+﻿@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@model IsoDocumentVersionDto
+
+@{
+    string DateText(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy/MM/dd") : "-";
+    string DateTimeText(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy/MM/dd HH:mm") : "-";
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Reviewing" => "審核中",
+        "Approved" => "已核准",
+        "Published" => "已發布",
+        "Disabled" => "已停用",
+        "Obsolete" => "已廢止",
+        _ => value
+    };
+
+    string StatusClass(string value) => value switch
+    {
+        "Published" => "kt-badge-success",
+        "Approved" => "kt-badge-info",
+        "Reviewing" => "kt-badge-warning",
+        "Disabled" => "kt-badge-secondary",
+        "Obsolete" => "kt-badge-destructive",
+        _ => "kt-badge-outline"
+    };
+
+    var documentKey = Context.Request.Query["key"].FirstOrDefault() ?? "iso_02";
+    var canEditVersion = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Documents.View")).Succeeded;
+}
+
+<style>
+    .iso-version-readonly-partial {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .iso-version-readonly-partial #iso_version_readonly_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .iso-version-readonly-partial #iso_version_readonly_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .iso-version-readonly-partial #iso_version_readonly_content {
+        min-width: 0;
+    }
+
+    .iso-version-readonly-partial [id^="version-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+
+
+    .iso-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .iso-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+</style>
+
+<div id="iso_version_readonly_partial_content" class="iso-version-readonly-partial flex grow gap-5 lg:gap-7.5 items-stretch w-full max-w-full min-w-0">
+    <div id="iso_version_readonly_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+        <div id="iso_version_readonly_inner_menu"
+             class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                    文件版本
+                </div>
+
+                <a class="iso-version-readonly-scrollspy-anchor flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#version-basic">
+                    <span class="flex w-2.5 h-2.5 bg-primary rounded-full shrink-0"></span>
+                    版本基本資料
+                </a>
+                <a class="iso-version-readonly-scrollspy-anchor flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#version-file">
+                    <span class="flex w-2.5 h-2.5 bg-muted-foreground rounded-full shrink-0"></span>
+                    版本檔案
+                </a>
+                <a class="iso-version-readonly-scrollspy-anchor flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#version-publish">
+                    <span class="flex w-2.5 h-2.5 bg-muted-foreground rounded-full shrink-0"></span>
+                    編審發布資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="iso_version_readonly_content" class="grow w-full min-w-0 max-w-full flex flex-col gap-5 lg:gap-7.5">
+        <section id="version-basic" class="scroll-mt-28">
+            <div class="kt-card w-full min-w-0 overflow-hidden">
+                <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                        <h3 class="kt-card-title">版本基本資料</h3>
+                        <div class="kt-card-description">ISO 文件版本、發布日期、生效日期與版本狀態。</div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        @if (Model.IsCurrent)
+                        {
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary">目前版本</span>
+                        }
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(Model.Status)">@StatusText(Model.Status)</span>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                        <div class="flex flex-col gap-2.5 xl:col-span-2">
+                            <label class="kt-form-label">標準文件 / 表單</label>
+                            <input class="kt-input w-full" value='@($"{Model.DocumentCode} {Model.DocumentName}")' readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">版本狀態</label>
+                            <input class="kt-input w-full" value="@StatusText(Model.Status)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">版本</label>
+                            <input class="kt-input w-full" value="@Model.VersionNo" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">目前版本</label>
+                            <input class="kt-input w-full" value='@(Model.IsCurrent ? "是" : "否")' readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">發布日期</label>
+                            <div class="kt-input w-full">
+                                <i class="ki-filled ki-calendar"></i>
+                                <input class="grow" value="@DateText(Model.PublishDate)" readonly />
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">生效日期</label>
+                            <div class="kt-input w-full">
+                                <i class="ki-filled ki-calendar"></i>
+                                <input class="grow" value="@DateText(Model.EffectiveDate)" readonly />
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">修訂日期</label>
+                            <div class="kt-input w-full">
+                                <i class="ki-filled ki-calendar"></i>
+                                <input class="grow" value="@DateText(Model.RevisionDate)" readonly />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="version-file" class="scroll-mt-28">
+            <div class="kt-card w-full min-w-0 overflow-hidden">
+                <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                        <h3 class="kt-card-title">版本檔案</h3>
+                        <div class="kt-card-description">版本檔案主檔、原始檔名、顯示檔名與修訂摘要。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">檔案主檔</label>
+                            <input class="kt-input w-full" value='@(Model.FileMasterId?.ToString() ?? "尚未關聯")' readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">原始檔名</label>
+                            <input class="kt-input w-full" value="@TextValue(Model.OriginalFileName)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5 xl:col-span-2">
+                            <label class="kt-form-label">顯示檔名</label>
+                            <input class="kt-input w-full" value="@TextValue(Model.DisplayFileName)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5 xl:col-span-2">
+                            <label class="kt-form-label">修訂摘要</label>
+                            <textarea class="kt-textarea w-full min-h-28" readonly>@TextValue(Model.ChangeSummary)</textarea>
+                        </div>
+                        <div class="flex flex-col gap-2.5 xl:col-span-2">
+                            <label class="kt-form-label">備註</label>
+                            <textarea class="kt-textarea w-full min-h-28" readonly>@TextValue(Model.Remark)</textarea>
+                        </div>
+                    </div>
+
+                    @if (canEditVersion)
+                    {
+                        <div id="version-file-upload" class="border-t border-border mt-7 pt-7 scroll-mt-28">
+                            <form asp-area="Iso"
+                                  asp-controller="DocumentVersions"
+                                  asp-action="UploadFile"
+                                  asp-route-id="@Model.Id"
+                                  method="post"
+                                  enctype="multipart/form-data"
+                                  class="flex flex-col gap-4"
+                                  data-iso-version-file-upload="true">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="key" value="@documentKey" />
+
+                                @if (Model.FileMasterId.HasValue)
+                                {
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">置換原因</label>
+                                        <textarea name="replaceReason" class="kt-textarea w-full" rows="3" placeholder="請簡述置換檔案原因" required></textarea>
+                                    </div>
+                                }
+
+                                <div class="file-upload">
+                                    <input class="hidden"
+                                           type="file"
+                                           name="uploadFile"
+                                           required
+                                           data-iso-version-file-input="true" />
+
+                                    <div class="dropzone dropzone-clickable"
+                                         data-iso-version-file-dropzone="true">
+                                        <div class="dropzone-message">
+                                            <div class="dropzone-message-icon">
+                                                <i class="ki-filled ki-cloud-add"></i>
+                                            </div>
+                                            <div class="dropzone-message-text">
+                                                <span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                                <span class="dropzone-message-desc">置換檔案不會變更版本號；新檔會建立新的儲存物件。</span>
+                                            </div>
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-outline"
+                                                    data-iso-version-file-browse="true">
+                                                選擇檔案
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="hidden mt-3 rounded-lg border border-border p-3 text-sm"
+                                         data-iso-version-file-list="true"></div>
+                                </div>
+
+                                <div class="flex items-center gap-2">
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-cloud-add"></i>
+                                        @(Model.FileMasterId.HasValue ? "置換檔案" : "上傳版本檔案")
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section id="version-publish" class="scroll-mt-28">
+            <div class="kt-card w-full min-w-0 overflow-hidden">
+                <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                        <h3 class="kt-card-title">編審發布資訊</h3>
+                        <div class="kt-card-description">編製、審查、核准與發布相關人員資訊。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="grid grid-cols-1 gap-5 lg:gap-7">
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">編製人</label>
+                            <input class="kt-input w-full" value="@TextValue(Model.PreparedByEmployeeName)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">審查人</label>
+                            <input class="kt-input w-full" value="@TextValue(Model.ReviewedByEmployeeName)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">核准人</label>
+                            <input class="kt-input w-full" value="@TextValue(Model.ApprovedByEmployeeName)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">核准時間</label>
+                            <div class="kt-input w-full">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input class="grow" value="@DateTimeText(Model.ApprovedAt)" readonly />
+                            </div>
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">發布人</label>
+                            <input class="kt-input w-full" value="@TextValue(Model.PublishedByEmployeeName)" readonly />
+                        </div>
+                        <div class="flex flex-col gap-2.5">
+                            <label class="kt-form-label">發布時間</label>
+                            <div class="kt-input w-full">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input class="grow" value="@DateTimeText(Model.PublishedAt)" readonly />
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.iso-version-readonly-scrollspy-anchor[href^="#"]').forEach(function (anchor) {
+            anchor.addEventListener('click', function (event) {
+                const targetSelector = anchor.getAttribute('href');
+                if (!targetSelector || targetSelector === '#') {
+                    return;
+                }
+
+                const target = document.querySelector(targetSelector);
+                if (!target) {
+                    return;
+                }
+
+                event.preventDefault();
+                target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+        });
+    });
+</script>

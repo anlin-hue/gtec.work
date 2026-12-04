@@ -1,0 +1,1142 @@
+@model HomeAnnouncementEditViewModel
+<input asp-for="AutoNumber" type="hidden" />
+<div class="text-xs text-secondary-foreground">@SharedText["Numbering.PreviewHelp"]</div>
+@{
+    var isReadOnly = ViewData["ReadOnly"] as bool? == true;
+    var sliderImageOptions = Enumerable.Range(1, 9)
+        .Select(i => $"/images/Slider/{i}.svg")
+        .ToArray();
+    var iconClassOptions = new[]
+    {
+        new { Value = "ki-filled ki-notification-on", Text = "公告通知" },
+        new { Value = "ki-filled ki-document", Text = "文件" },
+        new { Value = "ki-filled ki-shield-tick", Text = "資安" },
+        new { Value = "ki-filled ki-archive-tick", Text = "歸檔" },
+        new { Value = "ki-filled ki-setting-2", Text = "系統" },
+        new { Value = "ki-filled ki-folder", Text = "專案" },
+        new { Value = "ki-filled ki-profile-user", Text = "人事" },
+        new { Value = "ki-filled ki-wrench", Text = "維護" },
+        new { Value = "ki-filled ki-message-text-2", Text = "意見回饋" },
+        new { Value = "ki-filled ki-information-2", Text = "資訊" }
+    };
+    var iconToneOptions = new[]
+    {
+        new { Value = "text-primary", Text = "Primary", Color = "#1b84ff" },
+        new { Value = "text-success", Text = "Success", Color = "#17c653" },
+        new { Value = "text-warning", Text = "Warning", Color = "#f6b100" },
+        new { Value = "text-info", Text = "Info", Color = "#7239ea" },
+        new { Value = "text-danger", Text = "Danger", Color = "#f8285a" },
+        new { Value = "text-gray-700", Text = "Gray", Color = "#4b5675" },
+        new { Value = "text-muted-foreground", Text = "Muted", Color = "#99a1b7" }
+    };
+    var badgeClassOptions = new[]
+    {
+        new { Value = "kt-badge-secondary kt-badge-outline", Text = "一般", Preview = "一般" },
+        new { Value = "kt-badge-primary kt-badge-outline", Text = "Primary", Preview = "主要" },
+        new { Value = "kt-badge-success kt-badge-outline", Text = "Success", Preview = "成功" },
+        new { Value = "kt-badge-warning kt-badge-outline", Text = "Warning", Preview = "警示" },
+        new { Value = "kt-badge-info kt-badge-outline", Text = "Info", Preview = "資訊" },
+        new { Value = "kt-badge-destructive kt-badge-outline", Text = "Danger", Preview = "危險" },
+        new { Value = "kt-badge-secondary", Text = "Secondary", Preview = "標籤" },
+        new { Value = "kt-badge-primary", Text = "Primary Solid", Preview = "主要" },
+        new { Value = "kt-badge-success", Text = "Success Solid", Preview = "成功" },
+        new { Value = "kt-badge-warning", Text = "Warning Solid", Preview = "警示" },
+        new { Value = "kt-badge-info", Text = "Info Solid", Preview = "資訊" },
+        new { Value = "kt-badge-destructive", Text = "Danger Solid", Preview = "危險" }
+    };
+    var currentIconToneClass = string.IsNullOrWhiteSpace(Model.IconToneClass) ? "text-primary" : Model.IconToneClass.Trim();
+    var currentIconToneColor = iconToneOptions.FirstOrDefault(x => x.Value == currentIconToneClass)?.Color ?? "#1b84ff";
+    var currentBadgeClass = string.IsNullOrWhiteSpace(Model.BadgeClass) ? "kt-badge-secondary kt-badge-outline" : Model.BadgeClass.Trim();
+    var currentBadgeText = string.IsNullOrWhiteSpace(Model.BadgeText) ? "標籤" : Model.BadgeText.Trim();
+}
+
+@functions {
+    private static string DateValue(DateTime? value)
+    {
+        return value.HasValue ? value.Value.ToString("yyyy-MM-dd") : string.Empty;
+    }
+
+    private static string DateTimeValue(DateTime? value)
+    {
+        return value.HasValue ? value.Value.ToString("yyyy-MM-ddTHH:mm") : string.Empty;
+    }
+
+    private static string DateRangeValue(DateTime? start, DateTime? end)
+    {
+        if (start.HasValue && end.HasValue)
+        {
+            return $"{start.Value:yyyy-MM-dd} — {end.Value:yyyy-MM-dd}";
+        }
+
+        if (start.HasValue)
+        {
+            return start.Value.ToString("yyyy-MM-dd");
+        }
+
+        if (end.HasValue)
+        {
+            return end.Value.ToString("yyyy-MM-dd");
+        }
+
+        return string.Empty;
+    }
+
+    private static string DatePickerSelectedDates(DateTime? start, DateTime? end)
+    {
+        var dates = new List<string>();
+
+        if (start.HasValue && end.HasValue)
+        {
+            var current = start.Value.Date <= end.Value.Date ? start.Value.Date : end.Value.Date;
+            var last = start.Value.Date <= end.Value.Date ? end.Value.Date : start.Value.Date;
+
+            while (current <= last)
+            {
+                dates.Add(current.ToString("yyyy-MM-dd"));
+                current = current.AddDays(1);
+            }
+        }
+        else if (start.HasValue)
+        {
+            dates.Add(start.Value.ToString("yyyy-MM-dd"));
+        }
+        else if (end.HasValue)
+        {
+            dates.Add(end.Value.ToString("yyyy-MM-dd"));
+        }
+
+        return System.Text.Json.JsonSerializer.Serialize(dates);
+    }
+}
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div class="kt-card pb-2.5">
+    <div class="kt-card-header py-7 px-7" id="home_announcement_basic">
+        <h3 class="kt-card-title">基本資料</h3>
+    </div>
+    <div class="kt-card-content grid gap-5">
+        <div class="w-full">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="CategoryCode" class="kt-form-label flex items-center gap-1"></label>
+                <div class="grow">
+                    <select asp-for="CategoryCode" class="kt-select" disabled="@isReadOnly">
+                        @foreach (var category in HomeAnnouncementOptions.Categories)
+                        {
+                            <option value="@category.Value">@category.Text</option>
+                        }
+                    </select>
+                    <span asp-validation-for="CategoryCode" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="AnnouncementCode" class="kt-form-label flex items-center gap-1"></label>
+                <div class="grow">
+                    @if (Model.Id > 0 || isReadOnly)
+                    {
+                        <input asp-for="AnnouncementCode" class="kt-input" readonly />
+                    }
+                    else
+                    {
+                        <div class="flex items-center gap-2.5">
+                            <input asp-for="AnnouncementCode"
+                                   class="kt-input w-full"
+                                   autocomplete="off"
+                                   maxlength="50"
+                                   placeholder="可手動輸入，或依公告分類取號" />
+                            <button type="button"
+                                    id="generate_announcement_code"
+                                    class="kt-btn kt-btn-outline shrink-0">
+                                <i class="ki-filled ki-arrows-circle"></i>
+                                取號
+                            </button>
+                        </div>
+                        <div id="announcement_code_message" class="text-xs text-secondary-foreground mt-2">
+                            請先選擇公告分類，再按「取號」；編碼格式為分類代碼＋五碼流水號，例如 GENERAL_00001。
+                        </div>
+                    }
+                    <span asp-validation-for="AnnouncementCode" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Title" class="kt-form-label flex items-center gap-1"></label>
+                <div class="grow">
+                    <input asp-for="Title" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="Title" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Subtitle" class="kt-form-label flex items-center gap-1"></label>
+                <div class="grow">
+                    <input asp-for="Subtitle" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="Subtitle" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Summary" class="kt-form-label flex items-center gap-1"></label>
+                <div class="grow">
+                    <textarea asp-for="Summary" class="kt-textarea" rows="2" readonly="@isReadOnly"></textarea>
+                    <span asp-validation-for="Summary" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-full">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Content" class="kt-form-label flex items-center gap-1"></label>
+                <div class="grow">
+                    <textarea asp-for="Content" id="home_announcement_content_editor" class="kt-textarea" rows="12" readonly="@isReadOnly"></textarea>
+                    <span asp-validation-for="Content" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Point1" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="Point1" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="Point1" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Point2" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="Point2" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="Point2" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Point3" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="Point3" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="Point3" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Point4" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="Point4" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="Point4" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ImagePath" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click" data-home-announcement-picker="image">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" data-home-announcement-picker-trigger="true" tabindex="0" role="button" aria-label="選擇公告圖片">
+                            <span class="kt-input-addon kt-input-addon-icon">
+                                <i class="ki-filled ki-picture text-muted-foreground"></i>
+                            </span>
+                            <input asp-for="ImagePath" class="kt-input cursor-pointer" readonly="" data-home-announcement-picker-input="true" tabindex="-1" placeholder="例如：/images/Slider/1.svg" />
+                        </div>
+                        <div class="kt-dropdown p-3" style="width: 430px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="flex flex-wrap gap-2" style="max-height: 136px; overflow-y: auto;">
+                                @foreach (var image in sliderImageOptions)
+                                {
+                                    <button class="kt-btn kt-btn-outline bg-background p-1" style="width: 76px; height: 60px;" type="button" data-kt-dropdown-dismiss="true" data-home-announcement-select="image" data-home-announcement-target="ImagePath" data-home-announcement-value="@image" aria-label="選擇 @image">
+                                        <img src="@Url.Content("~" + image)" alt="" style="width: 68px; height: 52px; object-fit: contain; display: block;" />
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="ImagePath" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ImageDarkPath" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click" data-home-announcement-picker="image">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" data-home-announcement-picker-trigger="true" tabindex="0" role="button" aria-label="選擇深色公告圖片">
+                            <span class="kt-input-addon kt-input-addon-icon">
+                                <i class="ki-filled ki-picture text-muted-foreground"></i>
+                            </span>
+                            <input asp-for="ImageDarkPath" class="kt-input cursor-pointer" readonly="" data-home-announcement-picker-input="true" tabindex="-1" placeholder="例如：/images/Slider/1.svg" />
+                        </div>
+                        <div class="kt-dropdown p-3" style="width: 430px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="flex flex-wrap gap-2" style="max-height: 136px; overflow-y: auto;">
+                                @foreach (var image in sliderImageOptions)
+                                {
+                                    <button class="kt-btn kt-btn-outline bg-background p-1" style="width: 76px; height: 60px;" type="button" data-kt-dropdown-dismiss="true" data-home-announcement-select="image" data-home-announcement-target="ImageDarkPath" data-home-announcement-value="@image" aria-label="選擇 @image">
+                                        <img src="@Url.Content("~" + image)" alt="" style="width: 68px; height: 52px; object-fit: contain; display: block;" />
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="ImageDarkPath" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IconClass" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" data-home-announcement-picker-trigger="true" tabindex="0" role="button" aria-label="選擇 Icon Class">
+                            <span class="kt-input-addon kt-input-addon-icon">
+                                <i class='@(string.IsNullOrWhiteSpace(Model.IconClass) ? "ki-filled ki-abstract-26" : Model.IconClass) @(string.IsNullOrWhiteSpace(Model.IconToneClass) ? "text-muted-foreground" : Model.IconToneClass)' data-home-announcement-icon-preview="IconClass"></i>
+                            </span>
+                            <input asp-for="IconClass" class="kt-input cursor-pointer" readonly="" data-home-announcement-picker-input="true" tabindex="-1" placeholder="例如：ki-filled ki-document" />
+                        </div>
+                        <div class="kt-dropdown p-2" style="width: 320px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="grid gap-1">
+                                @foreach (var icon in iconClassOptions)
+                                {
+                                    <button class="kt-dropdown-menu-link justify-start gap-2" type="button" data-kt-dropdown-dismiss="true" data-home-announcement-select="icon-class" data-home-announcement-target="IconClass" data-home-announcement-value="@icon.Value">
+                                        <i class="@icon.Value @currentIconToneClass text-lg" style="color: @currentIconToneColor;"></i>
+                                        <span class="grow text-start">@icon.Text</span>
+                                        <span class="text-xs text-secondary-foreground">@icon.Value</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="IconClass" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IconToneClass" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" data-home-announcement-picker-trigger="true" tabindex="0" role="button" aria-label="選擇 Icon 色系">
+                            <span class="kt-input-addon kt-input-addon-icon">
+                                <i class="ki-filled ki-drop @currentIconToneClass" style="color: @currentIconToneColor;" data-home-announcement-tone-preview="IconToneClass"></i>
+                            </span>
+                            <input asp-for="IconToneClass" class="kt-input cursor-pointer" readonly="" data-home-announcement-picker-input="true" tabindex="-1" placeholder="例如：text-primary" />
+                        </div>
+                        <div class="kt-dropdown p-2" style="width: 320px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="grid gap-1">
+                                @foreach (var tone in iconToneOptions)
+                                {
+                                    <button class="kt-dropdown-menu-link justify-start gap-2" type="button" data-kt-dropdown-dismiss="true" data-home-announcement-select="icon-tone" data-home-announcement-target="IconToneClass" data-home-announcement-value="@tone.Value">
+                                        <i class="ki-filled ki-drop @tone.Value text-lg" style="color: @tone.Color;"></i>
+                                        <span class="grow text-start">@tone.Text</span>
+                                        <span class="text-xs text-secondary-foreground">@tone.Value</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="IconToneClass" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="BadgeText" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="BadgeText" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="BadgeText" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="BadgeClass" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" data-home-announcement-picker-trigger="true" tabindex="0" role="button" aria-label="選擇標籤 Class">
+                            <span class="kt-input-addon">
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge @currentBadgeClass" data-home-announcement-badge-preview="BadgeClass">@currentBadgeText</span>
+                            </span>
+                            <input asp-for="BadgeClass" class="kt-input cursor-pointer" readonly="" data-home-announcement-picker-input="true" tabindex="-1" placeholder="例如：kt-badge-secondary kt-badge-outline" />
+                        </div>
+                        <div class="kt-dropdown p-2" style="width: 380px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="grid gap-1">
+                                @foreach (var badge in badgeClassOptions)
+                                {
+                                    <button class="kt-dropdown-menu-link justify-start gap-2" type="button" data-kt-dropdown-dismiss="true" data-home-announcement-select="badge-class" data-home-announcement-target="BadgeClass" data-home-announcement-value="@badge.Value">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge @badge.Value">@badge.Preview</span>
+                                        <span class="grow text-start">@badge.Text</span>
+                                        <span class="text-xs text-secondary-foreground">@badge.Value</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="BadgeClass" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="LinkText" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="LinkText" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="LinkText" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="LinkUrl" class="kt-form-label"></label>
+                <div class="grow">
+                    <input asp-for="LinkUrl" class="kt-input" readonly="@isReadOnly" />
+                    <span asp-validation-for="LinkUrl" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+        </div>
+
+        <label class="kt-label">
+            <input asp-for="OpenInNewTab" class="kt-checkbox" type="checkbox" disabled="@isReadOnly" />
+            <span class="kt-label-text">連結另開視窗</span>
+        </label>
+    </div>
+</div>
+
+<div class="kt-card pb-2.5">
+    <div class="kt-card-header py-7 px-7" id="home_announcement_hero">
+        <h3 class="kt-card-title">首頁 Slide 設定</h3>
+    </div>
+    <div class="kt-card-content grid gap-5">
+        <label class="kt-label">
+            <input asp-for="DisplayInHeroSlider" class="kt-checkbox" type="checkbox" disabled="@isReadOnly" />
+            <span class="kt-label-text">顯示於首頁主題 Slide</span>
+        </label>
+
+        <div class="kt-alert kt-alert-info kt-alert-outline">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-information-2"></i>
+            </div>
+            <div class="kt-alert-content text-sm">
+                首頁 Slide 使用上方共用欄位：副標題、公告標題、公告摘要、重點一至四與公告圖片路徑；此區只設定是否顯示、排序與顯示期間。
+            </div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="HeroSortOrder" class="kt-form-label"></label>
+                <div class="grow"><input asp-for="HeroSortOrder" class="kt-input" type="number" min="0" max="9999" readonly="@isReadOnly" /></div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">Slide 顯示期間</label>
+                <input asp-for="HeroStartAt" type="hidden" value="@DateTimeValue(Model.HeroStartAt)" />
+                <input asp-for="HeroEndAt" type="hidden" value="@DateTimeValue(Model.HeroEndAt)" />
+                <div class="kt-input">
+                    <i class="ki-filled ki-calendar"></i>
+                    <input class="grow"
+                           data-home-announcement-date-range="true"
+                           data-home-announcement-start-id="HeroStartAt"
+                           data-home-announcement-end-id="HeroEndAt"
+                           data-kt-date-picker="true"
+                           data-kt-date-picker-action-buttons="true"
+                           data-kt-date-picker-display-months-count="2"
+                           data-kt-date-picker-format="yyyy-MM-dd"
+                           data-kt-date-picker-input-mode="true"
+                           data-kt-date-picker-months-to-switch="1"
+                           data-kt-date-picker-position-to-input="left"
+                           data-kt-date-picker-selected-dates='@DatePickerSelectedDates(Model.HeroStartAt, Model.HeroEndAt)'
+                           data-kt-date-picker-selection-dates-mode="multiple-ranged"
+                           data-kt-date-picker-type="multiple"
+                           placeholder="選擇 Slide 顯示期間"
+                           readonly=""
+                           disabled="@isReadOnly"
+                           type="text"
+                           value="@DateRangeValue(Model.HeroStartAt, Model.HeroEndAt)" />
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="kt-card pb-2.5">
+    <div class="kt-card-header py-7 px-7" id="home_announcement_notice">
+        <h3 class="kt-card-title">首頁公告欄設定</h3>
+    </div>
+    <div class="kt-card-content grid gap-5">
+        <div class="flex flex-wrap gap-6">
+            <label class="kt-label">
+                <input asp-for="DisplayInNoticeBoard" class="kt-checkbox" type="checkbox" disabled="@isReadOnly" />
+                <span class="kt-label-text">顯示於首頁公告欄</span>
+            </label>
+            <label class="kt-label">
+                <input asp-for="IsPinned" class="kt-checkbox" type="checkbox" disabled="@isReadOnly" />
+                <span class="kt-label-text">置頂</span>
+            </label>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="PinnedSortOrder" class="kt-form-label"></label>
+                <div class="grow"><input asp-for="PinnedSortOrder" class="kt-input" type="number" min="0" max="9999" readonly="@isReadOnly" /></div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="PinnedUntil" class="kt-form-label"></label>
+                <input asp-for="PinnedUntil" type="hidden" value="@DateTimeValue(Model.PinnedUntil)" />
+                <div class="kt-input">
+                    <i class="ki-filled ki-calendar"></i>
+                    <input class="grow"
+                           data-home-announcement-date-single="true"
+                           data-home-announcement-target-id="PinnedUntil"
+                           data-kt-date-picker="true"
+                           data-kt-date-picker-format="yyyy-MM-dd"
+                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                           data-kt-date-picker-allow-input="false"
+                           data-kt-date-picker-input-mode="true"
+                           data-kt-date-picker-position-to-input="left"
+                           placeholder="選擇置頂到期日"
+                           readonly=""
+                           disabled="@isReadOnly"
+                           type="text"
+                           value="@DateValue(Model.PinnedUntil)" />
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="NoticeSortOrder" class="kt-form-label"></label>
+                <div class="grow"><input asp-for="NoticeSortOrder" class="kt-input" type="number" min="0" max="9999" readonly="@isReadOnly" /></div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">公告欄顯示期間</label>
+                <input asp-for="NoticeStartAt" type="hidden" value="@DateTimeValue(Model.NoticeStartAt)" />
+                <input asp-for="NoticeEndAt" type="hidden" value="@DateTimeValue(Model.NoticeEndAt)" />
+                <div class="kt-input">
+                    <i class="ki-filled ki-calendar"></i>
+                    <input class="grow"
+                           data-home-announcement-date-range="true"
+                           data-home-announcement-start-id="NoticeStartAt"
+                           data-home-announcement-end-id="NoticeEndAt"
+                           data-kt-date-picker="true"
+                           data-kt-date-picker-action-buttons="true"
+                           data-kt-date-picker-display-months-count="2"
+                           data-kt-date-picker-format="yyyy-MM-dd"
+                           data-kt-date-picker-input-mode="true"
+                           data-kt-date-picker-months-to-switch="1"
+                           data-kt-date-picker-position-to-input="left"
+                           data-kt-date-picker-selected-dates='@DatePickerSelectedDates(Model.NoticeStartAt, Model.NoticeEndAt)'
+                           data-kt-date-picker-selection-dates-mode="multiple-ranged"
+                           data-kt-date-picker-type="multiple"
+                           placeholder="選擇公告欄顯示期間"
+                           readonly=""
+                           disabled="@isReadOnly"
+                           type="text"
+                           value="@DateRangeValue(Model.NoticeStartAt, Model.NoticeEndAt)" />
+                </div>
+            </div>
+        </div>
+
+        <div class="text-xs text-secondary-foreground">首頁公告欄不分頁，只顯示符合條件的置頂公告前 5 筆。</div>
+    </div>
+</div>
+
+<div class="kt-card pb-2.5">
+    <div class="kt-card-header py-7 px-7" id="home_announcement_publish">
+        <h3 class="kt-card-title">發布與附件</h3>
+    </div>
+    <div class="kt-card-content grid gap-5">
+        <div class="flex flex-wrap gap-6">
+            <label class="kt-label">
+                <input asp-for="IsActive" class="kt-checkbox" type="checkbox" disabled="@isReadOnly" />
+                <span class="kt-label-text">啟用</span>
+            </label>
+            <label class="kt-label">
+                <input asp-for="IsPublished" class="kt-checkbox" type="checkbox" disabled="@isReadOnly" />
+                <span class="kt-label-text">發布</span>
+            </label>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="PublishedAt" class="kt-form-label"></label>
+                <input asp-for="PublishedAt" type="hidden" value="@DateTimeValue(Model.PublishedAt)" />
+                <div class="kt-input">
+                    <i class="ki-filled ki-calendar"></i>
+                    <input class="grow"
+                           data-home-announcement-date-single="true"
+                           data-home-announcement-target-id="PublishedAt"
+                           data-kt-date-picker="true"
+                           data-kt-date-picker-format="yyyy-MM-dd"
+                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                           data-kt-date-picker-allow-input="false"
+                           data-kt-date-picker-input-mode="true"
+                           data-kt-date-picker-position-to-input="left"
+                           placeholder="選擇發布日期"
+                           readonly=""
+                           disabled="@isReadOnly"
+                           type="text"
+                           value="@DateValue(Model.PublishedAt)" />
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">上架 / 下架期間</label>
+                <input asp-for="PublishStartAt" type="hidden" value="@DateTimeValue(Model.PublishStartAt)" />
+                <input asp-for="PublishEndAt" type="hidden" value="@DateTimeValue(Model.PublishEndAt)" />
+                <div class="kt-input">
+                    <i class="ki-filled ki-calendar"></i>
+                    <input class="grow"
+                           data-home-announcement-date-range="true"
+                           data-home-announcement-start-id="PublishStartAt"
+                           data-home-announcement-end-id="PublishEndAt"
+                           data-kt-date-picker="true"
+                           data-kt-date-picker-action-buttons="true"
+                           data-kt-date-picker-display-months-count="2"
+                           data-kt-date-picker-format="yyyy-MM-dd"
+                           data-kt-date-picker-input-mode="true"
+                           data-kt-date-picker-months-to-switch="1"
+                           data-kt-date-picker-position-to-input="left"
+                           data-kt-date-picker-selected-dates='@DatePickerSelectedDates(Model.PublishStartAt, Model.PublishEndAt)'
+                           data-kt-date-picker-selection-dates-mode="multiple-ranged"
+                           data-kt-date-picker-type="multiple"
+                           placeholder="選擇上架 / 下架期間"
+                           readonly=""
+                           disabled="@isReadOnly"
+                           type="text"
+                           value="@DateRangeValue(Model.PublishStartAt, Model.PublishEndAt)" />
+                </div>
+            </div>
+        </div>
+
+        @if (Model.Id > 0)
+        {
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">既有附件</label>
+                <div class="kt-card border border-border shadow-none">
+                    <div class="kt-card-table">
+                        <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                            <table class="kt-table align-middle text-sm">
+                                <thead>
+                                    <tr>
+                                        <th class="min-w-72 gtec-datatable-sticky-start sticky left-0 bg-background">檔案名稱</th>
+                                        <th class="min-w-24">大小</th>
+                                        <th class="min-w-44">替換檔案</th>
+                                        <th class="w-[88px] min-w-[88px] max-w-[88px] text-center gtec-datatable-sticky-end sticky right-0 bg-background">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody data-home-announcement-existing-files="true">
+                                    @if (!Model.ExistingAttachments.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="4" class="text-center text-secondary-foreground py-6">此公告目前沒有附件。</td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        for (var attachmentIndex = 0; attachmentIndex < Model.ExistingAttachments.Count; attachmentIndex++)
+                                        {
+                                            var file = Model.ExistingAttachments[attachmentIndex];
+                                            <tr data-home-announcement-existing-file="@file.Id">
+                                                <td class="gtec-datatable-sticky-start sticky left-0 bg-background">
+                                                    <div class="flex items-center gap-2.5">
+                                                        <i class="ki-filled ki-file text-primary text-lg"></i>
+                                                        <div class="flex flex-col gap-1 min-w-0">
+                                                            <span class="font-medium text-mono truncate" title="@file.DisplayFileName">@file.DisplayFileName</span>
+                                                            <span class="text-xs text-warning hidden" data-home-announcement-file-state="true"></span>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td class="text-secondary-foreground">@file.DisplayFileSize</td>
+                                                <td>
+                                                    <input class="hidden"
+                                                           type="file"
+                                                           name="ReplacementFiles[@attachmentIndex].File"
+                                                           data-home-announcement-replacement-input="@file.Id"
+                                                           disabled="@isReadOnly" />
+                                                    <input type="hidden"
+                                                           name="ReplacementFiles[@attachmentIndex].AttachmentId"
+                                                           value="@file.Id" />
+                                                    <button class="kt-btn kt-btn-sm kt-btn-outline"
+                                                            type="button"
+                                                            data-home-announcement-replace="@file.Id"
+                                                            disabled="@isReadOnly">
+                                                        <i class="ki-filled ki-arrows-circle"></i>
+                                                        替換
+                                                    </button>
+                                                </td>
+                                                <td class="text-center gtec-datatable-sticky-end sticky right-0 bg-background">
+                                                    <input type="checkbox"
+                                                           class="hidden"
+                                                           name="RemoveAttachmentIds"
+                                                           value="@file.Id"
+                                                           data-home-announcement-remove-input="@file.Id"
+                                                           disabled="@isReadOnly" />
+                                                    <div class="flex items-center justify-center gap-1">
+                                                        <a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                           asp-controller="HomeAnnouncements"
+                                                           asp-action="Download"
+                                                           asp-route-fileMasterId="@file.Id"
+                                                           title="下載"
+                                                           aria-label="下載 @file.DisplayFileName" data-gtec-download="true">
+                                                            <i class="ki-filled ki-file-down"></i>
+                                                        </a>
+                                                        <button class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost text-destructive"
+                                                                type="button"
+                                                                title="標記移除"
+                                                                aria-label="標記移除 @file.DisplayFileName"
+                                                                data-home-announcement-remove="@file.Id"
+                                                                disabled="@isReadOnly">
+                                                            <i class="ki-filled ki-trash"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+                <div class="text-xs text-secondary-foreground">替換與移除會在按下儲存後執行；新檔上傳成功前不會刪除原附件。</div>
+            </div>
+        }
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="UploadFiles" class="kt-form-label">新增附件</label>
+            <div class="grow">
+                <div class="file-upload @(isReadOnly ? "opacity-60 pointer-events-none" : string.Empty)" data-home-announcement-file-upload="true">
+                    <input asp-for="UploadFiles" class="hidden" type="file" multiple data-home-announcement-file-input="true" disabled="@isReadOnly" />
+                    <div class="dropzone dropzone-clickable" data-home-announcement-dropzone="true">
+                        <div class="dropzone-message">
+                            <div class="dropzone-message-icon">
+                                <i class="ki-filled ki-cloud-add"></i>
+                            </div>
+                            <div class="dropzone-message-text">
+                                <span class="dropzone-message-title">
+                                    選擇檔案或拖拉到這裡
+                                </span>
+                                <span class="dropzone-message-desc">
+                                    可一次選取或拖拉多個檔案；每個檔案上限 50 MB。
+                                </span>
+                            </div>
+                            <button class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn" type="button" data-home-announcement-file-browse="true" disabled="@isReadOnly">
+                                瀏覽檔案
+                            </button>
+                        </div>
+                    </div>
+                    <div class="file-upload-list hidden" data-home-announcement-file-list="true">
+                        <div class="dropzone-previews text-sm text-secondary-foreground"></div>
+                    </div>
+                </div>
+                <span asp-validation-for="UploadFiles" class="text-destructive text-xs mt-1 block"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@if (!isReadOnly)
+{
+    <div class="flex items-center justify-end gap-2.5" data-gtec-page-form-actions="true">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            <i class="ki-filled ki-check"></i>
+            儲存
+        </button>
+        @if (Model.Id > 0)
+        {
+            <a class="kt-btn kt-btn-outline"
+               asp-controller="HomeAnnouncements"
+               asp-action="Details"
+               asp-route-id="@Model.Id"
+               asp-route-key="portal_01">
+                取消
+            </a>
+        }
+        else
+        {
+            <a class="kt-btn kt-btn-outline"
+               asp-controller="HomeAnnouncements"
+               asp-action="Index"
+               asp-route-key="portal_01">
+                取消
+            </a>
+        }
+    </div>
+}
+
+<script>
+    (function () {
+        function dateToHiddenValue(dateText) {
+            if (!dateText) {
+                return '';
+            }
+
+            return dateText.trim() + 'T00:00';
+        }
+
+        function syncSingleDate(input) {
+            const targetId = input.getAttribute('data-home-announcement-target-id');
+            const target = document.getElementById(targetId);
+
+            if (!target) {
+                return;
+            }
+
+            target.value = dateToHiddenValue(input.value);
+        }
+
+        function syncRangeDate(input) {
+            const startId = input.getAttribute('data-home-announcement-start-id');
+            const endId = input.getAttribute('data-home-announcement-end-id');
+            const startTarget = document.getElementById(startId);
+            const endTarget = document.getElementById(endId);
+
+            if (!startTarget || !endTarget) {
+                return;
+            }
+
+            const value = input.value || '';
+            const parts = value.split('—').map(function (part) {
+                return part.trim();
+            }).filter(Boolean);
+
+            startTarget.value = parts.length > 0 ? dateToHiddenValue(parts[0]) : '';
+            endTarget.value = parts.length > 1 ? dateToHiddenValue(parts[parts.length - 1]) : '';
+        }
+
+        function initHomeAnnouncementDates() {
+            document.querySelectorAll('[data-home-announcement-date-single="true"]').forEach(function (input) {
+                input.addEventListener('change', function () {
+                    syncSingleDate(input);
+                });
+                input.addEventListener('blur', function () {
+                    syncSingleDate(input);
+                });
+            });
+
+            document.querySelectorAll('[data-home-announcement-date-range="true"]').forEach(function (input) {
+                input.addEventListener('change', function () {
+                    syncRangeDate(input);
+                });
+                input.addEventListener('blur', function () {
+                    syncRangeDate(input);
+                });
+            });
+        }
+
+        function initHomeAnnouncementFileUpload() {
+            document.querySelectorAll('[data-home-announcement-file-upload="true"]').forEach(function (upload) {
+                const input = upload.querySelector('[data-home-announcement-file-input="true"]');
+                const dropzone = upload.querySelector('[data-home-announcement-dropzone="true"]');
+                const browse = upload.querySelector('[data-home-announcement-file-browse="true"]');
+                const list = upload.querySelector('[data-home-announcement-file-list="true"]');
+                const previews = list ? list.querySelector('.dropzone-previews') : null;
+
+                if (!input || !dropzone || input.disabled) {
+                    return;
+                }
+
+                function renderFileName() {
+                    if (!previews || !list) {
+                        return;
+                    }
+
+                    if (input.files && input.files.length > 0) {
+                        previews.replaceChildren();
+                        Array.from(input.files).forEach(function (file) {
+                            const row = document.createElement('div');
+                            row.className = 'flex items-center gap-2.5 pt-2';
+                            const icon = document.createElement('i');
+                            icon.className = 'ki-filled ki-file text-primary text-lg';
+                            const name = document.createElement('span');
+                            name.className = 'font-medium text-mono';
+                            name.textContent = file.name;
+                            const size = document.createElement('span');
+                            size.textContent = Math.ceil(file.size / 1024) + ' KB';
+                            row.append(icon, name, size);
+                            previews.appendChild(row);
+                        });
+                        list.classList.remove('hidden');
+                    } else {
+                        previews.innerHTML = '';
+                        list.classList.add('hidden');
+                    }
+                }
+
+                dropzone.addEventListener('click', function (event) {
+                    if (event.target.closest('[data-home-announcement-file-browse="true"]')) {
+                        return;
+                    }
+
+                    input.click();
+                });
+
+                if (browse) {
+                    browse.addEventListener('click', function () {
+                        input.click();
+                    });
+                }
+
+                dropzone.addEventListener('dragover', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.add('border-primary');
+                });
+
+                dropzone.addEventListener('dragleave', function () {
+                    dropzone.classList.remove('border-primary');
+                });
+
+                dropzone.addEventListener('drop', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.remove('border-primary');
+
+                    if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+                        input.files = event.dataTransfer.files;
+                        renderFileName();
+                    }
+                });
+
+                input.addEventListener('change', renderFileName);
+            });
+        }
+
+        function initExistingAttachmentActions() {
+            document.querySelectorAll('[data-home-announcement-existing-file]').forEach(function (row) {
+                const fileId = row.getAttribute('data-home-announcement-existing-file');
+                const replaceButton = row.querySelector('[data-home-announcement-replace]');
+                const replacementInput = row.querySelector('[data-home-announcement-replacement-input]');
+                const removeButton = row.querySelector('[data-home-announcement-remove]');
+                const removeInput = row.querySelector('[data-home-announcement-remove-input]');
+                const state = row.querySelector('[data-home-announcement-file-state]');
+
+                if (!fileId || !replacementInput || !removeInput || !state) {
+                    return;
+                }
+
+                function showState(message, destructive) {
+                    state.textContent = message || '';
+                    state.classList.toggle('hidden', !message);
+                    state.classList.toggle('text-destructive', destructive === true);
+                    state.classList.toggle('text-warning', destructive !== true);
+                }
+
+                replaceButton?.addEventListener('click', function () {
+                    if (removeInput.checked) {
+                        removeInput.checked = false;
+                        row.classList.remove('opacity-50');
+                    }
+                    replacementInput.click();
+                });
+
+                replacementInput.addEventListener('change', function () {
+                    const file = replacementInput.files?.[0];
+                    showState(file ? '儲存後替換為：' + file.name : '', false);
+                });
+
+                removeButton?.addEventListener('click', function () {
+                    removeInput.checked = !removeInput.checked;
+                    if (removeInput.checked) {
+                        replacementInput.value = '';
+                        row.classList.add('opacity-50');
+                        showState('儲存後移除', true);
+                        removeButton.title = '取消移除';
+                    } else {
+                        row.classList.remove('opacity-50');
+                        showState('', false);
+                        removeButton.title = '標記移除';
+                    }
+                });
+            });
+        }
+
+        function setInputValue(targetId, value) {
+            const target = document.getElementById(targetId);
+
+            if (!target) {
+                return;
+            }
+
+            target.value = value || '';
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        function refreshIconPreview() {
+            const toneColorMap = {
+                'text-primary': '#1b84ff',
+                'text-success': '#17c653',
+                'text-warning': '#f6b100',
+                'text-info': '#7239ea',
+                'text-danger': '#f8285a',
+                'text-gray-700': '#4b5675',
+                'text-muted-foreground': '#99a1b7'
+            };
+
+            const iconInput = document.getElementById('IconClass');
+            const toneInput = document.getElementById('IconToneClass');
+            const badgeTextInput = document.getElementById('BadgeText');
+            const badgeClassInput = document.getElementById('BadgeClass');
+            const iconValue = iconInput && iconInput.value ? iconInput.value.trim() : 'ki-filled ki-abstract-26';
+            const toneValue = toneInput && toneInput.value ? toneInput.value.trim() : 'text-primary';
+            const toneColor = toneColorMap[toneValue] || '#1b84ff';
+            const iconPreview = document.querySelector('[data-home-announcement-icon-preview="IconClass"]');
+            const tonePreview = document.querySelector('[data-home-announcement-tone-preview="IconToneClass"]');
+
+            if (iconPreview) {
+                iconPreview.className = iconValue + ' ' + toneValue;
+                iconPreview.style.color = toneColor;
+            }
+
+            if (tonePreview) {
+                tonePreview.className = 'ki-filled ki-drop ' + toneValue;
+                tonePreview.style.color = toneColor;
+            }
+        }
+
+        function refreshBadgePreview() {
+            const badgeTextInput = document.getElementById('BadgeText');
+            const badgeClassInput = document.getElementById('BadgeClass');
+            const badgePreview = document.querySelector('[data-home-announcement-badge-preview="BadgeClass"]');
+            const badgeText = badgeTextInput && badgeTextInput.value ? badgeTextInput.value.trim() : '標籤';
+            const badgeClass = badgeClassInput && badgeClassInput.value ? badgeClassInput.value.trim() : 'kt-badge-secondary kt-badge-outline';
+
+            if (badgePreview) {
+                badgePreview.className = 'kt-badge kt-badge-sm gtec-icon-badge ' + badgeClass;
+                badgePreview.textContent = badgeText;
+            }
+        }
+
+        function initHomeAnnouncementPickers() {
+            document.querySelectorAll('[data-home-announcement-picker-trigger="true"]').forEach(function (trigger) {
+                trigger.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        trigger.click();
+                    }
+                });
+            });
+
+            document.querySelectorAll('[data-home-announcement-picker-input="true"]').forEach(function (input) {
+                input.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        const trigger = input.closest('[data-home-announcement-picker-trigger="true"]');
+
+                        if (trigger) {
+                            trigger.click();
+                        }
+                    }
+                });
+            });
+
+            document.querySelectorAll('[data-home-announcement-select]').forEach(function (button) {
+                button.addEventListener('click', function () {
+                    const targetId = button.getAttribute('data-home-announcement-target');
+                    const value = button.getAttribute('data-home-announcement-value');
+                    setInputValue(targetId, value);
+                    refreshIconPreview();
+                    refreshBadgePreview();
+                });
+            });
+
+            const iconInput = document.getElementById('IconClass');
+            const toneInput = document.getElementById('IconToneClass');
+            const badgeTextInput = document.getElementById('BadgeText');
+            const badgeClassInput = document.getElementById('BadgeClass');
+
+            if (iconInput) {
+                iconInput.addEventListener('input', refreshIconPreview);
+                iconInput.addEventListener('change', refreshIconPreview);
+            }
+
+            if (toneInput) {
+                toneInput.addEventListener('input', refreshIconPreview);
+                toneInput.addEventListener('change', refreshIconPreview);
+            }
+
+            if (badgeTextInput) {
+                badgeTextInput.addEventListener('input', refreshBadgePreview);
+                badgeTextInput.addEventListener('change', refreshBadgePreview);
+            }
+
+            if (badgeClassInput) {
+                badgeClassInput.addEventListener('input', refreshBadgePreview);
+                badgeClassInput.addEventListener('change', refreshBadgePreview);
+            }
+
+            refreshIconPreview();
+            refreshBadgePreview();
+        }
+
+        function initAnnouncementCodeGenerator() {
+            const generateButton = document.getElementById('generate_announcement_code');
+            const categorySelect = document.getElementById('CategoryCode');
+            const codeInput = document.getElementById('AnnouncementCode');
+            const message = document.getElementById('announcement_code_message');
+
+            if (!generateButton || !categorySelect || !codeInput || !message) {
+                return;
+            }
+
+            let lastGeneratedCode = codeInput.value || '';
+
+            generateButton.addEventListener('click', async function () {
+                const categoryCode = categorySelect.value;
+
+                if (!categoryCode) {
+                    message.textContent = '請先選擇公告分類。';
+                    message.classList.add('text-destructive');
+                    return;
+                }
+
+                const originalHtml = generateButton.innerHTML;
+                generateButton.disabled = true;
+                generateButton.textContent = '取號中...';
+                message.classList.remove('text-destructive');
+
+                try {
+                    const url = '@Url.Action("GenerateCode", "HomeAnnouncements", new { area = "Portal" })'
+                        + '?categoryCode=' + encodeURIComponent(categoryCode);
+                    const response = await fetch(url, {
+                        method: 'GET',
+                        headers: { 'Accept': 'application/json' }
+                    });
+                    const payload = await response.json();
+
+                    if (!response.ok) {
+                        throw new Error(payload.message || '公告代碼取號失敗。');
+                    }
+
+                    codeInput.value = payload.announcementCode || '';
+                    codeInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    codeInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    lastGeneratedCode = codeInput.value; document.getElementById('AutoNumber').value = 'true';
+                    message.textContent = payload.message || '公告代碼取號完成。';
+                    message.classList.remove('text-destructive');
+                } catch (error) {
+                    message.textContent = error instanceof Error ? error.message : '公告代碼取號失敗。';
+                    message.classList.add('text-destructive');
+                } finally {
+                    generateButton.disabled = false;
+                    generateButton.innerHTML = originalHtml;
+                }
+            });
+
+            categorySelect.addEventListener('change', function () {
+                if (codeInput.value && codeInput.value === lastGeneratedCode) {
+                    codeInput.value = '';
+                    lastGeneratedCode = '';
+                    codeInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    codeInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                message.textContent = '公告分類已變更，請重新按「取號」。';
+                message.classList.remove('text-destructive');
+            });
+        }
+
+            initHomeAnnouncementDates();
+            initHomeAnnouncementFileUpload();
+            initExistingAttachmentActions();
+            initHomeAnnouncementPickers();
+            initAnnouncementCodeGenerator();
+    })();
+</script>
+
+<script>
+(() => {
+    const code = document.getElementById('AnnouncementCode');
+    const intent = document.getElementById('AutoNumber');
+    if (code && intent) code.addEventListener('input', () => { intent.value = 'false'; });
+})();
+</script>

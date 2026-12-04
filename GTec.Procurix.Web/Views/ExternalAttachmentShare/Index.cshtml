@@ -1,0 +1,85 @@
+@model GTec.Procurix.Web.Models.ExternalAttachmentShareViewModel
+@{
+    Layout = null;
+    var contentUrl = Url.Action("Content", "ExternalAttachmentShare", new { token = Model.Token });
+}
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>@Model.FileName｜吉大工程附件分享</title>
+    <style>
+        :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#111827;background:#f3f4f6}*{box-sizing:border-box}body{margin:0}.page{min-height:100dvh;display:flex;flex-direction:column}.header{background:#fff;border-bottom:1px solid #e5e7eb;padding:14px 18px}.brand{font-size:13px;color:#6b7280}.title{margin:4px 0 0;font-size:17px;overflow-wrap:anywhere}.meta{margin-top:6px;font-size:12px;color:#6b7280}.main{flex:1;min-height:0;padding:16px}.card{height:100%;max-width:980px;margin:auto;background:#fff;border:1px solid #e5e7eb;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}.viewer{flex:1;min-height:60vh}.viewer{display:flex;flex-direction:column}.pdf-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-bottom:1px solid #e5e7eb}.pdf-toolbar .button{margin-top:0;min-height:38px;padding:0 14px}.pdf-toolbar .secondary{background:#fff;color:#111827;border:1px solid #d1d5db}.pdf-scroll{flex:1;min-height:70vh;max-height:75vh;overflow:auto;background:#f3f4f6;padding:16px}.pdf-stage{min-height:70vh;display:flex;align-items:flex-start;justify-content:center}.pdf-page{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.16)}.pdf-page canvas{display:block;max-width:100%;height:auto}.pdf-count{padding:8px 12px;border-top:1px solid #e5e7eb;color:#6b7280;font-size:12px;text-align:right}.hidden{display:none!important}.empty{flex:1;min-height:60vh;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px}.empty-inner{max-width:520px}.icon{font-size:72px;line-height:1}.filename{font-weight:700;font-size:18px;margin-top:16px;overflow-wrap:anywhere}.note{color:#6b7280;margin-top:12px;line-height:1.8}.steps{margin:18px auto 0;text-align:left;max-width:430px;color:#374151;line-height:1.8}.button{display:inline-flex;align-items:center;justify-content:center;margin-top:22px;min-height:48px;padding:0 22px;border-radius:8px;background:#2563eb;color:#fff;text-decoration:none;font-weight:700}.footer{text-align:center;color:#9ca3af;font-size:12px;padding:12px}
+    </style>
+</head>
+<body>
+<div class="page">
+    <header class="header">
+        <div class="brand">GTec Hub｜吉大工程附件分享</div>
+        <h1 class="title">@Model.FileName</h1>
+        <div class="meta">@Model.DisplayFileSize　｜　連結有效至 @Model.ExpiresAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+    </header>
+    <main class="main">
+        <section class="card">
+            @if (Model.IsPdf)
+            {
+                <div class="viewer" data-gtec-public-pdf-host>
+                    <div class="pdf-toolbar">
+                        <button type="button" class="button secondary" data-gtec-pdf-page-prev>上一頁</button>
+                        <input type="number" min="1" value="1" style="width:64px;min-height:38px" data-gtec-pdf-current-page aria-label="目前頁碼" />
+                        <span data-gtec-pdf-total-pages>/ 0</span>
+                        <button type="button" class="button secondary" data-gtec-pdf-page-next>下一頁</button>
+                        <button type="button" class="button secondary" data-gtec-pdf-zoom-out>縮小</button>
+                        <span data-gtec-pdf-zoom-label>100%</span>
+                        <button type="button" class="button secondary" data-gtec-pdf-zoom-in>放大</button>
+                        <button type="button" class="button secondary" data-gtec-pdf-fit-width>符合頁寬</button>
+                        <button type="button" class="button secondary" data-gtec-pdf-print>列印</button>
+                        <a class="button" href="@Url.Action("Download", "ExternalAttachmentShare", new { token = Model.Token })">下載</a>
+                    </div>
+                    <div class="pdf-scroll" data-gtec-pdf-viewer-scroll>
+                        <div data-gtec-pdf-loading>正在載入 PDF…</div>
+                        <div class="hidden" data-gtec-pdf-error><span data-gtec-pdf-error-text></span></div>
+                        <div class="hidden" data-gtec-pdf-empty>PDF 沒有可顯示的頁面。</div>
+                        <div class="pdf-stage">
+                            <section class="pdf-page" data-gtec-pdf-page-shell>
+                                <canvas data-gtec-pdf-page-canvas></canvas>
+                            </section>
+                        </div>
+                    </div>
+                    <div class="pdf-count" data-gtec-pdf-page-count></div>
+                </div>
+            }
+            else
+            {
+                <div class="empty">
+                    <div class="empty-inner">
+                        <div class="icon">📄</div>
+                        <div class="filename">@Model.FileName</div>
+                        <div class="note">LINE 內建瀏覽器不支援直接開啟此檔案格式。</div>
+                        <div class="steps">
+                            請點選右下角「⋮」選單，選擇「以其他應用程式開啟」或「在瀏覽器中開啟」，再由 Word、Excel、WPS 等相容程式開啟附件。
+                        </div>
+                        <a class="button" href="@contentUrl" target="_blank" rel="noopener">嘗試開啟附件</a>
+                    </div>
+                </div>
+            }
+        </section>
+    </main>
+    <footer class="footer">此連結由 GTec Hub 建立，逾期後將自動失效。</footer>
+</div>
+@if (Model.IsPdf)
+{
+<script src="/js/gtec-pdf-viewer.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    window.GTecPdfViewer?.mount({
+        root: document.querySelector('[data-gtec-public-pdf-host]'),
+        host: document.querySelector('[data-gtec-public-pdf-host]'),
+        sourceUrl: @Html.Raw(System.Text.Json.JsonSerializer.Serialize(contentUrl))
+    });
+});
+</script>
+}
+</body>
+</html>

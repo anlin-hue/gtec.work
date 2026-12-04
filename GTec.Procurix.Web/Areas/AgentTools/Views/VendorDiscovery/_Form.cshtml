@@ -1,0 +1,205 @@
+﻿@using GTec.Procurix.Web.Areas.AgentTools.Models
+@model VendorDiscoveryEditViewModel
+@{
+    var selectedProjectText = Model.Projects.FirstOrDefault(x => x.Value == Model.Input.ProjectId?.ToString())?.Text ?? string.Empty;
+}
+
+<form id="agv_form" asp-action="Edit" asp-route-id="@Model.Input.Id" method="post" enctype="multipart/form-data" class="flex flex-col gap-7.5">
+    <input asp-for="Input.Id" type="hidden" />
+    <input asp-for="Input.SearchNo" type="hidden" />
+    <style>
+        .agv-edit-layout {
+            align-items: stretch;
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .agv-edit-sidebar-column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .agv-edit-sidebar {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            width: 230px;
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            align-self: flex-start;
+        }
+
+        .agv-edit-content {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .agv-edit-content .gtec-page-section {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+    </style>
+    <div class="agv-edit-layout flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <aside class="agv-edit-sidebar-column hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+            <div class="agv-edit-sidebar kt-scrollable-y-auto w-[230px]" data-gtec-page-sidebar-sticky="true">
+                <nav class="flex flex-col relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                    <div class="pl-6 pr-2.5 pt-2.5 pb-1 text-sm font-semibold text-mono">供應商探索</div>
+                    <div class="pl-6 pr-2.5 pb-2.5 text-xs text-secondary-foreground">@Model.Input.SearchNo ・ <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary">@Model.Status</span></div>
+                    @foreach (var anchor in new[] { ("agv-basic", "基本資料"), ("agv-condition", "搜尋條件"), ("agv-specification", "規格確認"), ("agv-pdf", "PDF 附件"), ("agv-execute", "執行") })
+                    {
+                        <a class="flex items-center rounded-lg px-2.5 py-2.5 gap-3.5 text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary" data-kt-scrollspy-anchor="true" href="#@anchor.Item1">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            @anchor.Item2
+                        </a>
+                    }
+                </nav>
+            </div>
+        </aside>
+        <main class="agv-edit-content w-0 min-w-0 flex-1"><div class="flex flex-col gap-6">
+            <section id="agv-basic" class="kt-card gtec-page-section scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">基本資料</h3></div><div class="kt-card-content p-7 grid gap-5"><div class="flex flex-col gap-2"><label class="kt-form-label">需求名稱</label><input asp-for="Input.RequirementName" class="kt-input w-full" /><span asp-validation-for="Input.RequirementName" class="kt-form-message"></span></div><div class="flex flex-col gap-2"><label class="kt-form-label">需求類型 / 工程成本分類</label><select asp-for="Input.CostCategory" asp-items="Model.CostCategories" class="kt-select w-full"><option value="">請選擇需求類型 / 工程成本分類</option></select><span asp-validation-for="Input.CostCategory" class="kt-form-message"></span></div><div class="flex flex-col gap-2">
+    <label class="kt-form-label">層級</label>
+    <div class="flex flex-wrap items-center gap-6 min-h-[42px]">
+        <label class="kt-label cursor-pointer gap-2.5">
+            <input type="radio" class="kt-radio" name="agv_level" value="company" checked="@(!Model.Input.ProjectId.HasValue)" />
+            <span class="kt-radio-label">公司層級</span>
+        </label>
+        <label class="kt-label cursor-pointer gap-2.5">
+            <input type="radio" class="kt-radio" name="agv_level" value="project" checked="@(Model.Input.ProjectId.HasValue)" />
+            <span class="kt-radio-label">專案層級</span>
+        </label>
+    </div>
+</div>
+<div id="agv_project_picker_field" class="kt-form-item flex flex-col gap-2.5">
+    <label class="kt-form-label">關聯專案</label>
+    <input asp-for="Input.ProjectId" id="agv_project_id" type="hidden" />
+    <div class="kt-form-control grow w-full"><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-filled ki-briefcase"></i><input type="text" id="agv_project_picker_text" class="grow cursor-pointer" value="@selectedProjectText" placeholder="請選擇專案" readonly data-agv-project-picker-open="true" /><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-agv-project-picker-clear="true" aria-label="清除專案"><i class="ki-filled ki-cross"></i></button></div></div>
+    <span asp-validation-for="Input.ProjectId" class="kt-form-message"></span>
+</div></div></section>
+            <section id="agv-condition" class="kt-card gtec-page-section scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">搜尋條件</h3></div><div class="kt-card-content p-7 grid gap-5"><div class="flex flex-col gap-2"><label class="kt-form-label">規格 / 需求說明</label><textarea asp-for="Input.RequirementDescription" class="kt-textarea w-full" rows="5"></textarea></div><div class="flex flex-col gap-2"><label class="kt-form-label">數量</label><input asp-for="Input.Quantity" class="kt-input w-full" inputmode="decimal" /><span asp-validation-for="Input.Quantity" class="kt-form-message"></span></div><div class="flex flex-col gap-2"><label class="kt-form-label">交貨 / 服務地區</label><input asp-for="Input.ServiceArea" class="kt-input w-full" /></div><div class="flex flex-col gap-2"><label class="kt-form-label">指定品牌 / 可接受品牌</label><input asp-for="Input.PreferredBrands" class="kt-input w-full" /></div><div class="flex flex-col gap-2"><label class="kt-form-label">排除條件</label><textarea asp-for="Input.ExclusionConditions" class="kt-textarea w-full" rows="3"></textarea></div><div class="flex flex-col gap-2"><label class="kt-form-label">候選家數</label><select asp-for="Input.CandidateCount" class="kt-select w-full">@for (var i = 5; i <= 20; i++) { <option value="@i">@i</option> }</select><span asp-validation-for="Input.CandidateCount" class="kt-form-message"></span><span class="text-xs text-secondary-foreground">不得為湊滿家數降低標準。</span></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-label justify-start gap-3"><input asp-for="Input.AllowOverseas" type="checkbox" class="kt-switch" /><span>允許搜尋海外供應商</span></label><div class="text-xs text-secondary-foreground">關閉時只搜尋台灣；開啟時台灣優先。</div></div><div class="flex flex-col gap-2"><label class="kt-form-label">自然語言補充</label><textarea asp-for="Input.NaturalLanguageInput" class="kt-textarea w-full" rows="5"></textarea></div></div></section>
+            <partial name="_SpecificationSection" model="Model" />
+            <partial name="_PdfSection" model="Model" />
+            <partial name="_ExecuteSection" model="Model" />
+        </div></main>
+    </div>
+</form>
+<button type="button" class="hidden" data-kt-drawer-toggle="#agv_project_picker_drawer" id="agv_project_picker_drawer_toggle"></button>
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden" data-kt-drawer="true" data-kt-drawer-container="body" id="agv_project_picker_drawer" style="width:min(440px,100vw);min-width:min(440px,100vw);max-width:100vw;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0"><span>選取專案</span><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div>
+    <div class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden"><div class="px-4 py-4 border-b border-border shrink-0"><label class="kt-input w-full"><i class="ki-filled ki-magnifier"></i><input id="agv_project_picker_search" class="grow" placeholder="輸入專案編號或名稱搜尋" /></label></div><div id="agv_project_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain"></div></div>
+</div>
+<script>
+(() => {
+    const form = document.getElementById('agv_form');
+    const status = document.getElementById('autosave_status');
+    const projectLookupUrl = '@Url.Action("ProjectLookup", "VendorDiscovery", new { area = "AgentTools" })';
+    const levelRadios = document.querySelectorAll('input[name="agv_level"]');
+    const projectField = document.getElementById('agv_project_picker_field');
+    const projectId = document.getElementById('agv_project_id');
+    const projectText = document.getElementById('agv_project_picker_text');
+    const drawerToggle = document.getElementById('agv_project_picker_drawer_toggle');
+    const drawer = document.getElementById('agv_project_picker_drawer');
+    const projectSearch = document.getElementById('agv_project_picker_search');
+    const projectList = document.getElementById('agv_project_picker_list');
+    let timer, debounceTimer, submitting = false, lookupController = null;
+
+    const escapeHtml = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+    const notifyProjectChanged = () => projectId?.dispatchEvent(new Event('input', { bubbles: true }));
+    const getSelectedLevel = () => document.querySelector('input[name="agv_level"]:checked')?.value || 'company';
+    const renderInitialState = () => {
+        lookupController?.abort();
+        if (projectList) projectList.innerHTML = '<div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground"><i class="ki-filled ki-magnifier text-3xl"></i><div class="text-sm">請輸入關鍵字後搜尋。</div></div>';
+    };
+    const renderLoading = () => {
+        if (projectList) projectList.innerHTML = '<div class="flex items-center justify-center min-h-[120px] text-sm text-secondary-foreground gap-2"><i class="ki-filled ki-loading"></i><span>搜尋中...</span></div>';
+    };
+    const renderNoData = () => {
+        if (projectList) projectList.innerHTML = '<div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground"><i class="ki-filled ki-magnifier text-3xl"></i><div class="text-sm">查無資料。</div></div>';
+    };
+    const renderError = () => {
+        if (projectList) projectList.innerHTML = '<div class="flex flex-col items-center justify-center text-center min-h-[180px] gap-3 text-secondary-foreground"><i class="ki-filled ki-information-2 text-3xl"></i><div class="text-sm">專案資料載入失敗。</div></div>';
+    };
+    const renderProjects = items => {
+        if (!projectList) return;
+        if (!Array.isArray(items) || items.length === 0) { renderNoData(); return; }
+        projectList.innerHTML = items.map(item => `<button type="button" class="w-full text-start border-b border-border px-3 py-3 hover:bg-muted/40" data-agv-project-select="${escapeHtml(item.id)}" data-agv-project-text="${escapeHtml(item.text)}"><div class="text-sm font-medium text-mono whitespace-normal break-words">${escapeHtml(item.text)}</div></button>`).join('');
+    };
+    const loadProjects = async keyword => {
+        const term = String(keyword ?? '').trim();
+        if (!term) { renderInitialState(); return; }
+        lookupController?.abort();
+        lookupController = new AbortController();
+        renderLoading();
+        try {
+            const url = new URL(projectLookupUrl, window.location.origin);
+            url.searchParams.set('keyword', term);
+            const response = await fetch(url.toString(), { method: 'GET', headers: { Accept: 'application/json' }, signal: lookupController.signal });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            renderProjects(await response.json());
+        } catch (error) {
+            if (error?.name !== 'AbortError') renderError();
+        }
+    };
+    const syncProjectField = () => {
+        const isProject = getSelectedLevel() === 'project';
+        projectField?.classList.toggle('hidden', !isProject);
+        if (!isProject && projectId) {
+            const changed = !!projectId.value;
+            projectId.value = '';
+            if (projectText) projectText.value = '';
+            if (projectSearch) projectSearch.value = '';
+            renderInitialState();
+            if (changed) notifyProjectChanged();
+        }
+    };
+
+    levelRadios.forEach(radio => radio.addEventListener('change', syncProjectField));
+    document.addEventListener('click', event => {
+        if (event.target.closest('[data-agv-project-picker-clear="true"]')) {
+            event.preventDefault();
+            if (projectId) projectId.value = '';
+            if (projectText) projectText.value = '';
+            renderInitialState();
+            notifyProjectChanged();
+            return;
+        }
+        if (event.target.closest('[data-agv-project-picker-open="true"]')) {
+            event.preventDefault();
+            if (projectSearch) projectSearch.value = '';
+            renderInitialState();
+            drawerToggle?.click();
+            window.setTimeout(() => projectSearch?.focus(), 120);
+            return;
+        }
+        const selected = event.target.closest('[data-agv-project-select]');
+        if (!selected) return;
+        if (projectId) projectId.value = selected.dataset.agvProjectSelect || '';
+        if (projectText) projectText.value = selected.dataset.agvProjectText || '';
+        notifyProjectChanged();
+        const instance = window.KTDrawer?.getInstance?.(drawer) || window.KTDrawer?.getOrCreateInstance?.(drawer);
+        if (instance?.hide) instance.hide(); else drawer?.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+    });
+    projectSearch?.addEventListener('input', () => {
+        window.clearTimeout(debounceTimer);
+        const keyword = projectSearch.value.trim();
+        if (!keyword) { renderInitialState(); return; }
+        debounceTimer = window.setTimeout(() => loadProjects(keyword), 300);
+    });
+    syncProjectField();
+    renderInitialState();
+    form?.addEventListener('submit', () => submitting = true);
+    form?.addEventListener('input', () => {
+        if (submitting) return;
+        clearTimeout(timer);
+        status.textContent = '尚未保存';
+        timer = setTimeout(async () => {
+            const data = new FormData(form);
+            data.delete('pdfFiles');
+            try {
+                const response = await fetch('@Url.Action("AutoSave", new { id = Model.Input.Id })', { method: 'POST', body: data, headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+                if (!response.ok) throw new Error();
+                const result = await response.json();
+                status.textContent = `已自動保存 ${result.savedAt}`;
+            } catch { status.textContent = '自動保存失敗，請按「儲存草稿」'; }
+        }, 1200);
+    });
+})();
+</script>

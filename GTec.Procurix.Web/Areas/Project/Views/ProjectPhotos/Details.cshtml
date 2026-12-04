@@ -1,0 +1,279 @@
+@model GTec.Application.Project.Dtos.ProjectPhotoListItemDto
+@using GTec.Application.Project.Dtos
+@{
+    ViewData["Title"] = "專案照片明細";
+    ViewData["ActiveTab"] = "PROJECT_PHOTOS";
+    ViewData["ProjectHeaderModuleName"] = "Project Photos";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = Model.ProjectPhotoAlbumId.HasValue ? "返回照片輯" : "返回專案照片清單";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-arrow-left";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Index";
+    ViewData["ProjectDetailNavigatorSecondaryActionAlbumId"] = Model.ProjectPhotoAlbumId?.ToString();
+    ViewData["ProjectPhotoDetailActionId"] = Model.Id.ToString();
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = ViewBag.ProjectDetail as ProjectDto;
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd HH:mm") ?? "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string DecimalText(decimal? value) => value?.ToString("0.#######") ?? "-";
+    private static string GpsText(decimal? latitude, decimal? longitude) => latitude.HasValue && longitude.HasValue ? $"{latitude.Value:0.#######}, {longitude.Value:0.#######}" : "-";
+    private static string ImageSizeText(int? width, int? height) => width.HasValue && height.HasValue ? $"{width} × {height}" : "-";
+}
+
+<style>
+    .project-photo-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-photo-card-header-padded .kt-card-heading {
+        min-width: 0;
+    }
+
+    .project-photo-detail-page {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+    }
+
+        .project-photo-detail-page #project_photo_detail_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .project-photo-detail-page #project_photo_detail_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            width: 250px;
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            flex-shrink: 0;
+            align-self: flex-start;
+            padding-right: .25rem;
+        }
+
+        .project-photo-detail-page #project_photo_detail_content {
+            min-width: 0;
+        }
+
+        .project-photo-detail-page [id^="photo-detail-"] {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+
+        .project-photo-detail-page .kt-input[readonly],
+        .project-photo-detail-page .kt-textarea[readonly] {
+            cursor: default !important;
+            user-select: text;
+        }
+
+            .project-photo-detail-page .kt-input[readonly]:focus,
+            .project-photo-detail-page .kt-textarea[readonly]:focus {
+                box-shadow: none !important;
+            }
+</style>
+
+@if (project != null)
+{
+    <partial name="_ProjectPhotoProjectHeader" model="project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+}
+
+
+<div id="project_photo_detail_page" class="project-photo-detail-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="project_photo_detail_menu_column" class="hidden lg:block w-[250px] shrink-0 self-stretch">
+        <div id="project_photo_detail_inner_menu">
+            <div id="photo-detail-preview" class="kt-card mb-5 overflow-hidden">
+                <div class="kt-card-content p-2">
+                    <div class="kt-card flex items-center justify-center bg-muted/30 shadow-none overflow-hidden min-h-[180px]">
+                        <img src="@Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = Model.Id })"
+                             alt="@Model.Title"
+                             class="w-full h-full object-contain max-h-[260px]"
+                             onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                        <div class="hidden w-full min-h-[180px] items-center justify-center text-muted-foreground">
+                            <div class="flex flex-col items-center gap-2 text-center p-4">
+                                <i class="ki-filled ki-picture text-3xl"></i>
+                                <span class="text-xs text-secondary-foreground">無法預覽，請下載原圖查看。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col grow min-h-0 relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                    照片明細
+                </div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#photo-detail-preview">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    照片預覽
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#photo-detail-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資訊
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#photo-detail-file">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    檔案資訊
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#photo-detail-exif">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    EXIF / 影像資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="project_photo_detail_content" class="flex flex-col gap-5 lg:gap-7.5 grow min-w-0">
+
+        <section id="photo-detail-basic" class="kt-card">
+            <div class="kt-card-header project-photo-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">基本資訊</h3>
+                    <div class="kt-card-description">照片標題、分類、照片輯、拍攝時間與位置。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">照片標題</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.Title)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">照片類別</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.PhotoCategoryName)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">照片輯</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.AlbumName ?? Model.GroupName)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">拍攝時間</label>
+                    <input class="kt-input w-full" readonly value="@DateText(Model.TakenAt)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">拍攝地點</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.LocationName)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">緯度</label>
+                    <input class="kt-input w-full" readonly value="@DecimalText(Model.Latitude)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">經度</label>
+                    <input class="kt-input w-full" readonly value="@DecimalText(Model.Longitude)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">說明</label>
+                    <textarea class="kt-textarea w-full min-h-[110px]" readonly>@TextOrDash(Model.Description)</textarea>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">狀態標籤</label>
+                    <div class="flex flex-wrap gap-2 min-h-10 items-center">
+                        @if (Model.IsProjectCover)
+                        {
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary">專案封面</span>
+                        }
+                        @if (Model.IsCover)
+                        {
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">照片輯封面</span>
+                        }
+                        @if (Model.IsPublic)
+                        {
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">公開顯示</span>
+                        }
+                        @if (!Model.IsProjectCover && !Model.IsCover && !Model.IsPublic)
+                        {
+                            <span class="text-sm text-secondary-foreground">-</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="photo-detail-file" class="kt-card">
+            <div class="kt-card-header project-photo-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">檔案資訊</h3>
+                    <div class="kt-card-description">原始檔名、大小、下載次數與排序。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">檔案名稱</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.OriginalFileName)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">檔案大小</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.SizeText)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">下載次數</label>
+                    <input class="kt-input w-full" readonly value="@Model.DownloadCount" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">排序</label>
+                    <input class="kt-input w-full" readonly value="@Model.SortOrder" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">GPS</label>
+                    <input class="kt-input w-full" readonly value="@GpsText(Model.Latitude, Model.Longitude)" />
+                </div>
+            </div>
+        </section>
+
+        <section id="photo-detail-exif" class="kt-card">
+            <div class="kt-card-header project-photo-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">EXIF / 影像資訊</h3>
+                    <div class="kt-card-description">影像尺寸、方向、相機資訊與 EXIF 位置。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">圖片尺寸</label>
+                    <input class="kt-input w-full" readonly value="@ImageSizeText(Model.ImageWidth, Model.ImageHeight)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">方向</label>
+                    <input class="kt-input w-full" readonly value='@(Model.Orientation?.ToString() ?? "-")' />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">相機品牌</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.CameraMake)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">相機型號</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.CameraModel)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">EXIF 拍攝時間</label>
+                    <input class="kt-input w-full" readonly value="@DateText(Model.ExifTakenAt)" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">EXIF GPS</label>
+                    <input class="kt-input w-full" readonly value="@GpsText(Model.ExifLatitude, Model.ExifLongitude)" />
+                </div>
+            </div>
+        </section>
+    </div>
+</div>

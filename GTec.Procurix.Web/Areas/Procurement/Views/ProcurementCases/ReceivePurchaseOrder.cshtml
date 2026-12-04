@@ -1,0 +1,86 @@
+﻿@using GTec.Procurix.Web.Areas.Procurement.Models
+@model PurchaseOrderReceiptUpdateViewModel
+@{
+    ViewData["Title"] = "登錄到貨";
+    ViewData["ProcurementCaseId"] = Model.ProcurementCaseId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="flex flex-wrap items-center justify-between gap-4 pb-7.5">
+    <div class="flex flex-col gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">登錄到貨｜@Model.PONo</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.VendorName｜請確認既有到貨進度，並輸入本次實際到貨數量。</p>
+    </div>
+    <a asp-action="Details" asp-route-id="@Model.ProcurementCaseId" class="kt-btn kt-btn-outline kt-btn-sm"><i class="ki-filled ki-left"></i>返回採購案件</a>
+</div>
+<form asp-action="ReceivePurchaseOrder" asp-route-id="@Model.ProcurementCaseId" asp-route-purchaseOrderId="@Model.PurchaseOrderId" method="post">
+    @Html.AntiForgeryToken()
+    <section class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope">
+        <div class="kt-card-header py-5 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">到貨品項</h3></div><span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.Items.Count 項</span></div>
+        <div class="kt-card-table"><div class="kt-scrollable-x-auto"><table class="kt-table kt-table-border min-w-[1080px] text-sm">
+            <thead><tr><th class="w-[80px]">項次</th><th>品項</th><th>規格</th><th class="text-end w-[120px]">訂購數量</th><th class="text-end w-[120px]">已到貨</th><th class="text-end w-[120px]">剩餘數量</th><th class="w-[180px]">本次到貨數量</th><th class="w-[90px]">單位</th></tr></thead>
+            <tbody>
+            @for (var i = 0; i < Model.Items.Count; i++)
+            {
+                <tr>
+                    <td>@Model.Items[i].LineNo<input asp-for="Items[i].PurchaseOrderItemId" type="hidden" /></td>
+                    <td class="font-medium">@Model.Items[i].Description</td>
+                    <td>@(Model.Items[i].Spec ?? "-")</td>
+                    <td class="text-end">@Model.Items[i].OrderedQuantity.ToString("N2")</td>
+                    <td class="text-end font-medium">@Model.Items[i].CurrentReceivedQuantity.ToString("N2")</td>
+                    <td class="text-end">@Model.Items[i].RemainingQuantity.ToString("N2")</td>
+                    <td>
+                        <input asp-for="Items[i].ThisReceiptQuantity" type="text" inputmode="decimal" data-procurement-numeric="decimal" data-procurement-numeric-scale="4" autocomplete="off" class="kt-input" />
+                        <span class="text-xs text-secondary-foreground mt-1 block">最多 @Model.Items[i].RemainingQuantity.ToString("N2") @(Model.Items[i].Unit ?? string.Empty)</span>
+                    </td>
+                    <td>@(Model.Items[i].Unit ?? "-")</td>
+                </tr>
+            }
+            </tbody>
+        </table></div></div>
+        <div class="kt-card-content px-7 py-6"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">到貨備註</label><textarea asp-for="Remark" class="kt-textarea" rows="3"></textarea></div></div>
+        <div class="kt-card-footer px-7 py-5 flex justify-end gap-3"><a asp-action="Details" asp-route-id="@Model.ProcurementCaseId" class="kt-btn kt-btn-outline">取消</a><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存到貨</button></div>
+    </section>
+</form>
+
+@if (Model.ReceiptHistory.Count > 0)
+{
+    <section class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope mt-6">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">到貨紀錄</h3>
+                <div class="kt-card-description">供後續經辦確認既有到貨進度；每張到貨單只顯示該次新增到貨數量。</div>
+            </div>
+            <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full">@Model.ReceiptHistory.Select(x => x.ReceiptId).Distinct().Count() 筆</span>
+        </div>
+        <div class="kt-card-table">
+            <div class="kt-scrollable-x-auto">
+                <table class="kt-table kt-table-border min-w-[980px] text-sm">
+                    <thead>
+                        <tr>
+                            <th class="w-[170px]">到貨單號</th>
+                            <th class="w-[120px]">到貨日期</th>
+                            <th>品項</th>
+                            <th class="text-end w-[130px]">本次到貨</th>
+                            <th class="w-[150px]">經辦人</th>
+                            <th>備註</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @foreach (var history in Model.ReceiptHistory)
+                    {
+                        <tr>
+                            <td class="font-medium">@history.ReceiptNo</td>
+                            <td>@history.ReceiptDate.ToString("yyyy/MM/dd")</td>
+                            <td>@history.LineNo. @history.Description</td>
+                            <td class="text-end">@history.Quantity.ToString("N2") @(history.Unit ?? string.Empty)</td>
+                            <td>@(history.CreatedByName ?? "-")</td>
+                            <td>@(string.IsNullOrWhiteSpace(history.Remark) ? "-" : history.Remark)</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+}
+@await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")

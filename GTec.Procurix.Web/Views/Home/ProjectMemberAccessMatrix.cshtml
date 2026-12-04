@@ -1,0 +1,382 @@
+﻿@model GTec.Procurix.Web.Models.Home.ProjectMemberAccessMatrixViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "專案功能權限與角色矩陣";
+    var permissionSeedComplete = Model.SeededPermissionCount == Model.Permissions.Count;
+    var financialPermissions = Model.Permissions
+        .Where(x => x.GroupName == "財務敏感資料")
+        .OrderBy(x => x.SortOrder)
+        .ToList();
+    var dataScopePermissions = Model.Permissions
+        .Where(x => x.GroupName == "資料範圍")
+        .OrderBy(x => x.SortOrder)
+        .ToList();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">專案功能權限與十二種角色矩陣</h1>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">238</span>
+        </div>
+        <div class="text-sm text-secondary-foreground">
+            比對 238 建議矩陣與 prj.ProjectMemberRolePermission 實際設定；有效成員可進入所屬專案，合約／請購再依 Own 或 Project 範圍過濾，四項財務敏感資料另行分級顯示。
+        </div>
+    </div>
+    <a href="/test" class="kt-btn kt-btn-outline">
+        <i class="ki-filled ki-black-left"></i>
+        返回功能測試
+    </a>
+</div>
+
+@await Html.PartialAsync("_PermissionTestTabs", "project")
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+        <div class="kt-card">
+            <div class="kt-card-content p-5">
+                <div class="text-sm text-secondary-foreground">專案範圍權限代碼</div>
+                <div class="text-2xl font-semibold text-mono mt-2">@Model.Permissions.Count</div>
+                <div class="text-xs text-secondary-foreground mt-2">沿用 8 個既有代碼，228／236／238 新增專案與資料範圍代碼</div>
+            </div>
+        </div>
+        <div class="kt-card">
+            <div class="kt-card-content p-5">
+                <div class="text-sm text-secondary-foreground">資料庫 Seed 狀態</div>
+                <div class="flex items-center gap-2 mt-2">
+                    <div class="text-2xl font-semibold text-mono">@Model.SeededPermissionCount / @Model.Permissions.Count</div>
+                    @if (permissionSeedComplete)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">完整</span>
+                    }
+                    else
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">待執行 SQL</span>
+                    }
+                </div>
+                <div class="text-xs text-secondary-foreground mt-2">auth.Permission 啟用項目</div>
+            </div>
+        </div>
+        <div class="kt-card">
+            <div class="kt-card-content p-5">
+                <div class="text-sm text-secondary-foreground">專案成員角色</div>
+                <div class="text-2xl font-semibold text-mono mt-2">@Model.MatchingRoleCount / @Model.MemberRoles.Count</div>
+                <div class="text-xs text-secondary-foreground mt-2">符合建議矩陣／PROJECT_MEMBER_ROLE 總數</div>
+            </div>
+        </div>
+        <div class="kt-card">
+            <div class="kt-card-content p-5">
+                <div class="text-sm text-secondary-foreground">專案／啟用成員</div>
+                <div class="text-2xl font-semibold text-mono mt-2">@Model.ProjectCount / @Model.ActiveMemberRecords</div>
+                <div class="text-xs text-secondary-foreground mt-2">專案數／目前啟用 ProjectMember 數</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">權限設計原則</h3>
+                <p class="text-sm text-secondary-foreground mt-1">User 僅保留專案清單；有效專案成員才可讀取所屬 ProjectId，專案角色再疊加操作權限。</p>
+            </div>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">Site Role + Project Member Role</span>
+        </div>
+        <div class="kt-card-content">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                <div class="rounded-xl border border-border p-5">
+                    <div class="font-semibold text-mono mb-2">Site Role 基礎權限</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        User 只由 Project.Projects.View 取得專案清單。Project.Projects.Details 與 Project.Contracts.View 改由有效 ProjectMember 在所屬 ProjectId 內取得，或由其他 Site Role 授予跨專案權限。
+                    </div>
+                </div>
+                <div class="rounded-xl border border-primary/30 bg-primary/5 p-5">
+                    <div class="font-semibold text-mono mb-2">專案角色加權權限</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        238 共 30 個矩陣代碼由 IProjectAuthorizationService 在有效 ProjectMember 所屬 ProjectId 內計算；多角色採權限聯集，財務敏感資料分成四級。
+                    </div>
+                </div>
+                <div class="rounded-xl border border-border p-5">
+                    <div class="font-semibold text-mono mb-2">不放入專案角色</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        Project.Projects.Create、Project.Projects.Delete 與全域進度範本維護仍由 Site Role 控制，避免專案角色越權建立、刪除或修改跨專案設定。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">專案功能權限代碼</h3>
+                <p class="text-sm text-secondary-foreground mt-1">權限代碼同時支援系統角色的跨專案授權，以及 ProjectMemberRolePermission 的單一專案授權。</p>
+            </div>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">@Model.Permissions.Count 項</span>
+        </div>
+        <div class="kt-card-content p-0 overflow-x-auto">
+            <table class="kt-table align-middle text-sm text-nowrap min-w-max">
+                <thead>
+                    <tr>
+                        <th class="sticky start-0 bg-background z-10 min-w-[180px]">功能群組</th>
+                        <th class="min-w-[260px]">權限代碼</th>
+                        <th class="min-w-[190px]">權限名稱</th>
+                        <th class="min-w-[460px]">適用操作</th>
+                        <th class="text-center min-w-[130px]">來源</th>
+                        <th class="text-center min-w-[130px]">DB 狀態</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var permission in Model.Permissions)
+                    {
+                        <tr>
+                            <td class="sticky start-0 bg-background z-10"><span class="font-medium text-mono">@permission.GroupName</span></td>
+                            <td><code>@permission.Code</code></td>
+                            <td>@permission.Name</td>
+                            <td class="whitespace-normal text-secondary-foreground leading-6">@permission.Description</td>
+                            <td class="text-center">
+                                @if (permission.IsExistingPermission)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">既有</span>
+                                }
+                                else if (permission.Id >= 97)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">238 新增</span>
+                                }
+                                else if (permission.Id >= 93)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">236 新增</span>
+                                }
+                                else
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">228 新增</span>
+                                }
+                            </td>
+                            <td class="text-center">
+                                @if (permission.ExistsInDatabase)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">已存在</span>
+                                }
+                                else
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">待 Seed</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">十二種專案角色權限矩陣</h3>
+                <p class="text-sm text-secondary-foreground mt-1">表格顯示資料庫目前有效設定；可與 238 建議矩陣比對，主要負責人 Switch 不增加任何權限。</p>
+            </div>
+            <a class="kt-btn kt-btn-outline kt-btn-sm" href="/Admin/ProjectRolePermissions/Index?key=system_config_05"><i class="ki-filled ki-setting-2"></i>管理專案角色權限</a>
+        </div>
+        <div class="kt-card-content p-0 overflow-x-auto">
+            <table class="kt-table align-middle text-sm text-nowrap min-w-max">
+                <thead>
+                    <tr>
+                        <th class="sticky start-0 bg-background z-20 min-w-[190px]">專案角色</th>
+                        <th class="sticky bg-background z-20 min-w-[300px]" style="inset-inline-start: 190px;">權限定位</th>
+                        @foreach (var permission in Model.Permissions)
+                        {
+                            <th class="text-center min-w-[105px]" title="@permission.Code - @permission.Name">
+                                <div class="text-xs leading-5">@permission.ShortName</div>
+                            </th>
+                        }
+                        <th class="text-center min-w-[100px]">合計</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var role in Model.MemberRoles)
+                    {
+                        <tr>
+                            <td class="sticky start-0 bg-background z-10">
+                                <div class="font-medium text-mono">@role.Name</div>
+                                <div class="mt-1"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">@role.Code</span></div>
+                            </td>
+                            <td class="sticky bg-background z-10 whitespace-normal" style="inset-inline-start: 190px;">
+                                <div class="text-secondary-foreground leading-6">@role.PermissionSummary</div>
+                                <div class="text-xs text-muted-foreground mt-1">指派 @role.MemberRecordCount／啟用 @role.ActiveMemberRecordCount</div>
+                            </td>
+                            @foreach (var permission in Model.Permissions)
+                            {
+                                var granted = role.GrantedPermissionCodes.Contains(permission.Code);
+                                var recommended = role.PresetPermissionCodes.Contains(permission.Code);
+                                <td class="text-center" title="@permission.Code">
+                                    @if (granted && recommended)
+                                    {
+                                        <span class="inline-flex items-center justify-center size-7 rounded-full bg-success/10 text-success"><i class="ki-filled ki-check"></i></span>
+                                    }
+                                    else if (granted)
+                                    {
+                                        <span class="inline-flex items-center justify-center size-7 rounded-full bg-warning/10 text-warning" title="目前額外授權"><i class="ki-filled ki-plus"></i></span>
+                                    }
+                                    else if (recommended)
+                                    {
+                                        <span class="inline-flex items-center justify-center size-7 rounded-full border border-warning/40 text-warning" title="缺少建議權限"><i class="ki-filled ki-minus"></i></span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted-foreground">—</span>
+                                    }
+                                </td>
+                            }
+                            <td class="text-center">
+                                <div class="flex flex-col items-center gap-1">
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">@role.GrantedPermissionCodes.Count</span>
+                                    @if (role.MatchesPreset)
+                                    {
+                                        <span class="text-xs text-success">一致</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-xs text-warning">缺 @role.MissingPermissionCodes.Count／多 @role.ExtraPermissionCodes.Count</span>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">238 合約／請購資料範圍矩陣</h3>
+                <p class="text-sm text-secondary-foreground mt-1">Own 只允許本人建立／申請的資料；Project 允許所屬專案全部資料；Site Role 具全域檢視時為 All。</p>
+            </div>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">None／Own／Project／All</span>
+        </div>
+        <div class="kt-card-content p-0 overflow-x-auto">
+            <table class="kt-table align-middle text-sm text-nowrap min-w-[900px]">
+                <thead>
+                    <tr>
+                        <th class="sticky start-0 bg-background z-10 min-w-[210px]">專案角色</th>
+                        @foreach (var permission in dataScopePermissions)
+                        {
+                            <th class="text-center min-w-[170px]" title="@permission.Code">@permission.ShortName</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var role in Model.MemberRoles)
+                    {
+                        <tr>
+                            <td class="sticky start-0 bg-background z-10">
+                                <div class="font-medium text-mono">@role.Name</div>
+                                <div class="text-xs text-muted-foreground mt-1">@role.Code</div>
+                            </td>
+                            @foreach (var permission in dataScopePermissions)
+                            {
+                                var granted = role.GrantedPermissionCodes.Contains(permission.Code);
+                                var recommended = role.PresetPermissionCodes.Contains(permission.Code);
+                                <td class="text-center">
+                                    @if (granted && recommended)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">已套用</span>
+                                    }
+                                    else if (granted)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">額外授權</span>
+                                    }
+                                    else if (recommended)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-warning">待補權限</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">－</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">236 財務敏感資料權限矩陣</h3>
+                <p class="text-sm text-secondary-foreground mt-1">專案助理比照專案經理；採購可看合約、預算成本與請收付款但不可看毛利；工地主任等現場角色不顯示敏感金額。</p>
+            </div>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">四級可見範圍</span>
+        </div>
+        <div class="kt-card-content p-0 overflow-x-auto">
+            <table class="kt-table align-middle text-sm text-nowrap min-w-[900px]">
+                <thead>
+                    <tr>
+                        <th class="sticky start-0 bg-background z-10 min-w-[210px]">專案角色</th>
+                        @foreach (var permission in financialPermissions)
+                        {
+                            <th class="text-center min-w-[170px]" title="@permission.Code">@permission.ShortName</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var role in Model.MemberRoles)
+                    {
+                        <tr>
+                            <td class="sticky start-0 bg-background z-10">
+                                <div class="font-medium text-mono">@role.Name</div>
+                                <div class="text-xs text-muted-foreground mt-1">@role.Code</div>
+                            </td>
+                            @foreach (var permission in financialPermissions)
+                            {
+                                var granted = role.GrantedPermissionCodes.Contains(permission.Code);
+                                var recommended = role.PresetPermissionCodes.Contains(permission.Code);
+                                <td class="text-center">
+                                    @if (granted && recommended)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">可見</span>
+                                    }
+                                    else if (granted)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">額外授權</span>
+                                    }
+                                    else if (recommended)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-warning">待補權限</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">不可見</span>
+                                    }
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header"><h3 class="kt-card-title">238 實作範圍</h3></div>
+        <div class="kt-card-content">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <div class="rounded-xl border border-success/30 bg-success/5 p-5">
+                    <div class="font-semibold text-mono mb-3">本版完成</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        新增合約／請購 Own、Project 資料範圍，請購流程納入 ProjectMemberRolePermission；清單、明細、編輯、狀態流程、附件與直接網址皆套用相同限制。
+                    </div>
+                </div>
+                <div class="rounded-xl border border-border p-5">
+                    <div class="font-semibold text-mono mb-3">前後端同步與下一步</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        功能測試頁集中比對 Site 權限、30 項 Project 矩陣、四項資料範圍及財務矩陣；授權診斷頁可確認 None／Own／Project／All 與每項權限來源。
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

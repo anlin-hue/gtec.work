@@ -1,0 +1,379 @@
+--- 661_R09/GTec.Infrastructure/Services/Inventory/MaterialReviewService.cs
++++ 662/GTec.Infrastructure/Services/Inventory/MaterialReviewService.cs
+@@ -64,7 +64,7 @@
+                 .SingleOrDefaultAsync(x=>x.Id==context.Id,ct)??throw new InvalidOperationException("找不到 SKU 主檔。");
+             source=new(sku.SkuCode,sku.Product.ProductName,sku.Product.SpecificationSummary,sku.BaseUnit.UnitCode,sku.Product.ProductBrand?.BrandName,sku.Product.ModelNumber);
+             reference=sku.Id.ToString();current=sku.Id;version=Version(new{source,sku.SkuName,sku.ProductId,sku.BaseUnitId,sku.UpdatedAt,ProductUpdatedAt=sku.Product.UpdatedAt});
+-            changes=[new("SkuCode",sku.SkuCode,MaterialText.Clean(sku.SkuCode).ToUpperInvariant()),new("SkuName",sku.SkuName,MaterialText.Optional(sku.SkuName)),
++            changes=[new("SkuName",sku.SkuName,MaterialText.Optional(sku.SkuName)),
+                 new("ProductName",sku.Product.ProductName,MaterialText.Clean(sku.Product.ProductName)),new("SpecificationSummary",sku.Product.SpecificationSummary,MaterialText.Optional(sku.Product.SpecificationSummary)),
+                 new("ModelNumber",sku.Product.ModelNumber,MaterialText.Optional(sku.Product.ModelNumber))];
+         }
+@@ -129,11 +129,12 @@
+         if(context.Kind=="Master")
+         {
+             var sku=await db.ProductSkus.Include(x=>x.Product).SingleAsync(x=>x.Id==context.Id,ct);
+-            var code=MaterialText.Clean(sku.SkuCode).ToUpperInvariant();
++            var code=sku.SkuCode;
++            _=SkuCodeRules.Sequence(sku.Product.ProductCode,code);
+             var workspace=await matching.LoadAsync(null,ct);
+             if(workspace.Masters.Any(x=>x.Id!=sku.Id&&MaterialText.Key(x.Code)==code))throw new InvalidOperationException("清理後 SKU 與其他主檔衝突，請先人工處理高風險候選。");
+             if((code.Length is <1 or >80)||(MaterialText.Clean(sku.Product.ProductName).Length is <1 or >200)||MaterialText.Clean(sku.SkuName).Length>200||MaterialText.Clean(sku.Product.SpecificationSummary).Length>1000||MaterialText.Clean(sku.Product.ModelNumber).Length>100)throw new InvalidOperationException("清理後的 SKU／品名長度不符合主檔規則。");
+-            sku.SkuCode=code;sku.SkuName=MaterialText.Optional(sku.SkuName);sku.Product.ProductName=MaterialText.Clean(sku.Product.ProductName);
++            sku.SkuName=MaterialText.Optional(sku.SkuName);sku.Product.ProductName=MaterialText.Clean(sku.Product.ProductName);
+             sku.Product.SpecificationSummary=MaterialText.Optional(sku.Product.SpecificationSummary);sku.Product.ModelNumber=MaterialText.Optional(sku.Product.ModelNumber);
+             sku.UpdatedAt=DateTime.UtcNow;sku.Product.UpdatedAt=DateTime.UtcNow;sku.Product.UpdatedBy=userId;
+         }
+--- 661_R09/GTec.Procurix.Web/Areas/Product/Controllers/ProductsController.cs
++++ 662/GTec.Procurix.Web/Areas/Product/Controllers/ProductsController.cs
+@@ -1,3 +1,5 @@
++using GTec.Domain.Inventory;
++using GTec.Infrastructure.Services.Products;
+ using System.Security.Claims;
+ using GTec.Domain.Entities;
+ using GTec.Application.Storage.Dtos;
+@@ -111,19 +113,24 @@
+     public async Task<IActionResult> CreateSku(int productId, CancellationToken ct)
+     {
+         var product=await _db.Products.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==productId,ct); if(product==null)return NotFound();
+-        var m=new ProductSkuEditViewModel{ProductId=product.Id,ProductCode=product.ProductCode,ProductName=product.ProductName,SkuCode=product.ProductCode+"-",SkuName="",BaseUnitId=product.BaseUnitId,PurchaseUnitId=product.BaseUnitId,SalesUnitId=product.BaseUnitId,IsActive=true};
++        var m=new ProductSkuEditViewModel{ProductId=product.Id,ProductCode=product.ProductCode,ProductName=product.ProductName,SkuCode="儲存時自動編碼",SkuName="",BaseUnitId=product.BaseUnitId,PurchaseUnitId=product.BaseUnitId,SalesUnitId=product.BaseUnitId,IsActive=true};
+         await SkuOptions(m,ct); return View(m);
+     }
+ 
+     [HttpPost("{productId:int}"), ValidateAntiForgeryToken, Authorize(Policy="Product.Products.Edit")]
+     public async Task<IActionResult> CreateSku(int productId, ProductSkuEditViewModel m, CancellationToken ct)
+     {
+-        if(m.ProductId!=productId)return BadRequest(); await ValidateSku(m,null,ct);
+-        var product=await _db.Products.FirstOrDefaultAsync(x=>x.Id==productId,ct); if(product==null)return NotFound();
++        if(m.ProductId!=productId)return BadRequest();
++        var product=await _db.Products.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==productId,ct); if(product==null)return NotFound();
++        await using var transaction=await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable,ct);
++        ModelState.Remove(nameof(m.SkuCode));
++        try { m.SkuCode=await ProductSkuCodeGenerator.NextAsync(_db,productId,ct); }
++        catch(InvalidOperationException ex) { ModelState.AddModelError(nameof(m.SkuCode),ex.Message); }
++        await ValidateSku(m,null,ct);
+         if(!ModelState.IsValid){m.ProductCode=product.ProductCode;m.ProductName=product.ProductName;await SkuOptions(m,ct);return View(m);}
+         if(m.IsDefault)await _db.ProductSkus.Where(x=>x.ProductId==productId&&x.IsDefault).ExecuteUpdateAsync(x=>x.SetProperty(y=>y.IsDefault,false),ct);
+         _db.ProductSkus.Add(new ProductSku{ProductId=productId,SkuCode=N(m.SkuCode)!,SkuName=N(m.SkuName),Barcode=N(m.Barcode),ManufacturerPartNumber=N(m.ManufacturerPartNumber),BaseUnitId=m.BaseUnitId,PurchaseUnitId=m.PurchaseUnitId??m.BaseUnitId,SalesUnitId=m.SalesUnitId??m.BaseUnitId,IsDefault=m.IsDefault,IsActive=m.IsActive,CreatedAt=DateTime.UtcNow});
+-        await _db.SaveChangesAsync(ct);TempData["ProductSuccess"]="SKU 新增成功。";return RedirectToAction(nameof(Details),new{id=productId});
++        await _db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);TempData["ProductSuccess"]="SKU 新增成功。";return RedirectToAction(nameof(Details),new{id=productId});
+     }
+ 
+     [HttpGet("{skuId:int}"), Authorize(Policy="Product.Products.View")]
+@@ -143,12 +150,12 @@
+     [HttpPost("{skuId:int}"), ValidateAntiForgeryToken, Authorize(Policy="Product.Products.Edit")]
+     public async Task<IActionResult> EditSku(int skuId,ProductSkuEditViewModel m,CancellationToken ct)
+     {
+-        if(m.Id!=skuId)return BadRequest();var sku=await _db.ProductSkus.Include(x=>x.Product).FirstOrDefaultAsync(x=>x.Id==skuId,ct);if(sku==null)return NotFound();m.ProductId=sku.ProductId;await ValidateSku(m,skuId,ct);
++        if(m.Id!=skuId)return BadRequest();var sku=await _db.ProductSkus.Include(x=>x.Product).FirstOrDefaultAsync(x=>x.Id==skuId,ct);if(sku==null)return NotFound();m.ProductId=sku.ProductId;m.SkuCode=sku.SkuCode;ModelState.Remove(nameof(m.SkuCode));await ValidateSku(m,skuId,ct);
+         if(!ModelState.IsValid){m.ProductId=sku.ProductId;m.ProductCode=sku.Product.ProductCode;m.ProductName=sku.Product.ProductName;await SkuOptions(m,ct);return View(m);}
+         if(m.IsDefault)await _db.ProductSkus.Where(x=>x.ProductId==sku.ProductId&&x.Id!=skuId&&x.IsDefault).ExecuteUpdateAsync(x=>x.SetProperty(y=>y.IsDefault,false),ct);
+         if(sku.IsDefault&&!m.IsDefault&&!await _db.ProductSkus.AnyAsync(x=>x.ProductId==sku.ProductId&&x.Id!=skuId&&x.IsActive&&x.IsDefault,ct))ModelState.AddModelError(nameof(m.IsDefault),"請先指定其他啟用中的預設 SKU。");
+         if(!ModelState.IsValid){m.ProductCode=sku.Product.ProductCode;m.ProductName=sku.Product.ProductName;await SkuOptions(m,ct);return View(m);}
+-        sku.SkuCode=N(m.SkuCode)!;sku.SkuName=N(m.SkuName);sku.Barcode=N(m.Barcode);sku.ManufacturerPartNumber=N(m.ManufacturerPartNumber);sku.BaseUnitId=m.BaseUnitId;sku.PurchaseUnitId=m.PurchaseUnitId??m.BaseUnitId;sku.SalesUnitId=m.SalesUnitId??m.BaseUnitId;sku.IsDefault=m.IsDefault;sku.IsActive=m.IsActive;sku.UpdatedAt=DateTime.UtcNow;await _db.SaveChangesAsync(ct);TempData["ProductSuccess"]="SKU 更新成功。";return RedirectToAction(nameof(Details),new{id=sku.ProductId});
++        sku.SkuName=N(m.SkuName);sku.Barcode=N(m.Barcode);sku.ManufacturerPartNumber=N(m.ManufacturerPartNumber);sku.BaseUnitId=m.BaseUnitId;sku.PurchaseUnitId=m.PurchaseUnitId??m.BaseUnitId;sku.SalesUnitId=m.SalesUnitId??m.BaseUnitId;sku.IsDefault=m.IsDefault;sku.IsActive=m.IsActive;sku.UpdatedAt=DateTime.UtcNow;await _db.SaveChangesAsync(ct);TempData["ProductSuccess"]="SKU 更新成功。";return RedirectToAction(nameof(Details),new{id=sku.ProductId});
+     }
+ 
+     [HttpPost("{skuId:int}"), ValidateAntiForgeryToken, Authorize(Policy="Product.Products.Edit")]
+@@ -181,7 +188,7 @@
+         var p=new GTec.Domain.Entities.Product{ProductCode=N(m.ProductCode)!,ProductName=N(m.ProductName)!,ProductTypeId=m.ProductTypeId,ProductCategoryId=m.ProductCategoryId,ProductBrandId=m.ProductBrandId,BaseUnitId=m.BaseUnitId,ModelNumber=N(m.ModelNumber),ManufacturerPartNumber=N(m.ManufacturerPartNumber),ShortDescription=N(m.ShortDescription),Description=N(m.Description),SpecificationSummary=N(m.SpecificationSummary),IsActive=m.IsActive,CreatedAt=now,CreatedBy=User.FindFirstValue(ClaimTypes.NameIdentifier)};
+         p.InternalProfile=new ProductInternalProfile{IsPurchasable=m.IsPurchasable,IsStockItem=m.IsStockItem,IsAssetItem=m.IsAssetItem,IsSerialManaged=m.IsSerialManaged,IsBatchManaged=m.IsBatchManaged,SafetyStockLevel=m.SafetyStockLevel,StandardCost=m.StandardCost,CreatedAt=now};
+         p.CommerceProfile=new ProductCommerceProfile{IsSellable=m.IsSellable,IsPublished=m.IsPublished,Slug=N(m.Slug),ReferencePrice=m.ReferencePrice,DisplayOrder=m.DisplayOrder,PublishedAt=m.IsPublished?now:null,CreatedAt=now};
+-        p.Skus.Add(new ProductSku{SkuCode=N(m.ProductCode)!,SkuName="預設規格",BaseUnitId=m.BaseUnitId,PurchaseUnitId=m.BaseUnitId,SalesUnitId=m.BaseUnitId,IsDefault=true,IsActive=m.IsActive,CreatedAt=now});
++        p.Skus.Add(new ProductSku{SkuCode=SkuCodeRules.Format(p.ProductCode,1),SkuName="預設規格",BaseUnitId=m.BaseUnitId,PurchaseUnitId=m.BaseUnitId,SalesUnitId=m.BaseUnitId,IsDefault=true,IsActive=m.IsActive,CreatedAt=now});
+         _db.Products.Add(p);await _db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);TempData["ProductSuccess"]="品項清單新增成功。";return RedirectToAction(nameof(Details),new{id=p.Id});
+     }
+ 
+@@ -191,11 +198,13 @@
+     [HttpPost("{id:int}"),ValidateAntiForgeryToken,Authorize(Policy="Product.Products.Edit")]
+     public async Task<IActionResult> Edit(int id,ProductEditViewModel m,CancellationToken ct)
+     {
+-        if(m.Id!=id)return BadRequest();await Validate(m,id,ct);if(!ModelState.IsValid){await Options(m,ct);return View(m);}var p=await _db.Products.Include(x=>x.InternalProfile).Include(x=>x.CommerceProfile).Include(x=>x.Skus).FirstOrDefaultAsync(x=>x.Id==id,ct);if(p==null)return NotFound();
+-        p.ProductCode=N(m.ProductCode)!;p.ProductName=N(m.ProductName)!;p.ProductTypeId=m.ProductTypeId;p.ProductCategoryId=m.ProductCategoryId;p.ProductBrandId=m.ProductBrandId;p.BaseUnitId=m.BaseUnitId;p.ModelNumber=N(m.ModelNumber);p.ManufacturerPartNumber=N(m.ManufacturerPartNumber);p.ShortDescription=N(m.ShortDescription);p.Description=N(m.Description);p.SpecificationSummary=N(m.SpecificationSummary);p.IsActive=m.IsActive;p.UpdatedAt=DateTime.UtcNow;p.UpdatedBy=User.FindFirstValue(ClaimTypes.NameIdentifier);
++        if(m.Id!=id)return BadRequest();
++        var storedCode=await _db.Products.AsNoTracking().Where(x=>x.Id==id).Select(x=>x.ProductCode).SingleOrDefaultAsync(ct);if(storedCode==null)return NotFound();
++        m.ProductCode=storedCode;ModelState.Remove(nameof(m.ProductCode));await Validate(m,id,ct);if(!ModelState.IsValid){await Options(m,ct);return View(m);}var p=await _db.Products.Include(x=>x.InternalProfile).Include(x=>x.CommerceProfile).Include(x=>x.Skus).FirstOrDefaultAsync(x=>x.Id==id,ct);if(p==null)return NotFound();
++        p.ProductName=N(m.ProductName)!;p.ProductTypeId=m.ProductTypeId;p.ProductCategoryId=m.ProductCategoryId;p.ProductBrandId=m.ProductBrandId;p.BaseUnitId=m.BaseUnitId;p.ModelNumber=N(m.ModelNumber);p.ManufacturerPartNumber=N(m.ManufacturerPartNumber);p.ShortDescription=N(m.ShortDescription);p.Description=N(m.Description);p.SpecificationSummary=N(m.SpecificationSummary);p.IsActive=m.IsActive;p.UpdatedAt=DateTime.UtcNow;p.UpdatedBy=User.FindFirstValue(ClaimTypes.NameIdentifier);
+         p.InternalProfile ??= new ProductInternalProfile{ProductId=p.Id,CreatedAt=DateTime.UtcNow};p.InternalProfile.IsPurchasable=m.IsPurchasable;p.InternalProfile.IsStockItem=m.IsStockItem;p.InternalProfile.IsAssetItem=m.IsAssetItem;p.InternalProfile.IsSerialManaged=m.IsSerialManaged;p.InternalProfile.IsBatchManaged=m.IsBatchManaged;p.InternalProfile.SafetyStockLevel=m.SafetyStockLevel;p.InternalProfile.StandardCost=m.StandardCost;p.InternalProfile.UpdatedAt=DateTime.UtcNow;
+         p.CommerceProfile ??= new ProductCommerceProfile{ProductId=p.Id,CreatedAt=DateTime.UtcNow};p.CommerceProfile.IsSellable=m.IsSellable;p.CommerceProfile.IsPublished=m.IsPublished;p.CommerceProfile.Slug=N(m.Slug);p.CommerceProfile.ReferencePrice=m.ReferencePrice;p.CommerceProfile.DisplayOrder=m.DisplayOrder;p.CommerceProfile.PublishedAt=m.IsPublished?(p.CommerceProfile.PublishedAt??DateTime.UtcNow):null;p.CommerceProfile.UpdatedAt=DateTime.UtcNow;
+-        var sku=p.Skus.FirstOrDefault(x=>x.IsDefault);if(sku!=null){sku.SkuCode=p.ProductCode;sku.BaseUnitId=p.BaseUnitId;sku.PurchaseUnitId=p.BaseUnitId;sku.SalesUnitId=p.BaseUnitId;sku.IsActive=p.IsActive;sku.UpdatedAt=DateTime.UtcNow;}
++        var sku=p.Skus.FirstOrDefault(x=>x.IsDefault);if(sku!=null){sku.BaseUnitId=p.BaseUnitId;sku.PurchaseUnitId=p.BaseUnitId;sku.SalesUnitId=p.BaseUnitId;sku.IsActive=p.IsActive;sku.UpdatedAt=DateTime.UtcNow;}
+         await _db.SaveChangesAsync(ct);TempData["ProductSuccess"]="品項清單更新成功。";return RedirectToAction(nameof(Details),new{id});
+     }
+ 
+--- 661_R09/GTec.Procurix.Web/Areas/Product/Models/ProductViewModels.cs
++++ 662/GTec.Procurix.Web/Areas/Product/Models/ProductViewModels.cs
+@@ -90,7 +90,7 @@
+     [Range(1, int.MaxValue, ErrorMessage = "品項不存在。")] public int ProductId { get; set; }
+     public string ProductCode { get; set; } = string.Empty;
+     public string ProductName { get; set; } = string.Empty;
+-    [Required(ErrorMessage = "請輸入 SKU 代碼。"), StringLength(50, ErrorMessage = "SKU 代碼不可超過 50 個字元。"), Display(Name="SKU 代碼")] public string SkuCode { get; set; } = string.Empty;
++    [Required(ErrorMessage = "請輸入 SKU 代碼。"), StringLength(80, ErrorMessage = "SKU 代碼不可超過 80 個字元。"), Display(Name="SKU 代碼")] public string SkuCode { get; set; } = string.Empty;
+     [Required(ErrorMessage = "請輸入 SKU 名稱。"), StringLength(200, ErrorMessage = "SKU 名稱不可超過 200 個字元。"), Display(Name="SKU 名稱")] public string SkuName { get; set; } = string.Empty;
+     [StringLength(100), Display(Name="條碼")] public string? Barcode { get; set; }
+     [StringLength(100), Display(Name="製造商料號")] public string? ManufacturerPartNumber { get; set; }
+--- 661_R09/GTec.Procurix.Web/Areas/Product/Views/Products/_Form.cshtml
++++ 662/GTec.Procurix.Web/Areas/Product/Views/Products/_Form.cshtml
+@@ -20,10 +20,10 @@
+                     <label asp-for="ProductCode" class="kt-form-label flex items-center gap-1 max-w-56 pt-2">品項代碼 <span class="text-destructive">*</span></label>
+                     <div class="grow min-w-0">
+                     <div class="flex items-center gap-2">
+-                        <input asp-for="ProductCode" class="kt-input w-full" autocomplete="off" placeholder="可手動輸入，或依品項分類取號" />
+-                        <button type="button" id="generate_product_code" class="kt-btn kt-btn-outline shrink-0"><i class="ki-filled ki-arrows-circle"></i>取號</button>
+-                    </div>
+-                    <div id="product_code_message" class="text-xs text-secondary-foreground">編碼原則：分類代碼＋五碼流水號，例如 PIPE-00001；取號後仍可修改。</div>
++                        <input asp-for="ProductCode" class="kt-input w-full" autocomplete="off" readonly="@(Model.Id>0)" placeholder="可手動輸入，或依品項分類取號" />
++                        <button type="button" id="generate_product_code" disabled="@(Model.Id>0)" class="kt-btn kt-btn-outline shrink-0"><i class="ki-filled ki-arrows-circle"></i>取號</button>
++                    </div>
++                    <div id="product_code_message" class="text-xs text-secondary-foreground">@(Model.Id>0?"品項代碼建立後保持不變。":"編碼原則：分類代碼＋五碼流水號，例如 PIPE-00001；取號後仍可修改。")</div>
+                     <span asp-validation-for="ProductCode" class="kt-form-message"></span></div></div>
+                 </div>
+                 <div class="w-full"><div class="flex items-baseline flex-wrap lg:flex-nowrap gap-2.5"><label asp-for="ProductName" class="kt-form-label flex items-center gap-1 max-w-56">品項名稱 <span class="text-destructive">*</span></label><div class="grow min-w-0"><input asp-for="ProductName" class="kt-input w-full"/><span asp-validation-for="ProductName" class="kt-form-message"></span></div></div></div>
+--- 661_R09/GTec.Procurix.Web/Areas/Product/Views/Products/_SkuForm.cshtml
++++ 662/GTec.Procurix.Web/Areas/Product/Views/Products/_SkuForm.cshtml
+@@ -20,7 +20,7 @@
+             <div class="kt-form-item flex flex-col gap-2.5">
+                 <label asp-for="SkuCode" class="kt-form-label required"></label>
+                 @if (isReadonly) { <input class="kt-input w-full" value="@Display(Model.SkuCode)" readonly /> }
+-                else { <input asp-for="SkuCode" class="kt-input w-full" /><span asp-validation-for="SkuCode" class="kt-form-message"></span> }
++                else { <input asp-for="SkuCode" class="kt-input w-full" readonly /><span class="text-xs text-secondary-foreground">由系統依品項代碼及五碼流水號自動編碼。</span><span asp-validation-for="SkuCode" class="kt-form-message"></span> }
+             </div>
+             <div class="kt-form-item flex flex-col gap-2.5">
+                 <label asp-for="SkuName" class="kt-form-label required"></label>
+--- 661_R09/VERSION
++++ 662/VERSION
+@@ -1 +1 @@
+-661
++662
+--- /dev/null
++++ 662/GTec.Domain/Inventory/SkuCodeRules.cs
+@@ -0,0 +1,33 @@
++using System.Globalization;
++namespace GTec.Domain.Inventory;
++
++// 662: the sole formatting/parsing contract for every SKU, including the first one.
++public static class SkuCodeRules
++{
++    public const int MaximumSequence = 99999;
++    public static string Format(string productCode, int sequence)
++    {
++        if (string.IsNullOrWhiteSpace(productCode) || productCode != productCode.Trim() || productCode.Length > 50)
++            throw new InvalidOperationException("品項代碼無效，無法產生 SKU 代碼。");
++        if (sequence < 1 || sequence > MaximumSequence)
++            throw new InvalidOperationException("SKU 五碼流水號已超出可用範圍。");
++        return productCode + "-" + sequence.ToString("D5", CultureInfo.InvariantCulture);
++    }
++    public static int Sequence(string productCode, string skuCode)
++    {
++        var prefix = productCode + "-";
++        if (!skuCode.StartsWith(prefix, StringComparison.Ordinal) || skuCode.Length != prefix.Length + 5)
++            throw new InvalidOperationException("既有 SKU 尚未符合新編碼規則，請先執行 662 重編碼 SQL。");
++        var suffix = skuCode.AsSpan(prefix.Length);
++        foreach (var ch in suffix) if (ch < '0' || ch > '9')
++            throw new InvalidOperationException("既有 SKU 流水號無效，請先執行 662 重編碼 SQL。");
++        var number = int.Parse(suffix, NumberStyles.None, CultureInfo.InvariantCulture);
++        if (number < 1) throw new InvalidOperationException("SKU 流水號必須從 00001 開始。");
++        return number;
++    }
++    public static string Next(string productCode, IEnumerable<string> existing)
++    {
++        var maximum = existing.Select(code => Sequence(productCode, code)).DefaultIfEmpty(0).Max();
++        return Format(productCode, checked(maximum + 1));
++    }
++}
+--- /dev/null
++++ 662/GTec.Infrastructure/Services/Products/ProductSkuCodeGenerator.cs
+@@ -0,0 +1,17 @@
++using GTec.Domain.Inventory;
++using GTec.Infrastructure.Persistence;
++using GTec.Infrastructure.Services.Common;
++using Microsoft.EntityFrameworkCore;
++namespace GTec.Infrastructure.Services.Products;
++
++public static class ProductSkuCodeGenerator
++{
++    public static async Task<string> NextAsync(ApplicationDbContext db, int productId, CancellationToken ct)
++    {
++        // Lock ownership lasts through the caller's INSERT + Commit. Include inactive rows; SKUs are disabled, not deleted.
++        await NumberingCommitLock.AcquireAsync(db, "ProductSku", ct);
++        var product = await db.Products.AsNoTracking().SingleAsync(x => x.Id == productId, ct);
++        var codes = await db.ProductSkus.AsNoTracking().Where(x => x.ProductId == productId).Select(x => x.SkuCode).ToListAsync(ct);
++        return SkuCodeRules.Next(product.ProductCode, codes);
++    }
++}
+--- /dev/null
++++ 662/GTec.Infrastructure/Sql/662_01_SkuCodeNormalization.sql
+@@ -0,0 +1,168 @@
++/* 662 SKU code normalization. Manual, target-database T-SQL; no EF Migration.
++   Apply during a maintenance window before starting the 662 application.
++   ProductCode/Ids/FKs/stock rows never change. This script does not rerun 660/661 imports.
++   Results: mapping, before/after invariants, Applied / Already Applied (NO ACTION).
++   Original Excel/AI/source JSON, aliases and historical Audit remain immutable provenance.
++   Barcode is an independently entered identifier, not an automatically derived SKU field; preserve it unchanged.
++*/
++SET NOCOUNT ON;
++SET XACT_ABORT ON;
++IF @@TRANCOUNT<>0 THROW 51662,'662 requires its own transaction; do not run inside an existing transaction.',1;
++DECLARE @Action nvarchar(50)=N'Inventory.SkuCode.Normalized662', @Run uniqueidentifier=NEWID();
++BEGIN TRY
++ BEGIN TRANSACTION;
++ DECLARE @Lock int;
++ EXEC @Lock=sys.sp_getapplock @Resource=N'GTec.Numbering.Product',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
++ IF @Lock<0 THROW 51662,'662 could not lock product numbering.',1;
++ EXEC @Lock=sys.sp_getapplock @Resource=N'GTec.Numbering.ProductSku',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
++ IF @Lock<0 THROW 51662,'662 could not lock SKU numbering.',1;
++
++ IF OBJECT_ID(N'prd.Product',N'U') IS NULL OR OBJECT_ID(N'prd.ProductSku',N'U') IS NULL OR OBJECT_ID(N'log.AuditLog',N'U') IS NULL
++  THROW 51662,'662 requires the existing Product, ProductSku and central AuditLog tables.',1;
++ -- Unexpected live denormalized code columns require explicit review; never update unrelated text/history blindly.
++ IF EXISTS(SELECT 1 FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id
++   WHERE c.name COLLATE DATABASE_DEFAULT LIKE N'%SkuCode%' AND t.object_id<>OBJECT_ID(N'prd.ProductSku')
++    AND c.system_type_id IN(167,175,231,239))
++ BEGIN
++  SELECT SCHEMA_NAME(t.schema_id) SchemaName,t.name TableName,c.name ColumnName FROM sys.tables t JOIN sys.columns c ON c.object_id=t.object_id
++   WHERE c.name COLLATE DATABASE_DEFAULT LIKE N'%SkuCode%' AND t.object_id<>OBJECT_ID(N'prd.ProductSku') AND c.system_type_id IN(167,175,231,239);
++  THROW 51662,'662 found an unreviewed redundant SKU-code column. No changes were applied.',1;
++ END;
++ IF EXISTS(SELECT 1 FROM sys.foreign_key_columns fc JOIN sys.columns c ON c.object_id=fc.referenced_object_id AND c.column_id=fc.referenced_column_id
++   WHERE fc.referenced_object_id=OBJECT_ID(N'prd.ProductSku') AND c.name=N'SkuCode')
++  THROW 51662,'662 found a text SKU-code foreign key. The reviewed schema uses immutable SKU Id FKs only.',1;
++
++ CREATE TABLE #Invariant(Name nvarchar(128) COLLATE DATABASE_DEFAULT NOT NULL PRIMARY KEY,BeforeCount bigint NOT NULL,BeforeQuantity decimal(38,4) NULL,
++  BeforeRows nvarchar(max) COLLATE DATABASE_DEFAULT NOT NULL,AfterCount bigint NULL,AfterQuantity decimal(38,4) NULL,AfterRows nvarchar(max) COLLATE DATABASE_DEFAULT NULL);
++ CREATE TABLE #Tables(Name nvarchar(128) COLLATE DATABASE_DEFAULT NOT NULL,QtyColumn sysname COLLATE DATABASE_DEFAULT NULL);
++ INSERT #Tables VALUES(N'prd.Product',NULL),(N'prd.ProductSku',NULL),(N'inv.OpeningBalanceBatch',NULL),(N'inv.OpeningBalanceItem',NULL),
++  (N'inv.InventoryLot',NULL),(N'inv.InventoryTransaction',N'Quantity'),(N'inv.InventoryBalance',N'Quantity');
++ -- Preserve all actual incoming SKU-Id references, including vendor/spec/alias/capture tables.
++ INSERT #Tables(Name,QtyColumn)
++ SELECT DISTINCT SCHEMA_NAME(t.schema_id)+N'.'+t.name,NULL FROM sys.foreign_keys fk
++ JOIN sys.tables t ON t.object_id=fk.parent_object_id
++ WHERE fk.referenced_object_id=OBJECT_ID(N'prd.ProductSku')
++ AND NOT EXISTS(SELECT 1 FROM #Tables b WHERE b.Name COLLATE DATABASE_DEFAULT=(SCHEMA_NAME(t.schema_id)+N'.'+t.name) COLLATE DATABASE_DEFAULT);
++ DECLARE @Table nvarchar(128),@Qty sysname,@Sql nvarchar(max),@Columns nvarchar(max),@Order nvarchar(max),@Pass int=0;
++ -- Snapshot every persisted column in stock/source tables, not just counts. SKU snapshot excludes ONLY
++ -- SkuCode and server-generated rowversion; Barcode is preserved even when its text equals an old SKU code. This also verifies Id/FK relationships.
++ WHILE @Pass<2
++ BEGIN
++  DECLARE tables_cursor CURSOR LOCAL FAST_FORWARD FOR SELECT Name,QtyColumn FROM #Tables ORDER BY Name;
++  OPEN tables_cursor;FETCH NEXT FROM tables_cursor INTO @Table,@Qty;
++  WHILE @@FETCH_STATUS=0
++  BEGIN
++   IF OBJECT_ID(@Table,N'U') IS NULL THROW 51662,'662 invariant table is missing.',1;
++   SELECT @Columns=STRING_AGG(CONVERT(nvarchar(max),QUOTENAME(c.name)),N',') WITHIN GROUP(ORDER BY c.column_id)
++    FROM sys.columns c WHERE c.object_id=OBJECT_ID(@Table)
++     AND NOT(@Table=N'prd.ProductSku' AND (c.name=N'SkuCode' OR c.system_type_id=189));
++   SELECT @Order=STRING_AGG(CONVERT(nvarchar(max),QUOTENAME(c.name)),N',') WITHIN GROUP(ORDER BY ic.key_ordinal)
++    FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id
++    JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
++    WHERE i.object_id=OBJECT_ID(@Table) AND i.is_primary_key=1;
++   IF @Order IS NULL THROW 51662,'662 cannot verify an incoming SKU relation without a primary key.',1;
++   SET @Sql=N'DECLARE @n bigint,@q decimal(38,4),@rows nvarchar(max); SELECT @n=COUNT_BIG(*)'+
++    CASE WHEN @Qty IS NULL THEN N'' ELSE N',@q=COALESCE(SUM(CONVERT(decimal(38,4),'+QUOTENAME(@Qty)+N')),0)' END+
++    N' FROM '+QUOTENAME(PARSENAME(@Table,2))+N'.'+QUOTENAME(PARSENAME(@Table,1))+N' WITH(TABLOCKX,HOLDLOCK); '+
++    N'SELECT @rows=(SELECT '+@Columns+N' FROM '+QUOTENAME(PARSENAME(@Table,2))+N'.'+QUOTENAME(PARSENAME(@Table,1))+N' ORDER BY '+@Order+N' FOR JSON PATH,INCLUDE_NULL_VALUES); '+
++    CASE WHEN @Pass=0 THEN N'INSERT #Invariant(Name,BeforeCount,BeforeQuantity,BeforeRows) VALUES(@name,@n,@q,@rows);'
++    ELSE N'UPDATE #Invariant SET AfterCount=@n,AfterQuantity=@q,AfterRows=@rows WHERE Name=@name;' END;
++   EXEC sys.sp_executesql @Sql,N'@name nvarchar(128)',@name=@Table;
++   FETCH NEXT FROM tables_cursor INTO @Table,@Qty;
++  END;
++  CLOSE tables_cursor;DEALLOCATE tables_cursor;
++  IF @Pass=1 BREAK;
++
++  IF EXISTS(SELECT 1 FROM prd.ProductSku s LEFT JOIN prd.Product p ON p.Id=s.ProductId WHERE p.Id IS NULL OR
++    s.SkuCode IS NULL OR LEN(LTRIM(RTRIM(s.SkuCode)))=0 OR p.ProductCode IS NULL OR LEN(LTRIM(RTRIM(p.ProductCode)))=0 OR
++    DATALENGTH(p.ProductCode)<>DATALENGTH(LTRIM(RTRIM(p.ProductCode))))
++   THROW 51662,'662 precheck failed: missing product, null/empty code or whitespace product code.',1;
++  IF EXISTS(SELECT SkuCode COLLATE DATABASE_DEFAULT FROM prd.ProductSku GROUP BY SkuCode COLLATE DATABASE_DEFAULT HAVING COUNT_BIG(*)>1)
++   THROW 51662,'662 precheck failed: duplicate existing SKU codes.',1;
++
++  CREATE TABLE #Map(SkuId int NOT NULL PRIMARY KEY,ProductId int NOT NULL,ProductCode nvarchar(50) COLLATE DATABASE_DEFAULT NOT NULL,
++   OldCode nvarchar(80) COLLATE DATABASE_DEFAULT NOT NULL,NewCode nvarchar(80) COLLATE DATABASE_DEFAULT NULL,
++   OldBarcode nvarchar(100) COLLATE DATABASE_DEFAULT NULL,NewBarcode nvarchar(100) COLLATE DATABASE_DEFAULT NULL,
++   IsBare bit NOT NULL,OldSequence int NULL,NewSequence bigint NULL,TempCode nvarchar(80) COLLATE DATABASE_DEFAULT NOT NULL);
++  INSERT #Map(SkuId,ProductId,ProductCode,OldCode,OldBarcode,IsBare,OldSequence,TempCode)
++  SELECT s.Id,s.ProductId,p.ProductCode,s.SkuCode,s.Barcode,
++   CASE WHEN s.SkuCode COLLATE DATABASE_DEFAULT=p.ProductCode COLLATE DATABASE_DEFAULT AND DATALENGTH(s.SkuCode)=DATALENGTH(p.ProductCode) THEN 1 ELSE 0 END,
++   CASE WHEN DATALENGTH(s.SkuCode)=DATALENGTH(p.ProductCode)+12
++    AND LEFT(s.SkuCode,LEN(p.ProductCode)+1) COLLATE Latin1_General_100_BIN2=(p.ProductCode+N'-') COLLATE Latin1_General_100_BIN2
++    AND RIGHT(s.SkuCode,5) COLLATE Latin1_General_100_BIN2 NOT LIKE N'%[^0-9]%'
++    AND TRY_CONVERT(int,RIGHT(s.SkuCode,5)) BETWEEN 1 AND 99999 THEN TRY_CONVERT(int,RIGHT(s.SkuCode,5)) END,
++   N'__662__'+REPLACE(CONVERT(nvarchar(36),@Run),N'-',N'')+N'_'+CONVERT(nvarchar(11),s.Id)
++  FROM prd.ProductSku s JOIN prd.Product p ON p.Id=s.ProductId;
++  ;WITH Groups AS(
++   SELECT ProductId,MAX(CONVERT(int,IsBare)) HasBare,
++    SUM(CASE WHEN IsBare=0 AND OldSequence IS NULL THEN 1 ELSE 0 END) CustomCount,
++    MIN(OldSequence) MinimumSequence,COUNT(OldSequence) NumericCount,COUNT_BIG(*) TotalCount
++   FROM #Map GROUP BY ProductId
++  ), Ranked AS(
++   SELECT m.SkuId,CASE
++    WHEN g.HasBare=0 AND g.NumericCount=g.TotalCount AND g.MinimumSequence=1 THEN CONVERT(bigint,m.OldSequence)
++    WHEN g.HasBare=1 AND g.CustomCount=0 THEN CASE WHEN m.IsBare=1 THEN 1 ELSE CONVERT(bigint,m.OldSequence)+1 END
++    ELSE ROW_NUMBER() OVER(PARTITION BY m.ProductId ORDER BY m.IsBare DESC,CASE WHEN m.OldSequence IS NULL THEN 1 ELSE 0 END,m.OldSequence,m.SkuId)
++   END Seq FROM #Map m JOIN Groups g ON g.ProductId=m.ProductId
++  ) UPDATE m SET NewSequence=r.Seq FROM #Map m JOIN Ranked r ON r.SkuId=m.SkuId;
++  IF EXISTS(SELECT 1 FROM #Map WHERE NewSequence NOT BETWEEN 1 AND 99999 OR NewSequence IS NULL)
++   THROW 51662,'662 SKU sequence exceeds five digits. No changes were applied.',1;
++  UPDATE #Map SET NewCode=ProductCode+N'-'+RIGHT(N'00000'+CONVERT(nvarchar(20),NewSequence),5);
++  UPDATE #Map SET NewBarcode=OldBarcode;
++  IF EXISTS(SELECT NewCode FROM #Map GROUP BY NewCode HAVING COUNT_BIG(*)>1) OR
++   EXISTS(SELECT 1 FROM prd.ProductSku s JOIN #Map m ON s.SkuCode COLLATE DATABASE_DEFAULT=m.TempCode)
++
++   THROW 51662,'662 final/temporary SKU-code collision. No changes were applied.',1;
++
++  DECLARE @Changed int=(SELECT COUNT(*) FROM #Map WHERE OldCode COLLATE Latin1_General_100_BIN2<>NewCode COLLATE Latin1_General_100_BIN2 OR DATALENGTH(OldCode)<>DATALENGTH(NewCode));
++  IF @Changed>0 AND EXISTS(SELECT 1 FROM log.AuditLog WITH(UPDLOCK,HOLDLOCK) WHERE Action=@Action)
++   THROW 51662,'662 Already Applied marker exists, but code rules were violated afterward. Refusing a second sequence shift.',1;
++  SELECT SkuId,ProductId,ProductCode,OldCode,NewCode,OldBarcode,NewBarcode FROM #Map ORDER BY ProductId,NewSequence;
++
++  IF @Changed>0
++  BEGIN
++  -- Two phases avoid SkuCode unique collisions (-00001 -> -00002 etc.).
++  UPDATE s SET SkuCode=m.TempCode
++   FROM prd.ProductSku s JOIN #Map m ON m.SkuId=s.Id WHERE m.OldCode COLLATE Latin1_General_100_BIN2<>m.NewCode COLLATE Latin1_General_100_BIN2 OR DATALENGTH(m.OldCode)<>DATALENGTH(m.NewCode);
++  UPDATE s SET SkuCode=m.NewCode FROM prd.ProductSku s JOIN #Map m ON m.SkuId=s.Id
++   WHERE s.SkuCode COLLATE DATABASE_DEFAULT=m.TempCode;
++  END;
++
++  IF EXISTS(SELECT 1 FROM prd.ProductSku s JOIN prd.Product p ON p.Id=s.ProductId
++   WHERE s.SkuCode IS NULL OR LEN(LTRIM(RTRIM(s.SkuCode)))=0 OR
++    DATALENGTH(s.SkuCode)<>DATALENGTH(p.ProductCode)+12 OR
++    LEFT(s.SkuCode,LEN(p.ProductCode)+1) COLLATE Latin1_General_100_BIN2<>(p.ProductCode+N'-') COLLATE Latin1_General_100_BIN2 OR
++    RIGHT(s.SkuCode,5) COLLATE Latin1_General_100_BIN2 LIKE N'%[^0-9]%' OR TRY_CONVERT(int,RIGHT(s.SkuCode,5)) NOT BETWEEN 1 AND 99999 OR
++    s.SkuCode COLLATE DATABASE_DEFAULT=p.ProductCode COLLATE DATABASE_DEFAULT)
++   THROW 51662,'662 postcheck failed: SKU format.',1;
++  IF EXISTS(SELECT SkuCode COLLATE DATABASE_DEFAULT FROM prd.ProductSku GROUP BY SkuCode COLLATE DATABASE_DEFAULT HAVING COUNT_BIG(*)>1)
++   OR EXISTS(SELECT ProductId,RIGHT(SkuCode,5) COLLATE DATABASE_DEFAULT FROM prd.ProductSku GROUP BY ProductId,RIGHT(SkuCode,5) COLLATE DATABASE_DEFAULT HAVING COUNT_BIG(*)>1)
++   OR EXISTS(SELECT ProductId FROM prd.ProductSku GROUP BY ProductId HAVING MIN(TRY_CONVERT(int,RIGHT(SkuCode,5)))<>1)
++   THROW 51662,'662 postcheck failed: uniqueness/start sequence.',1;
++  IF EXISTS(SELECT 1 FROM #Map m FULL JOIN prd.ProductSku s ON s.Id=m.SkuId
++   WHERE m.SkuId IS NULL OR s.Id IS NULL OR s.ProductId<>m.ProductId OR s.SkuCode COLLATE Latin1_General_100_BIN2<>m.NewCode COLLATE Latin1_General_100_BIN2
++    OR s.Barcode COLLATE Latin1_General_100_BIN2<>m.NewBarcode COLLATE Latin1_General_100_BIN2 OR ISNULL(DATALENGTH(s.Barcode),-1)<>ISNULL(DATALENGTH(m.NewBarcode),-1))
++   THROW 51662,'662 postcheck failed: SKU Id, Product FK or final mapping mismatch.',1;
++  SET @Pass=1;
++ END;
++
++ IF EXISTS(SELECT 1 FROM #Invariant WHERE BeforeCount<>AfterCount OR ISNULL(BeforeQuantity,0)<>ISNULL(AfterQuantity,0)
++   OR DATALENGTH(BeforeRows)<>DATALENGTH(AfterRows) OR BeforeRows COLLATE Latin1_General_100_BIN2<>AfterRows COLLATE Latin1_General_100_BIN2)
++  THROW 51662,'662 invariant failure: Product/SKU/Opening/Inventory Ids, FKs, quantities or non-code data changed.',1;
++ -- The same central Audit acts as the durable Already Applied marker; no new migration/history table.
++ IF NOT EXISTS(SELECT 1 FROM log.AuditLog WHERE Action=@Action)
++  INSERT log.AuditLog(Action,TargetType,TargetId,ActorUserName,OccurredAt,Summary,NewValuesJson,DataJson)
++  VALUES(@Action,N'ProductSku',N'662',LEFT(ORIGINAL_LOGIN(),100),SYSUTCDATETIME(),N'662 SKU Code normalization; identifiers and stock preserved',
++   (SELECT SkuId,ProductId,ProductCode,OldCode,NewCode,OldBarcode,NewBarcode FROM #Map ORDER BY ProductId,NewSequence FOR JSON PATH,INCLUDE_NULL_VALUES),
++   (SELECT @Run RunId,@Changed ChangedSkuCount,JSON_QUERY((SELECT Name,BeforeCount,AfterCount,BeforeQuantity,AfterQuantity FROM #Invariant ORDER BY Name FOR JSON PATH,INCLUDE_NULL_VALUES)) Invariants FOR JSON PATH,WITHOUT_ARRAY_WRAPPER));
++ SELECT Name,BeforeCount,AfterCount,BeforeQuantity,AfterQuantity,N'PASS' Result FROM #Invariant ORDER BY Name;
++ COMMIT TRANSACTION;
++ SELECT CASE WHEN @Changed=0 THEN N'Already Applied / NO ACTION' ELSE N'Applied / PASS' END Result,@Changed ChangedSkuCount,@Run RunId;
++ DROP TABLE #Map;DROP TABLE #Invariant;DROP TABLE #Tables;
++END TRY
++BEGIN CATCH
++ IF CURSOR_STATUS('local','tables_cursor')>=0 CLOSE tables_cursor;
++ IF CURSOR_STATUS('local','tables_cursor')>=-1 DEALLOCATE tables_cursor;
++ IF @@TRANCOUNT>0 ROLLBACK TRANSACTION;
++ THROW;
++END CATCH;
+--- /dev/null
++++ 662/GTec.Procurix.Web/VERSION
+@@ -0,0 +1 @@
++662

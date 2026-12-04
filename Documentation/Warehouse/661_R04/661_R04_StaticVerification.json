@@ -1,0 +1,189 @@
+{
+  "scope": "source static checks only; no DB / Cloud / browser execution",
+  "checks": [
+    {
+      "requirement": "Baseline R03 / VERSION 661",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "延續原工作樹；R03 Full SHA256 18744da24be59ad7ea6887a66647553458f5d08fd33565574f9f59f4a7484a44"
+    },
+    {
+      "requirement": "本機（含非 Development profile）使用既有 Local Provider",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "非 Cloud Run 以既有本機 Provider；無 GCP Credential 依賴"
+    },
+    {
+      "requirement": "Cloud Run Test / Production 均強制既有 GCS Provider",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "K_SERVICE 存在即走 GCS；實際 bucket 沿用外部既有 Storage config，未實測"
+    },
+    {
+      "requirement": "Cloud provider / bucket 與 prefix 配置保持原樣",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "既有 BucketName / EnvironmentPrefix，不新增 hard-code 或改部署設定"
+    },
+    {
+      "requirement": "Local Root 沿用原實作",
+      "result": "PASS",
+      "files": [
+        "GTec.Infrastructure/Services/Storage/LocalFileStorageService.cs"
+      ],
+      "evidence": "原檔不變；不新增路徑或 Provider"
+    },
+    {
+      "requirement": "FileMaster metadata / Upload / Download 保留",
+      "result": "PASS",
+      "files": [
+        "GTec.Infrastructure/Services/Storage/FileStorageAppService.cs"
+      ],
+      "evidence": "既有 App Service 全檔 bytes 相同"
+    },
+    {
+      "requirement": "Excel 上層不判斷環境、不繞過 abstraction",
+      "result": "PASS",
+      "files": [
+        "GTec.Infrastructure/Services/Inventory/OpeningExcelImportService.cs"
+      ],
+      "evidence": "原 service bytes 相同；既有 transaction / Session / Staging 原樣"
+    },
+    {
+      "requirement": "共用 handled helper 記錄原始 Exception 與 TraceId",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Infrastructure/Mvc/ControllerMessageExtensions.cs"
+      ],
+      "evidence": "不包裝/替換原 exception，不放 TempData 技術內容"
+    },
+    {
+      "requirement": "Excel Collect / Template / Original / Errors 接回共用 Pipeline",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs",
+        "GTec.Procurix.Web/Infrastructure/Mvc/ControllerMessageExtensions.cs",
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "四個 Collection handled technical 路徑；無 Controller INSERT"
+    },
+    {
+      "requirement": "Handled Error → 原 PersistErrorLogAsync 呼叫路徑",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs",
+        "GTec.Procurix.Web/Infrastructure/Mvc/ControllerMessageExtensions.cs"
+      ],
+      "evidence": "沿用既有 middleware，無新增 middleware"
+    },
+    {
+      "requirement": "Unhandled Error Pipeline 逐字不變",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "Unhandled logger / persistence / throw 原樣"
+    },
+    {
+      "requirement": "ErrorLog Best-Effort 不覆蓋原始錯誤",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs"
+      ],
+      "evidence": "既有獨立 scope；原錯誤 ILogger 先寫；落表失敗另記錄同 trace"
+    },
+    {
+      "requirement": "同一 TraceId 回應與標準訊息",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Infrastructure/Mvc/ControllerMessageExtensions.cs"
+      ],
+      "evidence": "500 JSON 僅 success / message / traceId"
+    },
+    {
+      "requirement": "Upload / Download 前端安全顯示 TraceId",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js"
+      ],
+      "evidence": "不顯示 server message / StackTrace / 路徑 / bucket；不重複顯示 Alert"
+    },
+    {
+      "requirement": "Validation 為 422 Inline，不寫 ErrorLog",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs"
+      ],
+      "evidence": "既有檔名長度驗證前置；避免把下游 technical ArgumentException 當欄位錯誤"
+    },
+    {
+      "requirement": "Header / Quantity / Warning 規則未改",
+      "result": "PASS",
+      "files": [
+        "GTec.Infrastructure/Services/Inventory/OpeningExcelImportService.cs"
+      ],
+      "evidence": "Parser / Warning / Business Result bytes 原樣，無新增 ErrorLog 呼叫"
+    },
+    {
+      "requirement": "ErrorLog Schema 現有欄位足夠",
+      "result": "PASS",
+      "files": [
+        "GTec.Infrastructure/Persistence/Configurations/ErrorLogConfiguration.cs"
+      ],
+      "evidence": "不新增 SQL / Migration / Table"
+    },
+    {
+      "requirement": "ErrorLog 不記錄 Request body / Header / Cookie",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Program.cs",
+        "GTec.Procurix.Web/Infrastructure/Mvc/ControllerMessageExtensions.cs"
+      ],
+      "evidence": "僅既有 request context 與 exception"
+    },
+    {
+      "requirement": "必要 secret redaction 補齊 API Key / Secret / Bearer",
+      "result": "PASS",
+      "files": [
+        "GTec.Infrastructure/Services/Common/ErrorLogService.cs"
+      ],
+      "evidence": "沿用現有 ErrorLog Sanitize；只擴充敏感字樣，不改 schema"
+    },
+    {
+      "requirement": "Batch / UI / SQL / Template / Storage / Domain 範圍原樣",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Infrastructure/Mvc/ControllerMessageExtensions.cs",
+        "GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs",
+        "GTec.Infrastructure/Services/Common/ErrorLogService.cs",
+        "GTec.Procurix.Web/Program.cs",
+        "GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js"
+      ],
+      "evidence": "5 個必要既有檔；無新增正式程式/測試/框架；UI View 未改"
+    },
+    {
+      "requirement": "Batch CRUD JS 與 Collection 下載前 handler 原樣",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js"
+      ],
+      "evidence": "只修改 Excel Collection 失敗訊息處理"
+    },
+    {
+      "requirement": "非 Collection 舊匯入 Controller 路徑原樣",
+      "result": "PASS",
+      "files": [
+        "GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs"
+      ],
+      "evidence": "未擴張到舊 Batch Import Controller Actions"
+    }
+  ]
+}

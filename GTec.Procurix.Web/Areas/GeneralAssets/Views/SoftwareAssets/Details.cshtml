@@ -1,0 +1,388 @@
+﻿@model SoftwareAssetDetailsDto
+@{
+    ViewData["Title"] = "軟體資產明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "—" : value;
+    string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "—";
+    string DateTimeText(DateTime? value) => value?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "—";
+    string MaskLicenseKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return "—";
+        }
+
+        var trimmed = value.Trim();
+        var visibleCharacters = 5;
+        var charactersSeenFromRight = 0;
+        var chars = trimmed.ToCharArray();
+
+        for (var i = chars.Length - 1; i >= 0; i--)
+        {
+            if (chars[i] == '-' || char.IsWhiteSpace(chars[i]))
+            {
+                continue;
+            }
+
+            charactersSeenFromRight++;
+            if (charactersSeenFromRight > visibleCharacters)
+            {
+                chars[i] = '*';
+            }
+        }
+
+        return new string(chars);
+    }
+    var activeAssignments = Model.Assignments.Count(x => x.IsActive);
+    var projectDisplay = string.IsNullOrWhiteSpace(Model.ProjectNo)
+        ? null
+        : $"{Model.ProjectNo} - {Model.ProjectName}";
+    var canAssign = Model.IsActive
+                    && Model.LicenseStatusCode != SoftwareLicenseStatusCodes.Cancelled
+                    && Model.LicenseStatusCode != SoftwareLicenseStatusCodes.Expired
+                    && activeAssignments < Model.SeatCount;
+    string StatusClass(string code) => code switch
+    {
+        "ASSIGNED" => "kt-badge-success",
+        "AVAILABLE" => "kt-badge-info",
+        "EXPIRED" => "kt-badge-warning",
+        "CANCELLED" => "kt-badge-danger",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="container-fixed min-w-0 max-w-full overflow-x-hidden">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@Model.AssetName</h1>
+            <div class="text-sm font-normal text-secondary-foreground">@TextValue(Model.Brand) / @TextValue(Model.Model)</div>
+        </div>
+        <span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(Model.LicenseStatusCode)">@Model.LicenseStatusName</span>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="general_asset_04"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">軟體資產明細</span></a>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center justify-end grow lg:grow-0 shrink-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0" data-gtec-page-tools="true">
+            <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a>
+
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" aria-label="軟體資產操作" title="軟體資產操作">
+                        <i class="ki-filled ki-setting-2"></i>
+                        軟體資產操作
+                        <i class="ki-filled ki-down text-xs"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-full max-w-[220px]" data-kt-menu-dismiss="true">
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Edit" asp-route-id="@Model.AssetId" asp-route-key="general_asset_04">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                <span class="kt-menu-title">編輯軟體資產</span>
+                            </a>
+                        </div>
+                        @if (Model.IsActive)
+                        {
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link text-destructive" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Delete" asp-route-id="@Model.AssetId" asp-route-key="general_asset_04">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-archive-tick"></i></span>
+                                    <span class="kt-menu-title">封存軟體資產</span>
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <a class="kt-btn kt-btn-outline kt-btn-icon"
+               asp-area="GeneralAssets"
+               asp-controller="SoftwareAssets"
+               asp-action="Index"
+               asp-route-key="general_asset_04"
+               title="返回軟體資產清單"
+               aria-label="返回軟體資產清單"
+               style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        </div>
+    </div>
+
+    <partial name="_Alerts" />
+
+    @if (activeAssignments >= Model.SeatCount)
+    {
+        <div class="kt-alert kt-alert-info mb-5"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content">目前授權席次已全數分配（@activeAssignments / @Model.SeatCount）。</div></div>
+    }
+
+    <div id="software_asset_detail_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">軟體資產明細</div>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-detail-basic"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>基本資料</a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-detail-license"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>授權資料</a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-detail-purchase"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>採購資料</a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-detail-assignments"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>使用分配</a>
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-detail-notes"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>備註與系統資訊</a>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex-1 min-w-0 flex flex-col gap-5 lg:gap-7.5">
+            <section id="software-detail-basic" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">基本資料</h3><div class="kt-card-description">軟體產品、公司與專案歸屬。</div></div></div>
+                <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">軟體名稱</label><input class="kt-input w-full" value="@TextValue(Model.AssetName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">廠牌</label><input class="kt-input w-full" value="@TextValue(Model.Brand)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">型號／版本</label><input class="kt-input w-full" value="@TextValue(Model.Model)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">所屬公司</label><input class="kt-input w-full" value="@TextValue(Model.CompanyName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案編號</label><input class="kt-input w-full" value="@TextValue(projectDisplay)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">啟用狀態</label><input class="kt-input w-full" value="@(Model.IsActive ? "啟用" : "已封存")" readonly /></div>
+                </div></div>
+            </section>
+
+            <section id="software-detail-license" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">授權資料</h3><div class="kt-card-description">完整產品金鑰僅供具軟體資產存取權限的人員使用。</div></div></div>
+                <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權類型</label><input class="kt-input w-full" value="@Model.LicenseTypeName" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權狀態</label><input class="kt-input w-full" value="@Model.LicenseStatusName" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">軟體序號</label>
+                        <div class="kt-input-group w-full">
+                            <input id="software_license_key_display"
+                                   class="kt-input w-full font-mono"
+                                   value="@MaskLicenseKey(Model.LicenseKey)"
+                                   readonly />
+                            <input id="software_license_key_full" type="hidden" value="@(Model.LicenseKey ?? string.Empty)" />
+                            <button id="software_license_key_copy"
+                                    type="button"
+                                    class="kt-input-addon kt-input-addon-icon cursor-pointer"
+                                    title="複製完整軟體序號"
+                                    aria-label="複製完整軟體序號"
+                                    @(!string.IsNullOrWhiteSpace(Model.LicenseKey) ? null : "disabled")>
+                                <i class="ki-filled ki-copy"></i>
+                            </button>
+                        </div>
+                        <div id="software_license_key_copy_status" class="text-xs text-secondary-foreground" aria-live="polite">
+                            @(!string.IsNullOrWhiteSpace(Model.LicenseKey) ? "僅顯示末五碼，可使用右側按鈕複製完整軟體序號。" : "尚未儲存軟體序號。")
+                        </div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">管理員 Email</label><input class="kt-input w-full" value="@TextValue(Model.AdministratorEmail)" readonly /><div class="text-xs text-secondary-foreground">授權歸屬的 Microsoft／Autodesk 等雲端管理帳號。</div></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權／合約編號</label><input class="kt-input w-full" value="@TextValue(Model.LicenseReferenceNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權席次</label><input class="kt-input w-full" value="@Model.SeatCount" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權開始日</label><input class="kt-input w-full" value="@DateText(Model.LicenseStartDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權到期日</label><input class="kt-input w-full" value="@DateText(Model.LicenseEndDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">自動續約</label><input class="kt-input w-full" value="@(Model.AutoRenew ? "是" : "否")" readonly /></div>
+                </div></div>
+            </section>
+
+            <section id="software-detail-purchase" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">採購資料</h3><div class="kt-card-description">購買廠商、發票與請採購單資料。</div></div></div>
+                <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">購買廠商</label><input class="kt-input w-full" value="@TextValue(Model.VendorName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請採購單編號</label><input class="kt-input w-full" value="@TextValue(Model.PurchaseRequestNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">發票號碼</label><input class="kt-input w-full" value="@TextValue(Model.InvoiceNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">購買日期</label><input class="kt-input w-full" value="@DateText(Model.PurchaseDate)" readonly /></div>
+                </div></div>
+            </section>
+
+            <section id="software-detail-assignments" class="kt-card scroll-mt-28 min-w-0 overflow-hidden">
+                <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-3">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">使用分配</h3>
+                        <div class="kt-card-description">電腦名稱、使用者、所在地點與分配日期。</div>
+                    </div>
+                    @if (canAssign)
+                    {
+                        <a class="kt-btn kt-btn-primary kt-btn-sm" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Edit" asp-route-id="@Model.AssetId" asp-route-key="general_asset_04"><i class="ki-filled ki-pencil"></i>編輯分配</a>
+                    }
+                </div>
+                <div class="kt-card-content p-7 min-w-0">
+                    @if (Model.Assignments.Count == 0)
+                    {
+                        <div class="kt-form grid grid-cols-1 gap-5 min-w-0">
+                            <div class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                                <label class="kt-form-label">電腦名稱</label>
+                                <div class="kt-input w-full min-w-0 flex items-center gap-2" data-readonly="true">
+                                    <i class="ki-filled ki-monitor shrink-0"></i>
+                                    <input type="text" class="grow min-w-0" value="—" readonly />
+                                </div>
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                                <label class="kt-form-label">使用者</label>
+                                <div class="kt-input w-full min-w-0 flex items-center gap-2" data-readonly="true">
+                                    <i class="ki-filled ki-user shrink-0"></i>
+                                    <input type="text" class="grow min-w-0" value="—" readonly />
+                                </div>
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">所在地點</label>
+                                <input class="kt-input w-full" value="—" readonly />
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">分配日期</label>
+                                <div class="kt-input w-full flex items-center gap-2" data-readonly="true">
+                                    <i class="ki-outline ki-calendar shrink-0"></i>
+                                    <input type="text" class="grow min-w-0" value="—" readonly />
+                                </div>
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">分配備註</label>
+                                <textarea class="kt-textarea w-full min-h-[100px]" readonly>—</textarea>
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="flex flex-col gap-6 min-w-0">
+                            @foreach (var item in Model.Assignments)
+                            {
+                                var deviceText = !string.IsNullOrWhiteSpace(item.DeviceComputerName) ? item.DeviceComputerName : (!string.IsNullOrWhiteSpace(item.DeviceAssetNo) ? item.DeviceAssetNo : item.DeviceAssetName);
+                                <div class="rounded-lg border border-border p-5 min-w-0">
+                                    <div class="kt-form grid grid-cols-1 gap-5 min-w-0">
+                                        <div class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                                            <label class="kt-form-label">電腦名稱</label>
+                                            <div class="kt-input w-full min-w-0 flex items-center gap-2" data-readonly="true">
+                                                <i class="ki-filled ki-monitor shrink-0"></i>
+                                                <input type="text" class="grow min-w-0" value="@TextValue(deviceText)" readonly />
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                                            <label class="kt-form-label">使用者</label>
+                                            <div class="kt-input w-full min-w-0 flex items-center gap-2" data-readonly="true">
+                                                <i class="ki-filled ki-user shrink-0"></i>
+                                                <input type="text" class="grow min-w-0" value="@TextValue(item.AssignedEmployeeName)" readonly />
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">所在地點</label>
+                                            <input class="kt-input w-full" value="@TextValue(item.AssetLocationName)" readonly />
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">分配日期</label>
+                                            <div class="kt-input w-full flex items-center gap-2" data-readonly="true">
+                                                <i class="ki-outline ki-calendar shrink-0"></i>
+                                                <input type="text" class="grow min-w-0" value="@DateText(item.AssignedAt)" readonly />
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">分配備註</label>
+                                            <textarea class="kt-textarea w-full min-h-[100px]" readonly>@TextValue(item.Remarks)</textarea>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">分配狀態</label>
+                                            <input class="kt-input w-full" value="@(item.IsActive ? "使用中" : "已解除")" readonly />
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            </section>
+
+            <section id="software-detail-notes" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">備註與系統資訊</h3><div class="kt-card-description">軟體資產與授權補充說明。</div></div></div>
+                <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資產備註</label><textarea class="kt-textarea w-full min-h-[100px]" readonly>@TextValue(Model.AssetRemarks)</textarea></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">授權備註</label><textarea class="kt-textarea w-full min-h-[100px]" readonly>@TextValue(Model.LicenseRemarks)</textarea></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立時間</label><input class="kt-input w-full" value="@DateTimeText(Model.CreatedAt)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">最後更新時間</label><input class="kt-input w-full" value="@DateTimeText(Model.UpdatedAt)" readonly /></div>
+                </div></div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />
+<script>
+(() => {
+    const button = document.getElementById('software_license_key_copy');
+    const input = document.getElementById('software_license_key_display');
+    const fullInput = document.getElementById('software_license_key_full');
+    const status = document.getElementById('software_license_key_copy_status');
+
+    if (!button || !input || button.disabled) {
+        return;
+    }
+
+    const fallbackCopy = (value) => {
+        const originalValue = input.value;
+        const wasReadOnly = input.readOnly;
+
+        input.readOnly = false;
+        input.value = value;
+        input.focus({ preventScroll: true });
+        input.select();
+        input.setSelectionRange(0, input.value.length);
+
+        let copied = false;
+        try {
+            copied = document.execCommand('copy');
+        } finally {
+            input.value = originalValue;
+            input.readOnly = wasReadOnly;
+            window.getSelection()?.removeAllRanges();
+        }
+
+        return copied;
+    };
+
+    const copyLicenseKey = async (value) => {
+        if (navigator.clipboard && window.isSecureContext) {
+            try {
+                await navigator.clipboard.writeText(value);
+                return true;
+            } catch {
+                // Browser/permission fallback below.
+            }
+        }
+
+        return fallbackCopy(value);
+    };
+
+    button.addEventListener('click', async () => {
+        const licenseKey = fullInput?.value?.trim();
+        if (!licenseKey || licenseKey === '—') {
+            if (status) {
+                status.textContent = '尚未儲存完整軟體序號。';
+            }
+            return;
+        }
+
+        const icon = button.querySelector('i');
+        const originalClass = icon?.className || '';
+        const copied = await copyLicenseKey(licenseKey);
+
+        if (!copied) {
+            if (status) {
+                status.textContent = '複製軟體序號失敗，請手動選取序號複製。';
+            }
+            return;
+        }
+
+        if (icon) {
+            icon.className = 'ki-filled ki-check';
+        }
+        if (status) {
+            status.textContent = '軟體序號已複製到剪貼簿。';
+        }
+
+        window.setTimeout(() => {
+            if (icon) {
+                icon.className = originalClass;
+            }
+            if (status) {
+                status.textContent = '僅顯示末五碼，可使用右側按鈕複製完整軟體序號。';
+            }
+        }, 1600);
+    });
+})();
+</script>
+

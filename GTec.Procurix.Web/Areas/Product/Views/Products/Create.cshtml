@@ -1,0 +1,92 @@
+@using GTec.Procurix.Web.Areas.Product.Models
+@model ProductEditViewModel
+@{
+    ViewData["Title"] = "新增物料";
+    ViewData["ProductCreate"] = true;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var sections = new[] { ("basic", "基本資料"), ("classification", "分類與單位"),
+        ("attributes", "規格屬性"), ("photos", "物料照片"), ("actions", "執行") };
+    var candidates = ViewData["CreateCandidates"] as ProductCreateCandidate[] ?? [];
+}
+<div class="container-fixed min-w-0 max-w-full" id="product-create" data-candidate-url="@Url.Action("CreateCandidates")"
+     data-detail-url="@Url.Action("Details", new { id = 0 })">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <h1 class="text-xl font-medium leading-none text-mono">新增物料</h1>
+    </div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav aria-label="物料管理"><a asp-route="ProductIndex" aria-current="page" class="inline-block px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium">物料清單</a></nav>
+        <div class="flex items-center justify-end ms-auto gap-2.5" data-gtec-page-tools="true">
+            <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="頁面工具">
+                <a asp-route="ProductIndex" class="kt-btn kt-btn-icon" aria-label="返回物料清單" title="返回物料清單"><i class="ki-filled ki-abstract-14" aria-hidden="true"></i></a>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-start gap-5 lg:gap-7.5 min-w-0">
+        <aside class="gtec-page-sidebar hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="gtec-page-sidebar__sticky" data-gtec-page-sidebar-sticky="true">
+                <nav class="flex flex-col gap-1" aria-label="新增物料章節" data-kt-scrollspy="true" data-kt-scrollspy-target="body" data-kt-scrollspy-offset="110px">
+                    @foreach (var (key, label) in sections)
+                    {
+                        <a href="#product-@key" data-kt-scrollspy-anchor="true" class="rounded-lg px-4 py-3 text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary">@label</a>
+                    }
+                </nav>
+            </div>
+        </aside>
+        <form asp-action="Create" method="post" enctype="multipart/form-data" id="product-create-form" class="flex flex-col gap-5 lg:gap-7.5 w-0 min-w-0 flex-1" data-product-validation="true" novalidate>
+            <partial name="_Form" model="Model" />
+            <section id="product-attributes" class="scroll-mt-28">
+                <partial name="_DesktopAttributes" model='ViewData["CreateAttributes"]' />
+                @Html.ValidationMessage("Attributes", null, new { @class = "kt-form-message text-destructive" })
+            </section>
+            <section class="kt-card min-w-0" data-create-candidates hidden="@(candidates.Length == 0)" aria-labelledby="create-candidates-title">
+                <div class="kt-card-header"><h2 id="create-candidates-title" class="kt-card-title">相同或相似物料</h2></div>
+                <div class="kt-card-content p-5 grid gap-2">
+                    <p class="text-sm text-secondary-foreground">完全相同的物料無法新增。相似物料請先核對，確認不同後可儲存。</p>
+                    <ul class="grid gap-2 break-words" data-create-candidate-list aria-live="polite">
+                        @foreach (var row in candidates)
+                        {
+                            <li>
+                                @if (row.IsDeleted)
+                                {
+                                    <span>@row.Code · @row.Name · 已刪除，請聯絡物料管理者</span>
+                                }
+                                else
+                                {
+                                    <a asp-action="Details" asp-route-id="@row.Id" target="_blank" rel="noopener" class="text-primary underline">@row.Code · @row.Name</a> <span>完全相同</span>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </section>
+            <partial name="_CreatePhotos" />
+            <section id="product-actions" class="scroll-mt-28 flex flex-wrap items-center justify-end gap-2.5" data-gtec-page-form-actions="true">
+                <button class="kt-btn kt-btn-primary" type="submit" data-create-save>儲存</button>
+                <a class="kt-btn kt-btn-outline" asp-route="ProductIndex">取消</a>
+            </section>
+        </form>
+    </div>
+</div>
+<div class="kt-modal kt-modal-center" id="product-create-discard" data-kt-modal="true">
+    <div class="kt-modal-content" style="width:min(400px, calc(100vw - 2rem))">
+        <div class="kt-modal-header"><h2 class="kt-modal-title">確認離開</h2></div>
+        <div class="kt-modal-body">尚有未儲存的變更，確定要離開嗎？</div>
+        <div class="kt-modal-footer justify-end gap-2">
+            <button type="button" class="kt-btn kt-btn-primary" data-create-discard>捨棄並離開</button>
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+        </div>
+    </div>
+</div>
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/product-create.css" asp-append-version="true" />
+}
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <partial name="~/Areas/Product/Views/Shared/_ProductValidationPartial.cshtml" />
+    <script src="~/js/product/product-attribute-editor.js" asp-append-version="true"></script>
+    <script src="~/js/product/product-create-photos.js" asp-append-version="true"></script>
+    <script src="~/js/product/product-create.js" asp-append-version="true"></script>
+}

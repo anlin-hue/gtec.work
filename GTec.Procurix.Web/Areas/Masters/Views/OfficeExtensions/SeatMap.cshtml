@@ -1,0 +1,57 @@
+@model IReadOnlyList<GTec.Procurix.Web.Areas.Masters.Models.OfficeExtensionListItemViewModel>
+@{
+    Layout = null;
+    var groups = Model.GroupBy(x => new { x.OfficeCode, x.OfficeName, x.LocationName }).ToList();
+}
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<title>座位表</title>
+<style>
+@@page { size: A4 landscape; margin: 10mm; }
+* { box-sizing: border-box; }
+body { font-family: "Microsoft JhengHei", Arial, sans-serif; color: #111; margin: 0; }
+.toolbar { text-align: right; margin-bottom: 12px; }
+.toolbar button { padding: 8px 16px; }
+h1 { font-size: 22px; margin: 0 0 18px; }
+h2 { font-size: 17px; margin: 18px 0 8px; }
+.grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.seat { border: 1px solid #777; border-radius: 8px; min-height: 112px; padding: 9px; break-inside: avoid; }
+.seat .ext { font-weight: 700; font-size: 16px; }
+.seat .seat-label { font-size: 10px; color: #666; margin-top: 3px; }
+.seat .person { margin-top: 8px; display: grid; gap: 3px; }
+.seat .field { font-size: 10.5px; line-height: 1.3; }
+.seat .field-label { color: #777; }
+.seat .field-value { font-weight: 600; }
+.unassigned { border-style: dashed; }
+.unassigned .field-value { color: #9ca3af; font-weight: 400; }
+@@media print { .toolbar { display: none; } .office { break-after: page; } .office:last-child { break-after: auto; } }
+</style>
+</head>
+<body>
+<div class="toolbar"><button type="button" onclick="window.print()">列印 / 另存 PDF</button></div>
+<h1>吉大工程股份有限公司｜座位表</h1>
+@foreach (var group in groups)
+{
+    <section class="office">
+        <h2>@group.Key.OfficeCode｜@group.Key.OfficeName@(string.IsNullOrWhiteSpace(group.Key.LocationName) ? "" : $"（{group.Key.LocationName}）")</h2>
+        <div class="grid">
+        @foreach (var item in group.Where(x => x.IsActive).OrderBy(x => x.SeatRow ?? 999).ThenBy(x => x.SeatColumn ?? 999).ThenBy(x => x.SortOrder))
+        {
+            var unassigned = !item.EmployeeId.HasValue;
+            <div class="seat @(unassigned ? "unassigned" : "")">
+                <div class="ext">#@item.ExtensionNo</div>
+                <div class="seat-label">@(item.SeatLabel ?? (item.SeatRow.HasValue && item.SeatColumn.HasValue ? $"R{item.SeatRow} C{item.SeatColumn}" : "尚未設定座位"))</div>
+                <div class="person">
+                    <div class="field"><span class="field-label">部門：</span><span class="field-value">@(item.DepartmentName ?? "部門")</span></div>
+                    <div class="field"><span class="field-label">職稱：</span><span class="field-value">@(item.JobTitle ?? "職稱")</span></div>
+                    <div class="field"><span class="field-label">人名：</span><span class="field-value">@(item.EmployeeName ?? item.DisplayName ?? "人名")</span></div>
+                </div>
+            </div>
+        }
+        </div>
+    </section>
+}
+</body>
+</html>

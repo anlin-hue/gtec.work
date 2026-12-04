@@ -1,0 +1,596 @@
+﻿@* Areas/Project/Views/Projects/Overview.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectEditDto
+@using GTec.Application.Project.Dtos
+@using GTec.Application.Project
+@using System.Globalization
+
+@functions {
+    private static string DateText(DateTime? value)
+    {
+        return value?.ToString("yyyy/MM/dd") ?? "-";
+    }
+
+    private static string AmountText(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N0", CultureInfo.InvariantCulture) : "-";
+    }
+
+    private static string PercentText(decimal? value)
+    {
+        return value.HasValue ? $"{value.Value:0.##}%" : "-";
+    }
+
+    private static string TextOrDash(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value) ? value : "-";
+    }
+}
+
+@{
+    ViewData["Title"] = "專案總覽";
+    ViewData["ActiveTab"] = "PROJECT_OVERVIEW";
+    ViewData["ReadOnly"] = true;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var detailNavigatorModel = ViewBag.ProjectDetail as ProjectDto;
+    var progressSummary = ViewBag.ProjectProgressSummary as ProjectProgressSummaryDto;
+    var contractSummary = ViewBag.ProjectContractSummary as ProjectContractSummaryDto;
+    var projectContracts = ViewBag.ProjectContracts as IReadOnlyList<ProjectContractListItemDto> ?? Array.Empty<ProjectContractListItemDto>();
+    var bidConversion = ViewBag.ProjectBidConversion as ProjectBidConversionDto;
+
+    var projectNo = !string.IsNullOrWhiteSpace(Model.ProjectNo)
+        ? Model.ProjectNo
+        : "-";
+
+    var projectName = !string.IsNullOrWhiteSpace(Model.ProjectNameCN)
+        ? Model.ProjectNameCN
+        : "專案中文名稱";
+
+    var projectYear = !string.IsNullOrWhiteSpace(Model.Year)
+        ? Model.Year
+        : "-";
+
+    var projectLocation = !string.IsNullOrWhiteSpace(Model.City)
+        ? Model.City
+        : (!string.IsNullOrWhiteSpace(Model.Address) ? Model.Address : "-");
+
+    var projectStatusName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.ProjectStatusName)
+        ? detailNavigatorModel.ProjectStatusName
+        : "專案狀態";
+
+    var projectTypeName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.ProjectTypeName)
+        ? detailNavigatorModel.ProjectTypeName
+        : "Project Detail";
+
+    var editUrl = Model.Id.HasValue
+        ? Url.Action("Edit", "Projects", new { area = "Project", id = Model.Id.Value })
+        : "#";
+
+    var projectStageCode = detailNavigatorModel?.ProjectStageCode ?? Model.ProjectStageCode ?? "EXECUTING";
+    var projectStageName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.ProjectStageName)
+        ? detailNavigatorModel!.ProjectStageName
+        : "執行中";
+
+    var isBidStage = projectStageCode == "BIDDING"
+        || projectStageCode == "SUBMITTED"
+        || projectStageCode == "AWARDED"
+        || projectStageCode == "LOST"
+        || projectStageCode == "CANCELLED"
+        || projectStageCode == "CONVERTED";
+    var canEditMaster = !isBidStage || projectStageCode == "BIDDING";
+
+    var projectPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions
+        ?? (Model.Id.HasValue
+            ? await ProjectPagePermissionService.GetAsync(User, Model.Id.Value)
+            : new ProjectPagePermissions());
+    var canViewContractAmounts = projectPermissions.CanViewContractAmounts;
+    var canViewBudgetCosts = projectPermissions.CanViewBudgetCosts;
+    var canViewBillingPayments = projectPermissions.CanViewBillingPayments;
+    var canViewProfitMargin = projectPermissions.CanViewProfitMargin;
+    var canStartExecution = projectPermissions.CanChangeProjectStatus && projectStageCode == "CONTRACTED";
+
+    var workflowNote = projectStageCode switch
+    {
+        "BIDDING" => "目前為備標中；工程投標成本分析表為選用，報價授權單核准後即可正式投標。",
+        "SUBMITTED" => "目前已投標，請完成開標報告或備標結案通知書以確認決標結果。",
+        "AWARDED" => "開標報告已核准得標，系統將依 B→D 流程建立正式專案並建立專案授權單草稿。",
+        "CONVERTED" => "此備標專案已轉正式，備標資料完整保留；正式專案請由轉換紀錄連結進入。",
+        "CONTRACTED" => "目前已簽約，合約、預算與財務摘要功能已開放，可視需要轉為執行中。",
+        "EXECUTING" => "目前為正式執行中專案。",
+        "LOST" => "目前為未得標案件，保留備標資料、文件、照片與報表；不進入正式財務管控。",
+        "CANCELLED" => "目前為取消備標案件，保留備標資料、文件、照片與報表；不進入正式財務管控。",
+        _ => "請依案件階段操作後續流程。"
+    };
+
+    var projectStageBadgeClass = projectStageCode == "BIDDING" || projectStageCode == "SUBMITTED"
+        ? "kt-badge-warning"
+        : (projectStageCode == "LOST" || projectStageCode == "CANCELLED" ? "kt-badge-destructive" : "kt-badge-success");
+
+    var bidResultName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.BidResultName)
+        ? detailNavigatorModel!.BidResultName
+        : "-";
+
+    var isConvertedBidProject = projectStageCode == "CONVERTED" && bidConversion != null && Model.Id == bidConversion.BidProjectId;
+    var isFormalProjectFromBid = bidConversion != null && Model.Id == bidConversion.FormalProjectId;
+    var showStageWorkflowCard = isBidStage || canStartExecution;
+    var stageWorkflowCardTitle = isBidStage ? "備標流程控管" : "專案階段流程控管";
+
+    var topCard1Title = isBidStage ? "預估投標金額" : "收入端合約金額";
+    var topCard1Description = canViewContractAmounts
+        ? (isBidStage ? "備標主檔金額" : ProjectAmountSummarySourceLabels.RevenueContractAmount)
+        : "需具備「檢視合約金額」權限";
+    var topCard1Value = canViewContractAmounts
+        ? (isBidStage ? AmountText(Model.BidAmount) : AmountText(Model.CurrentContractAmountSummary))
+        : "未授權";
+    var topCard1Icon = isBidStage ? "ki-dollar" : "ki-dollar";
+
+    var topCard2Title = isBidStage ? "投標截止日" : "目前進度";
+    var topCard2Value = isBidStage ? DateText(Model.BidDueDate) : PercentText(Model.ProgressPercent);
+    var topCard2Icon = isBidStage ? "ki-calendar" : "ki-chart-line-up";
+
+    var topCard3Title = isBidStage ? "投標結果" : "毛利率";
+    var topCard3Value = isBidStage
+        ? bidResultName
+        : (canViewProfitMargin ? PercentText(Model.GrossMarginRate) : "未授權");
+    var topCard3Icon = isBidStage ? "ki-award" : "ki-graph-up";
+
+    var topCard4Title = isBidStage ? "轉正式狀態" : "來源備標案";
+    var topCard4Value = isBidStage
+        ? (isConvertedBidProject ? "已轉正式" : "未轉正式")
+        : (isFormalProjectFromBid ? TextOrDash(bidConversion?.BidProjectNo) : "-");
+    var topCard4Icon = isBidStage ? "ki-switch" : "ki-abstract-26";
+}
+
+
+<style>
+    .project-overview-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+</style>
+
+<div class="min-w-0 max-w-full">
+    @if (detailNavigatorModel != null)
+    {
+        ViewData["ProjectHeaderVariant"] = "compact-left";
+        <partial name="~/Areas/Project/Views/Shared/_ProjectHeader.cshtml" model="detailNavigatorModel" />
+        <partial name="_ProjectDetailNavigator" model="detailNavigatorModel" />
+    }
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0 max-w-full">
+    @if (isBidStage)
+    {
+        <div class="kt-alert kt-alert-info" role="alert">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-information-2"></i>
+            </div>
+            <div class="kt-alert-title">
+                此案件目前為備標 / 投標階段。備標費用由會計系統 Overhead 處理，不列入本系統專案財務摘要；此階段建議使用專案資料、成員、文件、ISO 紀錄、照片與報表功能。
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="kt-alert kt-alert-info" role="alert">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-information-2"></i>
+            </div>
+            <div class="kt-alert-title">
+                專案成員皆可查看總覽；合約、預算成本、請收付款與毛利等敏感資料依專案角色權限分別顯示。
+                @if (canViewContractAmounts)
+                {
+                    <span>@ProjectAmountSummarySourceLabels.EffectiveContractStatusText 目前有效合約：@Model.EffectiveContractCount.ToString("N0") 筆。</span>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="kt-card w-full">
+        <div class="kt-card-content flex flex-wrap items-center gap-2 py-4 px-5">
+            <span class="text-sm font-medium text-foreground mr-1">敏感資料可見範圍</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewContractAmounts ? "kt-badge-success" : "kt-badge-secondary")">合約金額：@(canViewContractAmounts ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewBudgetCosts ? "kt-badge-success" : "kt-badge-secondary")">預算／成本：@(canViewBudgetCosts ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewBillingPayments ? "kt-badge-success" : "kt-badge-secondary")">請款／收款：@(canViewBillingPayments ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(canViewProfitMargin ? "kt-badge-success" : "kt-badge-secondary")">毛利：@(canViewProfitMargin ? "可見" : "不可見")</span>
+        </div>
+    </div>
+
+    <div class="kt-card w-full">
+        <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">@(isBidStage ? "備標摘要" : "專案摘要")</h3>
+                <span class="kt-card-description">@(isBidStage ? "投標資訊、截止日、結果與轉正式狀態" : "專案進度與依權限顯示的財務摘要")</span>
+            </div>
+        </div>
+        <div class="kt-card-content grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">@topCard1Title</p>
+                <p class="mt-1 text-lg font-semibold text-foreground break-words">@topCard1Value</p>
+                <p class="text-xs text-secondary-foreground">@topCard1Description</p>
+            </div>
+
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">@topCard2Title</p>
+                <p class="mt-1 text-lg font-semibold text-foreground break-words">@topCard2Value</p>
+            </div>
+
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">@topCard3Title</p>
+                <p class="mt-1 text-lg font-semibold text-foreground break-words">@topCard3Value</p>
+            </div>
+
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <p class="text-xs uppercase tracking-wide text-muted-foreground">@topCard4Title</p>
+                <p class="mt-1 text-lg font-semibold text-foreground break-words">@topCard4Value</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">案件狀態</h3>
+                    <span class="kt-card-description">依目前專案主檔顯示</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid grid-cols-2 gap-3">
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Stage</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@projectStageName</p>
+                    <p class="text-xs text-secondary-foreground">目前階段</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Status</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@projectStatusName</p>
+                    <p class="text-xs text-secondary-foreground">專案狀態</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Type</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@projectTypeName</p>
+                    <p class="text-xs text-secondary-foreground">案件類型</p>
+                </div>
+                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Active</p>
+                    <p class="mt-1 text-lg font-semibold text-foreground">@(Model.IsActive ? "啟用" : "停用")</p>
+                    <p class="text-xs text-secondary-foreground">使用狀態</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">執行控管</h3>
+                    <span class="kt-card-description">@(isBidStage ? "投標、開標與轉正式追蹤" : "進度、合約與財務摘要")</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                @if (isBidStage)
+                {
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">投標日期</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.BidDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">開標日期</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.BidOpeningDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">得標日 / 接案日</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.AwardDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">轉正式狀態</span>
+                        <span class="text-lg font-semibold text-mono">@(isConvertedBidProject ? "已轉正式" : "未轉正式")</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">加權總進度</span>
+                        <span class="text-lg font-semibold text-mono">@(progressSummary != null ? PercentText(progressSummary.TotalProgressPercent) : PercentText(Model.ProgressPercent))</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">權重合計</span>
+                        <span class="text-lg font-semibold text-mono">@(progressSummary != null ? PercentText(progressSummary.TotalWeightPercent) : "-")</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">有效項目 / 全部</span>
+                        <span class="text-lg font-semibold text-mono">@(progressSummary != null ? $"{progressSummary.ActiveItemCount} / {progressSummary.TotalItemCount}" : "-")</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">合約數量</span>
+                        <span class="text-lg font-semibold text-mono">@(contractSummary != null ? $"{contractSummary.ActiveCount} / {contractSummary.TotalCount}" : "-")</span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">期限提醒</h3>
+                    <span class="kt-card-description">@(isBidStage ? "備標時程與後續動作" : "工程生命週期與合約提醒")</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                @if (isBidStage)
+                {
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">投標截止日</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.BidDueDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">投標結果</span>
+                        <span class="text-lg font-semibold text-mono">@bidResultName</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">招標機關</span>
+                        <span class="text-lg font-semibold text-mono text-end">@TextOrDash(Model.TenderAgency)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">標案編號</span>
+                        <span class="text-lg font-semibold text-mono text-end">@TextOrDash(Model.BidNo)</span>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">預計完工日</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.EndDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">實際完工日</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.ActualCompletionDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">驗收日</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.AcceptanceDate)</span>
+                    </div>
+                    <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">保固完成日</span>
+                        <span class="text-lg font-semibold text-mono">@DateText(Model.WarrantyEndDate)</span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    @if (bidConversion != null)
+    {
+        var isBidProject = Model.Id == bidConversion.BidProjectId;
+        var relatedProjectId = isBidProject ? bidConversion.FormalProjectId : bidConversion.BidProjectId;
+        var relatedProjectNo = isBidProject ? bidConversion.FormalProjectNo : bidConversion.BidProjectNo;
+        var relatedProjectName = isBidProject ? bidConversion.FormalProjectNameCN : bidConversion.BidProjectNameCN;
+        var relationTitle = isBidProject ? "正式專案" : "來源備標專案";
+        var relatedProjectPermissions = await ProjectPagePermissionService.GetAsync(User, relatedProjectId);
+        var canViewRelatedProject = relatedProjectPermissions.CanViewProjectDetails;
+
+        <div class="kt-card min-w-0 max-w-full">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">備標轉正式紀錄</h3>
+                    <div class="kt-card-description">備標專案與正式專案分開保存，透過此轉換紀錄建立關聯。</div>
+                </div>
+                <div class="kt-card-toolbar">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">已轉正式</span>
+                </div>
+            </div>
+            <div class="kt-card-content flex flex-col gap-5">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 min-w-0">
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="text-xs text-muted-foreground">備標專案</div>
+                        <div class="text-sm font-medium text-mono mt-1">@bidConversion.BidProjectNo</div>
+                        <div class="text-xs text-secondary-foreground mt-1 break-words">@bidConversion.BidProjectNameCN</div>
+                    </div>
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="text-xs text-muted-foreground">正式專案</div>
+                        <div class="text-sm font-medium text-mono mt-1">@bidConversion.FormalProjectNo</div>
+                        <div class="text-xs text-secondary-foreground mt-1 break-words">@bidConversion.FormalProjectNameCN</div>
+                    </div>
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="text-xs text-muted-foreground">轉正式日期</div>
+                        <div class="text-sm font-medium text-mono mt-1">@DateText(bidConversion.ConvertedAt)</div>
+                        <div class="text-xs text-secondary-foreground mt-1 break-words">@TextOrDash(bidConversion.ConversionNote)</div>
+                    </div>
+                </div>
+
+                @if (canViewRelatedProject)
+                {
+                    <div class="flex justify-end">
+                        <a asp-area="Project"
+                           asp-controller="Projects"
+                           asp-action="Overview"
+                           asp-route-id="@relatedProjectId"
+                           class="kt-btn kt-btn-sm kt-btn-outline">
+                            <i class="ki-filled ki-arrow-right"></i>
+                            查看@relationTitle：@relatedProjectNo @relatedProjectName
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (Model.Id.HasValue && showStageWorkflowCard)
+    {
+        <div class="kt-card min-w-0 max-w-full">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">@stageWorkflowCardTitle</h3>
+                    <div class="kt-card-description">@workflowNote</div>
+                </div>
+                <div class="kt-card-toolbar">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @projectStageBadgeClass">@projectStageName</span>
+                </div>
+            </div>
+            <div class="kt-card-content flex flex-col gap-5 min-w-0">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 min-w-0">
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="text-xs text-muted-foreground">目前階段</div>
+                        <div class="text-sm font-medium text-mono mt-1">@projectStageName</div>
+                    </div>
+                    @if (isBidStage)
+                    {
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">投標結果</div>
+                            <div class="text-sm font-medium text-mono mt-1">@bidResultName</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">投標日期</div>
+                            <div class="text-sm font-medium text-mono mt-1">@DateText(Model.BidDate)</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">得標日 / 接案日</div>
+                            <div class="text-sm font-medium text-mono mt-1">@DateText(Model.AwardDate)</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">合約起始日</div>
+                            <div class="text-sm font-medium text-mono mt-1">@DateText(Model.ContractStartDate)</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">收入端合約金額合計</div>
+                            <div class="text-sm font-medium text-mono mt-1">@(canViewContractAmounts ? AmountText(Model.CurrentContractAmountSummary) : "未授權")</div>
+                            <div class="text-xs text-secondary-foreground mt-1">@ProjectAmountSummarySourceLabels.RevenueContractAmount</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">目前進度</div>
+                            <div class="text-sm font-medium text-mono mt-1">@PercentText(Model.ProgressPercent)</div>
+                        </div>
+                    }
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    @if (canStartExecution)
+                    {
+                        <form asp-area="Project" asp-controller="Projects" asp-action="StartExecution" asp-route-id="@Model.Id.Value" method="post" class="inline-flex">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="kt-btn kt-btn-sm kt-btn-primary">
+                                <i class="ki-filled ki-rocket"></i>
+                                轉為執行中
+                            </button>
+                        </form>
+                    }
+                </div>
+
+            </div>
+        </div>
+    }
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="lg:col-span-2 kt-card min-w-0">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">@(isBidStage ? "備標資訊" : "專案摘要")</h3>
+                    <span class="kt-card-description">@(isBidStage ? "備標主檔、投標資訊與待處理事項" : "工程項目、進度與合約摘要")</span>
+                </div>
+                @if (canEditMaster)
+                {
+                    <div class="kt-card-toolbar">
+                        <a href="@editUrl" class="kt-btn kt-btn-sm kt-btn-outline">
+                            <i class="ki-filled ki-pencil"></i>
+                            主檔編輯
+                        </a>
+                    </div>
+                }
+            </div>
+            <div class="kt-card-content grid gap-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 min-w-0">
+                    @if (isBidStage)
+                    {
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">標案編號</div>
+                            <div class="text-sm font-medium text-mono mt-1">@TextOrDash(Model.BidNo)</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">招標機關</div>
+                            <div class="text-sm font-medium text-mono mt-1">@TextOrDash(Model.TenderAgency)</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">預估投標金額</div>
+                            <div class="text-sm font-medium text-mono mt-1">@(canViewContractAmounts ? AmountText(Model.BidAmount) : "未授權")</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">未得標原因</div>
+                            <div class="text-sm font-medium text-mono mt-1">@TextOrDash(Model.LostReason)</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">合約總數</div>
+                            <div class="text-sm font-medium text-mono mt-1">@(contractSummary != null ? $"{contractSummary.ActiveCount} / {contractSummary.TotalCount}" : "-")</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">上包 / 下包</div>
+                            <div class="text-sm font-medium text-mono mt-1">@(contractSummary != null ? $"{contractSummary.OwnerContractCount} / {contractSummary.SubcontractCount}" : "-")</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">上包原始合約金額</div>
+                            <div class="text-sm font-medium text-mono mt-1">@(canViewContractAmounts && contractSummary != null ? AmountText(contractSummary.OwnerContractAmount) : "未授權")</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">下包原始合約金額</div>
+                            <div class="text-sm font-medium text-mono mt-1">@(canViewContractAmounts && contractSummary != null ? AmountText(contractSummary.SubcontractAmount) : "未授權")</div>
+                        </div>
+                    }
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="rounded-lg border border-border px-4 py-3">
+                        <div class="text-xs text-muted-foreground mb-1">@(isBidStage ? "備標內容摘要" : "工程項目摘要")</div>
+                        <div class="text-sm text-mono leading-6">@TextOrDash(Model.ProjectItemSummary)</div>
+                    </div>
+                    <div class="rounded-lg border border-border px-4 py-3">
+                        <div class="text-xs text-muted-foreground mb-1">@(isBidStage ? "備標待處理事項" : "問題摘要 / 待處理事項")</div>
+                        <div class="text-sm text-mono leading-6">@TextOrDash(Model.IssueSummary)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header project-overview-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">專案成員</h3>
+                    <span class="kt-card-description">團隊角色與權限維護</span>
+                </div>
+            </div>
+            <div class="kt-card-content grid gap-3">
+                <div class="flex items-center gap-3 text-sm text-secondary-foreground rounded-lg border border-border px-4 py-3">
+                    <i class="ki-filled ki-users text-lg text-muted-foreground"></i>
+                    <span>@(isBidStage ? "專案成員資料作為備標分工、文件權限與後續轉正式追蹤的基礎。" : "專案成員資料將作為專案進度、財務查詢、文件權限與簽核流程的基礎。")</span>
+                </div>
+                @if (Model.Id.HasValue)
+                {
+                    <div class="flex flex-wrap gap-2 justify-end">
+                        <a asp-area="Project"
+                           asp-controller="ProjectMembers"
+                           asp-action="Create"
+                           asp-route-projectId="@Model.Id.Value"
+                           project-permission="@ProjectPermissionCodes.ManageMembers"
+                           project-id="@Model.Id.Value"
+                           class="kt-btn kt-btn-sm kt-btn-primary">
+                            <i class="ki-filled ki-plus"></i>
+                            新增成員
+                        </a>
+                        <a asp-area="Project"
+                           asp-controller="ProjectMembers"
+                           asp-action="Index"
+                           asp-route-projectId="@Model.Id.Value"
+                           class="kt-btn kt-btn-sm kt-btn-outline">
+                            管理成員
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+    </div>
+</div>

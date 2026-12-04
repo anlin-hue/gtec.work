@@ -1,0 +1,441 @@
+﻿@model GTec.Application.Project.Dtos.ProjectPhotoUploadDto
+@using GTec.Application.Project.Dtos
+@{
+    ViewData["Title"] = "新增照片輯";
+    ViewData["ActiveTab"] = "PROJECT_PHOTOS";
+    ViewData["ProjectHeaderModuleName"] = "Project Photos";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = "返回專案照片清單";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-arrow-left";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Index";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var requestedAlbumId = Context.Request.Query["albumId"].ToString();
+    var requestedGroupName = Context.Request.Query["groupName"].ToString();
+    var returnGroupName = !string.IsNullOrWhiteSpace(Model.AlbumName) ? Model.AlbumName : (!string.IsNullOrWhiteSpace(requestedGroupName) ? requestedGroupName : Model.GroupName);
+    var isGroupUpload = Model.ProjectPhotoAlbumId.HasValue || !string.IsNullOrWhiteSpace(requestedAlbumId);
+
+    if (isGroupUpload)
+    {
+        ViewData["Title"] = "新增照片";
+        ViewData["ProjectDetailNavigatorSecondaryActionText"] = "返回照片清單";
+        ViewData["ProjectDetailNavigatorSecondaryActionAlbumId"] = Model.ProjectPhotoAlbumId?.ToString() ?? requestedAlbumId;
+    }
+}
+
+<style>
+    .project-photo-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-photo-card-header-padded .kt-card-heading {
+        min-width: 0;
+    }
+
+    .project-photo-upload-page {
+        align-items: flex-start;
+        min-width: 0;
+    }
+
+    .project-photo-upload-page #project_photo_menu_column {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        align-self: flex-start;
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+
+    .project-photo-upload-page #project_photo_inner_menu {
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-right: .25rem;
+    }
+
+    .project-photo-upload-page #project_photo_content {
+        min-width: 0;
+    }
+
+    .project-photo-upload-page [id^="photo-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+@if (project != null)
+{
+    <partial name="_ProjectPhotoProjectHeader" model="project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+}
+
+<form id="project-photo-upload-form" asp-action="Create" method="post" enctype="multipart/form-data" class="flex flex-col gap-5 lg:gap-7.5 min-w-0">
+    @Html.AntiForgeryToken()
+    <input asp-for="ProjectId" type="hidden" />
+    <input asp-for="ProjectNo" type="hidden" />
+    <input asp-for="ProjectNameCN" type="hidden" />
+    <input asp-for="ProjectPhotoAlbumId" type="hidden" />
+    <input asp-for="AlbumName" type="hidden" />
+    <input type="hidden" name="returnToGroupAfterCreate" value='@(isGroupUpload ? "true" : "false")' />
+
+    <div class="project-photo-upload-page flex grow gap-5 lg:gap-7.5 items-start min-w-0 max-w-full">
+        <div id="project_photo_menu_column" class="hidden lg:block">
+            <div id="project_photo_inner_menu">
+                <div class="flex flex-col grow min-h-0 relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body">
+
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                        @(isGroupUpload ? "新增照片" : "新增照片輯")
+                    </div>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#photo-group-info">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        @(isGroupUpload ? "照片資料" : "照片輯資料")
+                    </a>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#photo-upload">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        照片檔案上傳
+                    </a>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#photo-write-rules">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        寫入規則
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="project_photo_content" class="flex flex-col gap-5 lg:gap-7.5 grow min-w-0">
+            <div class="kt-card scroll-mt-[calc(var(--header-height)+1.5rem)]" id="photo-group-info">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">@(isGroupUpload ? "新增照片" : "新增照片輯")</h3>
+                        <div class="kt-card-description">
+                            @Model.ProjectNo｜@Model.ProjectNameCN
+                            @if (isGroupUpload)
+                            {
+                                <span>｜@returnGroupName</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+                    <div class="flex flex-col gap-2.5">
+                        <label asp-for="PhotoCategory" class="kt-form-label"></label>
+                        <select asp-for="PhotoCategory" asp-items="ViewBag.PhotoCategories" class="kt-select w-full"></select>
+                        <span asp-validation-for="PhotoCategory" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5">
+                        <label asp-for="GroupName" class="kt-form-label">@(isGroupUpload ? "照片輯" : "照片輯名稱")</label>
+                        @if (isGroupUpload)
+                        {
+                            <input asp-for="GroupName"
+                                   class="kt-input w-full"
+                                   placeholder="目前照片輯"
+                                   readonly />
+                            <span class="text-xs text-muted-foreground">此照片會新增到目前照片輯；如需建立其他照片輯，請回到專案照片輯頁後再新增。</span>
+                        }
+                        else
+                        {
+                            <input asp-for="GroupName"
+                                   class="kt-input w-full"
+                                   placeholder="例如：工區 A - 施工中、2026-05-29 現場巡檢" />
+                        }
+                        <span asp-validation-for="GroupName" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5">
+                        <label asp-for="TakenAt" class="kt-form-label"></label>
+                        <div class="kt-input w-full">
+                            <input asp-for="TakenAt"
+                                   class="grow"
+                                   type="text"
+                                   value="@(Model.TakenAt?.ToString("yyyy-MM-dd HH:mm") ?? string.Empty)"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="照片沒有 EXIF 拍攝時間時才使用"
+                                   autocomplete="off"
+                                   readonly />
+                            <i class="ki-filled ki-calendar text-muted-foreground"></i>
+                        </div>
+                        <span asp-validation-for="TakenAt" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5">
+                        <label asp-for="LocationName" class="kt-form-label"></label>
+                        <input asp-for="LocationName" class="kt-input w-full" placeholder="例如：工區 A、機房、屋頂平台" />
+                        <span asp-validation-for="LocationName" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5">
+                        <label asp-for="Description" class="kt-form-label"></label>
+                        <textarea asp-for="Description" class="kt-textarea w-full" rows="4" placeholder="可填寫本批照片共同說明、現場狀況或備註"></textarea>
+                        <span asp-validation-for="Description" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="flex flex-col gap-2.5">
+                        <label class="kt-form-label">照片設定</label>
+                        <div class="flex flex-wrap items-center gap-5">
+                            <label class="kt-label">
+                                <input asp-for="IsCover" class="kt-checkbox" type="checkbox" />
+                                <span class="kt-checkbox-label">第一張設為照片輯封面</span>
+                            </label>
+                            <label class="kt-label">
+                                <input asp-for="IsPublic" class="kt-checkbox" type="checkbox" />
+                                <span class="kt-checkbox-label">公開顯示</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card scroll-mt-[calc(var(--header-height)+1.5rem)]" id="photo-upload">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">照片檔案上傳</h3>
+                        <div class="kt-card-description">可一次選擇多張照片，上傳後由系統建立專案照片資料。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="flex flex-col gap-2.5">
+                        <label class="kt-form-label" for="photoUploadInput">@(isGroupUpload ? "新增照片" : "照片輯照片")</label>
+
+                        <div id="photoDropZone" class="border border-dashed border-border rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors cursor-pointer">
+                            <label for="photoUploadInput" class="flex flex-col items-center justify-center gap-3 px-6 py-10 cursor-pointer text-center">
+                                <span class="inline-flex items-center justify-center size-12 rounded-full bg-background border border-border">
+                                    <i class="ki-filled ki-cloud-add text-2xl text-muted-foreground"></i>
+                                </span>
+
+                                <span class="flex flex-col gap-1">
+                                    <span class="text-sm font-medium text-foreground">拖曳照片到這裡，或點擊選擇多個檔案</span>
+                                    <span class="text-xs text-muted-foreground">允許 JPG、PNG、WebP、GIF、HEIC、HEIF；單檔上限 20 MB，單次最多 20 張。</span>
+                                </span>
+
+                                <span class="kt-btn kt-btn-outline kt-btn-sm" type="button">選擇照片</span>
+                            </label>
+
+                            <input id="photoUploadInput"
+                                   name="uploadFiles"
+                                   type="file"
+                                   class="hidden"
+                                   multiple
+                                   accept=".jpg,.jpeg,.png,.webp,.gif,.heic,.heif,image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" />
+                        </div>
+
+                        <div id="photoUploadSummary" class="text-xs text-muted-foreground">尚未選擇照片</div>
+                        <span class="kt-form-message">@Html.ValidationMessage("UploadFiles")</span>
+                    </div>
+
+                    <div id="selectedPhotoList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+                </div>
+            </div>
+
+            <div class="kt-card scroll-mt-[calc(var(--header-height)+1.5rem)]" id="photo-write-rules">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">寫入規則</h3>
+                        <div class="kt-card-description">說明照片資料、檔案格式、排序與 EXIF 資料寫入方式。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-secondary-foreground">
+                        <p>專案照片會建立 prj.ProjectPhoto 照片資料，檔案仍使用既有 doc.FileMaster 與 Cloud Storage 儲存。</p>
+                        <p>限制格式：JPG、JPEG、PNG、WebP、GIF、HEIC、HEIF。</p>
+                        <p>單檔上限 20 MB，單次最多 20 張，總容量上限 300 MB。</p>
+                        <p>照片標題會由每張原始檔名自動產生；上傳後可在單張照片編輯頁調整。</p>
+                        <p>排序由系統依目前專案照片最大排序值自動遞增；上傳後可在單張照片編輯頁調整。</p>
+                        <p>拍攝時間會優先使用照片 EXIF 拍攝時間；若照片沒有 EXIF，才使用本頁的預設拍攝時間；兩者皆無時使用上傳時間。</p>
+                        <p>地點名稱使用本頁的預設拍攝地點；GPS 經緯度會從照片 EXIF 自動帶入，沒有 EXIF 時留空。</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2">
+                <button type="submit" class="kt-btn kt-btn-primary">
+                    @(isGroupUpload ? "新增照片" : "建立照片輯")
+                </button>
+                <a asp-area="Project"
+                   asp-controller="ProjectPhotos"
+                   asp-action="Index"
+                   asp-route-projectId="@Model.ProjectId"
+                   asp-route-albumId="@(isGroupUpload ? Model.ProjectPhotoAlbumId : null)"
+                   class="kt-btn kt-btn-outline">
+                    取消
+                </a>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const input = document.getElementById('photoUploadInput');
+            const dropZone = document.getElementById('photoDropZone');
+            const list = document.getElementById('selectedPhotoList');
+            const summary = document.getElementById('photoUploadSummary');
+            const allowedExtensions = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif'];
+            const maxFileBytes = 20 * 1024 * 1024;
+            const maxCount = 20;
+            let selectedFiles = [];
+
+            const getExtension = (fileName) => {
+                const index = fileName.lastIndexOf('.');
+                return index >= 0 ? fileName.substring(index).toLowerCase() : '';
+            };
+
+            const formatSize = (bytes) => {
+                if (bytes < 1024) return `${bytes} B`;
+                const kb = bytes / 1024;
+                if (kb < 1024) return `${kb.toFixed(1)} KB`;
+                return `${(kb / 1024).toFixed(1)} MB`;
+            };
+
+            const syncInputFiles = () => {
+                const dataTransfer = new DataTransfer();
+                selectedFiles.forEach(file => dataTransfer.items.add(file));
+                input.files = dataTransfer.files;
+            };
+
+            const render = () => {
+                list.innerHTML = '';
+
+                if (summary) {
+                    summary.textContent = selectedFiles.length ? `已選擇 ${selectedFiles.length} 張照片` : '尚未選擇照片';
+                }
+
+                if (!selectedFiles.length) {
+                    return;
+                }
+
+                selectedFiles.forEach((file, index) => {
+                    const ext = getExtension(file.name);
+                    const isAllowed = allowedExtensions.includes(ext);
+                    const isOversized = file.size > maxFileBytes;
+                    const card = document.createElement('div');
+                    card.className = 'kt-card';
+
+                    const previewUrl = file.type && file.type.startsWith('image/') && !['image/heic', 'image/heif'].includes(file.type)
+                        ? URL.createObjectURL(file)
+                        : '';
+
+                    card.innerHTML = `
+                        <div class="kt-card-content p-3 flex items-center gap-3">
+                            <div class="size-16 rounded-lg bg-muted/30 border border-border overflow-hidden flex items-center justify-center shrink-0">
+                                ${previewUrl ? `<img src="${previewUrl}" class="w-full h-full object-cover" alt="">` : '<i class="ki-filled ki-picture text-2xl text-muted-foreground"></i>'}
+                            </div>
+                            <div class="flex flex-col gap-1 min-w-0 grow">
+                                <div class="text-sm font-medium text-mono truncate">${file.name}</div>
+                                <div class="text-xs text-secondary-foreground">${formatSize(file.size)}</div>
+                                ${isAllowed && !isOversized ? '<div class="text-xs text-success">格式符合</div>' : ''}
+                                ${!isAllowed ? '<div class="text-xs text-destructive">格式不支援</div>' : ''}
+                                ${isOversized ? '<div class="text-xs text-destructive">超過 20 MB</div>' : ''}
+                            </div>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-remove-index="${index}" aria-label="移除">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>`;
+
+                    list.appendChild(card);
+
+                    if (previewUrl) {
+                        const img = card.querySelector('img');
+                        img?.addEventListener('load', () => URL.revokeObjectURL(previewUrl), { once: true });
+                    }
+                });
+            };
+
+            const addFiles = (files) => {
+                const incoming = Array.from(files || []);
+                selectedFiles = selectedFiles.concat(incoming).slice(0, maxCount);
+                syncInputFiles();
+                render();
+            };
+
+            dropZone.addEventListener('click', (event) => {
+                if (event.target.closest('label')) {
+                    return;
+                }
+
+                input.click();
+            });
+            input.addEventListener('change', () => {
+                selectedFiles = [];
+                addFiles(input.files);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dropZone.classList.add('border-primary');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    dropZone.classList.remove('border-primary');
+                });
+            });
+
+            dropZone.addEventListener('drop', (event) => {
+                addFiles(event.dataTransfer.files);
+            });
+
+            list.addEventListener('click', (event) => {
+                const button = event.target.closest('[data-remove-index]');
+                if (!button) return;
+
+                const index = Number(button.getAttribute('data-remove-index'));
+                selectedFiles.splice(index, 1);
+                syncInputFiles();
+                render();
+            });
+
+            document.querySelectorAll('#project_photo_inner_menu a[href^="#"]').forEach((anchor) => {
+                anchor.addEventListener('click', (event) => {
+                    const href = anchor.getAttribute('href');
+                    if (!href || href === '#') return;
+
+                    const target = document.querySelector(href);
+                    if (!target) return;
+
+                    event.preventDefault();
+                    const headerHeight = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 0;
+                    const top = target.getBoundingClientRect().top + window.scrollY - headerHeight - 24;
+
+                    window.scrollTo({
+                        top: top,
+                        behavior: 'smooth'
+                    });
+
+                    history.replaceState(null, '', href);
+                });
+            });
+        })();
+    </script>
+}

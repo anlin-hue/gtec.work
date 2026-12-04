@@ -1,0 +1,117 @@
+@model IsoDocumentCategoryEditDto
+@{
+    var parentCategories = ViewBag.ParentCategories as IReadOnlyList<IsoDocumentCategoryOptionDto> ?? Array.Empty<IsoDocumentCategoryOptionDto>();
+}
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input type="hidden" asp-for="Id" />
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+        <div class="sticky top-[calc(var(--header-height,80px)+1rem)] max-h-[calc(100vh-var(--header-height,80px)-2rem)] overflow-y-auto kt-scrollable-y-auto w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 mb-1 text-sm font-semibold text-mono">文件分類</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#category-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    分類資料
+                </a>
+            </div>
+        </div>
+    </aside>
+    <div class="iso-category-page-sidebar flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <div id="category-basic-card" class="kt-card scroll-mt-28">
+    <div class="kt-card-header py-7 px-7">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">分類資料</h3>
+            <div class="kt-card-description">維護 ISO 文件分類代碼、階層、上層分類與顯示排序。</div>
+        </div>
+    </div>
+    <div class="kt-card-content flex flex-col gap-5 py-6">
+        <div class="grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="CategoryCode" class="kt-form-label required"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="CategoryCode" class="kt-input w-full" autocomplete="off" maxlength="30" placeholder="例如 G、G01、C01" />
+                    <span asp-validation-for="CategoryCode" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ParentCategoryId" class="kt-form-label"></label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="ParentCategoryId" class="kt-select w-full">
+                        <option value="">根分類</option>
+                        @foreach (var parent in parentCategories)
+                        {
+                            <option value="@parent.Id">@parent.DisplayName</option>
+                        }
+                    </select>
+                    <span asp-validation-for="ParentCategoryId" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="CategoryName" class="kt-form-label required"></label>
+            <div class="kt-form-control w-full">
+                <input asp-for="CategoryName" class="kt-input w-full" autocomplete="off" maxlength="100" placeholder="例如 文件紀錄管理流程" />
+                <span asp-validation-for="CategoryName" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="CategoryNameEn" class="kt-form-label"></label>
+            <div class="kt-form-control w-full">
+                <div class="kt-input-group w-full">
+                            <input asp-for="CategoryNameEn" class="kt-input grow" autocomplete="off" maxlength="150" placeholder="例如 Document Control" />
+                            <button type="button" class="kt-btn kt-btn-outline" data-document-name-translate="true"
+                                    data-source-field="CategoryName" data-target-field="CategoryNameEn" data-module="IsoCategory"
+                                    data-document-id="@Model.Id" data-is-edit="@(Model.Id.HasValue ? "true" : "false")" 
+                                    data-url="@Url.Action("Name", "Translation", new { area = "Documents" })"
+                                    data-busy="@SharedText["Documents.Translation.Busy"]" data-required="@SharedText["Documents.Translation.SourceRequired"]"
+                                    data-confirm="@SharedText["Documents.Translation.Confirm"]" data-success="@SharedText["Documents.Translation.Success"]"
+                                    data-error="@SharedText["Documents.Translation.Failed"]">@SharedText["Documents.Translation.Button"]</button>
+                        </div>
+                <span asp-validation-for="CategoryNameEn" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="CategoryLevel" class="kt-form-label"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="CategoryLevel" class="kt-input w-full" type="number" min="1" max="9" step="1" />
+                    <span asp-validation-for="CategoryLevel" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="SortOrder" class="kt-form-label"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="SortOrder" class="kt-input w-full" type="number" min="0" max="999999" step="1" />
+                    <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="Description" class="kt-form-label"></label>
+            <div class="kt-form-control w-full">
+                <textarea asp-for="Description" class="kt-textarea w-full" rows="4" maxlength="500" placeholder="輸入分類用途或備註"></textarea>
+                <span asp-validation-for="Description" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="IsActive" class="kt-form-label"></label>
+            <div class="kt-form-control flex items-center gap-2.5">
+                <input asp-for="IsActive" class="kt-checkbox" />
+                <span class="text-sm text-secondary-foreground">啟用此 ISO 文件分類</span>
+            </div>
+        </div>
+    </div>
+</div>
+    </div>
+</div>
+
+<script src="~/js/documents/document-name-translation.js" asp-append-version="true"></script>

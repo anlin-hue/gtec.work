@@ -1,0 +1,20 @@
+﻿@model AssetLoanReturnDto
+@{
+    ViewData["Title"] = "歸還資產";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var item = ViewBag.Loan as AssetLoanDetailsDto;
+    var key = ViewBag.AssetMenuKey?.ToString() ?? "general_asset_01";
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">歸還資產</h1><div class="text-sm font-normal text-secondary-foreground">借用單 #@Model.Id / @item?.AssetName / 借用人：@item?.BorrowerEmployeeName</div></div></div>
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10"><div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title font-bold text-sm text-primary">歸還資產</span></span></div></div></div><div class="flex items-center gap-2.5 pb-2 lg:pb-4"><button type="submit" form="loan-return-form" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>確認歸還</button><a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="@key" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a></div></div>
+    <form id="loan-return-form" asp-action="Return" asp-route-key="@key" method="post">@Html.AntiForgeryToken()<input asp-for="Id" type="hidden" />@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+        <div class="kt-card max-w-4xl"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">歸還資料</h3><div class="kt-card-description">送出後會同步建立「歸還」資產異動，資產狀態改為備用。</div></div></div><div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ReturnedDate" class="kt-form-label"></label><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="ReturnedDate" type="text" value="@DateValue(Model.ReturnedDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" readonly /></div><span asp-validation-for="ReturnedDate" class="kt-form-message"></span></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ReturnCondition" class="kt-form-label"></label><textarea asp-for="ReturnCondition" class="kt-textarea min-h-[150px]" placeholder="例如：外觀正常、功能正常、配件完整"></textarea><span asp-validation-for="ReturnCondition" class="kt-form-message"></span></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ReturnRemarks" class="kt-form-label"></label><textarea asp-for="ReturnRemarks" class="kt-textarea min-h-[120px]"></textarea><span asp-validation-for="ReturnRemarks" class="kt-form-message"></span></div>
+        </div></div></div>
+    </form>
+</div>
+@section Scripts { <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

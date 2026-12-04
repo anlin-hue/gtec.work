@@ -1,0 +1,248 @@
+﻿@model ElectronicPaymentRequestDetailsViewModel
+@{
+    ViewData["Title"] = $"一般請款單 - {Model.RequestNo}";
+    ViewData["ActiveTab"] = "PAYMENT_DETAILS";
+    ViewData["PaymentRequestId"] = Model.Id;
+    ViewData["PaymentRequestStatus"] = Model.Status;
+    string StatusBadgeClass(string? status) => status switch
+    {
+        ElectronicPaymentRequestStatusCodes.Draft => "kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full whitespace-nowrap",
+        ElectronicPaymentRequestStatusCodes.PendingApproval => "kt-badge kt-badge-xs kt-badge-outline kt-badge-warning rounded-full whitespace-nowrap",
+        ElectronicPaymentRequestStatusCodes.SentToFinance => "kt-badge kt-badge-xs kt-badge-outline kt-badge-info rounded-full whitespace-nowrap",
+        ElectronicPaymentRequestStatusCodes.Paid => "kt-badge kt-badge-xs kt-badge-outline kt-badge-success rounded-full whitespace-nowrap",
+        ElectronicPaymentRequestStatusCodes.Cancelled => "kt-badge kt-badge-xs kt-badge-outline kt-badge-destructive rounded-full whitespace-nowrap",
+        ElectronicPaymentRequestStatusCodes.Voided => "kt-badge kt-badge-xs kt-badge-outline kt-badge-destructive rounded-full whitespace-nowrap",
+        _ => "kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full whitespace-nowrap"
+    };
+}
+
+<style>
+    .electronic-payment-details-layout [data-gtec-page-sidebar-sticky="true"] {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+        max-height: calc(100dvh - var(--header-height, 80px) - 2.5rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .electronic-payment-details-layout #payment-detail-basic,
+    .electronic-payment-details-layout #payment-detail-items,
+    .electronic-payment-details-layout #payment-detail-history {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+    .electronic-payment-items-table .col-line { width: 70px; min-width: 70px; max-width: 70px; }
+    .electronic-payment-items-table .col-desc { width: 260px; min-width: 260px; max-width: 260px; }
+    .electronic-payment-items-table .col-spec { width: 320px; min-width: 320px; }
+    .electronic-payment-items-table .col-amount { width: 130px; min-width: 130px; max-width: 130px; }
+    .electronic-payment-items-table th.col-line,
+    .electronic-payment-items-table td.col-line { position: sticky; left: 0; z-index: 3; background: var(--background); }
+    .electronic-payment-items-table th.col-desc,
+    .electronic-payment-items-table td.col-desc { position: sticky; left: 70px; z-index: 2; background: var(--background); }
+    .electronic-payment-items-table th.col-amount,
+    .electronic-payment-items-table td.col-amount { position: sticky; right: 0; z-index: 3; background: var(--background); }
+    .electronic-payment-items-table tbody td.col-line,
+    .electronic-payment-items-table tbody td.col-desc,
+    .electronic-payment-items-table tbody td.col-amount { z-index: 1; }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-3"><h1 class="text-xl font-medium leading-none text-mono">@Model.RequestNo</h1><span class="@StatusBadgeClass(Model.Status)">@Model.StatusDisplayName</span></div>
+        <p class="text-sm font-normal text-secondary-foreground">一般請款明細、請款品項與流程紀錄。</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Areas/ElectronicForms/Views/Shared/_ElectronicFormsNavigator.cshtml")
+
+@if (TempData["SuccessMessage"] is string ok) { <div class="kt-alert kt-alert-success mb-5"><div class="kt-alert-icon"><i class="ki-filled ki-check-circle"></i></div><div class="kt-alert-content">@ok</div></div> }
+@if (TempData["ErrorMessage"] is string err) { <div class="kt-alert kt-alert-destructive mb-5"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content">@err</div></div> }
+
+<div class="electronic-payment-details-layout flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+        <div class="w-[230px]" data-gtec-page-sidebar-sticky="true">
+            <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">請款單明細</div>
+            <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-detail-basic"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>基本資料</a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-detail-items"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>請款明細</a>
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#payment-detail-history"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>流程紀錄</a>
+            </div>
+        </div>
+    </aside>
+
+    <main class="w-0 min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="payment-detail-basic" class="kt-card gtec-page-section">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">基本資料</h3><div class="kt-card-description">請款主檔、支付對象、總額與目前流程狀態。</div></div><span class="@StatusBadgeClass(Model.Status)">@Model.StatusDisplayName</span></div>
+            <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款單號</label><input class="kt-input w-full" value="@Model.RequestNo" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款日期</label><input class="kt-input w-full" value="@Model.RequestDate.ToString("yyyy/MM/dd")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案編號／成本中心</label><input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.DepartmentProjectCode) ? "-" : Model.DepartmentProjectCode)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">支付對象</label><input class="kt-input w-full" value="@Model.PaymentTarget" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款總額</label><input class="kt-input w-full text-end" value="@($"{Model.CurrencyCode} {Model.Amount:N0}")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款備註</label><textarea class="kt-textarea w-full" rows="3" readonly>@Model.Remark</textarea></div>
+            </div></div>
+        </section>
+
+        <section id="payment-detail-items" class="kt-card min-w-0 max-w-full gtec-page-section">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">請款明細</h3><div class="kt-card-description">本張請款單的品項、數量、單價與金額。</div></div><span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full whitespace-nowrap">@Model.Items.Count 項</span></div>
+            <div class="kt-card-table gtec-datatable-scope min-w-0">
+                <div class="kt-scrollable-x-auto relative block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain gtec-datatable-scroll" role="region" aria-label="請款明細，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table min-w-[1120px] text-sm electronic-payment-items-table">
+                        <thead>
+                            <tr>
+                                <th class="col-line whitespace-nowrap gtec-datatable-sticky-start">項次</th>
+                                <th class="col-desc whitespace-nowrap">項目／事由</th>
+                                <th class="col-spec whitespace-nowrap" style="white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">規格／說明</th>
+                                <th class="w-[100px] whitespace-nowrap">單位</th>
+                                <th class="text-end w-[110px] whitespace-nowrap">數量</th>
+                                <th class="text-end w-[130px] whitespace-nowrap" style="white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">單價</th>
+                                <th class="col-amount text-end whitespace-nowrap gtec-datatable-sticky-end">金額</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Items.Count == 0)
+                            {
+                                <tr><td colspan="7" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var x in Model.Items)
+                                {
+                                    <tr>
+                                        <td class="col-line whitespace-nowrap gtec-datatable-sticky-start">@x.LineNo</td>
+                                        <td class="col-desc">@x.Description</td>
+                                        <td class="col-spec">@(x.Spec ?? "-")</td>
+                                        <td class="whitespace-nowrap">@(x.Unit ?? "-")</td>
+                                        <td class="text-end whitespace-nowrap">@x.Quantity.ToString("N2")</td>
+                                        <td class="text-end whitespace-nowrap">@x.UnitPrice.ToString("N0")</td>
+                                        <td class="col-amount text-end whitespace-nowrap gtec-datatable-sticky-end">@x.Amount.ToString("N0")</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="payment-detail-history" class="kt-card min-w-0 max-w-full gtec-page-section">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3"><div class="kt-card-heading"><h3 class="kt-card-title">流程紀錄</h3></div><span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full whitespace-nowrap">共 @Model.History.Count 筆</span></div>
+            <div class="kt-card-content p-7">
+                @if (Model.History.Count == 0) { <div class="py-4 text-center text-sm text-secondary-foreground">目前沒有符合條件的資料。</div> }
+                else { <div class="flex flex-col">@for (var i = 0; i < Model.History.Count; i++) { var h = Model.History[i]; var key = string.Join(" ", new[] { h.Action, h.StepName, h.NewStatus }.Where(x => !string.IsNullOrWhiteSpace(x))); var isReturn = key.Contains("Return", StringComparison.OrdinalIgnoreCase) || key.Contains("退回", StringComparison.OrdinalIgnoreCase); var isCancel = key.Contains("Cancel", StringComparison.OrdinalIgnoreCase) || key.Contains("取消", StringComparison.OrdinalIgnoreCase); var isPaid = key.Contains("Paid", StringComparison.OrdinalIgnoreCase) || key.Contains("付款", StringComparison.OrdinalIgnoreCase); var isFinance = key.Contains("Finance", StringComparison.OrdinalIgnoreCase) || key.Contains("財務", StringComparison.OrdinalIgnoreCase); var isApproval = key.Contains("Approval", StringComparison.OrdinalIgnoreCase) || key.Contains("簽核", StringComparison.OrdinalIgnoreCase); var icon = isReturn ? "ki-arrow-left" : isCancel ? "ki-cross-circle" : isPaid ? "ki-check-circle" : isFinance ? "ki-briefcase" : isApproval ? "ki-time" : "ki-document"; var cls = (isReturn || isCancel) ? "text-destructive" : isPaid ? "text-success" : isFinance ? "text-info" : isApproval ? "text-warning" : "text-muted-foreground"; var last = i == Model.History.Count - 1;
+                    <div class="flex items-start relative">@if (!last) { <div class="w-9 start-0 top-9 absolute bottom-0 rtl:-translate-x-1/2 translate-x-1/2 border-s border-s-input"></div> }<div class="relative z-[1] flex items-center justify-center shrink-0 rounded-full bg-accent/60 border border-input size-9 text-secondary-foreground"><i class="ki-filled @icon text-base"></i></div><div class="ps-2.5 mb-7 min-w-0 grow"><div class="text-sm text-foreground break-words">@(string.IsNullOrWhiteSpace(h.Remark) ? "-" : h.Remark)</div><div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs font-medium text-muted-foreground"><span class="inline-flex items-center gap-1.5 whitespace-nowrap"><i class="ki-filled ki-calendar text-xs"></i>@h.ChangedAt.AddHours(8).ToString("yyyy/MM/dd HH:mm")</span><span class="inline-flex items-center gap-1.5 whitespace-nowrap @cls"><i class="ki-filled @icon text-xs"></i><span>@(string.IsNullOrWhiteSpace(h.StepName) ? ElectronicPaymentRequestStatusCodes.Display(h.NewStatus) : h.StepName)</span></span><span class="inline-flex items-center gap-1.5 min-w-0"><i class="ki-filled ki-user text-xs"></i><span class="break-all">@(string.IsNullOrWhiteSpace(h.ChangedByName) ? "系統" : h.ChangedByName)</span></span></div></div></div>
+                }</div> }
+            </div>
+        </section>
+    </main>
+</div>
+
+
+<div class="kt-modal" data-kt-modal="true" id="electronic-payment-paid-modal">
+    <div class="kt-modal-content max-w-[600px] top-[15%]">
+        <div class="kt-modal-header">
+            <div>
+                <h3 class="kt-modal-title">財務確認已付款</h3>
+                <div class="text-sm text-secondary-foreground mt-1">可選擇上傳已完成簽核的請款單影本；未上傳時，系統列印版會加上「已付款」浮水印。</div>
+            </div>
+            <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <form asp-action="MarkPaid" asp-route-id="@Model.Id" method="post" enctype="multipart/form-data" id="electronic-payment-paid-form">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-body grid gap-5 px-0 py-5">
+                <div class="kt-form-item flex flex-col gap-2.5 px-5">
+                    <label class="kt-form-label" for="electronicPaidDate">付款日期 <span class="text-destructive">*</span></label>
+                    <div class="kt-input w-full">
+                        <i class="ki-filled ki-calendar"></i>
+                        <input id="electronicPaidDate"
+                               name="paidDate"
+                               type="text"
+                               value="@DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd")"
+                               class="grow"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="yyyy-MM-dd"
+                               autocomplete="off"
+                               readonly
+                               required />
+                    </div>
+                    <div class="kt-form-description">請填寫財務實際付款日期，可與系統確認日期不同。</div>
+                </div>
+                <div class="border-b border-b-border"></div>
+                <div class="kt-form-item flex flex-col gap-2.5 px-5">
+                    <label class="kt-form-label">已簽核請款單影本 <span class="text-secondary-foreground text-xs">（選填）</span></label>
+                    <label id="electronicSignedPaymentDropzone" for="signedPaymentFile" class="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-input bg-muted/20 px-6 py-10 text-center hover:border-primary hover:bg-primary/5 transition-colors">
+                        <span class="flex size-11 items-center justify-center rounded-full bg-background border border-input mb-3"><i class="ki-filled ki-file-up text-xl text-primary"></i></span>
+                        <span class="font-medium text-foreground">拖拉檔案至此，或點擊選取</span>
+                        <span class="mt-1 text-xs text-secondary-foreground">僅支援 PDF，單檔上限 20 MB</span>
+                        <span id="signedPaymentFileName" class="mt-3 text-sm font-medium text-primary hidden"></span>
+                    </label>
+                    <input id="signedPaymentFile" name="signedPaymentFile" type="file" accept=".pdf,application/pdf" class="hidden" />
+                    <div class="kt-form-description">若上傳影本，付款完成後「查看請款單 PDF」會直接下載此檔案；若不上傳，則開啟系統請款單並顯示「已付款」章。</div>
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2.5">
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check-circle"></i>確認已付款</button>
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+            </div>
+        </form>
+    </div>
+</div>
+<script>
+(() => {
+    const input = document.getElementById('signedPaymentFile');
+    const name = document.getElementById('signedPaymentFileName');
+    const zone = document.getElementById('electronicSignedPaymentDropzone');
+    if (!input || !name || !zone) return;
+    const showFile = file => {
+        if (!file) { name.textContent = ''; name.classList.add('hidden'); return; }
+        name.textContent = file.name;
+        name.classList.remove('hidden');
+    };
+    input.addEventListener('change', () => showFile(input.files && input.files[0]));
+    ['dragenter', 'dragover'].forEach(evt => zone.addEventListener(evt, e => {
+        e.preventDefault(); e.stopPropagation();
+        zone.classList.add('border-primary', 'bg-primary/5');
+    }));
+    ['dragleave', 'drop'].forEach(evt => zone.addEventListener(evt, e => {
+        e.preventDefault(); e.stopPropagation();
+        zone.classList.remove('border-primary', 'bg-primary/5');
+    }));
+    zone.addEventListener('drop', e => {
+        const files = e.dataTransfer && e.dataTransfer.files;
+        if (!files || files.length === 0) return;
+        const dt = new DataTransfer();
+        dt.items.add(files[0]);
+        input.files = dt.files;
+        showFile(files[0]);
+    });
+})();
+</script>
+
+<div class="kt-modal" data-kt-modal="true" id="electronic-payment-return-modal">
+    <div class="kt-modal-content max-w-[560px] top-[15%]"><div class="kt-modal-header"><h3 class="kt-modal-title">退回請款單</h3><button class="kt-modal-close" data-kt-modal-dismiss="true"><i class="ki-filled ki-cross"></i></button></div><form asp-action="Return" asp-route-id="@Model.Id" method="post">@Html.AntiForgeryToken()<div class="kt-modal-body py-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">退回原因 <span class="text-destructive">*</span></label><textarea name="reason" class="kt-textarea min-h-28" maxlength="1000" required placeholder="請輸入退回原因"></textarea></div></div><div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-primary">確認退回</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button></div></form></div>
+</div>
+<div class="kt-modal" data-kt-modal="true" id="electronic-payment-cancel-modal">
+    <div class="kt-modal-content max-w-[560px] top-[15%]"><div class="kt-modal-header"><h3 class="kt-modal-title">取消請款單</h3><button class="kt-modal-close" data-kt-modal-dismiss="true"><i class="ki-filled ki-cross"></i></button></div><form asp-action="Cancel" asp-route-id="@Model.Id" method="post">@Html.AntiForgeryToken()<div class="kt-modal-body py-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">取消原因 <span class="text-destructive">*</span></label><textarea name="reason" class="kt-textarea min-h-28" maxlength="1000" required placeholder="請輸入取消原因"></textarea></div></div><div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-primary">確認取消</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button></div></form></div>
+</div>
+<div class="kt-modal" data-kt-modal="true" id="electronic-payment-void-modal">
+    <div class="kt-modal-content max-w-[560px] top-[15%]">
+        <div class="kt-modal-header"><h3 class="kt-modal-title">作廢請款單</h3><button class="kt-modal-close" data-kt-modal-dismiss="true"><i class="ki-filled ki-cross"></i></button></div>
+        <form asp-action="Void" asp-route-id="@Model.Id" method="post">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-body py-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">作廢原因 <span class="text-destructive">*</span></label>
+                    <textarea name="reason" class="kt-textarea min-h-28" maxlength="1000" required placeholder="請輸入作廢原因"></textarea>
+                    <div class="kt-form-description">作廢後保留原請款單號與流程紀錄，不可恢復。</div>
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-primary">確認作廢</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button></div>
+        </form>
+    </div>
+</div>

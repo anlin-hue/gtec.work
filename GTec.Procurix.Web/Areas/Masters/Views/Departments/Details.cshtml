@@ -1,0 +1,110 @@
+﻿@using GTec.Domain.Entities
+@model Department
+
+@{
+    ViewData["Title"] = "部門主檔明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var companyDisplayName = ViewBag.CompanyDisplayName as string ?? string.Empty;
+    var parentDepartmentDisplayName = ViewBag.ParentDepartmentDisplayName as string ?? string.Empty;
+    var managerEmployeeDisplayName = ViewBag.ManagerEmployeeDisplayName as string ?? string.Empty;
+
+    string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+}
+
+<style>
+    .department-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+</style>
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">部門主檔明細</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">主檔管理 / 部門主檔維護 / 明細</div>
+        </div>
+    </div>
+
+
+    <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="grid">
+            <div class="kt-scrollable-x-auto">
+                <div class="kt-menu gap-3" data-kt-menu="true">
+                    <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="Masters"
+                           asp-controller="Departments"
+                           asp-action="Index"
+                           asp-route-key="master_data_02">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">部門主檔維護</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+            <a class="kt-btn kt-btn-primary"
+               asp-area="Masters"
+               asp-controller="Departments"
+               asp-action="Edit"
+               asp-route-id="@Model.Id"
+               asp-route-key="master_data_02">
+                <i class="ki-filled ki-notepad-edit"></i>
+                編輯
+            </a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon"
+               asp-area="Masters"
+               asp-controller="Departments"
+               asp-action="Index"
+               asp-route-key="master_data_02"
+               title="返回清單"
+               aria-label="返回清單" style="order: 99;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        </div>
+    </div>
+
+
+
+
+<div class="kt-card">
+        <div class="kt-card-header py-7 px-7 department-card-header-padded">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">部門資料</h3>
+                <div class="kt-card-description">完整部門主檔資訊。</div>
+            </div>
+            <div class="kt-card-toolbar">
+                @if (Model.IsActive)
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">啟用</span>
+                }
+                else
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline">停用</span>
+                }
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="kt-form grid grid-cols-1 xl:grid-cols-2 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">公司</label><input class="kt-input w-full" value="@TextValue(companyDisplayName)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">部門代碼</label><input class="kt-input w-full" value="@TextValue(Model.DepartmentCode)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">部門名稱</label><input class="kt-input w-full" value="@TextValue(Model.DepartmentName)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">英文名稱</label><input class="kt-input w-full" value="@TextValue(Model.DepartmentNameEn)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">上層部門</label><input class="kt-input w-full" value="@TextValue(parentDepartmentDisplayName)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">主管員工</label><input class="kt-input w-full" value="@TextValue(managerEmployeeDisplayName)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">成本中心</label><input class="kt-input w-full" value="@TextValue(Model.CostCenterCode)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">電話</label><input class="kt-input w-full" value="@TextValue(Model.Phone)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Email</label><input class="kt-input w-full" value="@TextValue(Model.Email)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">排序</label><input class="kt-input w-full" value="@Model.SortOrder" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">最後修改時間</label><input class="kt-input w-full" value='@(Model.UpdatedAt.HasValue ? Model.UpdatedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "-")' readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">狀態</label><input class="kt-input w-full" value='@(Model.IsActive ? "啟用" : "停用")' readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5 xl:col-span-2"><label class="kt-form-label">備註</label><textarea class="kt-textarea w-full" rows="4" readonly>@TextValue(Model.Description)</textarea></div>
+            </div>
+        </div>
+    </div>
+</div>

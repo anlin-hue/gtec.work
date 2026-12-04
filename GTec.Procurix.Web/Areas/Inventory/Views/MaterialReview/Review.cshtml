@@ -1,0 +1,210 @@
+@model GTec.Application.Inventory.MaterialReviewPage
+@using GTec.Domain.Inventory
+@using GTec.Procurix.Web.Areas.Inventory.Models
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "物料比較／人工確認";
+    var c = Model.Context;
+    var canMaster = (bool)ViewBag.CanEditMaster;
+    var canDecide = !Model.TerminalBatch && (c.Kind == "Image" ? !Model.ReadOnly : c.Kind != "Master" || canMaster);
+    var page = new BatchRelatedPage("review", Model.BatchId, c.Kind == "Draft" ? c.Id : null);
+    ViewData["BatchRelatedPage"] = page;
+    ViewData["OpeningDetails"] = true;
+    ViewData["OpeningSidebarLinks"] = new[] { ("material-source", "目前來源／物料"), ("material-candidates", "候選品項與比對結果"), ("material-decisions", "人工確認／判斷紀錄") };
+    var batchPage = c.BatchPage is > 1 ? c.BatchPage : null;
+    var batchPageSize = c.BatchPageSize is 10 or 20 or 50 or 100 ? c.BatchPageSize : null;
+    var batchFilter = c.BatchFilter is "pending" or "errors" ? c.BatchFilter : null;
+    var batchUrl = Model.BatchId is int batchId
+        ? Url.Action("Details", "OpeningBalances", new { id = batchId, itemId = page.ItemId, pageIndex = batchPage, pageSize = batchPageSize, itemFilter = batchFilter },
+            protocol: null, host: null, fragment: "inventory-detail-card") : null;
+    var listUrl = Url.RouteUrl(GTec.Procurix.Web.Areas.Inventory.Controllers.MaterialReviewController.IndexRoute,
+        new { batchId = page.BatchId, batchItemId = page.ItemId, batchPage, batchPageSize, batchFilter });
+    (string, string?)[] SourceFields(GTec.Application.Inventory.MaterialSource? value, string? skuName = null) => new (string, string?)[]
+    {
+        ("品項代碼", value?.Sku ?? "未記錄"), ("品名", value?.Name ?? "未記錄"),
+        ("品項名稱", skuName ?? "未記錄"), ("規格", value?.Specification ?? "未記錄"),
+        ("單位", value?.Unit ?? "未記錄"), ("品牌", value?.Brand ?? "未記錄"), ("型號", value?.Model ?? "未記錄")
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/inventory/opening-batch-related.css" asp-append-version="true"/>
+}
+<div class="container-fixed opening-related-pages min-w-0 max-w-full">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1>
+            <div class="text-sm font-normal text-secondary-foreground">比對來源資料與候選品項，並查閱人工判斷。</div>
+        </div>
+    </div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <partial name="~/Areas/Inventory/Views/OpeningBalances/_BatchRelatedTabs.cshtml" model="page"/>
+        <div class="flex items-center justify-end ms-auto pb-2" data-gtec-page-tools="true">
+            <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="物料比對工具">
+                @if (batchUrl is not null)
+                {
+                    <a class="kt-btn kt-btn-icon" href="@batchUrl" title="返回批次" aria-label="返回批次"><i class="ki-filled ki-arrow-left" aria-hidden="true"></i></a>
+                }
+                <button type="button" class="kt-btn kt-btn-icon hidden lg:inline-flex" data-gtec-page-sidebar-toggle="true" title="切換頁面側欄" aria-label="切換頁面側欄"><i class="ki-filled ki-element-3" aria-hidden="true"></i></button>
+                <a class="kt-btn kt-btn-icon" href="@listUrl" title="物料候選與主檔整理" aria-label="物料候選與主檔整理"><i class="ki-filled ki-abstract-14" aria-hidden="true"></i></a>
+            </div>
+        </div>
+    </div>
+    @if (TempData["MaterialError"] is string error)
+    {
+        <div class="kt-alert kt-alert-light kt-alert-destructive mb-5" role="alert"><span class="kt-alert-icon"><i class="ki-filled ki-cross-circle"></i></span><div class="kt-alert-content"><div class="kt-alert-description">@error</div></div></div>
+    }
+    @if (TempData["MaterialSuccess"] is string success)
+    {
+        <div class="kt-alert kt-alert-light kt-alert-success mb-5" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-check-circle"></i></span><div class="kt-alert-content"><div class="kt-alert-description">@success</div></div></div>
+    }
+    <div class="kt-alert kt-alert-light kt-alert-primary mb-5" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">@c.Kind · 來源 @Model.Reference。只做人工對照／基本格式清理，不合併主檔，不修改庫存流水與餘額。來源或主檔更新後，須重新比較。</div></div></div>
+    @if (Model.ReadOnly)
+    {
+        <div class="kt-alert kt-alert-light kt-alert-warning mb-5" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">@(Model.TerminalBatch ? "此批次已終結，物料比對及既有判斷紀錄僅供查閱。" : "目前來源不可編輯，歷史明細、別名及清理維持唯讀限制。")</div></div></div>
+    }
+    <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <partial name="~/Areas/Inventory/Views/OpeningBalances/_OpeningSidebar.cshtml"/>
+        <div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+            <section id="material-source" class="kt-card gtec-page-section">
+                <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">目前來源／物料</h2><span class="kt-badge kt-badge-outline">@MaterialText.RiskText(Model.Match.Risk)</span></div>
+                <div class="kt-card-content p-7 grid gap-3">
+                    <div class="grid gap-5">
+                        <div data-material-original>
+                            <h3 class="font-semibold mb-3">原始來源 · @Model.OriginalSourceLabel</h3>
+                            <partial name="~/Areas/Inventory/Views/OpeningBalances/_BatchRelatedSummary.cshtml" model="SourceFields(Model.OriginalSource)"/>
+                            @if (c.Kind == "Excel" && !Model.TerminalBatch)
+                            {
+                                <a class="text-primary" asp-controller="OpeningExcelImport" asp-action="Preview" asp-route-token="@c.Token">返回 Excel 預覽</a>
+                            }
+                            @if (c.Kind == "Image")
+                            {
+                                <a class="text-primary" asp-controller="OpeningImageImport" asp-action="Index" asp-route-batchId="@Model.BatchId">返回圖片來源</a>
+                            }
+                        </div>
+                        <div data-material-current>
+                            <h3 class="font-semibold mb-3">目前對應 SKU</h3>
+                            <partial name="~/Areas/Inventory/Views/OpeningBalances/_BatchRelatedSummary.cshtml" model="SourceFields(Model.CurrentSku?.Source, Model.CurrentSku?.SkuName)"/>
+                        </div>
+                        <div data-material-basis>
+                            <h3 class="font-semibold mb-3">實際比對依據 · 來源 @Model.Reference</h3>
+                            <partial name="~/Areas/Inventory/Views/OpeningBalances/_BatchRelatedSummary.cshtml" model="SourceFields(Model.Source)"/>
+                        </div>
+                    </div>
+                    @foreach (var message in Model.Match.Messages)
+                    {
+                        <p class="text-sm opening-related-value">@message</p>
+                    }
+                </div>
+            </section>
+            <section id="material-candidates" class="kt-card gtec-page-section min-w-0">
+                <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">候選品項與比對結果（最多 10 筆）</h2></div>
+<div class="kt-card-content p-7"><form method="get" asp-action="Review" asp-fragment="material-candidates" class="flex flex-wrap items-center gap-3"><input type="hidden" name="Kind" value="@c.Kind"/><input type="hidden" name="Id" value="@c.Id"/><input type="hidden" name="RowNumber" value="@c.RowNumber"/><input type="hidden" name="Token" value="@c.Token"/><input type="hidden" name="BatchPage" value="@batchPage"/><input type="hidden" name="BatchPageSize" value="@batchPageSize"/><input type="hidden" name="BatchFilter" value="@batchFilter"/><input name="search" class="kt-input max-w-[500px]" value="@ViewBag.Search" placeholder="人工搜尋正式 SKU／品名／規格"/><button class="kt-btn kt-btn-outline">搜尋候選</button></form>
+</div>
+                <div class="kt-card-table gtec-datatable-scope min-w-0">
+                    <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                        <table class="kt-table kt-table-border opening-related-candidate-table" data-kt-datatable-table="true">
+                            <colgroup><col style="width: 15%"/><col style="width: 19%"/><col style="width: 23%"/><col style="width: 7.5%"/><col style="width: 11.5%"/><col style="width: 16.5%"/><col style="width: 7.5%"/></colgroup>
+                            <thead><tr><th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start">品項代碼</th><th>品名／品項名稱</th><th>規格</th><th>單位</th><th>品牌／型號</th><th>層級／規則依據</th><th class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end">操作</th></tr></thead>
+                            <tbody>
+                            @foreach (var row in Model.Match.Candidates)
+                            {
+                                var candidate = row.Item;
+                                <tr>
+                                    <td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start opening-related-value">@candidate.Code</td>
+                                    <td class="opening-related-value">@candidate.Name<div class="text-secondary-foreground">@candidate.SkuName</div></td>
+                                    <td class="opening-related-value">@candidate.Specification</td><td>@candidate.Unit</td>
+                                    <td class="opening-related-value">@candidate.Brand<div>@candidate.Model</div></td>
+                                    <td><span class="kt-badge kt-badge-outline">@MaterialText.RiskText(row.Risk)</span>@foreach(var reason in row.Reasons){<div class="opening-related-value">@reason</div>}</td>
+                                    <td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"
+                                                 data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-overflow="true">
+                                                <button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="操作"><i class="ki-filled ki-dots-vertical" aria-hidden="true"></i></button>
+                                                <div class="kt-menu-dropdown kt-menu-default gtec-row-action-menu min-w-[160px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item"><button type="button" class="kt-menu-link justify-start text-left whitespace-nowrap"
+                                                        data-kt-modal-toggle="#material-comparison-@candidate.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye" aria-hidden="true"></i></span><span class="kt-menu-title">查看比對</span></button></div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                            @if (Model.Match.Candidates.Count == 0)
+                            {
+                                <tr><td colspan="7" class="text-center py-7">沒有明顯候選；可搜尋精確 SKU，或回來源頁補齊品名／規格。</td></tr>
+                            }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+            <section id="material-decisions" class="kt-card gtec-page-section min-w-0">
+                <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">人工確認／判斷紀錄</h2></div>
+                <div class="kt-card-content p-7 grid gap-5 min-w-0">
+@if(canDecide){<form asp-action="Decide" method="post" class="kt-card">@Html.AntiForgeryToken()<input type="hidden" name="Kind" value="@c.Kind"/><input type="hidden" name="Id" value="@c.Id"/><input type="hidden" name="RowNumber" value="@c.RowNumber"/><input type="hidden" name="Token" value="@c.Token"/><input type="hidden" name="BatchPage" value="@batchPage"/><input type="hidden" name="BatchPageSize" value="@batchPageSize"/><input type="hidden" name="BatchFilter" value="@batchFilter"/><input type="hidden" name="version" value="@Model.Version"/>
+<div class="kt-card-header"><h2 class="kt-card-title">人工判斷</h2></div><div class="kt-card-content p-5 grid gap-5">
+<label class="grid gap-2">指定正式物料<select class="kt-select" name="targetSkuId" id="material-target"><option value="">請選擇</option>@foreach(var target in Model.SearchResults){<option value="@target.Id" data-source-hash="@MaterialText.Hash(target.Source.Sku,target.Source.Name,target.Source.Specification,target.Source.Unit,target.Source.Brand,target.Source.Model,target.SkuName,target.UnitId.ToString(System.Globalization.CultureInfo.InvariantCulture))" selected="@(target.Id==(Model.CurrentSkuId??Model.Match.ResolvedSkuId))">@target.Code · @target.Name · @target.Specification · @target.Unit</option>}</select></label>
+<input type="hidden" name="targetHash" id="material-target-hash"/>
+<label class="grid gap-2">決定<select class="kt-select" name="decision"><option value="UseExisting">使用指定既有 Item</option><option value="KeepCurrent">保留目前 Item（已有明確 SKU 才可）</option><option value="SameMaterial">指定為同一物料（僅對照，不 Merge）</option><option value="NotDuplicate">不視為與指定候選重複</option></select></label>
+@if(canMaster&&!Model.ReadOnly){<label class="flex items-start gap-2.5"><input class="kt-checkbox" type="checkbox" name="saveAlias" value="true"/><span>儲存人工 Alias，供後續精確來源（SKU＋名稱＋規格＋單位）重用。有效 Alias 衝突會拒絕；舊 Alias 停用後可明確重新指定。</span></label>}
+<p class="text-sm text-secondary-foreground">Excel／圖片確認後回 Preview 再匯入。Draft 改用同基本單位的 SKU 後須重新檢查。Master 判斷只留對照／紀錄，不會搬移任何庫存。沒有 SKU 且未選擇主檔的來源不能直接匯入。</p>
+<button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#material-confirm">@(Model.ReadOnly?"確認紀錄判斷":"確認人工判斷")</button></div>
+<div id="material-confirm" class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true"><div class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));"><div class="kt-modal-header"><h3 class="kt-modal-title">確認物料判斷</h3></div><div class="kt-modal-body grid gap-3"><p>來源 @Model.Reference · @Model.Source.Sku · @Model.Source.Name</p><p>套用畫面選擇的主檔及決定，保留確認人／時間。@(Model.ReadOnly?"本來源僅記錄，不修改歷史資料。":"不會自動合併正式主檔。")</p><label class="flex gap-2.5"><input type="checkbox" name="confirmed" value="true" class="kt-checkbox" required/><span>我已核對來源與候選，確認本次指定及 Alias 選項。</span></label></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#material-confirm">取消</button><button type="submit" class="kt-btn kt-btn-primary">確認保存判斷</button></div></div></div>
+</form>}
+@if(Model.Cleanup.Count>0&&!Model.ReadOnly&&(c.Kind!="Master"||canMaster)){<div class="kt-card kt-card-grid"><div class="kt-card-header"><h2 class="kt-card-title">保守格式清理預覽</h2></div><div class="kt-card-table kt-scrollable-x-auto"><table class="kt-table kt-table-border"><thead><tr><th>欄位</th><th>目前值</th><th>清理後</th></tr></thead><tbody>@foreach(var change in Model.Cleanup){<tr><td>@change.Field</td><td><pre class="opening-related-value">@(change.Before??"NULL")</pre></td><td><pre class="opening-related-value">@(change.After??"NULL")</pre></td></tr>}</tbody></table></div><div class="kt-card-content p-5"><p>只處理空白、基本 Unicode 正規化、重複空格及 SKU 大小寫。主檔的品名／規格／Model 為 Product 共用欄位，會影響同 Product 下的 SKU 顯示；不改 Ledger／Balance。</p><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-toggle="#material-cleanup">套用以上清理</button></div></div>
+<div id="material-cleanup" class="kt-modal kt-modal-center" data-kt-modal="true"><form asp-action="Cleanup" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));">@Html.AntiForgeryToken()<input name="Kind" value="@c.Kind" type="hidden"/><input name="Id" value="@c.Id" type="hidden"/><input name="RowNumber" value="@c.RowNumber" type="hidden"/><input name="Token" value="@c.Token" type="hidden"/><input type="hidden" name="BatchPage" value="@batchPage"/><input type="hidden" name="BatchPageSize" value="@batchPageSize"/><input type="hidden" name="BatchFilter" value="@batchFilter"/><input name="version" value="@Model.Version" type="hidden"/><div class="kt-modal-header"><h3 class="kt-modal-title">確認基本格式清理</h3></div><div class="kt-modal-body"><label class="flex gap-2.5"><input name="confirmed" value="true" type="checkbox" class="kt-checkbox" required/><span>我已核對每個前後值與 Product 共用欄位影響。清理後 Draft／圖片候選須重新檢查。</span></label></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#material-cleanup">取消</button><button type="submit" class="kt-btn kt-btn-primary">確認套用清理</button></div></form></div>}
+<div class="kt-card kt-card-grid"><div class="kt-card-header"><h2 class="kt-card-title">最近 20 筆處理紀錄</h2></div><div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll"><table class="kt-table kt-table-border"><thead><tr><th>決定</th><th>Matched SKU ID</th><th>確認人</th><th>確認時間（UTC）</th><th>來源快照</th></tr></thead><tbody>@if(Model.History.Count==0){<tr><td colspan="5" class="text-center py-7 text-secondary-foreground">尚無人工判斷紀錄。</td></tr>}@foreach(var history in Model.History){<tr><td>@OpeningPresentation.Decision(history.Decision)</td><td>@history.MatchedSkuId</td><td>@history.CreatedBy</td><td>@history.CreatedAt.ToString("yyyy/MM/dd HH:mm:ss")</td><td><details><summary>查看來源</summary><pre class="opening-related-value">@history.SourceJson</pre></details></td></tr>}</tbody></table></div></div></div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+@foreach (var row in Model.Match.Candidates)
+{
+    var candidate = row.Item;
+    var differences = new (string Label, string? Original, string? Candidate)[]
+    {
+        ("品項代碼", Model.Source.Sku, candidate.Code), ("物料名稱", Model.Source.Name, candidate.Name),
+        ("品項名稱", null, candidate.SkuName), ("規格", Model.Source.Specification, candidate.Specification),
+        ("單位", Model.Source.Unit, candidate.Unit), ("品牌", Model.Source.Brand, candidate.Brand), ("型號", Model.Source.Model, candidate.Model)
+    };
+    <div id="material-comparison-@candidate.Id" class="kt-modal kt-modal-center" data-kt-modal="true" aria-labelledby="material-comparison-title-@candidate.Id">
+        <div class="kt-modal-content material-comparison-content">
+            <div class="kt-modal-header">
+                <h3 id="material-comparison-title-@candidate.Id" class="kt-modal-title">物料比對詳情</h3>
+                <button class="kt-modal-close" type="button" data-kt-modal-dismiss="#material-comparison-@candidate.Id" aria-label="關閉"><i class="ki-filled ki-cross" aria-hidden="true"></i></button>
+            </div>
+            <div class="kt-modal-body material-comparison-body">
+                <div class="kt-scrollable-x-auto">
+                    <table class="kt-table kt-table-border material-comparison-table">
+                        <thead><tr><th scope="col">欄位名稱</th><th scope="col">來源值（比對依據）</th><th scope="col">候選 SKU 值</th><th scope="col">差異結果</th></tr></thead>
+                        <tbody>
+                        @foreach (var field in differences)
+                        {
+                            var same = string.Equals(field.Original?.Trim() ?? "", field.Candidate?.Trim() ?? "", StringComparison.OrdinalIgnoreCase);
+                            <tr><th scope="row">@field.Label</th><td class="opening-related-value">@(field.Original ?? "未記錄")</td><td class="opening-related-value">@(field.Candidate ?? "未記錄")</td><td>@(same ? "相同" : "不同")</td></tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#material-comparison-@candidate.Id">關閉</button></div>
+        </div>
+    </div>
+}
+@section Scripts{<script>
+(()=>{const select=document.getElementById("material-target"),hash=document.getElementById("material-target-hash");if(!select||!hash)return;const sync=()=>hash.value=select.selectedOptions[0]?.dataset.sourceHash||"";select.addEventListener("change",sync);select.form.addEventListener("submit",sync);sync();})();
+</script><script src="~/js/inventory/opening-batch-details.js" asp-append-version="true"></script><script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script>
+<script>
+window.addEventListener('load', () => {
+    if (window.location.hash !== '#material-candidates') return;
+    requestAnimationFrame(() => {
+        const link = document.querySelector('[data-kt-scrollspy-anchor][href="#material-candidates"]');
+        // Short result pages can clamp the native fragment to the end of the page.
+        if (link?.getClientRects().length && !link.classList.contains('active')) {
+            window.KTScrollspy?.getInstance(link.closest('[data-kt-scrollspy]'))?.scrollTo(link);
+        }
+    });
+});
+</script>}

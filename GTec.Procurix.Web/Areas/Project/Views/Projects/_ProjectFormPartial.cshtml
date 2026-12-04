@@ -1,0 +1,2040 @@
+﻿@model GTec.Application.Project.Dtos.ProjectEditDto
+@using GTec.Application.Project
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using System.Text.Json
+
+@functions {
+    private bool HasError(string field)
+    {
+        return ViewData.ModelState.TryGetValue(field, out var entry) && entry.Errors.Count > 0;
+    }
+
+    private string Invalid(string field)
+    {
+        return HasError(field) ? "true" : "false";
+    }
+
+    private string DateValue(DateTime? value)
+    {
+        return value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    }
+
+    private List<SelectListItem> GetEmployeeOptions(string fieldName)
+    {
+        var source = ViewBag.EmployeeOptions as List<SelectListItem> ?? new List<SelectListItem>();
+        long? selected = fieldName switch
+        {
+            nameof(Model.ProjectManagerID) => Model.ProjectManagerID,
+            nameof(Model.SiteManagerID) => Model.SiteManagerID,
+            nameof(Model.ProjectAssistantID) => Model.ProjectAssistantID,
+            nameof(Model.ProjectEngineerID) => Model.ProjectEngineerID,
+            _ => null
+        };
+
+        var items = new List<SelectListItem>
+        {
+            new SelectListItem { Value = string.Empty, Text = "請選擇" }
+        };
+
+        items.AddRange(source.Select(x => new SelectListItem
+        {
+            Value = x.Value,
+            Text = x.Text,
+            Selected = selected.HasValue && x.Value == selected.Value.ToString()
+        }));
+
+        return items;
+    }
+
+    private string SelectedText(IEnumerable<SelectListItem>? items, object? value)
+    {
+        var valueText = value?.ToString() ?? string.Empty;
+
+        var selected = items?.FirstOrDefault(x =>
+            x.Selected ||
+            (!string.IsNullOrWhiteSpace(valueText) && string.Equals(x.Value, valueText, StringComparison.OrdinalIgnoreCase)));
+
+        return selected?.Text ?? string.Empty;
+    }
+
+    private string YesNo(bool value)
+    {
+        return value ? "是" : "否";
+    }
+
+    private string ActiveText(bool value)
+    {
+        return value ? "啟用" : "停用";
+    }
+
+    private string BadgeClass(bool value)
+    {
+        return value ? "kt-badge-success" : "kt-badge-secondary";
+    }
+
+    private string AmountText(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("N0") : "0";
+    }
+
+    private string AmountText(decimal value)
+    {
+        return value.ToString("N0");
+    }
+
+    private string PercentText(decimal? value)
+    {
+        return value.HasValue ? $"{value.Value:N2}%" : "-";
+    }
+
+}
+
+@{
+    var isReadOnly = ViewData["ReadOnly"] as bool? ?? false;
+    var projectPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions
+        ?? (Model.Id.HasValue
+            ? await ProjectPagePermissionService.GetAsync(User, Model.Id.Value)
+            : new ProjectPagePermissions
+            {
+                ProjectExists = true,
+                IsSystemAdministrator = true
+            });
+    var canViewContractAmounts = projectPermissions.CanViewContractAmounts;
+    var canViewBudgetCosts = projectPermissions.CanViewBudgetCosts;
+    var canViewProfitMargin = projectPermissions.CanViewProfitMargin;
+    var projectFormMode = (ViewData["ProjectFormMode"]?.ToString() ?? string.Empty).Trim();
+    var normalizedStageCode = (Model.ProjectStageCode ?? string.Empty).Trim().ToUpperInvariant();
+    var isBidForm = string.Equals(projectFormMode, "Bid", StringComparison.OrdinalIgnoreCase)
+        || normalizedStageCode == "BIDDING"
+        || normalizedStageCode == "SUBMITTED"
+        || normalizedStageCode == "AWARDED"
+        || normalizedStageCode == "LOST"
+        || normalizedStageCode == "CANCELLED"
+        || normalizedStageCode == "CONVERTED";
+    var isFormalForm = !isBidForm;
+    var projectNoLabel = isBidForm ? "備標專案編號" : "專案編號";
+    var projectNoExample = isBidForm ? "28B001" : "28D001";
+    var sidebarTitle = isBidForm ? "備標資訊" : "專案資訊";
+    var bidAmountText = Model.BidAmount.HasValue ? Model.BidAmount.Value.ToString("N0") : string.Empty;
+    var scheduleTitle = isBidForm
+        ? "備標時程"
+        : (canViewContractAmounts || canViewBudgetCosts || canViewProfitMargin ? "時程與金額" : "專案時程");
+
+    var vendorPickerItems = (ViewBag.VendorOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>())
+        .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+        .Select(x => new
+        {
+            id = x.Value,
+            code = x.Value,
+            name = x.Text,
+            meta = "廠商 / 客戶 / 業主"
+        })
+        .ToList();
+
+    var employeePickerItems = (ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>())
+        .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+        .Select(x => new
+        {
+            id = x.Value,
+            code = x.Value,
+            name = x.Text,
+            meta = "人員"
+        })
+        .ToList();
+
+    var departmentPickerItems = (ViewBag.DepartmentOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>())
+        .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+        .Select(x => new
+        {
+            id = x.Value,
+            code = x.Value,
+            name = x.Text,
+            meta = "部門"
+        })
+        .ToList();
+
+    var projectPickerDataJson = JsonSerializer.Serialize(new
+    {
+        Vendor = vendorPickerItems,
+        Employee = employeePickerItems,
+        Department = departmentPickerItems
+    });
+
+    var projectPickerLookupUrlsJson = JsonSerializer.Serialize(new
+    {
+        Vendor = Url.Action("VendorLookup", "Projects", new { area = "Project" }) ?? string.Empty,
+        Employee = Url.Action("EmployeeLookup", "Projects", new { area = "Project" }) ?? string.Empty,
+        Department = Url.Action("DepartmentLookup", "Projects", new { area = "Project" }) ?? string.Empty
+    });
+
+    var budgetSummaryHint = Model.CurrentBudgetItemCount > 0
+        ? $"{ProjectAmountSummarySourceLabels.BudgetAmount} {ProjectAmountSummarySourceLabels.CurrentBudgetStatusText} 有效項目 {Model.CurrentBudgetItemCount:N0} 筆" + (string.IsNullOrWhiteSpace(Model.CurrentBudgetReference) ? "。" : $"，來源：{Model.CurrentBudgetReference}。")
+        : $"{ProjectAmountSummarySourceLabels.BudgetAmount} {ProjectAmountSummarySourceLabels.CurrentBudgetStatusText} 目前尚無有效預算版本。";
+
+    var originalContractSummaryHint = Model.EffectiveContractCount > 0
+        ? $"{ProjectAmountSummarySourceLabels.RevenueOriginalContractAmount} {ProjectAmountSummarySourceLabels.EffectiveContractStatusText} 有效合約 {Model.EffectiveContractCount:N0} 筆。"
+        : $"{ProjectAmountSummarySourceLabels.RevenueOriginalContractAmount} {ProjectAmountSummarySourceLabels.EffectiveContractStatusText} 目前尚無有效合約。";
+
+    var currentContractSummaryHint = Model.EffectiveContractCount > 0
+        ? $"{ProjectAmountSummarySourceLabels.CurrentContractAmount} {ProjectAmountSummarySourceLabels.EffectiveContractStatusText} 有效合約 {Model.EffectiveContractCount:N0} 筆。"
+        : $"{ProjectAmountSummarySourceLabels.CurrentContractAmount} {ProjectAmountSummarySourceLabels.EffectiveContractStatusText} 目前尚無有效合約。";
+
+    var hasLegacyReservedAmountData = Model.BudgetAmount.HasValue
+        || Model.ContractAmountOrig.HasValue
+        || Model.ContractAmountLocal.HasValue
+        || Model.LegacyGrossMarginRate.HasValue;
+}
+
+<style>
+    .project-form-partial {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+        /*
+                            非 Modal 頁面採用 settings-sidebar.html 的整頁捲動邏輯：
+                            - 右側 Content Form 依內容自然展開，由整個頁面負責捲動
+                            - 左側 Inner Menu 不建立獨立 scroller
+                            - Sticky 使用原生 CSS sticky，避免 KTUI fixed sticky 將較長選單切在視窗底部
+                            - Scrollspy 仍交給 KTUI，目標維持 body
+                        */
+        .project-form-partial #project_form_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .project-form-partial #project_form_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height) + 1rem);
+            width: 230px;
+            flex-shrink: 0;
+            align-self: flex-start;
+        }
+
+        .project-form-partial #project_form_content {
+            min-width: 0;
+        }
+
+        .project-form-partial [id^="project-"] {
+            scroll-margin-top: calc(var(--header-height) + 1.5rem);
+        }
+
+        .project-form-partial .kt-input[readonly],
+        .project-form-partial .kt-textarea[readonly] {
+            cursor: default !important;
+            user-select: text;
+        }
+
+            .project-form-partial .kt-input[readonly]:focus,
+            .project-form-partial .kt-textarea[readonly]:focus {
+                box-shadow: none !important;
+            }
+</style>
+
+
+<div id="project_form_partial_content" class="project-form-partial flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="project_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="project_form_inner_menu"
+             class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                    @sidebarTitle
+                </div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#project-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg @(isFormalForm ? "hidden" : string.Empty)"
+                   data-kt-scrollspy-anchor="true"
+                   href="#project-bid">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    備標資訊
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#project-team">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    人員與位置
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg @(isBidForm ? "hidden" : string.Empty)"
+                   data-kt-scrollspy-anchor="true"
+                   href="#project-schedule">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    @scheduleTitle
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#project-other">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    其他資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="project_form_content"
+         class="grow w-full min-w-0 max-w-full pe-2">
+        <div class="flex flex-col gap-6">
+            <div id="project-basic" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">基本資料</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="基本資料">
+                        <i class="ki-filled ki-information-2 text-base text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="grid grid-cols-1 gap-5">
+                            <div id="project-no" class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">@projectNoLabel <span class="text-destructive">*</span></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isBidForm && !isReadOnly)
+                                    {
+                                        <div class="kt-input-group w-full" aria-invalid="@Invalid(nameof(Model.ProjectNo))">
+                                            <input asp-for="ProjectNo"
+                                                   class="kt-input grow"
+                                                   placeholder="例如 @projectNoExample"
+                                                   aria-invalid="@Invalid(nameof(Model.ProjectNo))" />
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-outline"
+                                                    data-project-no-generate="true"
+                                                    title="取得備標專案編號">
+                                                取號
+                                            </button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="ProjectNo" class="kt-input w-full flex items-center gap-2 h-10" placeholder="例如 @projectNoExample" aria-invalid="@Invalid(nameof(Model.ProjectNo))" readonly='@(isReadOnly ? "" : null)' />
+                                    }
+                                </div>
+                                <span asp-validation-for="ProjectNo" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Year" class="kt-form-label">專案年度 <span class="text-destructive">*</span></label>
+                                <div class="kt-form-control grow w-full">
+                                    <input asp-for="Year" class="kt-input w-full flex items-center gap-2 h-10" placeholder="依 @projectNoLabel 前兩碼自動帶入" aria-invalid="@Invalid(nameof(Model.Year))" readonly="" tabindex="-1" />
+                                    <div class="text-xs text-secondary-foreground mt-1">依 @projectNoLabel 前兩碼推算，例如 @projectNoExample 會帶入 2028。</div>
+                                </div>
+                                <span asp-validation-for="Year" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div id="project-name-cn" class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ProjectNameCN" class="kt-form-label">專案名稱 <span class="text-destructive">*</span></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="ProjectNameCN" class="kt-input w-full flex items-center gap-2 h-10" placeholder="請輸入公司內部專案名稱" aria-invalid="@Invalid(nameof(Model.ProjectNameCN))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="ProjectNameCN" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ProjectNameEN" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                @if (!isReadOnly)
+                                {
+                                    <div class="kt-input-group w-full" aria-invalid="@Invalid(nameof(Model.ProjectNameEN))">
+                                        <input asp-for="ProjectNameEN"
+                                               class="kt-input grow"
+                                               placeholder="請輸入專案英文名稱"
+                                               aria-invalid="@Invalid(nameof(Model.ProjectNameEN))" />
+                                        <button type="button"
+                                                class="kt-btn kt-btn-outline"
+                                                data-project-name-translate="true"
+                                                title="Agent 翻譯專案英文名稱">
+                                            Agent 翻譯
+                                        </button>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <input asp-for="ProjectNameEN" class="kt-input w-full flex items-center gap-2 h-10" placeholder="請輸入專案英文名稱" aria-invalid="@Invalid(nameof(Model.ProjectNameEN))" readonly="" />
+                                }
+                            </div>
+                            <span asp-validation-for="ProjectNameEN" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-5">
+                            @if (isBidForm)
+                            {
+                                <input asp-for="ProjectStatusID" type="hidden" />
+                                <input asp-for="ProjectStageCode" type="hidden" />
+                                <div id="project-stage" class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">備標專案狀態 <span class="text-destructive">*</span></label>
+                                    <div class="kt-form-control grow w-full">
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(ViewBag.ProjectStageOptions as IEnumerable<SelectListItem>, Model.ProjectStageCode)"
+                                               readonly="" />
+                                        <div class="text-xs text-secondary-foreground mt-1">備標狀態由備標流程操作更新，不使用正式專案的完工、解約等狀態。</div>
+                                    </div>
+                                    <span asp-validation-for="ProjectStageCode" class="kt-form-message"></span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div id="project-status" class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="ProjectStatusID" class="kt-form-label"></label>
+                                    <div class="kt-form-control grow w-full">
+                                        @if (isReadOnly)
+                                        {
+                                            <input type="text" class="kt-input w-full flex items-center gap-2 h-10" value="@SelectedText(ViewBag.ProjectStatusOptions as IEnumerable<SelectListItem>, Model.ProjectStatusID)" readonly="" />
+                                        }
+                                        else
+                                        {
+                                            <select asp-for="ProjectStatusID" asp-items="ViewBag.ProjectStatusOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.ProjectStatusID))"></select>
+                                        }
+                                    </div>
+                                    <span asp-validation-for="ProjectStatusID" class="kt-form-message"></span>
+                                </div>
+
+                                <input asp-for="ProjectStageCode" type="hidden" />
+                            }
+
+                            <div class="kt-form-item flex flex-col gap-2.5 @(isBidForm ? "hidden" : string.Empty)">
+                                <label asp-for="ProjectTypeID" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text" class="kt-input w-full flex items-center gap-2 h-10" value="@SelectedText(ViewBag.ProjectTypeOptions as IEnumerable<SelectListItem>, Model.ProjectTypeID)" readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <select asp-for="ProjectTypeID" asp-items="ViewBag.ProjectTypeOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.ProjectTypeID))"></select>
+                                    }
+                                </div>
+                                <span asp-validation-for="ProjectTypeID" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div id="project-recognition-method" class="kt-form-item flex flex-col gap-2.5 @(isBidForm ? "hidden" : string.Empty)">
+                            <label asp-for="RecognitionMethodID" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                @if (isReadOnly)
+                                {
+                                    <input type="text" class="kt-input w-full flex items-center gap-2 h-10" value="@SelectedText(ViewBag.RecognitionMethodOptions as IEnumerable<SelectListItem>, Model.RecognitionMethodID)" readonly="" />
+                                }
+                                else
+                                {
+                                    <select asp-for="RecognitionMethodID" asp-items="ViewBag.RecognitionMethodOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.RecognitionMethodID))"></select>
+                                }
+                            </div>
+                            <span asp-validation-for="RecognitionMethodID" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">啟用狀態</label>
+                            <div class="kt-form-control grow w-full min-h-10 flex items-center">
+                                @if (isReadOnly)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @BadgeClass(Model.IsActive)">@ActiveText(Model.IsActive)</span>
+                                }
+                                else
+                                {
+                                    <label class="kt-label flex items-center gap-3">
+                                        <input asp-for="IsActive" class="kt-checkbox" />
+                                        <span>是否啟用</span>
+                                    </label>
+                                }
+                            </div>
+                            <span asp-validation-for="IsActive" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="project-bid" class="kt-card h-full @(isFormalForm ? "hidden" : string.Empty)">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">備標資訊</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="備標資訊">
+                        <i class="ki-filled ki-archive-tick text-base text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-alert kt-alert-info" role="alert">
+                            <div class="kt-alert-icon">
+                                <i class="ki-filled ki-information-2"></i>
+                            </div>
+                            <div class="kt-alert-title">
+                                備標案可保留主檔、成員、文件、ISO 紀錄、照片與報表；備標費用由會計系統 Overhead 處理，不納入本系統專案財務摘要。
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="BidName" class="kt-form-label">標案名稱 <span class="text-destructive">*</span></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="BidName" class="kt-input w-full flex items-center gap-2 h-10" placeholder="請輸入招標文件上的正式標案名稱" aria-invalid="@Invalid(nameof(Model.BidName))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="BidName" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="BidNo" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="BidNo" class="kt-input w-full flex items-center gap-2 h-10" placeholder="例如：BID-2026-001" aria-invalid="@Invalid(nameof(Model.BidNo))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="BidNo" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="TenderAgency" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="TenderAgency" class="kt-input w-full flex items-center gap-2 h-10" placeholder="請輸入招標機關 / 業主單位" aria-invalid="@Invalid(nameof(Model.TenderAgency))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="TenderAgency" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="BidDate" class="kt-form-label flex items-center gap-1"></label>
+                                <div class="kt-form-control grow w-full">
+                                    <div class="kt-input">
+                                        <i class="ki-filled ki-calendar"></i>
+                                        <input asp-for="BidDate"
+                                               type="text"
+                                               value="@DateValue(Model.BidDate)"
+                                               class="grow"
+                                               data-kt-date-picker="true"
+                                               data-kt-date-picker-format="yyyy-MM-dd"
+                                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                                               data-kt-date-picker-allow-input="false"
+                                               data-kt-date-picker-input-mode="true"
+                                               data-kt-date-picker-position-to-input="left"
+                                               placeholder="請選擇投標日期"
+                                               aria-invalid="@Invalid(nameof(Model.BidDate))"
+                                               readonly=""
+                                               disabled="@isReadOnly" />
+                                    </div>
+                                </div>
+                                <span asp-validation-for="BidDate" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="BidDueDate" class="kt-form-label flex items-center gap-1"></label>
+                                <div class="kt-form-control grow w-full">
+                                    <div class="kt-input">
+                                        <i class="ki-filled ki-calendar"></i>
+                                        <input asp-for="BidDueDate"
+                                               type="text"
+                                               value="@DateValue(Model.BidDueDate)"
+                                               class="grow"
+                                               data-kt-date-picker="true"
+                                               data-kt-date-picker-format="yyyy-MM-dd"
+                                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                                               data-kt-date-picker-allow-input="false"
+                                               data-kt-date-picker-input-mode="true"
+                                               data-kt-date-picker-position-to-input="left"
+                                               placeholder="請選擇投標截止日"
+                                               aria-invalid="@Invalid(nameof(Model.BidDueDate))"
+                                               readonly=""
+                                               disabled="@isReadOnly" />
+                                    </div>
+                                </div>
+                                <span asp-validation-for="BidDueDate" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="BidOpeningDate" class="kt-form-label flex items-center gap-1"></label>
+                                <div class="kt-form-control grow w-full">
+                                    <div class="kt-input">
+                                        <i class="ki-filled ki-calendar"></i>
+                                        <input asp-for="BidOpeningDate"
+                                               type="text"
+                                               value="@DateValue(Model.BidOpeningDate)"
+                                               class="grow"
+                                               data-kt-date-picker="true"
+                                               data-kt-date-picker-format="yyyy-MM-dd"
+                                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                                               data-kt-date-picker-allow-input="false"
+                                               data-kt-date-picker-input-mode="true"
+                                               data-kt-date-picker-position-to-input="left"
+                                               placeholder="請選擇開標日期"
+                                               aria-invalid="@Invalid(nameof(Model.BidOpeningDate))"
+                                               readonly=""
+                                               disabled="@isReadOnly" />
+                                    </div>
+                                </div>
+                                <span asp-validation-for="BidOpeningDate" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        @if (canViewContractAmounts)
+                        {
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="BidAmount" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    <input id="BidAmount" name="BidAmount" type="text" inputmode="decimal" class="kt-input w-full flex items-center gap-2 h-10 js-money-thousands" value="@bidAmountText" placeholder="請輸入預估投標金額" aria-invalid="@Invalid(nameof(Model.BidAmount))" readonly='@(isReadOnly ? "" : null)' />
+                                </div>
+                                <span asp-validation-for="BidAmount" class="kt-form-message"></span>
+                            </div>
+                        }
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="BidResultCode" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                @if (isReadOnly)
+                                {
+                                    <input type="text" class="kt-input w-full flex items-center gap-2 h-10" value="@SelectedText(ViewBag.BidResultOptions as IEnumerable<SelectListItem>, Model.BidResultCode)" readonly="" />
+                                }
+                                else
+                                {
+                                    <select asp-for="BidResultCode" asp-items="ViewBag.BidResultOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.BidResultCode))"></select>
+                                }
+                            </div>
+                            <span asp-validation-for="BidResultCode" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="LostReason" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <textarea asp-for="LostReason" class="kt-textarea w-full min-h-24" placeholder="未得標或取消備標時可填寫原因與檢討重點" aria-invalid="@Invalid(nameof(Model.LostReason))" readonly='@(isReadOnly ? "" : null)'></textarea>
+                            </div>
+                            <span asp-validation-for="LostReason" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="project-team" class="kt-card h-full">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">人員與位置</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="人員與位置">
+                        <i class="ki-filled ki-geolocation text-base text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="grid grid-cols-1 gap-5">
+                            <div id="project-owner" class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="OwnerID" class="kt-form-label">業主 <span class="text-destructive">*</span></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(ViewBag.VendorOptions as IEnumerable<SelectListItem>, Model.OwnerID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="OwnerID" type="hidden" aria-invalid="@Invalid(nameof(Model.OwnerID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.OwnerID))">
+                                            <i class="ki-filled ki-shop"></i>
+
+                                            <input type="text"
+                                                   id="OwnerID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(ViewBag.VendorOptions as IEnumerable<SelectListItem>, Model.OwnerID)"
+                                                   placeholder="請選擇業主 / 客戶"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Vendor"
+                                                   data-picker-title="選取業主 / 客戶"
+                                                   data-picker-field-id="OwnerID"
+                                                   data-picker-field-name="OwnerID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="OwnerID"
+                                                    data-picker-field-name="OwnerID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="OwnerID" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="OrdererID" class="kt-form-label">客戶 <span class="text-destructive">*</span></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(ViewBag.VendorOptions as IEnumerable<SelectListItem>, Model.OrdererID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="OrdererID" type="hidden" aria-invalid="@Invalid(nameof(Model.OrdererID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.OrdererID))">
+                                            <i class="ki-filled ki-shop"></i>
+
+                                            <input type="text"
+                                                   id="OrdererID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(ViewBag.VendorOptions as IEnumerable<SelectListItem>, Model.OrdererID)"
+                                                   placeholder="請選擇客戶 / 業主"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Vendor"
+                                                   data-picker-title="選取客戶 / 業主"
+                                                   data-picker-field-id="OrdererID"
+                                                   data-picker-field-name="OrdererID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="OrdererID"
+                                                    data-picker-field-name="OrdererID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="OrdererID" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-5">
+                            <div id="project-manager" class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ProjectManagerID" class="kt-form-label">專案經理 <span class="text-destructive">*</span></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(GetEmployeeOptions(nameof(Model.ProjectManagerID)), Model.ProjectManagerID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="ProjectManagerID" type="hidden" aria-invalid="@Invalid(nameof(Model.ProjectManagerID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ProjectManagerID))">
+                                            <i class="ki-filled ki-user"></i>
+
+                                            <input type="text"
+                                                   id="ProjectManagerID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(GetEmployeeOptions(nameof(Model.ProjectManagerID)), Model.ProjectManagerID)"
+                                                   placeholder="請選擇專案經理"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Employee"
+                                                   data-picker-title="選取專案經理"
+                                                   data-picker-field-id="ProjectManagerID"
+                                                   data-picker-field-name="ProjectManagerID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="ProjectManagerID"
+                                                    data-picker-field-name="ProjectManagerID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="ProjectManagerID" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="SiteManagerID" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(GetEmployeeOptions(nameof(Model.SiteManagerID)), Model.SiteManagerID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="SiteManagerID" type="hidden" aria-invalid="@Invalid(nameof(Model.SiteManagerID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.SiteManagerID))">
+                                            <i class="ki-filled ki-user"></i>
+
+                                            <input type="text"
+                                                   id="SiteManagerID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(GetEmployeeOptions(nameof(Model.SiteManagerID)), Model.SiteManagerID)"
+                                                   placeholder="請選擇工地主任"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Employee"
+                                                   data-picker-title="選取工地主任"
+                                                   data-picker-field-id="SiteManagerID"
+                                                   data-picker-field-name="SiteManagerID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="SiteManagerID"
+                                                    data-picker-field-name="SiteManagerID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="SiteManagerID" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-5">
+                            <div id="project-assistant" class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ProjectAssistantID" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(GetEmployeeOptions(nameof(Model.ProjectAssistantID)), Model.ProjectAssistantID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="ProjectAssistantID" type="hidden" aria-invalid="@Invalid(nameof(Model.ProjectAssistantID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ProjectAssistantID))">
+                                            <i class="ki-filled ki-user"></i>
+
+                                            <input type="text"
+                                                   id="ProjectAssistantID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(GetEmployeeOptions(nameof(Model.ProjectAssistantID)), Model.ProjectAssistantID)"
+                                                   placeholder="請選擇專案助理"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Employee"
+                                                   data-picker-title="選取專案助理"
+                                                   data-picker-field-id="ProjectAssistantID"
+                                                   data-picker-field-name="ProjectAssistantID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="ProjectAssistantID"
+                                                    data-picker-field-name="ProjectAssistantID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="ProjectAssistantID" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ProjectEngineerID" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(GetEmployeeOptions(nameof(Model.ProjectEngineerID)), Model.ProjectEngineerID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="ProjectEngineerID" type="hidden" aria-invalid="@Invalid(nameof(Model.ProjectEngineerID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ProjectEngineerID))">
+                                            <i class="ki-filled ki-user"></i>
+
+                                            <input type="text"
+                                                   id="ProjectEngineerID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(GetEmployeeOptions(nameof(Model.ProjectEngineerID)), Model.ProjectEngineerID)"
+                                                   placeholder="請選擇工程師"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Employee"
+                                                   data-picker-title="選取工程師"
+                                                   data-picker-field-id="ProjectEngineerID"
+                                                   data-picker-field-name="ProjectEngineerID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="ProjectEngineerID"
+                                                    data-picker-field-name="ProjectEngineerID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="ProjectEngineerID" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div id="project-address" class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Address" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <div class="kt-input-group w-full" aria-invalid="@Invalid(nameof(Model.Address))">
+                                    <span class="kt-input-addon kt-input-addon-icon" aria-hidden="true">
+                                        <i class="ki-filled ki-geolocation"></i>
+                                    </span>
+                                    <input asp-for="Address"
+                                           class="kt-input grow"
+                                           aria-invalid="@Invalid(nameof(Model.Address))"
+                                           readonly='@(isReadOnly ? "" : null)' />
+                                    @if (!isReadOnly)
+                                    {
+                                        <button type="button"
+                                                class="kt-btn kt-btn-outline"
+                                                data-project-geocode="true"
+                                                title="定位工程地址">
+                                            定位
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                            <span asp-validation-for="Address" class="kt-form-message"></span>
+                        </div>
+
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="City" class="kt-form-label">案場縣市 <span class="text-destructive">*</span></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="City" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.City))" readonly />
+                            </div>
+                            <span asp-validation-for="City" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="District" class="kt-form-label">地區</label>
+                                <div class="kt-form-control grow w-full"><input asp-for="District" class="kt-input w-full" aria-invalid="@Invalid(nameof(Model.District))" readonly /></div>
+                                <span asp-validation-for="District" class="kt-form-message"></span>
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Country" class="kt-form-label">國別</label>
+                                <div class="kt-form-control grow w-full"><input asp-for="Country" class="kt-input w-full" aria-invalid="@Invalid(nameof(Model.Country))" readonly /></div>
+                                <span asp-validation-for="Country" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+
+
+                        <div class="grid grid-cols-1 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Latitude" class="kt-form-label">緯度</label>
+                                <div class="kt-form-control grow w-full">
+                                    <input asp-for="Latitude" class="kt-input w-full flex items-center gap-2 h-10" type="text" inputmode="decimal" placeholder="例如 25.033964" aria-invalid="@Invalid(nameof(Model.Latitude))" readonly='@(isReadOnly ? "" : null)' />
+                                </div>
+                                <span asp-validation-for="Latitude" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Longitude" class="kt-form-label">經度</label>
+                                <div class="kt-form-control grow w-full">
+                                    <input asp-for="Longitude" class="kt-input w-full flex items-center gap-2 h-10" type="text" inputmode="decimal" placeholder="例如 121.564468" aria-invalid="@Invalid(nameof(Model.Longitude))" readonly='@(isReadOnly ? "" : null)' />
+                                </div>
+                                <span asp-validation-for="Longitude" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="project-schedule" class="kt-card @(isBidForm ? "hidden" : string.Empty)">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">@scheduleTitle</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="時程與金額">
+                        <i class="ki-filled ki-calendar text-base text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="grid grid-cols-1 gap-5">
+                            @foreach (var dateField in new[]
+                            {
+                                (Field: nameof(Model.AwardDate), Label: "得標日 / 接案日", Value: DateValue(Model.AwardDate), AnchorId: "project-award-date"),
+                                (Field: nameof(Model.KickoffDate), Label: "專案啟動日", Value: DateValue(Model.KickoffDate), AnchorId: "project-kickoff-date"),
+                                (Field: nameof(Model.ContractStartDate), Label: "合約起始日", Value: DateValue(Model.ContractStartDate), AnchorId: "project-contract-start-date"),
+                                (Field: nameof(Model.ContractEndDate), Label: "合約完成日", Value: DateValue(Model.ContractEndDate), AnchorId: "project-contract-end-date"),
+                                (Field: nameof(Model.StartDate), Label: "實際開工日", Value: DateValue(Model.StartDate), AnchorId: "project-start-date"),
+                                (Field: nameof(Model.EndDate), Label: "預計完工日", Value: DateValue(Model.EndDate), AnchorId: "project-end-date"),
+                                (Field: nameof(Model.ActualCompletionDate), Label: "實際完工日", Value: DateValue(Model.ActualCompletionDate), AnchorId: "project-actual-completion-date"),
+                                (Field: nameof(Model.AcceptanceDate), Label: "驗收日", Value: DateValue(Model.AcceptanceDate), AnchorId: "project-acceptance-date"),
+                                (Field: nameof(Model.CloseDate), Label: "結案日", Value: DateValue(Model.CloseDate), AnchorId: "project-close-date"),
+                                (Field: nameof(Model.WarrantyStartDate), Label: "保固起始日", Value: DateValue(Model.WarrantyStartDate), AnchorId: "project-warranty-start-date"),
+                                (Field: nameof(Model.WarrantyEndDate), Label: "保固完成日", Value: DateValue(Model.WarrantyEndDate), AnchorId: "project-warranty-end-date"),
+                                (Field: nameof(Model.LatestRevisionDate), Label: "最新修正日期", Value: DateValue(Model.LatestRevisionDate), AnchorId: "project-latest-revision-date")
+                            })
+                            {
+                                <div id="@dateField.AnchorId" class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">@dateField.Label</label>
+                                    <div class="kt-form-control grow w-full">
+                                        @if (isReadOnly)
+                                        {
+                                            <input type="text"
+                                                   class="kt-input w-full flex items-center gap-2 h-10"
+                                                   id="@dateField.Field"
+                                                   name="@dateField.Field"
+                                                   value="@dateField.Value"
+                                                   placeholder="YYYY-MM-DD"
+                                                   readonly=""
+                                                   aria-invalid="@Invalid(dateField.Field)" />
+                                        }
+                                        else
+                                        {
+                                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(dateField.Field)">
+                                                <i class="ki-outline ki-calendar"></i>
+
+                                                <input type="text"
+                                                       class="grow"
+                                                       id="@dateField.Field"
+                                                       name="@dateField.Field"
+                                                       value="@dateField.Value"
+                                                       placeholder="YYYY-MM-DD"
+                                                       readonly=""
+                                                       autocomplete="off"
+                                                       inputmode="none"
+                                                       aria-invalid="@Invalid(dateField.Field)"
+                                                       data-kt-date-picker="true"
+                                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                       data-kt-date-picker-input-mode="true"
+                                                       data-kt-date-picker-position-to-input="left"
+                                                       data-kt-date-picker-allow-input="false" />
+                                            </div>
+                                        }
+                                    </div>
+                                    @switch (dateField.Field)
+                                    {
+                                        case nameof(Model.StartDate):
+                                            <span asp-validation-for="StartDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.EndDate):
+                                            <span asp-validation-for="EndDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.ContractStartDate):
+                                            <span asp-validation-for="ContractStartDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.ContractEndDate):
+                                            <span asp-validation-for="ContractEndDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.WarrantyStartDate):
+                                            <span asp-validation-for="WarrantyStartDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.WarrantyEndDate):
+                                            <span asp-validation-for="WarrantyEndDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.AwardDate):
+                                            <span asp-validation-for="AwardDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.KickoffDate):
+                                            <span asp-validation-for="KickoffDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.ActualCompletionDate):
+                                            <span asp-validation-for="ActualCompletionDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.AcceptanceDate):
+                                            <span asp-validation-for="AcceptanceDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.CloseDate):
+                                            <span asp-validation-for="CloseDate" class="kt-form-message"></span>
+                                            break;
+                                        case nameof(Model.LatestRevisionDate):
+                                            <span asp-validation-for="LatestRevisionDate" class="kt-form-message"></span>
+                                            break;
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="DurationDays" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="DurationDays" class="kt-input w-full flex items-center gap-2 h-10" type="text" inputmode="numeric" pattern="[0-9]*" aria-invalid="@Invalid(nameof(Model.DurationDays))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="DurationDays" class="kt-form-message"></span>
+                        </div>
+
+                        @if (canViewBudgetCosts || canViewContractAmounts)
+                        {
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                                @if (canViewBudgetCosts)
+                                {
+                                    <div id="project-budget-amount" class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">預算金額合計</label>
+                                        <div class="kt-form-control grow w-full">
+                                            <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.BudgetAmountSummary)" readonly aria-readonly="true" tabindex="-1" />
+                                        </div>
+                                        <span class="kt-form-hint text-xs text-muted-foreground">@budgetSummaryHint</span>
+                                    </div>
+                                }
+
+                                @if (canViewContractAmounts)
+                                {
+                                    <div id="project-contract-amount-orig" class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">收入端原始合約金額合計</label>
+                                        <div class="kt-form-control grow w-full">
+                                            <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.OriginalContractAmountSummary)" readonly aria-readonly="true" tabindex="-1" />
+                                        </div>
+                                        <span class="kt-form-hint text-xs text-muted-foreground">@originalContractSummaryHint</span>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">收入端合約金額合計</label>
+                                        <div class="kt-form-control grow w-full">
+                                            <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.CurrentContractAmountSummary)" readonly aria-readonly="true" tabindex="-1" />
+                                        </div>
+                                        <span class="kt-form-hint text-xs text-muted-foreground">@currentContractSummaryHint</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+
+                        @if (hasLegacyReservedAmountData && (canViewBudgetCosts || canViewContractAmounts || canViewProfitMargin))
+                        {
+                            <details class="kt-card border border-dashed border-border bg-muted/10">
+                                <summary class="kt-card-header py-4 px-5 cursor-pointer list-none flex items-center justify-between gap-3">
+                                    <span class="flex items-center gap-2">
+                                        <i class="ki-filled ki-archive-tick text-base text-muted-foreground"></i>
+                                        <span class="kt-card-title text-sm">舊版保留資料</span>
+                                    </span>
+                                    <span class="text-xs text-muted-foreground">僅供查核，不參與目前統計</span>
+                                </summary>
+                                <div class="kt-card-content px-5 pb-5 pt-0">
+                                    <div class="kt-alert kt-alert-light mb-5" role="note">
+                                        <div class="kt-alert-icon">
+                                            <i class="ki-filled ki-information-2"></i>
+                                        </div>
+                                        <div class="kt-alert-title text-xs">
+                                            @ProjectAmountSummarySourceLabels.LegacyProjectAmountField
+                                        </div>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-4 gap-5">
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">舊版保留預算金額</label>
+                                            <div class="kt-form-control grow w-full">
+                                                <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.BudgetAmount)" readonly aria-readonly="true" tabindex="-1" />
+                                            </div>
+                                        </div>
+
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">舊版保留原幣合約金額</label>
+                                            <div class="kt-form-control grow w-full">
+                                                <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.ContractAmountOrig)" readonly aria-readonly="true" tabindex="-1" />
+                                            </div>
+                                        </div>
+
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">舊版保留本幣合約金額</label>
+                                            <div class="kt-form-control grow w-full">
+                                                <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.ContractAmountLocal)" readonly aria-readonly="true" tabindex="-1" />
+                                            </div>
+                                        </div>
+
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">舊版保留手動毛利率</label>
+                                            <div class="kt-form-control grow w-full">
+                                                <input class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" type="text" value="@PercentText(Model.LegacyGrossMarginRate)" readonly aria-readonly="true" tabindex="-1" />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </details>
+                        }
+
+                        @*                 <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="OriginalCurrencyID" class="kt-form-label"></label>
+                        <div class="kt-form-control grow flex gap-2">
+                            <select asp-for="OriginalCurrencyID" asp-items="ViewBag.CurrencyOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.OriginalCurrencyID))" disabled='@(isReadOnly ? "" : null)'></select>
+                            <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="貨幣" disabled='@(isReadOnly ? "" : null)'>
+                                <i class="ki-filled ki-dollar"></i>
+                            </button>
+                        </div>
+                        <span asp-validation-for="OriginalCurrencyID" class="kt-form-message"></span>
+                    </div> *@
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="OriginalCurrencyID" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10 gap-1" aria-invalid="@Invalid(nameof(Model.OriginalCurrencyID))">
+                                    <span class="pointer-events-none inline-flex shrink-0 items-center text-muted-foreground">
+                                        <i class="ki-filled ki-dollar text-base"></i>
+                                    </span>
+
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text" class="grow bg-transparent outline-none" value="@SelectedText(ViewBag.CurrencyOptions as IEnumerable<SelectListItem>, Model.OriginalCurrencyID)" readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <select asp-for="OriginalCurrencyID"
+                                                asp-items="ViewBag.CurrencyOptions"
+                                                class="grow bg-transparent outline-none"
+                                                aria-invalid="@Invalid(nameof(Model.OriginalCurrencyID))">
+                                        </select>
+                                    }
+                                </div>
+                            </div>
+                            <span asp-validation-for="OriginalCurrencyID" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ExchangeRate" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="ExchangeRate"
+                                       class="kt-input w-full flex items-center gap-2 h-10"
+                                       type="text"
+                                       inputmode="decimal"
+                                       placeholder="例如 1 或 32.5"
+                                       aria-invalid="@Invalid(nameof(Model.ExchangeRate))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="ExchangeRate" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="grid grid-cols-1 gap-5">
+                            @if (canViewProfitMargin)
+                            {
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label asp-for="GrossMarginRate" class="kt-form-label"></label>
+                                    <div class="kt-form-control grow w-full">
+                                        <div class="kt-input w-full flex items-center gap-2 h-10 bg-muted/30 text-muted-foreground" aria-invalid="@Invalid(nameof(Model.GrossMarginRate))">
+                                            <input asp-for="GrossMarginRate" class="grow bg-transparent outline-none" type="text" inputmode="decimal" readonly aria-readonly="true" tabindex="-1" />
+                                            <span class="pointer-events-none text-muted-foreground">%</span>
+                                        </div>
+                                        <div class="text-xs text-muted-foreground mt-1">@ProjectAmountSummarySourceLabels.BudgetGrossMargin</div>
+                                    </div>
+                                    <span asp-validation-for="GrossMarginRate" class="kt-form-message"></span>
+                                </div>
+                            }
+
+                            <div id="project-progress-percent" class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ProgressPercent" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ProgressPercent))">
+                                        <input asp-for="ProgressPercent" class="grow" type="text" inputmode="decimal" placeholder="例如 80" readonly='@(isReadOnly ? "" : null)' />
+                                        <span class="pointer-events-none text-muted-foreground">%</span>
+                                    </div>
+                                </div>
+                                <span asp-validation-for="ProgressPercent" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="project-other" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">其他資訊</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="其他資訊">
+                        <i class="ki-filled ki-note-2 text-base text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5 @(isBidForm ? "hidden" : string.Empty)">
+                            <label class="kt-form-label">前置條件</label>
+                            <div class="kt-form-control grow w-full">
+                                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 rounded-xl border border-border p-4">
+                                    @if (isReadOnly)
+                                    {
+                                        <div class="flex items-center gap-3">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @BadgeClass(Model.HasTempPower)">@YesNo(Model.HasTempPower)</span>
+                                            <span class="text-sm text-foreground">臨時電已具備</span>
+                                        </div>
+                                        <div class="flex items-center gap-3">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @BadgeClass(Model.HasTempWater)">@YesNo(Model.HasTempWater)</span>
+                                            <span class="text-sm text-foreground">臨時水已具備</span>
+                                        </div>
+                                        <div class="flex items-center gap-3">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @BadgeClass(Model.HasInsurance)">@YesNo(Model.HasInsurance)</span>
+                                            <span class="text-sm text-foreground">保險已投保</span>
+                                        </div>
+                                        <div class="flex items-center gap-3">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @BadgeClass(Model.HasConstPermit)">@YesNo(Model.HasConstPermit)</span>
+                                            <span class="text-sm text-foreground">執照已取得</span>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <label class="kt-label flex items-center gap-3"><input asp-for="HasTempPower" class="kt-checkbox" /><span>臨時電已具備</span></label>
+                                        <label class="kt-label flex items-center gap-3"><input asp-for="HasTempWater" class="kt-checkbox" /><span>臨時水已具備</span></label>
+                                        <label class="kt-label flex items-center gap-3"><input asp-for="HasInsurance" class="kt-checkbox" /><span>保險已投保</span></label>
+                                        <label class="kt-label flex items-center gap-3"><input asp-for="HasConstPermit" class="kt-checkbox" /><span>執照已取得</span></label>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">裝置容量</label>
+                            <div class="kt-form-control grow w-full grid grid-cols-1 gap-3">
+                                <input asp-for="Capacity" class="kt-input w-full flex items-center gap-2 h-10" placeholder="請輸入裝置容量" aria-invalid="@Invalid(nameof(Model.Capacity))" readonly='@(isReadOnly ? "" : null)' />
+                                <input asp-for="CapacityUnit" class="kt-input w-full flex items-center gap-2 h-10" placeholder="請輸入容量單位" aria-invalid="@Invalid(nameof(Model.CapacityUnit))" readonly='@(isReadOnly ? "" : null)' />
+                            </div>
+                            <span asp-validation-for="Capacity" class="kt-form-message"></span>
+                            <span asp-validation-for="CapacityUnit" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="DepartmentID" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full">
+                                    @if (isReadOnly)
+                                    {
+                                        <input type="text"
+                                               class="kt-input w-full flex items-center gap-2 h-10"
+                                               value="@SelectedText(ViewBag.DepartmentOptions as IEnumerable<SelectListItem>, Model.DepartmentID)"
+                                               readonly="" />
+                                    }
+                                    else
+                                    {
+                                        <input asp-for="DepartmentID" type="hidden" aria-invalid="@Invalid(nameof(Model.DepartmentID))" />
+
+                                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.DepartmentID))">
+                                            <i class="ki-filled ki-abstract-26"></i>
+
+                                            <input type="text"
+                                                   id="DepartmentID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   value="@SelectedText(ViewBag.DepartmentOptions as IEnumerable<SelectListItem>, Model.DepartmentID)"
+                                                   placeholder="請選擇歸屬部門代碼"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Department"
+                                                   data-picker-title="選取部門"
+                                                   data-picker-field-id="DepartmentID"
+                                                   data-picker-field-name="DepartmentID_PickerText" />
+
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="DepartmentID"
+                                                    data-picker-field-name="DepartmentID_PickerText"
+                                                    aria-label="清除">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                                <span asp-validation-for="DepartmentID" class="kt-form-message"></span>
+                            </div>
+
+                        <div id="project-item-summary" class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ProjectItemSummary" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <textarea asp-for="ProjectItemSummary" rows="3" class="kt-textarea w-full" placeholder="請輸入工程項目摘要" aria-invalid="@Invalid(nameof(Model.ProjectItemSummary))" readonly='@(isReadOnly ? "" : null)'></textarea>
+                            </div>
+                            <span asp-validation-for="ProjectItemSummary" class="kt-form-message"></span>
+                        </div>
+
+                        <div id="project-issue-summary" class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="IssueSummary" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <textarea asp-for="IssueSummary" rows="4" class="kt-textarea w-full" placeholder="請輸入問題摘要或待處理事項" aria-invalid="@Invalid(nameof(Model.IssueSummary))" readonly='@(isReadOnly ? "" : null)'></textarea>
+                            </div>
+                            <span asp-validation-for="IssueSummary" class="kt-form-message"></span>
+                        </div>
+
+                        <div id="project-description" class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ProjectDescription" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <textarea asp-for="ProjectDescription" rows="5" class="kt-textarea w-full" aria-invalid="@Invalid(nameof(Model.ProjectDescription))" readonly='@(isReadOnly ? "" : null)'></textarea>
+                            </div>
+                            <span asp-validation-for="ProjectDescription" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+@if (!isReadOnly)
+{
+    <button type="button"
+            class="hidden"
+            data-kt-drawer-toggle="#project_picker_drawer"
+            id="project_picker_drawer_toggle">
+    </button>
+
+    <div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+         data-kt-drawer="true"
+         data-kt-drawer-container="body"
+         id="project_picker_drawer"
+         style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+
+        <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+            <span id="project_picker_drawer_title">
+                選取資料
+            </span>
+
+            <button type="button"
+                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                    data-kt-drawer-dismiss="true">
+                <i class="ki-filled ki-cross"></i>
+            </button>
+        </div>
+
+        <div id="project_picker_drawer_body"
+             class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+        </div>
+    </div>
+}
+
+<script>
+    (function () {
+        function initProjectFormAnchorScroll() {
+            const menu = document.getElementById('project_form_inner_menu');
+
+            if (!menu) {
+                return;
+            }
+
+            menu.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
+                anchor.addEventListener('click', function (event) {
+                    const href = anchor.getAttribute('href');
+
+                    if (!href || href === '#') {
+                        return;
+                    }
+
+                    const target = document.querySelector(href);
+
+                    if (!target) {
+                        return;
+                    }
+
+                    event.preventDefault();
+
+                    const headerHeightValue = getComputedStyle(document.documentElement).getPropertyValue('--header-height');
+                    const parsedHeaderHeight = parseFloat(headerHeightValue);
+                    const headerOffset = Number.isFinite(parsedHeaderHeight) ? parsedHeaderHeight + 24 : 96;
+                    const top = target.getBoundingClientRect().top + window.pageYOffset - headerOffset;
+
+                    if (history.replaceState) {
+                        history.replaceState(null, '', href);
+                    }
+
+                    window.scrollTo({
+                        top: top,
+                        behavior: 'smooth'
+                    });
+                });
+            });
+        }
+
+        const projectPickerData = @Html.Raw(projectPickerDataJson);
+        const projectPickerLookupUrls = @Html.Raw(projectPickerLookupUrlsJson);
+        let projectPickerSearchTimer = null;
+
+        function initProjectPickerDrawer() {
+            const drawerToggle = document.getElementById('project_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('project_picker_drawer_title');
+            const drawerBody = document.getElementById('project_picker_drawer_body');
+            const drawer = document.getElementById('project_picker_drawer');
+            let pendingSelection = null;
+
+            if (!drawerToggle || !drawerTitle || !drawerBody || !drawer) {
+                return;
+            }
+
+            function closeProjectPickerDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+
+                if (closeButton) {
+                    closeButton.dispatchEvent(new MouseEvent('click', {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window
+                    }));
+                }
+            }
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-project-picker-clear="true"]');
+
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId;
+                const fieldName = clearButton.dataset.pickerFieldName;
+                const idInput = fieldId ? document.getElementById(fieldId) : null;
+                const nameInput = fieldName ? document.getElementById(fieldName) : null;
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const openButton = event.target.closest('[data-project-picker-open="true"]');
+
+                if (!openButton || drawer.contains(openButton)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const pickerType = openButton.dataset.pickerType;
+                const pickerTitle = openButton.dataset.pickerTitle;
+                const fieldId = openButton.dataset.pickerFieldId;
+                const fieldName = openButton.dataset.pickerFieldName;
+
+                pendingSelection = null;
+                drawerTitle.textContent = pickerTitle || '選取資料';
+                drawerBody.innerHTML = buildProjectPickerShell(pickerType, fieldId, fieldName);
+                updateProjectPickerPendingState(null);
+
+                if (pickerType === 'Employee') {
+                    renderProjectRemotePickerPrompt('請輸入姓名、員工編號、Email、部門或職稱搜尋員工主檔。');
+                } else if (pickerType === 'Vendor') {
+                    renderProjectRemotePickerPrompt('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                } else if (pickerType === 'Department') {
+                    renderProjectRemotePickerPrompt('請輸入部門代碼、部門名稱、英文名稱或成本中心搜尋部門主檔。');
+                } else {
+                    renderProjectPickerList(pickerType, fieldId, fieldName, '');
+                }
+
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-project-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(function () {
+                        searchInput.focus();
+                    }, 150);
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-picker-select="true"]');
+
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                };
+
+                updateProjectPickerPendingState(pendingSelection);
+                highlightProjectPickerSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', function (event) {
+                const confirmButton = event.target.closest('[data-project-picker-confirm="true"]');
+
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(pendingSelection.fieldId);
+                const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.text;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeProjectPickerDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-project-picker-cancel="true"]');
+
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = null;
+                closeProjectPickerDrawer();
+            });
+
+            document.addEventListener('input', function (event) {
+                const searchInput = event.target.closest('[data-project-picker-search="true"]');
+
+                if (!searchInput) {
+                    return;
+                }
+
+                const pickerType = searchInput.dataset.pickerType;
+                const fieldId = searchInput.dataset.pickerFieldId;
+                const fieldName = searchInput.dataset.pickerFieldName;
+                const keyword = searchInput.value.trim();
+
+                pendingSelection = null;
+                updateProjectPickerPendingState(null);
+
+                if (pickerType === 'Employee') {
+                    window.clearTimeout(projectPickerSearchTimer);
+                    projectPickerSearchTimer = window.setTimeout(function () {
+                        renderProjectRemotePickerList('Employee', fieldId, fieldName, keyword);
+                    }, 250);
+                    return;
+                }
+
+                if (pickerType === 'Vendor') {
+                    window.clearTimeout(projectPickerSearchTimer);
+                    projectPickerSearchTimer = window.setTimeout(function () {
+                        renderProjectRemotePickerList('Vendor', fieldId, fieldName, keyword);
+                    }, 250);
+                    return;
+                }
+
+                if (pickerType === 'Department') {
+                    window.clearTimeout(projectPickerSearchTimer);
+                    projectPickerSearchTimer = window.setTimeout(function () {
+                        renderProjectRemotePickerList('Department', fieldId, fieldName, keyword);
+                    }, 250);
+                    return;
+                }
+
+                renderProjectPickerList(pickerType, fieldId, fieldName, keyword);
+            });
+        }
+
+        function buildProjectPickerShell(pickerType, fieldId, fieldName) {
+            return `
+                <div class="flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-project-picker-search="true"
+                                   data-picker-type="${escapeProjectPickerHtml(pickerType)}"
+                                   data-picker-field-id="${escapeProjectPickerHtml(fieldId)}"
+                                   data-picker-field-name="${escapeProjectPickerHtml(fieldName)}"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                        <div id="project_picker_pending" class="text-xs text-secondary-foreground">
+                            尚未暫選資料
+                        </div>
+                    </div>
+
+                    <div id="project_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                    </div>
+
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button"
+                                class="kt-btn kt-btn-primary"
+                                data-project-picker-confirm="true"
+                                disabled>
+                            確定
+                        </button>
+                        <button type="button"
+                                class="kt-btn kt-btn-outline"
+                                data-project-picker-cancel="true">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProjectPickerList(pickerType, fieldId, fieldName, keyword) {
+            const source = projectPickerData[pickerType] || [];
+            const normalizedKeyword = keyword.toLowerCase();
+
+            const rows = source.filter(function (item) {
+                const code = (item.code || '').toString().toLowerCase();
+                const name = (item.name || '').toString().toLowerCase();
+                const meta = (item.meta || '').toString().toLowerCase();
+
+                if (!normalizedKeyword) {
+                    return true;
+                }
+
+                return code.includes(normalizedKeyword)
+                    || name.includes(normalizedKeyword)
+                    || meta.includes(normalizedKeyword);
+            });
+
+            renderProjectPickerRows(rows, fieldId, fieldName);
+        }
+
+        async function renderProjectRemotePickerList(pickerType, fieldId, fieldName, keyword) {
+            const endpoint = projectPickerLookupUrls[pickerType];
+            const normalizedKeyword = (keyword || '').trim();
+
+            if (!normalizedKeyword) {
+                if (pickerType === 'Employee') {
+                    renderProjectRemotePickerPrompt('請輸入姓名、員工編號、Email、部門或職稱搜尋員工主檔。');
+                    return;
+                }
+
+                if (pickerType === 'Vendor') {
+                    renderProjectRemotePickerPrompt('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                    return;
+                }
+
+                if (pickerType === 'Department') {
+                    renderProjectRemotePickerPrompt('請輸入部門代碼、部門名稱、英文名稱或成本中心搜尋部門主檔。');
+                    return;
+                }
+
+                renderProjectRemotePickerPrompt('請輸入關鍵字搜尋。');
+                return;
+            }
+
+            if (!endpoint) {
+                renderProjectPickerMessage('尚未設定搜尋來源。');
+                return;
+            }
+
+            renderProjectPickerLoading();
+
+            try {
+                const url = endpoint + '?keyword=' + encodeURIComponent(normalizedKeyword);
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: {
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error(pickerType + ' lookup failed.');
+                }
+
+                const data = await response.json();
+                const rows = (Array.isArray(data) ? data : []).map(function (item) {
+                    return {
+                        id: item.id,
+                        code: item.code || item.id,
+                        name: item.text || item.name || '',
+                        meta: item.meta || (pickerType === 'Employee' ? '員工主檔' : (pickerType === 'Department' ? '部門主檔' : '廠商主檔'))
+                    };
+                });
+
+                renderProjectPickerRows(rows, fieldId, fieldName);
+            } catch (error) {
+                renderProjectPickerMessage('搜尋失敗，請稍後再試。');
+                window.gtecShowToast?.({
+                    type: 'destructive',
+                    title: '資料載入失敗',
+                    message: '搜尋資料失敗，請稍後再試。'
+                });
+            }
+        }
+
+        function renderProjectRemotePickerPrompt(message) {
+            renderProjectPickerMessage(message || '請輸入關鍵字搜尋。');
+        }
+
+        function renderProjectPickerLoading() {
+            const listElement = document.getElementById('project_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            listElement.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>搜尋中...</span>
+                        </div>
+            `;
+        }
+
+        function renderProjectPickerMessage(message) {
+            const listElement = document.getElementById('project_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            listElement.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>${escapeProjectPickerHtml(message || '')}</span>
+                        </div>
+            `;
+        }
+
+        function renderProjectPickerRows(rows, fieldId, fieldName) {
+            const listElement = document.getElementById('project_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            if (rows.length === 0) {
+                listElement.innerHTML = `
+                    <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>查無符合資料</span>
+                        </div>
+                `;
+                return;
+            }
+
+            listElement.innerHTML = rows.map(function (item) {
+                return `
+                    <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-project-picker-row="true" data-picker-row-value="${escapeProjectPickerHtml((item.id || '').toString())}">
+                        <div class="px-4 py-2.5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="grid gap-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="text-sm font-medium text-mono">
+                                            ${escapeProjectPickerHtml(item.name || '')}
+                                        </span>
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">
+                                            ${escapeProjectPickerHtml(item.code || '')}
+                                        </span>
+                                    </div>
+
+                                    <div class="text-xs text-secondary-foreground">
+                                        ${escapeProjectPickerHtml(item.meta || '')}
+                                    </div>
+                                </div>
+
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                        data-picker-select="true"
+                                        data-picker-value="${escapeProjectPickerHtml((item.id || '').toString())}"
+                                        data-picker-text="${escapeProjectPickerHtml(item.name || '')}"
+                                        data-picker-field-id="${escapeProjectPickerHtml(fieldId)}"
+                                        data-picker-field-name="${escapeProjectPickerHtml(fieldName)}">
+                                    選取
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateProjectPickerPendingState(selection) {
+            const pendingElement = document.getElementById('project_picker_pending');
+            const confirmButton = document.querySelector('[data-project-picker-confirm="true"]');
+
+            if (pendingElement) {
+                pendingElement.textContent = selection && selection.text
+                    ? '已暫選：' + selection.text
+                    : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function highlightProjectPickerSelection(value) {
+            document.querySelectorAll('[data-project-picker-row="true"]').forEach(function (row) {
+                const button = row.querySelector('[data-picker-select="true"]');
+                const isSelected = row.dataset.pickerRowValue === value;
+
+                row.classList.toggle('border-primary', isSelected);
+
+                if (button) {
+                    button.classList.toggle('kt-btn-primary', isSelected);
+                    button.classList.toggle('kt-btn-outline', !isSelected);
+                    button.textContent = isSelected ? '已選取' : '選取';
+                }
+            });
+        }
+
+        function escapeProjectPickerHtml(value) {
+            return value
+                .toString()
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function resolveProjectYearFromNo(projectNo) {
+            const normalizedProjectNo = (projectNo || '').trim();
+
+            if (!/^\d{2}/.test(normalizedProjectNo)) {
+                return '';
+            }
+
+            return '20' + normalizedProjectNo.substring(0, 2);
+        }
+
+        function initProjectNoGenerator() {
+            const button = document.querySelector('[data-project-no-generate="true"]');
+            const projectNoInput = document.querySelector('input[name="ProjectNo"]');
+            if (!button || !projectNoInput) return;
+
+            button.addEventListener('click', async function () {
+                const originalText = button.textContent;
+                button.disabled = true;
+                button.textContent = '取號中...';
+                try {
+                    const response = await fetch('@Url.Action("GetNextBidProjectNo", "Projects", new { area = "Project" })', { credentials: 'same-origin' });
+                    const data = await response.json();
+                    if (!response.ok || !data.success) throw new Error(data.message || '無法取得備標專案編號。');
+                    projectNoInput.value = data.projectNo || '';
+                    projectNoInput.setAttribute('aria-invalid', 'false');
+                    projectNoInput.dispatchEvent(new Event('input', { bubbles: true }));
+                    projectNoInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    projectNoInput.focus();
+                    window.gtecShowToast?.({ type: 'success', title: '取號完成', message: '已取得 ' + projectNoInput.value + '，仍可手動修改。' });
+                } catch (error) {
+                    window.gtecShowToast?.({ type: 'destructive', title: '取號失敗', message: error.message || '無法取得備標專案編號。' });
+                } finally {
+                    button.disabled = false;
+                    button.textContent = originalText;
+                }
+            });
+        }
+
+        function initProjectYearSync() {
+            const projectNoInput = document.querySelector('input[name="ProjectNo"]');
+            const yearInput = document.querySelector('input[name="Year"]');
+
+            if (!projectNoInput || !yearInput) {
+                return;
+            }
+
+            const syncYear = function () {
+                const resolvedYear = resolveProjectYearFromNo(projectNoInput.value);
+                yearInput.value = resolvedYear;
+                yearInput.dispatchEvent(new Event('input', { bubbles: true }));
+                yearInput.dispatchEvent(new Event('change', { bubbles: true }));
+            };
+
+            projectNoInput.addEventListener('input', syncYear);
+            projectNoInput.addEventListener('change', syncYear);
+            projectNoInput.addEventListener('blur', syncYear);
+            syncYear();
+        }
+
+        function initProjectNameTranslate() {
+            const button = document.querySelector('[data-project-name-translate="true"]');
+            const source = document.querySelector('input[name="ProjectNameCN"]');
+            const target = document.querySelector('input[name="ProjectNameEN"]');
+            if (!button || !source || !target) return;
+            button.addEventListener('click', async function () {
+                if (!source.value.trim()) { window.gtecShowToast?.({ type:'destructive', title:'翻譯失敗', message:'請先輸入專案中文名稱。' }); source.focus(); return; }
+                const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                const original = button.innerHTML; button.disabled = true; button.textContent = '翻譯中...';
+                try {
+                    const body = new URLSearchParams(); body.set('projectNameCn', source.value.trim()); body.set('__RequestVerificationToken', token);
+                    const response = await fetch('@Url.Action("TranslateProjectName", "Projects", new { area = "Project" })', { method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'}, body:body.toString() });
+                    const data = await response.json(); if (!response.ok || !data.success) throw new Error(data.message || 'DeepSeek 翻譯失敗。');
+                    target.value = data.translation || ''; target.dispatchEvent(new Event('input',{bubbles:true})); target.dispatchEvent(new Event('change',{bubbles:true}));
+                    const cost = data.estimatedTwdCost == null ? '' : '，約 NT$ ' + Number(data.estimatedTwdCost).toFixed(2);
+                    window.gtecShowToast?.({ type:'success', title:'翻譯完成', message:'DeepSeek 已回填英文名稱' + cost + '。' });
+                } catch(error) { window.gtecShowToast?.({ type:'destructive', title:'翻譯失敗', message:error.message || 'DeepSeek 翻譯失敗。' }); }
+                finally { button.disabled=false; button.innerHTML=original; }
+            });
+        }
+
+        function initProjectGeocode() {
+            const button = document.querySelector('[data-project-geocode="true"]');
+            if (!button) return;
+            button.addEventListener('click', async function () {
+                const address = document.querySelector('input[name="Address"]');
+                if (!address || !address.value.trim()) {
+                    address?.setAttribute('aria-invalid', 'true');
+                    window.gtecShowToast?.({ type: 'destructive', title: '定位失敗', message: '請先輸入工程地址、地標或大概地區。' });
+                    return;
+                }
+                const originalText = button.textContent;
+                button.disabled = true; button.textContent = '定位中...';
+                try {
+                    const response = await fetch('@Url.Action("GeocodeAddress", "Projects", new { area = "Project" })?address=' + encodeURIComponent(address.value.trim()), { credentials: 'same-origin' });
+                    const data = await response.json();
+                    if (!response.ok || !data.success) throw new Error(data.message || '定位失敗。');
+                    const setValue = function(name, value) { const el=document.querySelector('[name="'+name+'"]'); if(el){el.value=value ?? ''; el.setAttribute('aria-invalid','false'); el.dispatchEvent(new Event('change',{bubbles:true}));} };
+                    setValue('Address', data.formattedAddress || address.value.trim());
+                    setValue('City', data.city); setValue('District', data.district); setValue('Country', data.country);
+                    setValue('Latitude', Number(data.latitude).toFixed(6)); setValue('Longitude', Number(data.longitude).toFixed(6));
+                    window.gtecShowToast?.({ type: 'success', title: '定位完成', message: '已自動帶入地址、縣市、地區、國別與經緯度。' });
+                } catch (error) {
+                    window.gtecShowToast?.({ type: 'destructive', title: '定位失敗', message: error.message || '無法取得座標，請確認地址後再試。' });
+                } finally { button.disabled=false; button.textContent=originalText; }
+            });
+        }
+
+        function initMoneyThousands() {
+            document.querySelectorAll('.js-money-thousands').forEach(function (input) {
+                const format = function () {
+                    const raw = (input.value || '').replace(/,/g, '').trim();
+                    if (!raw) return;
+                    const value = Number(raw);
+                    if (!Number.isFinite(value)) return;
+                    input.value = value.toLocaleString('en-US', { maximumFractionDigits: 2 });
+                };
+                input.addEventListener('blur', format);
+                input.addEventListener('focus', function () { input.value = (input.value || '').replace(/,/g, ''); });
+                format();
+            });
+        }
+
+        function initProjectFormPartial() {
+            initProjectNameTranslate();
+            initProjectGeocode();
+            initProjectFormAnchorScroll();
+            initProjectPickerDrawer();
+            initProjectNoGenerator();
+            initProjectYearSync();
+            initMoneyThousands();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initProjectFormPartial);
+        } else {
+            initProjectFormPartial();
+        }
+    })();
+</script>

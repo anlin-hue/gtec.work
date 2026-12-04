@@ -1,0 +1,97 @@
+@using GTec.Procurix.Web.Areas.Inventory.Controllers
+@model InventoryAdminController.Listing
+@{
+    ViewData["Title"] = "庫存明細管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string PageUrl(int page) => Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Index") ?? "#",
+        new Dictionary<string, string?>
+        {
+            ["keyword"] = Model.Filter.Keyword,
+            ["warehouseId"] = Model.Filter.WarehouseId?.ToString(),
+            ["locationId"] = Model.Filter.LocationId?.ToString(),
+            ["binId"] = Model.Filter.BinId?.ToString(),
+            ["skuId"] = Model.Filter.SkuId?.ToString(),
+            ["page"] = page.ToString()
+        });
+}
+<div class="container-fixed grid gap-5 min-w-0">
+    <h1 class="text-xl font-medium text-mono">庫存明細管理</h1>
+    @if (TempData["SingleReceiveSuccess"] is string success) { <p role="status">@success</p> }
+    <div class="kt-card kt-card-grid min-w-0">
+        <div class="kt-card-header flex-wrap gap-3">
+            <h2 class="kt-card-title">庫存明細</h2>
+            @if (Model.CanReceive)
+            {
+                <a class="kt-btn kt-btn-primary" asp-controller="SingleReceive" asp-action="Index" asp-route-existingSkuOnly="true"><i class="ki-filled ki-plus" aria-hidden="true"></i>一般入庫</a>
+            }
+        </div>
+        <form method="get" class="grid gap-3 p-5 md:grid-cols-4">
+            <input type="hidden" name="skuId" value="@Model.Filter.SkuId" />
+            <label>關鍵字<input class="kt-input" name="keyword" value="@Model.Filter.Keyword" placeholder="品項代碼或名稱" /></label>
+            <label>倉庫<select class="kt-select" name="warehouseId"><option value="">全部</option>
+                @foreach (var option in Model.Warehouses) { <option value="@option.Id" selected="@(Model.Filter.WarehouseId == option.Id)">@option.Label</option> }
+            </select></label>
+            <label>儲位<select class="kt-select" name="locationId"><option value="">全部</option>
+                @foreach (var option in Model.Locations) { <option value="@option.Id" selected="@(Model.Filter.LocationId == option.Id)">@option.Label</option> }
+            </select></label>
+            <label>箱號<select class="kt-select" name="binId"><option value="">全部</option>
+                @foreach (var option in Model.Bins) { <option value="@option.Id" selected="@(Model.Filter.BinId == option.Id)">@option.Label</option> }
+            </select></label>
+            <div class="flex gap-2"><button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-magnifier" aria-hidden="true"></i>搜尋</button><a asp-action="Index" class="kt-btn kt-btn-outline">清除</a></div>
+        </form>
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll relative w-full max-w-full overflow-x-auto">
+            <table class="kt-table">
+                <thead><tr><th>SKU 代碼</th><th>品項</th><th>物料</th><th>倉庫</th><th>儲位</th><th>箱號</th><th>數量</th><th>單位</th><th>狀態</th><th>批號</th><th>操作</th></tr></thead>
+                <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr><td><a asp-action="Details" asp-route-id="@row.Id" class="text-primary">@row.SkuCode</a></td>
+                            <td>@row.SkuName</td><td>@row.Product</td><td>@row.Warehouse</td><td>@row.Location</td>
+                            <td>@(row.Bin ?? "不放箱子")</td><td>@row.Quantity.ToString("0.####")</td><td>@row.Unit</td>
+                            <td>@row.Status</td><td>@row.Lot</td><td class="whitespace-nowrap text-center gtec-datatable-action-cell">
+                                <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end"
+                                         data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作">
+                                            <i class="ki-filled ki-dots-vertical text-lg" aria-hidden="true"></i>
+                                        </button>
+                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                            <div class="kt-menu-item">
+                                                <a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id">
+                                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye" aria-hidden="true"></i></span>
+                                                    <span class="kt-menu-title">查看明細</span>
+                                                </a>
+                                            </div>
+                                            @if (Model.CanManage)
+                                            {
+                                                <div class="kt-menu-item">
+                                                    <a class="kt-menu-link" asp-action="Edit" asp-route-id="@row.Id">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit" aria-hidden="true"></i></span>
+                                                        <span class="kt-menu-title">編輯庫存</span>
+                                                    </a>
+                                                </div>
+                                                <div class="kt-menu-item">
+                                                    <a class="kt-menu-link" asp-action="Delete" asp-route-id="@row.Id">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-trash" aria-hidden="true"></i></span>
+                                                        <span class="kt-menu-title">刪除庫存</span>
+                                                    </a>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </td></tr>
+                    }
+                    @if (Model.Rows.Count == 0) { <tr><td colspan="11" class="text-center">目前沒有符合條件的庫存明細。</td></tr> }
+                </tbody>
+            </table>
+            </div>
+        </div>
+        <nav class="kt-card-footer flex justify-end gap-2" aria-label="庫存明細分頁">
+            @if (Model.Page > 1) { <a class="kt-btn kt-btn-outline" href="@PageUrl(Model.Page - 1)">上一頁</a> }
+            <span>@Model.Page / @Model.TotalPages</span>
+            @if (Model.Page < Model.TotalPages) { <a class="kt-btn kt-btn-outline" href="@PageUrl(Model.Page + 1)">下一頁</a> }
+        </nav>
+    </div>
+</div>

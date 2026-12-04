@@ -1,0 +1,714 @@
+﻿@model GTec.Application.Project.Dtos.ProjectProgressEditDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using System.Text.Json
+
+@functions {
+    private bool HasError(string field)
+    {
+        return ViewData.ModelState.TryGetValue(field, out var entry) && entry.Errors.Count > 0;
+    }
+
+    private string Invalid(string field)
+    {
+        return HasError(field) ? "true" : "false";
+    }
+
+    private string DateValue(DateTime? value)
+    {
+        return value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    }
+
+    private string SelectedText(IEnumerable<SelectListItem>? items, object? value)
+    {
+        var valueText = value?.ToString() ?? string.Empty;
+
+        var selected = items?.FirstOrDefault(x =>
+            x.Selected ||
+            (!string.IsNullOrWhiteSpace(valueText) && string.Equals(x.Value, valueText, StringComparison.OrdinalIgnoreCase)));
+
+        return selected?.Text ?? string.Empty;
+    }
+}
+
+@{
+    var progressTypeOptions = ViewBag.ProgressTypeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var progressStatusOptions = ViewBag.ProgressStatusOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var responsibleEmployeeOptions = ViewBag.ResponsibleEmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var hasResponsibleEmployeeOptions = responsibleEmployeeOptions.Any(x => !string.IsNullOrWhiteSpace(x.Value));
+    var selectedResponsibleEmployeeText = SelectedText(responsibleEmployeeOptions, Model.ResponsibleEmployeeId);
+
+    var responsibleEmployeePickerItems = responsibleEmployeeOptions
+        .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+        .Select(x => new
+        {
+            id = x.Value,
+            code = x.Value,
+            name = x.Text,
+            meta = "專案成員"
+        })
+        .ToList();
+
+    var responsibleEmployeePickerDataJson = JsonSerializer.Serialize(responsibleEmployeePickerItems);
+}
+
+<input asp-for="Id" type="hidden" />
+<input asp-for="ProjectId" type="hidden" />
+
+@if (!hasResponsibleEmployeeOptions)
+{
+    <div class="kt-alert kt-alert-warning mb-5" role="alert">
+        目前此專案尚未建立有效專案成員；進度負責人可先留空，或先至「專案成員」新增成員後再指定。
+    </div>
+}
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div id="project-progress-basic-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">基本資料</h3>
+                <div class="kt-card-description">維護進度項目、類型、狀態與負責人。</div>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="基本資料">
+                <i class="ki-filled ki-information-2 text-base text-muted-foreground"></i>
+            </button>
+        </div>
+
+        <div class="kt-card-content p-7">
+            <div class="kt-form flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Title" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="Title"
+                               class="kt-input w-full flex items-center gap-2 h-10"
+                               placeholder="例如：合約簽訂、設計送審、採購發包"
+                               aria-invalid="@Invalid(nameof(Model.Title))" />
+                    </div>
+                    <span asp-validation-for="Title" class="kt-form-message"></span>
+                </div>
+
+                <div class="flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ProgressTypeCode" class="kt-form-label"></label>
+                        <div class="kt-form-control grow w-full">
+                            <select asp-for="ProgressTypeCode"
+                                    asp-items="progressTypeOptions"
+                                    class="kt-select w-full"
+                                    aria-invalid="@Invalid(nameof(Model.ProgressTypeCode))">
+                            </select>
+                        </div>
+                        <span asp-validation-for="ProgressTypeCode" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ProgressStatusCode" class="kt-form-label"></label>
+                        <div class="kt-form-control grow w-full">
+                            <select asp-for="ProgressStatusCode"
+                                    asp-items="progressStatusOptions"
+                                    class="kt-select w-full"
+                                    aria-invalid="@Invalid(nameof(Model.ProgressStatusCode))">
+                            </select>
+                        </div>
+                        <span asp-validation-for="ProgressStatusCode" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ResponsibleEmployeeId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="ResponsibleEmployeeId" type="hidden" aria-invalid="@Invalid(nameof(Model.ResponsibleEmployeeId))" />
+
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ResponsibleEmployeeId))">
+                            <i class="ki-filled ki-user"></i>
+
+                            <input type="text"
+                                   id="ProjectProgressResponsibleEmployeeId_PickerText"
+                                   class="grow cursor-pointer"
+                                   value="@selectedResponsibleEmployeeText"
+                                   placeholder="請選擇負責人"
+                                   readonly=""
+                                   data-project-progress-responsible-picker-open="true"
+                                   data-picker-title="選取負責人"
+                                   data-picker-field-id="ResponsibleEmployeeId"
+                                   data-picker-field-name="ProjectProgressResponsibleEmployeeId_PickerText" />
+
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-project-progress-responsible-picker-clear="true"
+                                    data-picker-field-id="ResponsibleEmployeeId"
+                                    data-picker-field-name="ProjectProgressResponsibleEmployeeId_PickerText"
+                                    aria-label="清除">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="ResponsibleEmployeeId" class="kt-form-message"></span>
+                    <div class="text-xs text-secondary-foreground">負責人來源為此專案的有效專案成員。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="project-progress-evaluation-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">進度評估</h3>
+                <div class="kt-card-description">權重總和不可超過 100%，專案總進度依權重與完成率加權計算。</div>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="進度評估">
+                <i class="ki-filled ki-chart-line-up text-base text-muted-foreground"></i>
+            </button>
+        </div>
+
+        <div class="kt-card-content p-7">
+            <div class="kt-form flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="WeightPercent" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input-group">
+                            <input asp-for="WeightPercent"
+                                   type="number"
+                                   min="0"
+                                   max="100"
+                                   step="0.01"
+                                   class="kt-input w-full flex items-center gap-2 h-10"
+                                   aria-invalid="@Invalid(nameof(Model.WeightPercent))" />
+                            <span class="kt-input-addon">%</span>
+                        </div>
+                    </div>
+                    <span asp-validation-for="WeightPercent" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ProgressPercent" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input-group">
+                            <input asp-for="ProgressPercent"
+                                   type="number"
+                                   min="0"
+                                   max="100"
+                                   step="0.01"
+                                   class="kt-input w-full flex items-center gap-2 h-10"
+                                   aria-invalid="@Invalid(nameof(Model.ProgressPercent))" />
+                            <span class="kt-input-addon">%</span>
+                        </div>
+                    </div>
+                    <span asp-validation-for="ProgressPercent" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="project-progress-schedule-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">時程資料</h3>
+                <div class="kt-card-description">維護預計與實際開始/完成日期，系統會依預計完成日判斷逾期提醒。</div>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="時程資料">
+                <i class="ki-filled ki-calendar text-base text-muted-foreground"></i>
+            </button>
+        </div>
+
+        <div class="kt-card-content p-7">
+            <div class="kt-form flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PlannedStartDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.PlannedStartDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="PlannedStartDate"
+                                   type="text"
+                                   value="@DateValue(Model.PlannedStartDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇預計開始日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="PlannedStartDate" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PlannedEndDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.PlannedEndDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="PlannedEndDate"
+                                   type="text"
+                                   value="@DateValue(Model.PlannedEndDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇預計完成日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="PlannedEndDate" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ActualStartDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ActualStartDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="ActualStartDate"
+                                   type="text"
+                                   value="@DateValue(Model.ActualStartDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇實際開始日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="ActualStartDate" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ActualEndDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ActualEndDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="ActualEndDate"
+                                   type="text"
+                                   value="@DateValue(Model.ActualEndDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇實際完成日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="ActualEndDate" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="project-progress-other-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">其他資訊</h3>
+                <div class="kt-card-description">維護排序、啟用狀態與進度備註。</div>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="其他資訊">
+                <i class="ki-filled ki-note-2 text-base text-muted-foreground"></i>
+            </button>
+        </div>
+
+        <div class="kt-card-content p-7">
+            <div class="kt-form flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="SortOrder" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="SortOrder"
+                               type="number"
+                               min="0"
+                               class="kt-input w-full flex items-center gap-2 h-10"
+                               aria-invalid="@Invalid(nameof(Model.SortOrder))" />
+                    </div>
+                    <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Description" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <textarea asp-for="Description"
+                                  rows="4"
+                                  class="kt-textarea w-full"
+                                  placeholder="可記錄進度說明、延遲原因或處理對策"
+                                  aria-invalid="@Invalid(nameof(Model.Description))"></textarea>
+                    </div>
+                    <span asp-validation-for="Description" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="IsActive" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <label class="kt-label flex items-center gap-3">
+                            <input asp-for="IsActive" class="kt-checkbox" />
+                            <span>啟用此進度項目</span>
+                        </label>
+                    </div>
+                    <span asp-validation-for="IsActive" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#project_progress_responsible_picker_drawer"
+        id="project_progress_responsible_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="project_progress_responsible_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; overflow: hidden;">
+
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="project_progress_responsible_picker_drawer_title">
+            選取負責人
+        </span>
+
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div id="project_progress_responsible_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+    </div>
+</div>
+
+<script>
+    (function () {
+        const projectProgressResponsiblePickerData = @Html.Raw(responsibleEmployeePickerDataJson);
+
+        function initProjectProgressResponsiblePickerDrawer() {
+            const drawerToggle = document.getElementById('project_progress_responsible_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('project_progress_responsible_picker_drawer_title');
+            const drawerBody = document.getElementById('project_progress_responsible_picker_drawer_body');
+            const drawer = document.getElementById('project_progress_responsible_picker_drawer');
+            let pendingSelection = null;
+
+            if (!drawerToggle || !drawerTitle || !drawerBody || !drawer) {
+                return;
+            }
+
+            function closeProjectProgressResponsiblePickerDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+
+                if (closeButton) {
+                    closeButton.dispatchEvent(new MouseEvent('click', {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window
+                    }));
+                }
+            }
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-project-progress-responsible-picker-clear="true"]');
+
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId;
+                const fieldName = clearButton.dataset.pickerFieldName;
+                const idInput = fieldId ? document.getElementById(fieldId) : null;
+                const nameInput = fieldName ? document.getElementById(fieldName) : null;
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const openButton = event.target.closest('[data-project-progress-responsible-picker-open="true"]');
+
+                if (!openButton || drawer.contains(openButton)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const pickerTitle = openButton.dataset.pickerTitle;
+                const fieldId = openButton.dataset.pickerFieldId;
+                const fieldName = openButton.dataset.pickerFieldName;
+
+                pendingSelection = null;
+                drawerTitle.textContent = pickerTitle || '選取負責人';
+                drawerBody.innerHTML = buildProjectProgressResponsiblePickerShell(fieldId, fieldName);
+                updateProjectProgressResponsiblePickerPendingState(null);
+                renderProjectProgressResponsiblePickerList(fieldId, fieldName, '');
+
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-project-progress-responsible-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(function () {
+                        searchInput.focus();
+                    }, 150);
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-project-progress-responsible-picker-select="true"]');
+
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                };
+
+                updateProjectProgressResponsiblePickerPendingState(pendingSelection);
+                highlightProjectProgressResponsiblePickerSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', function (event) {
+                const confirmButton = event.target.closest('[data-project-progress-responsible-picker-confirm="true"]');
+
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(pendingSelection.fieldId);
+                const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.text;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeProjectProgressResponsiblePickerDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-project-progress-responsible-picker-cancel="true"]');
+
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = null;
+                closeProjectProgressResponsiblePickerDrawer();
+            });
+
+            document.addEventListener('input', function (event) {
+                const searchInput = event.target.closest('[data-project-progress-responsible-picker-search="true"]');
+
+                if (!searchInput) {
+                    return;
+                }
+
+                const fieldId = searchInput.dataset.pickerFieldId;
+                const fieldName = searchInput.dataset.pickerFieldName;
+                const keyword = searchInput.value.trim();
+
+                pendingSelection = null;
+                updateProjectProgressResponsiblePickerPendingState(null);
+                renderProjectProgressResponsiblePickerList(fieldId, fieldName, keyword);
+            });
+        }
+
+        function buildProjectProgressResponsiblePickerShell(fieldId, fieldName) {
+            return `
+                <div class="flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-project-progress-responsible-picker-search="true"
+                                   data-picker-field-id="${escapeProjectProgressResponsiblePickerHtml(fieldId)}"
+                                   data-picker-field-name="${escapeProjectProgressResponsiblePickerHtml(fieldName)}"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                        <div id="project_progress_responsible_picker_pending" class="text-xs text-secondary-foreground">
+                            尚未暫選資料
+                        </div>
+                    </div>
+
+                    <div id="project_progress_responsible_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                    </div>
+
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button"
+                                class="kt-btn kt-btn-primary"
+                                data-project-progress-responsible-picker-confirm="true"
+                                disabled>
+                            確定
+                        </button>
+                        <button type="button"
+                                class="kt-btn kt-btn-outline"
+                                data-project-progress-responsible-picker-cancel="true">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProjectProgressResponsiblePickerList(fieldId, fieldName, keyword) {
+            const normalizedKeyword = (keyword || '').toLowerCase();
+
+            const rows = projectProgressResponsiblePickerData.filter(function (item) {
+                const code = (item.code || '').toString().toLowerCase();
+                const name = (item.name || '').toString().toLowerCase();
+                const meta = (item.meta || '').toString().toLowerCase();
+
+                if (!normalizedKeyword) {
+                    return true;
+                }
+
+                return code.includes(normalizedKeyword)
+                    || name.includes(normalizedKeyword)
+                    || meta.includes(normalizedKeyword);
+            });
+
+            renderProjectProgressResponsiblePickerRows(rows, fieldId, fieldName);
+        }
+
+        function renderProjectProgressResponsiblePickerRows(rows, fieldId, fieldName) {
+            const listElement = document.getElementById('project_progress_responsible_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            if (rows.length === 0) {
+                listElement.innerHTML = `
+                    <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>查無符合資料</span>
+                        </div>
+                `;
+                return;
+            }
+
+            listElement.innerHTML = rows.map(function (item) {
+                return `
+                    <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-project-progress-responsible-picker-row="true" data-picker-row-value="${escapeProjectProgressResponsiblePickerHtml((item.id || '').toString())}">
+                        <div class="px-4 py-2.5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="grid gap-1 min-w-0">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-sm font-medium text-mono truncate">
+                                            ${escapeProjectProgressResponsiblePickerHtml(item.name || '')}
+                                        </span>
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">
+                                            ${escapeProjectProgressResponsiblePickerHtml(item.code || '')}
+                                        </span>
+                                    </div>
+
+                                    <div class="text-xs text-secondary-foreground truncate">
+                                        ${escapeProjectProgressResponsiblePickerHtml(item.meta || '')}
+                                    </div>
+                                </div>
+
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                        data-project-progress-responsible-picker-select="true"
+                                        data-picker-value="${escapeProjectProgressResponsiblePickerHtml((item.id || '').toString())}"
+                                        data-picker-text="${escapeProjectProgressResponsiblePickerHtml(item.name || '')}"
+                                        data-picker-field-id="${escapeProjectProgressResponsiblePickerHtml(fieldId)}"
+                                        data-picker-field-name="${escapeProjectProgressResponsiblePickerHtml(fieldName)}">
+                                    選取
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateProjectProgressResponsiblePickerPendingState(selection) {
+            const pendingElement = document.getElementById('project_progress_responsible_picker_pending');
+            const confirmButton = document.querySelector('[data-project-progress-responsible-picker-confirm="true"]');
+
+            if (pendingElement) {
+                pendingElement.textContent = selection && selection.text
+                    ? '已暫選：' + selection.text
+                    : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function highlightProjectProgressResponsiblePickerSelection(value) {
+            document.querySelectorAll('[data-project-progress-responsible-picker-row="true"]').forEach(function (row) {
+                const button = row.querySelector('[data-project-progress-responsible-picker-select="true"]');
+                const isSelected = row.dataset.pickerRowValue === value;
+
+                row.classList.toggle('border-primary', isSelected);
+
+                if (button) {
+                    button.classList.toggle('kt-btn-primary', isSelected);
+                    button.classList.toggle('kt-btn-outline', !isSelected);
+                    button.textContent = isSelected ? '已選取' : '選取';
+                }
+            });
+        }
+
+        function escapeProjectProgressResponsiblePickerHtml(value) {
+            return value
+                .toString()
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        initProjectProgressResponsiblePickerDrawer();
+    })();
+</script>

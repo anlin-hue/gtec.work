@@ -1,0 +1,30 @@
+﻿@using System.Globalization
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model PurchaseOrderReceiptReportViewModel
+@{
+    Layout = null;
+    var autoPrint = ViewData["AutoPrint"] as bool? == true;
+    var total = Model.Items.Sum(x => x.Amount);
+}
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<title>到貨單－@Model.ReceiptNo</title>
+<style>
+@@page{size:A4 portrait;margin:12mm}*{box-sizing:border-box}body{font-family:"Microsoft JhengHei",Arial,sans-serif;color:#111;margin:0}.toolbar{display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px}.toolbar a,.toolbar button{border:1px solid #bbb;background:#fff;border-radius:6px;padding:8px 12px;text-decoration:none;color:#222}.sheet{border:1px solid #222;padding:18px}.head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #111;padding-bottom:12px;margin-bottom:16px}.title{font-size:24px;font-weight:700}.meta{font-size:13px;line-height:1.8}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 24px;margin-bottom:18px}.label{font-size:12px;color:#666}.value{font-size:14px;font-weight:600}.table{width:100%;border-collapse:collapse}.table th,.table td{border:1px solid #bbb;padding:8px;font-size:13px}.table th{background:#f5f5f5}.num{text-align:right}.remark{margin-top:16px;border:1px solid #ccc;padding:10px;min-height:50px}.sign{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin-top:30px}.sign>div{border-top:1px solid #777;padding-top:8px;text-align:center;font-size:12px}@@media print{.toolbar{display:none}.sheet{border:0;padding:0}}
+</style>
+</head>
+<body>
+<div class="toolbar"><button onclick="window.print()">列印／另存 PDF</button><a href="/Procurement/Cases/Details/@Model.ProcurementCaseId#purchase-orders">返回採購案件</a></div>
+<div class="sheet">
+<div class="head"><div><div class="title">到貨單</div><div class="meta">吉大工程股份有限公司</div></div><div class="meta">到貨單號：@Model.ReceiptNo<br/>日期：@Model.ReceiptDate.ToString("yyyy/MM/dd")</div></div>
+<div class="grid"><div><div class="label">PO 編號</div><div class="value">@Model.PONo</div></div><div><div class="label">供應商</div><div class="value">@Model.VendorName</div></div></div>
+<table class="table"><thead><tr><th style="width:55px">項次</th><th>品項</th><th>規格</th><th style="width:70px">單位</th><th style="width:90px">本次到貨</th><th style="width:110px">單價</th><th style="width:120px">金額</th></tr></thead><tbody>
+@foreach(var x in Model.Items){<tr><td>@x.LineNo</td><td>@x.Description</td><td>@(x.Spec ?? "-")</td><td>@(x.Unit ?? "-")</td><td class="num">@x.Quantity.ToString("N2")</td><td class="num">@x.UnitPrice.ToString("N0")</td><td class="num">@x.Amount.ToString("N0")</td></tr>}
+</tbody><tfoot><tr><td colspan="6" class="num"><strong>合計</strong></td><td class="num"><strong>@Model.CurrencyCode @total.ToString("N0")</strong></td></tr></tfoot></table>
+<div class="remark"><div class="label">備註</div>@(string.IsNullOrWhiteSpace(Model.Remark) ? "-" : Model.Remark)</div>
+<div class="sign"><div>送貨／供應商</div><div>收貨人員</div><div>驗收人員</div></div>
+</div>
+@if(autoPrint){<script>window.addEventListener('load',()=>window.print());</script>}
+</body></html>

@@ -1,0 +1,764 @@
+﻿@model PagedResult<EmployeeListItemDto>
+
+@{
+    ViewData["Title"] = "員工主檔維護";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as EmployeeListFilterDto ?? new EmployeeListFilterDto();
+    var departmentOptions = ViewBag.DepartmentOptions as IReadOnlyList<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Array.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+
+    var totalPages = Math.Max(Model.TotalPages, 1);
+    var currentPage = Math.Min(Math.Max(Model.PageIndex, 1), totalPages);
+    var pageSize = filter.PageSize > 0 ? filter.PageSize : 20;
+    var totalCount = Model.TotalCount;
+    var startItem = totalCount == 0 ? 0 : ((currentPage - 1) * pageSize) + 1;
+    var endItem = totalCount == 0 ? 0 : Math.Min(currentPage * pageSize, totalCount);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 }.Union(new[] { pageSize }).Distinct().OrderBy(x => x).ToArray();
+    var pageWindowStart = Math.Max(1, currentPage - 2);
+    var pageWindowEnd = Math.Min(totalPages, currentPage + 2);
+    var selectedDepartmentText = departmentOptions.FirstOrDefault(x => x.Value == filter.DepartmentId)?.Text ?? string.Empty;
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(filter.DepartmentId) || filter.IsActive == false;
+
+    string NextSortDirection(string field) => string.Equals(filter.SortField, field, StringComparison.OrdinalIgnoreCase) && string.Equals(filter.SortDirection, "asc", StringComparison.OrdinalIgnoreCase) ? "desc" : "asc";
+    var displayNameSortDirection = NextSortDirection("DisplayName");
+    var employeeNoSortDirection = NextSortDirection("EmployeeNo");
+    var emailSortDirection = NextSortDirection("Email");
+    var departmentSortDirection = NextSortDirection("DepartmentId");
+    var jobTitleSortDirection = NextSortDirection("JobTitle");
+    var statusSortDirection = NextSortDirection("IsActive");
+
+}
+
+<style>
+    .employee-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .employee-index-card-header {
+        row-gap: 1.25rem !important;
+    }
+
+    .employee-index-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .employee-index-table-scroll {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: visible;
+        overscroll-behavior-x: contain;
+    }
+
+    .employee-index-sticky-start {
+        position: sticky;
+        left: 0;
+        width: 260px;
+        min-width: 260px;
+        max-width: 260px;
+        overflow: hidden;
+        z-index: 10;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+        box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+    }
+
+    .employee-index-sticky-end {
+        position: sticky;
+        right: 0;
+        width: 70px;
+        min-width: 70px;
+        max-width: 70px;
+        z-index: 10;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+
+    #employees-table th:not(.employee-index-sticky-start):not(.employee-index-sticky-end),
+    #employees-table td:not(.employee-index-sticky-start):not(.employee-index-sticky-end) {
+        position: relative;
+        z-index: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #employees-table thead .employee-index-sticky-start,
+    #employees-table thead .employee-index-sticky-end {
+        z-index: 30;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+    }
+
+    #employees-table tbody .employee-index-sticky-start,
+    #employees-table tbody .employee-index-sticky-end {
+        z-index: 20;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+    }
+
+    #employees-table tbody tr:hover .employee-index-sticky-start,
+    #employees-table tbody tr:hover .employee-index-sticky-end {
+        background-color: var(--kt-muted, #f8f9fa);
+    }
+
+    .employee-index-action-cell {
+        position: sticky;
+        right: 0;
+        width: 70px;
+        min-width: 70px;
+        max-width: 70px;
+        z-index: 20;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+
+    .employee-index-action-cell:has(.show),
+    .employee-index-action-cell:has([data-kt-menu-dropdown].show),
+    .employee-index-action-cell:has(.kt-menu-dropdown.show) {
+        z-index: 40;
+    }
+
+    .employee-index-picker-input-wrap {
+        position: relative;
+    }
+
+    .employee-index-picker-input-wrap .employee-index-picker-clear {
+        position: absolute;
+        inset-inline-end: 0.5rem;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 2;
+    }
+</style>
+
+<div class="container-fixed">
+        <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">員工主檔維護</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+                主檔管理 / 員工主檔維護
+            </div>
+        </div>
+    </div>
+
+    <partial name="_MasterDataPageToolbar" />
+
+
+
+
+<div class="grid gap-5 lg:gap-7.5 min-w-0 max-w-full overflow-hidden">
+        <div class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden employee-index-table-scope">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 employee-card-header-padded employee-index-card-header flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : "")" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">員工清單</h3>
+                    <div class="kt-card-description">查詢員工主檔、部門、職稱、啟用狀態與 Google Workspace 同步資訊。</div>
+                </div>
+
+                <form method="get"
+                      asp-area="Masters"
+                      asp-controller="Employees"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="master_data_03" />
+                    <input type="hidden" name="DepartmentId" value="@filter.DepartmentId" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <input type="hidden" name="SortField" value="@filter.SortField" />
+                    <input type="hidden" name="SortDirection" value="@filter.SortDirection" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@pageSize" />
+
+                    <label class="kt-input w-[360px] max-w-full">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@filter.Keyword"
+                               placeholder="搜尋姓名 / Email / 編號 / 職稱"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="employee_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#employee_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="employee_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="employee_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="employee_advanced_search_content"
+                     class="kt-accordion-content @(hasAdvancedFilter ? "" : "hidden") basis-full w-full"
+                     aria-labelledby="employee_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Masters"
+                                  asp-controller="Employees"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="master_data_03" />
+                                <input type="hidden" name="Keyword" value="@filter.Keyword" />
+                                <input type="hidden" name="SortField" value="@filter.SortField" />
+                                <input type="hidden" name="SortDirection" value="@filter.SortDirection" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@pageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">部門</label>
+                                        <input type="hidden" id="EmployeeIndexDepartmentId" name="DepartmentId" value="@filter.DepartmentId" />
+                                        <div class="employee-index-picker-input-wrap">
+                                            <input id="EmployeeIndexDepartmentDisplayName"
+                                                   name="DepartmentDisplayName"
+                                                   class="kt-input w-full flex items-center gap-2 h-10 pe-10"
+                                                   value="@selectedDepartmentText"
+                                                   placeholder="全部部門"
+                                                   readonly
+                                                   data-employee-index-picker-open="true"
+                                                   data-picker-title="選擇部門"
+                                                   data-picker-field-id="EmployeeIndexDepartmentId"
+                                                   data-picker-field-name="EmployeeIndexDepartmentDisplayName"
+                                                   data-picker-url="@Url.Action("DepartmentLookup", "Employees", new { area = "Masters" })" />
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost employee-index-picker-clear"
+                                                    title="清除部門"
+                                                    aria-label="清除部門"
+                                                    data-employee-index-picker-clear="true"
+                                                    data-picker-field-id="EmployeeIndexDepartmentId"
+                                                    data-picker-field-name="EmployeeIndexDepartmentDisplayName">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select">
+                                            @if (filter.IsActive == false)
+                                            {
+                                                <option value="">啟用</option>
+                                                <option value="false" selected>停用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="" selected>啟用</option>
+                                                <option value="false">停用</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Masters"
+                                       asp-controller="Employees"
+                                       asp-action="Index"
+                                       asp-route-key="master_data_03">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table overflow-hidden min-w-0 max-w-full">
+            <div class="kt-scrollable-x-auto employee-index-table-scroll relative max-w-full overflow-x-auto">
+                <table id="employees-table" class="kt-table kt-table-border table-fixed min-w-[1320px]" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col class="w-[260px]" />
+                        <col class="w-[150px]" />
+                        <col class="w-[320px]" />
+                        <col class="w-[220px]" />
+                        <col class="w-[190px]" />
+                        <col class="w-[110px]" />
+                        <col class="w-[70px]" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="employee-index-sticky-start w-[260px] min-w-[260px] max-w-[260px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">
+                                <a class="kt-table-col w-full min-w-0" asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" asp-route-Keyword="@filter.Keyword" asp-route-DepartmentId="@filter.DepartmentId" asp-route-IsActive="@filter.IsActive" asp-route-SortField="DisplayName" asp-route-SortDirection="@displayNameSortDirection" asp-route-PageIndex="1" asp-route-PageSize="@pageSize">
+                                    <span class="kt-table-col-label whitespace-nowrap">員工姓名</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[150px] min-w-[150px] max-w-[150px] whitespace-nowrap">
+                                <a class="kt-table-col w-full min-w-0" asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" asp-route-Keyword="@filter.Keyword" asp-route-DepartmentId="@filter.DepartmentId" asp-route-IsActive="@filter.IsActive" asp-route-SortField="EmployeeNo" asp-route-SortDirection="@employeeNoSortDirection" asp-route-PageIndex="1" asp-route-PageSize="@pageSize">
+                                    <span class="kt-table-col-label whitespace-nowrap">員工編號</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[320px] min-w-[320px] max-w-[320px] whitespace-nowrap">
+                                <a class="kt-table-col w-full min-w-0" asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" asp-route-Keyword="@filter.Keyword" asp-route-DepartmentId="@filter.DepartmentId" asp-route-IsActive="@filter.IsActive" asp-route-SortField="Email" asp-route-SortDirection="@emailSortDirection" asp-route-PageIndex="1" asp-route-PageSize="@pageSize">
+                                    <span class="kt-table-col-label whitespace-nowrap">Email</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[220px] min-w-[220px] max-w-[220px] whitespace-nowrap">
+                                <a class="kt-table-col w-full min-w-0" asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" asp-route-Keyword="@filter.Keyword" asp-route-DepartmentId="@filter.DepartmentId" asp-route-IsActive="@filter.IsActive" asp-route-SortField="DepartmentId" asp-route-SortDirection="@departmentSortDirection" asp-route-PageIndex="1" asp-route-PageSize="@pageSize">
+                                    <span class="kt-table-col-label whitespace-nowrap">部門</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[190px] min-w-[190px] max-w-[190px] whitespace-nowrap">
+                                <a class="kt-table-col w-full min-w-0" asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" asp-route-Keyword="@filter.Keyword" asp-route-DepartmentId="@filter.DepartmentId" asp-route-IsActive="@filter.IsActive" asp-route-SortField="JobTitle" asp-route-SortDirection="@jobTitleSortDirection" asp-route-PageIndex="1" asp-route-PageSize="@pageSize">
+                                    <span class="kt-table-col-label whitespace-nowrap">職稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[110px] min-w-[110px] max-w-[110px] whitespace-nowrap">
+                                <a class="kt-table-col w-full min-w-0" asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" asp-route-Keyword="@filter.Keyword" asp-route-DepartmentId="@filter.DepartmentId" asp-route-IsActive="@filter.IsActive" asp-route-SortField="IsActive" asp-route-SortDirection="@statusSortDirection" asp-route-PageIndex="1" asp-route-PageSize="@pageSize">
+                                    <span class="kt-table-col-label whitespace-nowrap">狀態</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="employee-index-sticky-end w-[70px] min-w-[70px] max-w-[70px] text-center whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center text-secondary-foreground py-10">目前沒有員工資料。</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr class="hover:bg-muted/50">
+                                    <td class="employee-index-sticky-start w-[260px] min-w-[260px] max-w-[260px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">
+                                        <div class="flex items-center gap-3">
+                                            <div class="leading-none w-5 shrink-0">
+                                                <i class="ki-filled @(item.IsGoogleWorkspaceSynced ? "ki-profile-circle" : "ki-user") text-xl text-muted-foreground"></i>
+                                            </div>
+                                            <div class="flex flex-col gap-0.5 min-w-0">
+                                                <span class="font-medium text-mono truncate max-w-[210px]">@item.DisplayName</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="w-[150px] min-w-[150px] max-w-[150px] whitespace-nowrap text-mono">@item.EmployeeNo</td>
+                                    <td class="w-[320px] min-w-[320px] max-w-[320px] whitespace-nowrap">@item.Email</td>
+                                    <td class="w-[220px] min-w-[220px] max-w-[220px] whitespace-nowrap">
+                                        @if (!string.IsNullOrWhiteSpace(item.DepartmentName))
+                                        {
+                                            <span>@item.DepartmentName</span>
+                                            <span class="block text-xs text-secondary-foreground">@item.DepartmentId</span>
+                                        }
+                                        else
+                                        {
+                                            <span>@item.DepartmentId</span>
+                                        }
+                                    </td>
+                                    <td class="w-[190px] min-w-[190px] max-w-[190px] whitespace-nowrap">@item.JobTitle</td>
+                                    <td class="w-[110px] min-w-[110px] max-w-[110px] whitespace-nowrap text-center">
+                                        @if (item.IsActive)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">啟用</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline">停用</span>
+                                        }
+                                    </td>
+                                    <td class="employee-index-sticky-end employee-index-action-cell w-[70px] min-w-[70px] max-w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">
+                                        <div class="kt-menu" data-kt-menu="true">
+                                            <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-area="Masters" asp-controller="Employees" asp-action="Details" asp-route-id="@item.Id" asp-route-key="master_data_03">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-area="Masters" asp-controller="Employees" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="master_data_03">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                            <span class="kt-menu-title">編輯</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-separator"></div>
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-area="Masters" asp-controller="Employees" asp-action="Delete" asp-route-id="@item.Id" asp-route-key="master_data_03">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                                            <span class="kt-menu-title">停用</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <form method="get"
+              asp-area="Masters"
+              asp-controller="Employees"
+              asp-action="Index"
+              class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+            <input type="hidden" name="key" value="master_data_03" />
+            <input type="hidden" name="Keyword" value="@filter.Keyword" />
+            <input type="hidden" name="DepartmentId" value="@filter.DepartmentId" />
+            <input type="hidden" name="IsActive" value="@filter.IsActive" />
+            <input type="hidden" name="SortField" value="@filter.SortField" />
+            <input type="hidden" name="SortDirection" value="@filter.SortDirection" />
+            <input type="hidden" name="PageIndex" value="1" />
+
+            <div class="flex items-center gap-2 order-2 md:order-1">
+                顯示
+                <select name="PageSize" class="kt-select w-20" onchange="this.form.submit()">
+                    @foreach (var size in pageSizeOptions)
+                    {
+                        if (pageSize == size)
+                        {
+                            <option value="@size" selected>@size</option>
+                        }
+                        else
+                        {
+                            <option value="@size">@size</option>
+                        }
+                    }
+                </select>
+                筆 / 頁
+            </div>
+
+            <div class="flex items-center gap-4 order-1 md:order-2">
+                <span>共 @totalCount 筆，顯示 @startItem - @endItem 筆</span>
+
+                <div class="kt-datatable-pagination">
+                    <a class="kt-datatable-pagination-button @(currentPage <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                       asp-area="Masters"
+                       asp-controller="Employees"
+                       asp-action="Index"
+                       asp-route-key="master_data_03"
+                       asp-route-Keyword="@filter.Keyword"
+                       asp-route-DepartmentId="@filter.DepartmentId"
+                       asp-route-IsActive="@filter.IsActive"
+                       asp-route-SortField="@filter.SortField"
+                       asp-route-SortDirection="@filter.SortDirection"
+                       asp-route-PageIndex="@(currentPage <= 1 ? 1 : currentPage - 1)"
+                       asp-route-PageSize="@pageSize"
+                       title="上一頁"
+                       aria-label="上一頁">
+                        ←
+                    </a>
+
+                    @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                    {
+                        <a class="kt-datatable-pagination-button @(pageNumber == currentPage ? "active" : string.Empty)"
+                           asp-area="Masters"
+                           asp-controller="Employees"
+                           asp-action="Index"
+                           asp-route-key="master_data_03"
+                           asp-route-Keyword="@filter.Keyword"
+                           asp-route-DepartmentId="@filter.DepartmentId"
+                           asp-route-IsActive="@filter.IsActive"
+                           asp-route-SortField="@filter.SortField"
+                           asp-route-SortDirection="@filter.SortDirection"
+                           asp-route-PageIndex="@pageNumber"
+                           asp-route-PageSize="@pageSize">
+                            @pageNumber
+                        </a>
+                    }
+
+                    <a class="kt-datatable-pagination-button @(currentPage >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                       asp-area="Masters"
+                       asp-controller="Employees"
+                       asp-action="Index"
+                       asp-route-key="master_data_03"
+                       asp-route-Keyword="@filter.Keyword"
+                       asp-route-DepartmentId="@filter.DepartmentId"
+                       asp-route-IsActive="@filter.IsActive"
+                       asp-route-SortField="@filter.SortField"
+                       asp-route-SortDirection="@filter.SortDirection"
+                       asp-route-PageIndex="@(currentPage >= totalPages ? totalPages : currentPage + 1)"
+                       asp-route-PageSize="@pageSize"
+                       title="下一頁"
+                       aria-label="下一頁">
+                        →
+                    </a>
+                </div>
+            </div>
+        </form>
+    </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#employee_index_picker_drawer"
+        id="employee_index_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="employee_index_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="employee_index_picker_drawer_title">選取資料</span>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div id="employee_index_picker_drawer_body" class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full"></div>
+</div>
+
+<script>
+    (function () {
+        const drawerToggle = document.getElementById('employee_index_picker_drawer_toggle');
+        const drawer = document.getElementById('employee_index_picker_drawer');
+        const drawerTitle = document.getElementById('employee_index_picker_drawer_title');
+        const drawerBody = document.getElementById('employee_index_picker_drawer_body');
+        let pendingSelection = null;
+
+        if (!drawerToggle || !drawer || !drawerTitle || !drawerBody) {
+            return;
+        }
+
+        function closeDrawer() {
+            const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+            if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                drawerInstance.hide();
+                return;
+            }
+
+            const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+            if (closeButton) {
+                closeButton.click();
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function renderPrompt(text) {
+            const resultBox = drawerBody.querySelector('[data-employee-index-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            resultBox.innerHTML = `<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                <i class="ki-filled ki-magnifier text-2xl"></i>
+                <span>${escapeHtml(text)}</span>
+            </div>`;
+        }
+
+        function renderResults(items) {
+            const resultBox = drawerBody.querySelector('[data-employee-index-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            if (!Array.isArray(items) || items.length === 0) {
+                resultBox.innerHTML = `<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                    <i class="ki-filled ki-information-2 text-2xl"></i>
+                    <span>沒有符合的資料。</span>
+                </div>`;
+                return;
+            }
+
+            resultBox.innerHTML = items.map(function (item) {
+                const id = String(item.id ?? '');
+                const title = String(item.title ?? '');
+                const description = String(item.description ?? '');
+                return `<button type="button" class="w-full shrink-0 text-start rounded-md border border-border bg-background px-4 py-2.5 hover:border-primary/50 hover:bg-muted/30" data-employee-index-picker-item="true" data-id="${escapeHtml(id)}" data-title="${escapeHtml(title)}">
+                    <div class="text-sm font-medium text-mono">${escapeHtml(title)}</div>
+                    <div class="text-xs text-secondary-foreground mt-1">${escapeHtml(description)}</div>
+                </button>`;
+            }).join('');
+        }
+
+        function updatePending(selection) {
+            pendingSelection = selection;
+            const pendingBox = drawerBody.querySelector('[data-employee-index-picker-pending]');
+            if (!pendingBox) {
+                return;
+            }
+
+            pendingBox.textContent = selection ? `已暫選：${selection.title}` : '尚未暫選資料';
+        }
+
+        function buildDrawerShell() {
+            return `<div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                    <label class="kt-input w-full flex items-center gap-2 h-10">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0" data-employee-index-picker-search="true" placeholder="輸入關鍵字搜尋" />
+                    </label>
+                    <div class="text-xs text-secondary-foreground" data-employee-index-picker-pending>尚未暫選資料</div>
+                </div>
+                <div class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain" data-employee-index-picker-results></div>
+                <div class="flex items-center justify-end gap-2 px-4 py-3 border-t border-border shrink-0">
+                    <button type="button" class="kt-btn kt-btn-primary" data-employee-index-picker-confirm="true">確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-employee-index-picker-cancel="true">取消</button>
+                </div>
+            </div>`;
+        }
+
+        function openPicker(openButton) {
+            const title = openButton.dataset.pickerTitle || '選取資料';
+            const fieldId = openButton.dataset.pickerFieldId || '';
+            const fieldName = openButton.dataset.pickerFieldName || '';
+            const lookupUrl = openButton.dataset.pickerUrl || '';
+
+            pendingSelection = null;
+            drawerTitle.textContent = title;
+            drawerBody.innerHTML = buildDrawerShell();
+            renderPrompt('請輸入關鍵字後搜尋。');
+
+            const searchInput = drawerBody.querySelector('[data-employee-index-picker-search]');
+            let searchTimer = null;
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    window.clearTimeout(searchTimer);
+                    const keyword = searchInput.value.trim();
+                    if (!keyword) {
+                        updatePending(null);
+                        renderPrompt('請輸入關鍵字後搜尋。');
+                        return;
+                    }
+
+                    searchTimer = window.setTimeout(function () {
+                        const separator = lookupUrl.includes('?') ? '&' : '?';
+                        fetch(`${lookupUrl}${separator}keyword=${encodeURIComponent(keyword)}`, {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        })
+                            .then(function (response) {
+                                if (!response.ok) {
+                                    throw new Error('lookup failed.');
+                                }
+
+                                return response.json();
+                            })
+                            .then(renderResults)
+                            .catch(function () {
+                                renderPrompt('資料載入失敗，請稍後再試。');
+                                window.gtecShowToast?.({
+                                    type: 'destructive',
+                                    title: '資料載入失敗',
+                                    message: '搜尋資料失敗，請稍後再試。'
+                                });
+                            });
+                    }, 250);
+                });
+            }
+
+            drawerBody.addEventListener('click', function (event) {
+                const itemButton = event.target.closest('[data-employee-index-picker-item="true"]');
+                if (!itemButton) {
+                    return;
+                }
+
+                updatePending({
+                    id: itemButton.dataset.id || '',
+                    title: itemButton.dataset.title || ''
+                });
+            });
+
+            drawerBody.querySelector('[data-employee-index-picker-cancel="true"]')?.addEventListener('click', function () {
+                closeDrawer();
+            });
+
+            drawerBody.querySelector('[data-employee-index-picker-confirm="true"]')?.addEventListener('click', function () {
+                if (!pendingSelection) {
+                    closeDrawer();
+                    return;
+                }
+
+                const idInput = document.getElementById(fieldId);
+                const nameInput = document.getElementById(fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.id;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.title;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                closeDrawer();
+            });
+
+            drawerToggle.click();
+            window.setTimeout(function () { searchInput?.focus(); }, 80);
+        }
+
+        document.addEventListener('click', function (event) {
+            const clearButton = event.target.closest('[data-employee-index-picker-clear="true"]');
+            if (clearButton) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                const idInput = document.getElementById(clearButton.dataset.pickerFieldId || '');
+                const nameInput = document.getElementById(clearButton.dataset.pickerFieldName || '');
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                return;
+            }
+
+            const openButton = event.target.closest('[data-employee-index-picker-open="true"]');
+            if (!openButton || drawer.contains(openButton)) {
+                return;
+            }
+
+            event.preventDefault();
+            openPicker(openButton);
+        });
+    })();
+</script>
+

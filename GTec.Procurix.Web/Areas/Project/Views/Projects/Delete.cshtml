@@ -1,0 +1,105 @@
+﻿@* Areas/Project/Views/Projects/Delete.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectDto
+
+@{
+    var deleteStageCode = (Model.ProjectStageCode ?? string.Empty).Trim().ToUpperInvariant();
+    var isBidDelete = deleteStageCode == "BIDDING" || deleteStageCode == "SUBMITTED" || deleteStageCode == "AWARDED" || deleteStageCode == "LOST" || deleteStageCode == "CANCELLED" || deleteStageCode == "CONVERTED";
+    ViewData["Title"] = isBidDelete ? "刪除備標" : "刪除專案";
+    ViewData["ActiveTab"] = "PROJECTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var projectNo = !string.IsNullOrWhiteSpace(Model.ProjectNo)
+        ? Model.ProjectNo
+        : "-";
+
+    var projectName = !string.IsNullOrWhiteSpace(Model.ProjectNameCN)
+        ? Model.ProjectNameCN
+        : "專案中文名稱";
+
+    var projectYear = !string.IsNullOrWhiteSpace(Model.Year)
+        ? Model.Year
+        : "-";
+
+    var projectLocation = !string.IsNullOrWhiteSpace(Model.City)
+        ? Model.City
+        : (!string.IsNullOrWhiteSpace(Model.Address) ? Model.Address : "-");
+
+    var projectStatusName = !string.IsNullOrWhiteSpace(Model.ProjectStatusName)
+        ? Model.ProjectStatusName
+        : "專案狀態";
+
+    var projectTypeName = !string.IsNullOrWhiteSpace(Model.ProjectTypeName)
+        ? Model.ProjectTypeName
+        : "Project Delete";
+}
+
+<partial name="~/Areas/Project/Views/Shared/_ProjectHeader.cshtml" model="Model" />
+
+<partial name="_ProjectDetailNavigator" model="Model" />
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+        <div class="w-[230px] sticky top-[calc(var(--header-height,80px)+1.5rem)]" data-gtec-page-sidebar-sticky="true">
+            <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">@(isBidDelete ? "刪除備標" : "刪除專案")</div>
+            <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#project-delete-confirm">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    確認資訊
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="grow w-full min-w-0 max-w-full pe-2">
+<div id="project-delete-confirm" class="kt-card scroll-mt-28">
+    <div class="kt-card-header">
+        <h3 class="kt-card-title">確認資訊</h3>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                aria-label="確認資訊">
+            <i class="ki-filled ki-information-2 text-muted-foreground text-lg"></i>
+        </button>
+    </div>
+
+    <div class="kt-card-content space-y-3 text-sm">
+        <div>
+            <span class="font-medium">@(isBidDelete ? "備標編號" : "專案編號")：</span>@projectNo
+        </div>
+
+        <div>
+            <span class="font-medium">@(isBidDelete ? "備標名稱" : "專案名稱")：</span>@projectName
+        </div>
+
+        <div>
+            <span class="font-medium">@(isBidDelete ? "備標狀態" : "專案狀態")：</span>@projectStatusName
+        </div>
+
+        <div>
+            <span class="font-medium">刪除狀態：</span>@(Model.IsActive ? "未刪除" : "已刪除")
+        </div>
+    </div>
+</div>
+
+<form asp-area="Project"
+      asp-controller="Projects"
+      asp-action="DeleteConfirmed"
+      asp-route-id="@Model.Id"
+      method="post"
+      class="flex justify-end gap-3 mt-6">
+    @Html.AntiForgeryToken()
+
+    <a asp-area="Project"
+       asp-controller="Projects"
+       asp-action="Details"
+       asp-route-id="@Model.Id"
+       class="kt-btn kt-btn-outline">
+        取消
+    </a>
+
+    <button type="submit"
+            class="kt-btn bg-red-600 text-white hover:bg-red-700">
+        @(isBidDelete ? "確認刪除備標" : "確認刪除")
+    </button>
+</form>
+    </div>
+</div>

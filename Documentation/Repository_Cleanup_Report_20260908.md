@@ -1,0 +1,492 @@
+# Repository Cleanup Report
+
+- Source: `Test.Procurix(1).zip`
+- Detected root: `Test.Procurix`
+- Root VERSION: `324`
+- Files before cleanup: 5152
+- Removed entries: 421
+- CHANGELOG trimmed: no
+
+## Removed
+- `GTec.Procurix.Web/bin` — build/cache directory: bin
+- `GTec.Procurix.Web/obj` — build/cache directory: obj
+- `GTec.Infrastructure/bin` — build/cache directory: bin
+- `GTec.Infrastructure/obj` — build/cache directory: obj
+- `GTec.Procurix.Mobile/bin` — build/cache directory: bin
+- `GTec.Procurix.Mobile/obj` — build/cache directory: obj
+- `GTec.Application/bin` — build/cache directory: bin
+- `GTec.Application/obj` — build/cache directory: obj
+- `GTec.Domain/bin` — build/cache directory: bin
+- `GTec.Domain/obj` — build/cache directory: obj
+- `.vs` — build/cache directory: .vs
+- `cloudrun-test-procurix-web-backup.yaml` — obvious duplicate/backup filename
+- `ThemeReference/metronic-9.5.0/demo1/account/security/backup-and-recovery.html` — obvious duplicate/backup filename
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/project/documents/68/11/versions/10/2026/09/07/ba91638729794f18a16236d15c010c23.zip` — nested archive: .zip
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/project/documents/69/12/versions/11/2026/09/07/9d009eb1abaf44e796cb37934100bcc6.zip` — nested archive: .zip
+- `GTec.Procurix.Web/Areas/Identity/Pages/Account/Logout (1).cshtml` — obvious duplicate/backup filename
+- `GTec.Procurix.Web/Areas/Portal/Views/HomeQuickLinks.tar` — nested archive: .tar
+- `GTec.Procurix.Web/Areas/Project/Views/Projects.tar` — nested archive: .tar
+- `GTec.Procurix.Web/wwwroot/images/favicon_io.zip` — nested archive: .zip
+- `CHANGELOG-LEGACY.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_576_InternalDocumentRoleScopedManagementRepackage_20260729.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_100_PageSidebarActionAnchorScrollspyReachFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_922_DocumentNumberingRuleCardBodyFontSize_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_733_PwaAttachmentSvgIconsAndFunctionTest_20260806.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_104_FormActionErrorCardDestructiveBorder.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_070_GlobalDatatablePaginationIconHardFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_296_BidAgentWorkspaceDeepSeekMultimodal_20260907.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_735_PwaAnnouncementLoadMoreAndUnifiedHomeList_20260806.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_587_PwaBrowserLandingAndInstalledEnvironmentTest_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_111_ProjectContractNoNoWrapFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_843_PurchaseRequestReportRestoreOriginalSvg_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_127_TestPagesRemoveTopTestAreaButton.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_110_CodeListCommonCodeProjectFkIntConsistency.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_275_SoftwareAssetProjectPickerStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_456_PurchaseRequestDraftOwnerActionClosure_20260724.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_359_ProjectDocumentVersionUploaderReuseContractAttachment_20260720.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_062D-1_IntranetTechnicalErrorDetails.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_061B_PickerDrawerCompactResultRows.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_182_AssetLoanManagementV1.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_571_PageSidebarHeaderToggleStandardization_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_063_EmployeesDataTableStickyOverlapFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_068_IsoDashboardRecentDocumentsScrollerStickyFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_176B_AssetInventoryCompileFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_223_ProjectMemberPrimaryRoleKtuiSwitch.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_075_ProjectContractBillingValuationPageSidebarAndSingleColumnForms.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_309_UserMaintenancePhase1Fixes_20260719.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_210_SystemAdministratorAndLowestPermissionClosure.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_101_PageSidebarActionAnchorRemoveScrollBuffer.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_848_ProcurementInquiryIssueActionFix_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_530_ProcurementInquiryQuotationActionMenuAndPhoneDisplay_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_759_PwaIsoOverviewToolVisibilityAndPrimary_20260807.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_027_PdfViewerToolbarSingleRow_20260821.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_551_ProcurementPageSidebarContractStandardization_20260727.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_500_UserProfileEightFourColumnLayout_20260725.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_268_SoftwareAssetListUiStandardizationAndMappedSeed.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_062_StandardMessageToastAndFormErrors.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_260_IsoDocumentAndFormCodeDetailsLinkStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_581_PwaGpsAndInstallVisibility_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_556_AssetValidationDetailAndPostValueRetention_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_142_ProjectContractAmountLegacyFieldsDisabled.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_183_AssetDisposalManagementV1.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_836_PurchaseRequestReportLayout_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_216_RolePermissionsPageSidebarPageTabStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_062D_ControllerMessagesAndExceptionMapping.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_515_ProcurementCaseDetailsSingleColumnFormAndFullWidthItems_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_585_PwaGpsAndInstallFallback_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_496_UserProfileDisplayNameAndSelfEdit_20260725.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_261_InternalDocumentActionPriorityStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_224_ProjectMemberPrimaryRoleSwitchRightAlign.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_081_ProjectBudgetMemberProgressFormStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_115_HomeAnnouncementResourceDownloadBottomAlign.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_084_GlobalDataTableStickyScrollerDropdownStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_933_ProcurementSupplementNoteTitleStandardization_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_452_PurchaseRequestActionDropdownPermissionAndEmptyMenuFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_197_InternalDocumentDuplicatePageTabsRemoval.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_560_AssetModelBindingPrefixConflictFix_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_271_SoftwareAssetStickySidebarKtuiSwitchAndDateIcons.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_079_RazorAttributeDateStringSyntaxFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_841_PurchaseRequestReportSvgFooterPositionFix_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_364_RemoveGlobalFileDropInterceptor_20260720.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_635_PwaProfileAvatarTopAlignment_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_203_UserManagementActionMenuFixedSidebarAndGwsPasswordGuard.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_853_VendorQuotationMoveToolsToPageTab_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_181_AssetMaintenanceManagementV1.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_053_IsoDocumentVersionFileNameFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_092_FormActionErrorMessageUseExternalIllustrationsPath.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_863_ProcurementFlowStageGuardsAndQuotationAmountConsistency_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_760_PwaIsoQuickLinkOverviewAndAnnouncementPageTool_20260807.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_623_PwaEarlyStandaloneRedirectAndDesktopBrowserEntry_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_239_ChangelogFolderConsolidation.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_228_ProjectPermissionCatalogAndTwelveRoleMatrix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_121_MobileSidebarDrawerNoBlurLayerFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_936_ProcurementSupplementNoteTemplateIconList_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_638_PwaProfileRoleBadgeColors_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_851_VendorQuotationViewEnvironmentInjectionFix_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_541_ProcurementVendorQuotationTermsIntegerAmountsAndValidation_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_970_ProcurementInquiryIndexSidebarSimplification_20260815.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_062A_ToastSoftBackground.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_141_ProjectOverviewContractAmountFromContractSummary.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_387_ProjectValuationPaymentLayoutAndReportPaidAmountFallback_20260721.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_842_PurchaseRequestReportFooterMaskRemoval_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_641_ProjectWideKtuiBadgeXsStandardization_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_384_ProjectValuationReportLayoutAndPaidAmountInWordsFix_20260721.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_630_PwaProfileRazorMediaFix_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_102_PageSidebarActionAnchorGearIcon.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_201_RoleNavigationAndUserRoleAssignmentCleanup.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_579_GTecAppPwaFoundation_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_235_4xxLayoutSelfMemberDeleteRedirectAndProjectManagerProtection.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_192_InternalDocumentSearchStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_660_PwaAnnouncementContentWrapAndResponsivePadding_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_117_ProjectContractNoSingleLineDisplayFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_139_ProjectIndexProjectKindAdvancedFilter.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_493_PurchaseRequestPermissionDrivenAccess.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_540_ProcurementVendorQuotationDetailsPageSidebarStandardization_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_931_ProcurementSupplementNoteLayout_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_532_ProcurementInquiryPageToolsAndActionMenuStandardization_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_583_PwaGeolocationClickAndCacheFix_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_656_PwaInstallContentAndIosModalRefinement_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_643_PwaSidebarLimitedNavigation_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_105_FormActionErrorCardVisibleDestructiveBorder.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_526_ProcurementVendorQuotationManagement_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_058_CompanyTaxIdUniqueIndex.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_570_AnnouncementPageSidebarDrawerAndSliderHoverNavigation_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_195_InternalDocumentCategoryDeleteRazorSyntaxFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_831_PurchaseRequestNumericDisplayFormatting_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_234_UserProjectListOnlyAndProjectMemberReadScope.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_175_GeneralAssetInventoryV1.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_498_UserProfileAvatarAndPermissionAccordion_20260725.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_832_PurchaseRequestDrawerScrollReset_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_076_ProjectContractChangeDeleteDatePickerFormCompletion.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_264_SoftwareAssetStructureAndImportPreparation.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_077_IsoCrudFormDeletePageSidebarCompletion.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_177_GeneralAssetsListV1.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_074_ProjectContractPageTitleNavigationStructureFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_120_ProjectContractVendorNoTwoLineDisplayFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_661_HomeAnnouncementTinyMceRichTextEditor_From660_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_625_PwaAnnouncementList_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_145_ProjectAmountSummaryCentralization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_165_GeneralAssetsCrudAndPagingUiStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_849_ProcurementInquiryIssueExplicitRouteFix_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_152_ProjectLegacyAmountFieldsReservedDisplay.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_550_ProcurementPageSidebarStickyReturnFix_20260727.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_241_OnlineOperationManualCenterAndAllUserReadingEntry.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_670_PwaErrorRobotVisualStandardization_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_149_LegacyProjectAmountFieldsRemovalPlanning.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_233_ProjectModuleAuthorizationAndUiPermissionSync.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_591_PwaAreaAndAppShell_20260731.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_091_FormActionErrorMessageRemoveIllustrationsFolder.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_176_ScenarioDatatableFixedColumnsAndLabAction_20260828.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_455_PurchaseRequestIdentityOwnerAndRequesterFallback_20260724.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_132_TestPagesUseMetronicLgThreeColumnGrid_From131_20260630.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_417_ProcurementInventorySidebarReorganization_20260723.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_262_IsoDocumentNameDetailsLinkStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_251_DocumentLatestVersionCardResponsiveFixAndIsoDetails.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_217_RoleDisplayNameAndDescriptionStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_124_MetronicMobileDrawerBackdropNoBlurMinimalFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_918_ProcurementHistoryBadgeItemWidthAndNumberingCardHeader_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_134_ToastErrorAnd404IllustrationFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_196_InternalDocumentPageNavigationButtonAndTabFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_557_AssetDatabaseErrorCardAndDatePickerAutoClose_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_172_GeneralAssetsUiRegressionRestore.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_225_AdminListSortingAndProjectMemberColumnOrder.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_270_SoftwareAssetReturnButtonStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_838_PurchaseRequestReportBackgroundSvg_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_310_MasterPickerFooterAndScrollTop_20260719.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_555_AssetCrudNumberingAndValidationClosure_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_067_ChangelogFolderPackaging.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_846_ProcurementCaseBasicFormAlignContentFix_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_163_GeneralAssetsMovementHistoryFirstVersion.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_554_AssetValidationToastAndRedBorderStandardization_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_085_PickerDrawerDatePickerFileUploadFinalAudit.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_129_TestPagesCardGridFourColumnsAtMd.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_094_FormActionErrorCardHeaderToolbar.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_199_InternalDocumentRootDirectoryNormalization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_113_FormActionMessageAuthCompactMode.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_644_PwaAvatarCameraMenuIcon_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_632_PwaInstallPlatformSvgLogos_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_202_UserManagementFormAndRoleAssignmentUiStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_112_FormActionErrorCardContainerResponsiveLayout.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_227_SystemSettingFormSingleColumnStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_140_ProjectOverviewDefaultProjectNoDesc.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_180_AssetDashboardFormalStatistics.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_194_InternalDocumentNavigationSidebarNumberingFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_818_ProcurementApprovedToMultiPurchaseOrders_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_108_FormActionErrorTechnicalAccordionSecondaryButton.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_529_ProcurementInquiryDatatableWidthAndKtuiDatePickerFix_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_064_MasterDataTableTextOverlapAndNoWrapFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_265_SoftwareAssetCrudAndImportPreview.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_151_ProjectFinanceLogicClosure.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_562_ErrorLogSearchAndDatatableStandardization_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_155_GeneralAssetsComputerAssetFirstVersion.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_494_PurchaseRequestListStatusProjectLinkAndCompactColumns_20260725.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_487_VendorShortNameAndPurchaseRequestSuggestedVendorDrawer_20260724.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_537_ProcurementInquiryAutoClosePreviousRoundAndCaseCardPlacement_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_119_ProjectContractVendorNoMutedInlineFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_932_PRSupplementNoteContentAlignment_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_188_AssetDetailsNavigatorAndOperationDropdown.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_592_PwaMetronic9MobileLayoutStandardization_20260731.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_844_PurchaseRequestReportBackgroundSvgReplace_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_534_ProcurementInquiryActionsMoveToPageTools_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_131_TestPagesRemoveNestedContainerFixed_From130_20260630.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_847_ProcurementCaseBasicFormIndependentStack_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_215_AssetDashboardFullWidthResponsiveContainmentFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_220_ProjectMemberRoleOneToManyFoundation.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_147_ProjectFinanceGrossProfitMarginConsistency.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_855_SeparateInquiryAndVendorQuotationCompletionStatus_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_244_OperationManualFullTextSearchAndReadableChinese.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_237_ProjectOverviewNullableConditionalCompileFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_089_FormActionErrorMessageFixedIllustrationLayout.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_919_ProcurementWorkflowHistoryIconTextAudit_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_258_ThreeLineListButtonsAssetActionPriorityAndDashboardEqualColumns.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_647_SemanticBadgeIconsFromDatabaseCodes_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_171_GeneralAssetsCopyCreate.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_080_RazorClassAttributeSyntaxFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_242_OperationManualPageTabsAndCardSpacingStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_135_ErrorPageIllustrationDirectPathAndChangelogFolder.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_109_FormActionErrorAccordionIndicatorDestructiveCopy.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_440_PurchaseRequestTemplateDrawerAndDatatableScrollerFix_20260723.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_096_PageSidebarFormActionAnchorLinkFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_116_ProjectContractNoNonBreakingHyphenNoWrapFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_153_ProjectsIndexDefaultProjectNoDesc.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_593_PwaNativeMetronicLayout_20260731.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_263_IsoFormNameDetailsLinkStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_527_ProcurementDatatableAndKtuiModalStandardization_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_531_ProcurementCaseActionMenuAndQuotationAvailabilityHint_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_655_PwaInstallDesktopLayoutEnterpriseCards_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_071_IsoDashboardPaginationIconScopedFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_549_ProcurementComparisonNavigationFix_20260727.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_205_UserEditAvatarMetronicSettingsPhotoStyle.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_206_AdminPermissionClosureAndGroupPermissionMatrix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_539_ProcurementVendorQuotationValidation_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_652_PwaAnnouncementRowActionsAndDeviceShare_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_565_AnnouncementMaintenanceAndResponsiveNavigationClosure_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_095_PageSidebarFormActionAnchorStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_256_AssetDetailsAllTablesContainedScrollerAndFlexWidthFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_582_GTecHubApplicationRename_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_968_ProcurementInquiryIndexCaseContextAndCreateEntry_20260815.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_218_ProjectMemberAccessMatrix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_662_HomeAnnouncementCategoryFirstAndCodeNumbering_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_226_PermissionDetailsRoleHeaderLeftAlign.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_143_ProjectOverviewBudgetAmountFromBudgetSummary.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_246_OperationManualCloudRunPublishFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_249_DocumentTypeCategoryLinkageFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_575_InternalDocumentRoleScopedManagement_20260729.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_266_SoftwareAssetRazorPageDirectiveConflictFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_272_GeneralAssetsPageToolIconStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_935_ProcurementSupplementNoteTemplateList_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_254_AssetMovementTableStickyColumns.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_255_AssetMovementTableContainedHorizontalScrollerFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_114_LoginPasswordFieldValidationMessage.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_062B_StandardErrorPages.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_535_ProcurementVendorQuotationFormUiStandardization_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_200_SystemRolesSeed.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_125_MobileSidebarBackdropBlurClickableFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_174_GeneralAssetsLifecycleClosure.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_073_ProjectContractIsoFormStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_150_ProjectFinanceBillingValuationLists.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_211_UserIsoLibraryReadDownloadClosure.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_559_AssetCompleteModelStateDiagnosticsAndCreateFix_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_059_MasterDataUniqueValidationMessages.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_680_PwaAnnouncementAttachmentFileNameSorting_20260802.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_126_TestPagesCloudRunTestAreaLink.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_176_AssetDomainAndInventoryClassification.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_178_GeneralAssetCodeListClassification.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_558_AssetFormItemDiagnosticCard_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_829_PurchaseRequestUnitAutocompleteAndUnitMaster_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_834_VendorAutocompletePerformance_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_069_GlobalDatatablePaginationIconStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_758_PwaIsoPageToolsIconButtons_20260807.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_061A_PickerDrawerFullConsistencyFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_561_ErrorHandlingAndErrorLogStandardization_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_830_MoveUnitMasterToCommonSchema_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_590_PwaKtuiEnvironmentStandardization_20260731.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_939_PRAccountingLockAfterNumbering_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_128_TestPagesCardGridFourColumnsAtLg.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_267_HideSoftwareImportUiAndSeed46SoftwareAssets.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_157_GeneralAssetsStandardizedPageSidebarPickerDateFileUpload.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_097_PageSidebarFormActionAnchorActiveDotFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_098_PageSidebarActionAnchorMetronicScrollspyFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_854_EnsureProcurementRecommendationPaperApprovalColumns_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_209_UserProjectListOnly403AndMenuPermissionClosure.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_646_ProjectWideIconSmallBadgeAndPwaAvatarAbstract33_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_236_ProjectFinancialSensitiveDataPermissionMatrix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_238_ProjectContractPurchaseRequestDataScopeMatrix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_280_SoftwareAssignmentReadonlyForm.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_827_PurchaseRequestCategoryBudgetAndFormStandardization_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_586_PwaEnvironmentTest_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_357_ProductMediaUploadPreviewFourColumns.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_148_ProjectFinanceSourceLabelConsistencyAudit.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_451_PurchaseRequestPageToolsDropdownLayerFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_160_GeneralAssetsSidebarAndListIconStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_547_InternalDocumentVersionDropzoneAndFormLayoutStandardization_20260727.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_964_ProcurementInquiryNumberingSupplement_20260815.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_290_VendorContactTableAndDepartmentFormStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_065_IsoRecordDocumentsRecordNoNoWrapWidthFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_564_VendorPageSidebarStickyFix_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_945_Metronic95Demo1ThemeReference_20260815.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_445_LayoutRazorMediaEscapeFix_20260724.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_355_ProductMediaExactMetronicTemplateDropzone.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_088_FormActionErrorMessageIllustrationUi.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_198_InternalDocumentDynamicRootNavigationAndScopedPageTab.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_274_SoftwareAssetSwitchLayoutStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_833_ProcurementUiStandardizationSweep_20260810.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_231_ProjectRolePermissionManagementAndAuthorizationCore.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_528_ProcurementInquiryDetailsVendorAliasAndDatatableStandardization_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_144_ProjectReadonlyAmountSummaryDisplay.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_642_PwaHomeNavigationAndAvatarCameraIcon_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_184_AssetDisposalRazorPageKeywordCompileFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_107_FormActionErrorCardDestructiveBorderVariableFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_403_ValuationPaidAmountChineseUppercaseTwdFix_20260722.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_061_PickerDrawerUiStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_850_VendorQuotationDevelopmentAttachmentBypassAndUnitPriceFormatting_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_122_RazorEscapedMobileSidebarMediaQueryFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_837_PurchaseRequestReportLabelCleanup_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_173_GeneralAssetsFormSingleColumnStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_187_AssetMovementPageSidebarAnchorFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_208_MasterDataPermissionClosure.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_574_FinancePolicyDocumentTypeSupport_20260729.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_212_AdminRolePermissionDetailsPageSidebarAndDocumentMenuIcons.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_099_PageSidebarActionAnchorNativeScrollspyTimingFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_438_PurchaseRequestKtuiDrawerInteractionAndActionSizeFix_20260723.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_629_PwaProfileAvatarLayoutAndAccordionState_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_628_PwaProfilePermissionAccordion_20260801.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_362_IsoRecordArchiveUploaderReuseStandardDropzone_20260720.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_852_VendorQuotationRemoveNativeNumberSpinners_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_086_GlobalUiRegressionAuditAndFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_087_BidToFormalProjectWorkflowEntryFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_219_UserAllProjectsReadOnlyBaseline.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_090_FormActionErrorMessageIllustrationColumnsFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_204_UserEmployeePickerAvatarUploadAndUiAudit.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_934_ProcurementSupplementNoteSemanticList_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_137_ErrorPageUseMetronicIllustrationPath.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_250_DocumentDetailsLatestVersionDownloadCard.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_840_PurchaseRequestReportSvgFooterRestore_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_179_GeneralAssetLinqGroupKeywordCompileFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_193_InternalDocumentCenterFullUiStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_191_InternalDocumentCenterFullFeature.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_580_GTecAppSquareLogoIcons_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_835_VendorAutocompleteFix_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_525_ProcurementInquiryManagement_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_578_DownloadFileNamePreservesExtension_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_213_SiteSidebarUniqueIconsAndSystemwidePagingBoundaryFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_186_AssetInventoryOperationHeaderNoWrap.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_536_ProcurementBreadcrumbChineseAndInquiryDetailsPageSidebar_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_253_DocumentDetailsFileOperationsDropdownStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_589_PwaTwoEntryClosure_20260731.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_432_PurchaseRequestProductCenteredLongContentModal_20260723.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_030_PdfViewerToolbarBelowSubtitle_20260821.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_259_IsoDocumentActionPriorityAndCodeDetailsLinkStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_146_AmountSummaryRuleHardeningLegacyReferenceAudit.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_533_ProcurementInquiryPageToolsPlacement_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_103_PageSidebarActionAnchorRemoveGearIcon.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_170_GeneralAssetsAssetNumberGenerationAndComputerNameConditional.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_190_AssetInventoryStandardSearchAndAdvancedSearch.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_057_MasterDataUniqueIndexes.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_056_MetadataExtractorGpsNullableFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_189_AssetLoanStandardSearchAndAdvancedSearch.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_269_AssetManagementFormAndPageToolStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_072_GlobalDatatablePaginationArrowStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_130_TestPagesMetronicIntegrationsCardTemplate_From129_20260630.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_222_ProjectMemberMultiRoleCompileFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_245_OperationManualSearchEntrySimplification.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_060B_MasterDataCrudUiStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_856_QuotationComparisonApprovalActionsPageTabDropdown_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_136_ErrorPageMetronicTemplateLayout.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_543_PurchaseRequestDtoEditMappingCompileFix_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_941_DatePickerDeferredHide_20260814.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_588_PwaInstalledLaunchRouting_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_252_DocumentDetailsLatestDownloadPageTab.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_185_AssetModuleRegressionAndSqlHistoryIntegrity.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_154_ProjectContractChangeRecordsIntegration.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_257_AssetCategoryBeforeAssetNumber.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_240_ProjectRolePermissionCardHeaderSpacingStandardization.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_584_PwaGeolocationDedicatedModule_20260730.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_524_WorkflowHistoryDatatableStandardization_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_411_ProjectContractChangeDetailsLinkAndNumberSorting.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_845_ProcurementCaseBasicFormSpacing_20260811.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_538_ProcurementVendorQuotationMultiFileUploadAndPageSidebarFix_20260726.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_221_ProjectMemberMultiRoleUiCutover.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_572_PageSidebarCurrentPageAnchorNavigationFix_20260728.md` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_138_ErrorPage05SvgSizeFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_214_SiteSidebarDarkDefaultAndThemeToggleLabel.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_123_MetronicMobileDrawerTemplateRestore.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_093_FormActionErrorMessageIllustrationFullWidthClose.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_106_FormActionErrorCardDestructiveBorderCssFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_062C_ToastManualDismissPolicy.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_066_GlobalZIndexLayeringFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_078_IsoRecordPermissionRazorSyntaxFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_243_OperationManualFunctionLinkRouteFix.txt` — legacy/duplicate changelog
+- `CHANGELOG/CHANGELOG_273_AuthenticationCookieFourHourTimeout.txt` — legacy/duplicate changelog
+- `Documentation/GTec.Procurix_UI_Standard_v12_Baseline295.docx` — older duplicate UI standard document
+- `Documentation/GTec.Procurix_UI_Standard_v11_Baseline227.docx` — older duplicate UI standard document
+- `Documentation/GTec.Procurix_UI_Standard_v13_Baseline320.docx` — older duplicate UI standard document
+- `Documentation/GTec.Procurix_UI_Standard_v12_Baseline319.docx` — older duplicate UI standard document
+- `Documentation/GTec.Procurix_UI_Standard_v14_Baseline321.docx` — older duplicate UI standard document
+- `Documentation/GTec.Procurix_UI_Standard_v12_Baseline294.docx` — older duplicate UI standard document
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/505e43eb338e4231a0d651f0d403ea96/source/2026/09/07/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/59dd1e3fab5a4799aa52b890a5ee32ed/source/2026/09/07/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/de6ed20419f9407bb32a1f01c2e1340d/source/2026/09/07/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/505e43eb338e4231a0d651f0d403ea96/source/2026/09/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/59dd1e3fab5a4799aa52b890a5ee32ed/source/2026/09/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/de6ed20419f9407bb32a1f01c2e1340d/source/2026/09/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/505e43eb338e4231a0d651f0d403ea96/source/2026/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/59dd1e3fab5a4799aa52b890a5ee32ed/source/2026/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/de6ed20419f9407bb32a1f01c2e1340d/source/2026/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/de6ed20419f9407bb32a1f01c2e1340d/source/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/59dd1e3fab5a4799aa52b890a5ee32ed/source/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/505e43eb338e4231a0d651f0d403ea96/source/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/de6ed20419f9407bb32a1f01c2e1340d/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/59dd1e3fab5a4799aa52b890a5ee32ed/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/505e43eb338e4231a0d651f0d403ea96/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/workspaces/` — empty directory
+- `GTec.Procurix.Web/App_Data/LocalStorage/gtec-platform-test/test/bid-agent/` — empty directory
+- `GTec.Procurix.Web/wwwroot/pwa/vendor/pdfjs/` — empty directory
+- `GTec.Procurix.Web/wwwroot/pwa/vendor/` — empty directory
+- `.git/refs/tags/` — empty directory
+- `.github/workflows/` — empty directory
+- `.codex-temp/docx-render/` — empty directory
+- `GTec.Procurix.Mobile/Properties/` — empty directory
+- `.github/` — empty directory
+- `.codex-temp/` — empty directory
+
+## Exact duplicate content still present (review only)
+- `testwrite` | `GTec.Procurix.Web/wwwroot/images/operation-manuals/projects/.gitkeep` | `GTec.Procurix.Web/wwwroot/images/operation-manuals/basic/.gitkeep` | `GTec.Procurix.Web/wwwroot/images/operation-manuals/iso/.gitkeep` | `GTec.Procurix.Web/wwwroot/images/operation-manuals/assets/.gitkeep` | `GTec.Procurix.Web/wwwroot/images/operation-manuals/documents/.gitkeep`
+- `Documentation/GTec.Procurix_µ¿Öµ║ûσîûµÅÉτñ║Φ⌐₧_v10_µ¼äΣ╜ìΘ⌐ùΦ¡ëµ¢┤µû░_20260827.docx` | `Documentation/GTec.Procurix_標準化提示詞_v10_欄位驗證更新_20260827.docx`
+- `ThemeReference/metronic-9.5.0/demo1/user-table/app-roster.html` | `ThemeReference/metronic-9.5.0/demo1/security/security-log/index.html`
+- `.git/logs/HEAD` | `.git/logs/refs/heads/master`
+- `.git/refs/heads/master` | `.git/refs/remotes/origin/master`
+- `GTec.Procurix.Mobile/Resources/Images/gtec_logo_full.svg` | `GTec.Procurix.Web/wwwroot/media/brand/gtec-logo-full.svg`
+- `GTec.Procurix.Mobile/Resources/AppIcon/gtec_hub_mobile_android.svg` | `GTec.Procurix.Mobile/Resources/AppIcon/gtec-hub-mobile-android.svg`
+- `GTec.Procurix.Mobile/Resources/AppIcon/appicon.svg` | `GTec.Procurix.Mobile/Resources/AppIcon/appicon_background.svg`
+- `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-xhdpi/gtec_launcher_round.png` | `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-xhdpi/gtec_launcher.png`
+- `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-mdpi/gtec_launcher_round.png` | `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-mdpi/gtec_launcher.png`
+- `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-xxhdpi/gtec_launcher_round.png` | `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-xxhdpi/gtec_launcher.png`
+- `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-hdpi/gtec_launcher_round.png` | `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-hdpi/gtec_launcher.png`
+- `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-anydpi-v26/gtec_launcher.xml` | `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-anydpi-v26/gtec_launcher_round.xml`
+- `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-xxxhdpi/gtec_launcher_round.png` | `GTec.Procurix.Mobile/Platforms/Android/Resources/mipmap-xxxhdpi/gtec_launcher.png`
+- `GTec.Infrastructure/Sql/20260724_093000_457_PurchaseRequestFlexibleAccountingAttribution.sql` | `GTec.Infrastructure/Sql/20260724_110000_460_RepairPurchaseRequestAccountingColumns.sql`
+- `Documentation/Standards/GTec.Procurix_UI_Standard_v9_Badge標準化_20260801.docx` | `Documentation/Standards/GTec.Procurix_UI_Standard_v9_Badge┬╡┬┐├û┬╡Γòæ├╗╧â├«├╗_20260801.docx` | `Documentation/Standards/GTec.Procurix_UI_Standard_v9_Badgeµ¿Öµ║ûσîû_20260801.docx`
+- `GTec.Procurix.Web/wwwroot/favicon.ico` | `GTec.Procurix.Web/wwwroot/images/favicon.ico`
+- `GTec.Procurix.Web/Areas/OperationManuals/Views/Manuals/Assets.cshtml` | `GTec.Procurix.Web/Areas/OperationManuals/Views/Manuals/Projects.cshtml` | `GTec.Procurix.Web/Areas/OperationManuals/Views/Manuals/Documents.cshtml` | `GTec.Procurix.Web/Areas/OperationManuals/Views/Manuals/Iso.cshtml` | `GTec.Procurix.Web/Areas/OperationManuals/Views/Manuals/Basic.cshtml`
+- `GTec.Procurix.Web/Areas/Identity/Pages/Account/_StatusMessage.cshtml` | `GTec.Procurix.Web/Areas/Identity/Pages/Account/Manage/_StatusMessage.cshtml`
+- `GTec.Procurix.Web/Areas/Procurement/Views/ProcurementCases/PaymentRequestReport.cshtml` | `GTec.Procurix.Web/Areas/ElectronicForms/Views/PaymentRequests/Report.cshtml`
+- `GTec.Procurix.Web/Areas/Project/Views/ProjectPhotos/_ProjectPhotoProjectHeader.cshtml` | `GTec.Procurix.Web/Areas/Project/Views/ProjectMembers/_ProjectMemberProjectHeader.cshtml` | `GTec.Procurix.Web/Areas/Project/Views/ProjectDocuments/_ProjectDocumentProjectHeader.cshtml` | `GTec.Procurix.Web/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml`
+- `GTec.Procurix.Web/Areas/Product/Views/Products/CreateSkuVendor.cshtml` | `GTec.Procurix.Web/Areas/Product/Views/Products/EditSkuVendor.cshtml`
+- `GTec.Procurix.Web/wwwroot/images/apple-touch-icon.png` | `GTec.Procurix.Web/wwwroot/pwa/icons/gtec-app-180.png`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/06.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/16.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/07.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/17.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/01.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/10.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/03.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/13.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/10.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/20.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/15.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/30.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/08.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/18.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/14.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/27.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/09.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/19.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/02.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/12.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/12.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/23.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/13.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/26.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/11.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/21.svg`
+- `GTec.Procurix.Web/wwwroot/images/illustrations/04.svg` | `GTec.Procurix.Web/wwwroot/assets/media/illustrations/14.svg`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/default/content.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/tinymce-5/content.min.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/default/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/default/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/dark/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/dark/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/tinymce-5/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/tinymce-5/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/document/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/document/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/writer/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/writer/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/tinymce-5-dark/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/tinymce-5-dark/content.min.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/default/content.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/content/tinymce-5/content.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/skin.shadowdom.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/skin.shadowdom.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/skin.shadowdom.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/skin.shadowdom.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/skin.shadowdom.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/skin.shadowdom.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/skin.shadowdom.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/skin.shadowdom.min.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.min.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/skin.shadowdom.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/skin.shadowdom.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/skin.shadowdom.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/skin.shadowdom.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.inline.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.inline.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/content.inline.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/content.inline.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.inline.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.inline.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/content.inline.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/content.inline.min.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/skin.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/skin.min.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/skin.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/skin.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.inline.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.inline.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/content.inline.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/content.inline.min.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/skin.shadowdom.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/skin.shadowdom.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/skin.shadowdom.min.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/skin.shadowdom.min.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.inline.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.inline.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/content.inline.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/content.inline.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5/content.css` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/content.css`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/skin.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/skin.min.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide/skin.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/skin.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/content.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/content.ts`
+- `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/oxide-dark/content.min.ts` | `GTec.Procurix.Web/wwwroot/assets/vendors/tinymce/skins/ui/tinymce-5-dark/content.min.ts`
+- `GTec.Procurix.Web/wwwroot/assets/media/brand-logos/figma.svg` | `GTec.Procurix.Web/wwwroot/assets/media/file-types/figma.svg`
+
+## Notes
+- `Documentation/GTec.Procurix_UI_Standard_v15_Baseline324.docx` — kept latest UI standard

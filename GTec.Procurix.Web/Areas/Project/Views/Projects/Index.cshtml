@@ -1,0 +1,1474 @@
+﻿@* Areas/Project/Views/Projects/Index.cshtml *@
+@using System.Globalization
+@using GTec.Application.Common.Models
+@using GTec.Application.Project.Dtos
+@using GTec.Procurix.Web.Authorization
+@using Microsoft.AspNetCore.Mvc.Rendering
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@model PagedResult<ProjectListItemDto>
+
+@{
+    ViewData["Title"] = "專案主檔維護";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as ProjectListFilterDto ?? new ProjectListFilterDto();
+    var projectYearOptions = ViewBag.ProjectYearOptions as IReadOnlyList<string> ?? Array.Empty<string>();
+    var projectStatusOptions = ViewBag.ProjectStatusFilterOptions as IReadOnlyList<SelectListItem> ?? Array.Empty<SelectListItem>();
+    var projectStageOptions = ViewBag.ProjectStageFilterOptions as IReadOnlyList<SelectListItem> ?? Array.Empty<SelectListItem>();
+    var selectedOwnerVendor = ViewBag.SelectedOwnerVendor as LookupOptionDto;
+    var selectedOrdererVendor = ViewBag.SelectedOrdererVendor as LookupOptionDto;
+    var canDeleteProject = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Projects.Delete")).Succeeded;
+    var canGloballyViewContractAmounts = ViewBag.CanGloballyViewContractAmounts as bool? ?? false;
+    var canGloballyViewProfitMargin = ViewBag.CanGloballyViewProfitMargin as bool? ?? false;
+    var projectPermissionByProjectId = ViewBag.ProjectPermissionByProjectId as IReadOnlyDictionary<int, ProjectPagePermissions>
+        ?? new Dictionary<int, ProjectPagePermissions>();
+
+    var keyword = filter.Keyword ?? string.Empty;
+    var selectedYear = filter.Year ?? string.Empty;
+    var selectedProjectStatusId = filter.ProjectStatusID?.ToString() ?? string.Empty;
+    var selectedProjectStageCode = filter.ProjectStageCode ?? string.Empty;
+    var selectedProjectKindCode = (filter.ProjectKindCode ?? string.Empty).Trim().ToUpperInvariant();
+    var selectedOwnerId = filter.OwnerID?.ToString() ?? string.Empty;
+    var selectedOrdererId = filter.OrdererID?.ToString() ?? string.Empty;
+    var selectedOwnerText = selectedOwnerVendor?.Name ?? string.Empty;
+    var selectedOrdererText = selectedOrdererVendor?.Name ?? string.Empty;
+    var selectedIsActive = filter.IsActive?.ToString().ToLowerInvariant() ?? string.Empty;
+    var sortField = string.IsNullOrWhiteSpace(filter.SortField) ? "ProjectNo" : filter.SortField.Trim();
+    var sortDirection = string.Equals(filter.SortDirection, "asc", StringComparison.OrdinalIgnoreCase) ? "asc" : "desc";
+    var pageKey = Context.Request.Query["key"].ToString() ?? string.Empty;
+    var isBidProjectPage = string.Equals(selectedProjectStageCode, "BIDDING", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pageKey, "project_sop_01", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(pageKey, "project_bid_index", StringComparison.OrdinalIgnoreCase);
+    var pageTitle = isBidProjectPage ? "備標專案" : "專案清單";
+    var pageSubtitle = isBidProjectPage
+        ? "集中管理備標案件，維護備標主檔、追蹤案件階段，並銜接後續 SOP 表單與得標轉正式專案流程。"
+        : "集中管理備標案與正式專案，追蹤案件狀態、專案轉換、業主客戶與專案主檔資料。";
+    var pageCardTitle = isBidProjectPage ? "備標專案維護" : "專案主檔維護";
+    var resetProjectStageCode = string.Empty;
+    ViewData["Title"] = pageCardTitle;
+    ViewData["ProjectIndexNavigatorTabLabel"] = pageTitle;
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    string DateRangeValue(DateTime? from, DateTime? to)
+    {
+        var fromText = DateValue(from);
+        var toText = DateValue(to);
+
+        if (!string.IsNullOrWhiteSpace(fromText) && !string.IsNullOrWhiteSpace(toText))
+        {
+            return $"{fromText} — {toText}";
+        }
+
+        return fromText + toText;
+    }
+    string DecimalValue(decimal? value) => value?.ToString("0.####", CultureInfo.InvariantCulture) ?? string.Empty;
+    string FormatPercent(decimal? value) => value.HasValue ? $"{value.Value:0.##}%" : "-";
+    string FormatAmount(decimal? value) => value.HasValue ? value.Value.ToString("N0", CultureInfo.InvariantCulture) : "-";
+    bool IsBidStage(string? value)
+    {
+        var code = (value ?? string.Empty).Trim().ToUpperInvariant();
+        return code == "BIDDING" || code == "SUBMITTED" || code == "AWARDED" || code == "LOST" || code == "CANCELLED" || code == "CONVERTED";
+    }
+    string ProjectKindText(string? value) => IsBidStage(value) ? "備標專案" : "正式專案";
+    string ProjectKindBadgeClass(string? value) => IsBidStage(value) ? "kt-badge-warning" : "kt-badge-primary";
+
+    string BuildIndexUrl(int pageIndexValue, string? sortFieldValue = null, string? sortDirectionValue = null)
+    {
+        return Url.Action("Index", "Projects", new
+        {
+            area = "Project",
+            key = pageKey,
+            Keyword = keyword,
+            Year = selectedYear,
+            ProjectStatusID = selectedProjectStatusId,
+            ProjectStageCode = selectedProjectStageCode,
+            ProjectKindCode = selectedProjectKindCode,
+            OwnerID = selectedOwnerId,
+            OrdererID = selectedOrdererId,
+            AwardDateFrom = DateValue(filter.AwardDateFrom),
+            AwardDateTo = DateValue(filter.AwardDateTo),
+            StartDateFrom = DateValue(filter.StartDateFrom),
+            StartDateTo = DateValue(filter.StartDateTo),
+            EndDateFrom = DateValue(filter.EndDateFrom),
+            EndDateTo = DateValue(filter.EndDateTo),
+            ProgressPercentFrom = DecimalValue(filter.ProgressPercentFrom),
+            ProgressPercentTo = DecimalValue(filter.ProgressPercentTo),
+            IsActive = selectedIsActive,
+            PageIndex = pageIndexValue,
+            PageSize = Model.PageSize,
+            SortField = sortFieldValue ?? sortField,
+            SortDirection = sortDirectionValue ?? sortDirection
+        }) ?? "#";
+    }
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    const string advancedContentClass = "kt-accordion-content hidden basis-full w-full";
+}
+
+
+<div id="project-page-header" class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">
+            @pageTitle
+        </h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            @pageSubtitle
+        </div>
+    </div>
+</div>
+
+<partial name="_ProjectIndexNavigator" />
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div id="project-filter-card" class="kt-card kt-card-grid min-w-full overflow-hidden">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">@pageCardTitle</h3>
+
+                <form asp-area="Project"
+                      asp-controller="Projects"
+                      asp-action="Index"
+                      method="get"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="@pageKey" />
+                    <input type="hidden" name="Year" value="@selectedYear" />
+                    <input type="hidden" name="ProjectStatusID" value="@selectedProjectStatusId" />
+                    <input type="hidden" name="ProjectStageCode" value="@selectedProjectStageCode" />
+                    <input type="hidden" name="ProjectKindCode" value="@selectedProjectKindCode" />
+                    <input type="hidden" name="OwnerID" value="@selectedOwnerId" />
+                    <input type="hidden" name="OrdererID" value="@selectedOrdererId" />
+                    <input type="hidden" name="AwardDateFrom" value="@DateValue(filter.AwardDateFrom)" />
+                    <input type="hidden" name="AwardDateTo" value="@DateValue(filter.AwardDateTo)" />
+                    <input type="hidden" name="StartDateFrom" value="@DateValue(filter.StartDateFrom)" />
+                    <input type="hidden" name="StartDateTo" value="@DateValue(filter.StartDateTo)" />
+                    <input type="hidden" name="EndDateFrom" value="@DateValue(filter.EndDateFrom)" />
+                    <input type="hidden" name="EndDateTo" value="@DateValue(filter.EndDateTo)" />
+                    <input type="hidden" name="ProgressPercentFrom" value="@DecimalValue(filter.ProgressPercentFrom)" />
+                    <input type="hidden" name="ProgressPercentTo" value="@DecimalValue(filter.ProgressPercentTo)" />
+                    <input type="hidden" name="IsActive" value="@selectedIsActive" />
+
+                    <label class="kt-input">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋專案編號 / 專案名稱 / 業主 / 客戶"
+                               onchange="this.form.submit()" />
+                    </label>
+
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                </form>
+
+                <button type="button"
+                        id="project_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#project_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="project_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="project_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+                <div id="project_advanced_search_content"
+                     class="@advancedContentClass"
+                     aria-labelledby="project_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form asp-area="Project"
+                                  asp-controller="Projects"
+                                  asp-action="Index"
+                                  method="get"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="@pageKey" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">專案年度</label>
+                                        <select name="Year" class="kt-select w-full">
+                                            <option value="">全部年度</option>
+                                            @foreach (var year in projectYearOptions)
+                                            {
+                                                if (string.Equals(selectedYear, year, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@year" selected>@year</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@year">@year</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">專案狀態</label>
+                                        <select name="ProjectStatusID" class="kt-select w-full">
+                                            <option value="">全部狀態</option>
+                                            @foreach (var item in projectStatusOptions)
+                                            {
+                                                if (item.Value == selectedProjectStatusId)
+                                                {
+                                                    <option value="@item.Value" selected>@item.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@item.Value">@item.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">案件類型</label>
+                                        <select name="ProjectKindCode" class="kt-select w-full">
+                                            @if (string.IsNullOrWhiteSpace(selectedProjectKindCode))
+                                            {
+                                                <option value="" selected>全部類型</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="">全部類型</option>
+                                            }
+
+                                            @if (selectedProjectKindCode == "FORMAL")
+                                            {
+                                                <option value="FORMAL" selected>正式專案</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="FORMAL">正式專案</option>
+                                            }
+
+                                            @if (selectedProjectKindCode == "BID")
+                                            {
+                                                <option value="BID" selected>備標專案</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="BID">備標專案</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">案件階段</label>
+                                        <select name="ProjectStageCode" class="kt-select w-full">
+                                            @foreach (var item in projectStageOptions)
+                                            {
+                                                if (string.Equals(item.Value, selectedProjectStageCode, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@item.Value" selected>@item.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@item.Value">@item.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select w-full">
+                                            @if (string.IsNullOrWhiteSpace(selectedIsActive))
+                                            {
+                                                <option value="" selected>全部</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="">全部</option>
+                                            }
+
+                                            @if (selectedIsActive == "true")
+                                            {
+                                                <option value="true" selected>啟用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="true">啟用</option>
+                                            }
+
+                                            @if (selectedIsActive == "false")
+                                            {
+                                                <option value="false" selected>停用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="false">停用</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">目前進度 %</label>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <div class="kt-input">
+                                                <input class="grow text-end"
+                                                       type="number"
+                                                       name="ProgressPercentFrom"
+                                                       value="@DecimalValue(filter.ProgressPercentFrom)"
+                                                       min="0"
+                                                       max="100"
+                                                       step="0.01"
+                                                       placeholder="起"
+                                                       inputmode="decimal" />
+                                                <span class="text-muted-foreground">%</span>
+                                            </div>
+                                            <div class="kt-input">
+                                                <input class="grow text-end"
+                                                       type="number"
+                                                       name="ProgressPercentTo"
+                                                       value="@DecimalValue(filter.ProgressPercentTo)"
+                                                       min="0"
+                                                       max="100"
+                                                       step="0.01"
+                                                       placeholder="迄"
+                                                       inputmode="decimal" />
+                                                <span class="text-muted-foreground">%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">業主</label>
+                                        <input id="OwnerID" type="hidden" name="OwnerID" value="@selectedOwnerId" />
+                                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                                            <i class="ki-filled ki-shop"></i>
+                                            <input id="OwnerID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   type="text"
+                                                   value="@selectedOwnerText"
+                                                   placeholder="請選擇業主"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Vendor"
+                                                   data-picker-title="選取業主 / 客戶"
+                                                   data-picker-field-id="OwnerID"
+                                                   data-picker-field-name="OwnerID_PickerText" />
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="OwnerID"
+                                                    data-picker-field-name="OwnerID_PickerText"
+                                                    aria-label="清除業主">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">客戶</label>
+                                        <input id="OrdererID" type="hidden" name="OrdererID" value="@selectedOrdererId" />
+                                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                                            <i class="ki-filled ki-shop"></i>
+                                            <input id="OrdererID_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   type="text"
+                                                   value="@selectedOrdererText"
+                                                   placeholder="請選擇客戶"
+                                                   readonly=""
+                                                   data-project-picker-open="true"
+                                                   data-picker-type="Vendor"
+                                                   data-picker-title="選取客戶 / 業主"
+                                                   data-picker-field-id="OrdererID"
+                                                   data-picker-field-name="OrdererID_PickerText" />
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                    data-project-picker-clear="true"
+                                                    data-picker-field-id="OrdererID"
+                                                    data-picker-field-name="OrdererID_PickerText"
+                                                    aria-label="清除客戶">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">得標日 / 接案日</label>
+                                        <input type="hidden" name="AwardDateFrom" value="@DateValue(filter.AwardDateFrom)" data-project-date-range-from />
+                                        <input type="hidden" name="AwardDateTo" value="@DateValue(filter.AwardDateTo)" data-project-date-range-to />
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input class="grow"
+                                                   type="text"
+                                                   value="@DateRangeValue(filter.AwardDateFrom, filter.AwardDateTo)"
+                                                   data-project-date-range-input
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-action-buttons="true"
+                                                   data-kt-date-picker-display-months-count="1"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-months-to-switch="1"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   data-kt-date-picker-selection-dates-mode="single"
+                                                   data-kt-date-picker-type="single"
+                                                   placeholder="請選擇日期"
+                                                   readonly="" />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">實際開工日</label>
+                                        <input type="hidden" name="StartDateFrom" value="@DateValue(filter.StartDateFrom)" data-project-date-range-from />
+                                        <input type="hidden" name="StartDateTo" value="@DateValue(filter.StartDateTo)" data-project-date-range-to />
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input class="grow"
+                                                   type="text"
+                                                   value="@DateRangeValue(filter.StartDateFrom, filter.StartDateTo)"
+                                                   data-project-date-range-input
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-action-buttons="true"
+                                                   data-kt-date-picker-display-months-count="1"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-months-to-switch="1"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   data-kt-date-picker-selection-dates-mode="single"
+                                                   data-kt-date-picker-type="single"
+                                                   placeholder="請選擇日期"
+                                                   readonly="" />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">預計完工日</label>
+                                        <input type="hidden" name="EndDateFrom" value="@DateValue(filter.EndDateFrom)" data-project-date-range-from />
+                                        <input type="hidden" name="EndDateTo" value="@DateValue(filter.EndDateTo)" data-project-date-range-to />
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input class="grow"
+                                                   type="text"
+                                                   value="@DateRangeValue(filter.EndDateFrom, filter.EndDateTo)"
+                                                   data-project-date-range-input
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-action-buttons="true"
+                                                   data-kt-date-picker-display-months-count="1"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-months-to-switch="1"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   data-kt-date-picker-selection-dates-mode="single"
+                                                   data-kt-date-picker-type="single"
+                                                   placeholder="請選擇日期"
+                                                   readonly="" />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Project"
+                                       asp-controller="Projects"
+                                       asp-action="Index"
+                                       asp-route-key="@pageKey"
+                                       asp-route-ProjectKindCode="@(isBidProjectPage ? "BID" : null)"
+                                       asp-route-ProjectStageCode="@resetProjectStageCode">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="project-table-card" class="kt-card-table overflow-hidden">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                <table id="projects-table" class="kt-table kt-table-border table-fixed" style="width: 2350px; min-width: 2350px;" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="width: 150px;" />
+                        <col style="width: 420px;" />
+                        <col style="width: 220px;" />
+                        <col style="width: 180px;" />
+                        <col style="width: 180px;" />
+                        <col style="width: 160px;" />
+                        <col style="width: 110px;" />
+                        <col style="width: 180px;" />
+                        <col style="width: 140px;" />
+                        <col style="width: 120px;" />
+                        <col style="width: 140px;" />
+                        <col style="width: 160px;" />
+                        <col style="width: 120px;" />
+                        <col style="width: 70px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-[2] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 150px; min-width: 150px; max-width: 150px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "ProjectNo", ToggleSortDirection("ProjectNo"))'>
+                                    <span class="kt-table-col-label">專案編號</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 420px; min-width: 420px; max-width: 420px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "ProjectName", ToggleSortDirection("ProjectName"))'>
+                                    <span class="kt-table-col-label">專案名稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">
+                                <div class="kt-table-col w-full min-w-0">
+                                    <span class="kt-table-col-label">案件類型 / 轉換</span>
+                                </div>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "Owner", ToggleSortDirection("Owner"))'>
+                                    <span class="kt-table-col-label">業主</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "Orderer", ToggleSortDirection("Orderer"))'>
+                                    <span class="kt-table-col-label">客戶</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "ProjectManager", ToggleSortDirection("ProjectManager"))'>
+                                    <span class="kt-table-col-label">專案經理</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 110px; min-width: 110px; max-width: 110px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "Year", ToggleSortDirection("Year"))'>
+                                    <span class="kt-table-col-label">年度</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="text-end whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                @if (canGloballyViewContractAmounts)
+                                {
+                                    <a class="kt-table-col w-full min-w-0 justify-end" href='@BuildIndexUrl(1, "RevenueContractAmount", ToggleSortDirection("RevenueContractAmount"))'>
+                                        <span class="kt-table-col-label">收入端合約金額</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <div class="kt-table-col w-full min-w-0 justify-end">
+                                        <span class="kt-table-col-label">收入端合約金額</span>
+                                    </div>
+                                }
+                            </th>
+
+                            <th class="text-end whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                <a class="kt-table-col w-full min-w-0 justify-end" href='@BuildIndexUrl(1, "ProgressPercent", ToggleSortDirection("ProgressPercent"))'>
+                                    <span class="kt-table-col-label">目前進度</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="text-end whitespace-nowrap" style="width: 120px; min-width: 120px; max-width: 120px;">
+                                @if (canGloballyViewProfitMargin)
+                                {
+                                    <a class="kt-table-col w-full min-w-0 justify-end" href='@BuildIndexUrl(1, "BudgetGrossMarginRate", ToggleSortDirection("BudgetGrossMarginRate"))'>
+                                        <span class="kt-table-col-label">預算毛利率</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <div class="kt-table-col w-full min-w-0 justify-end">
+                                        <span class="kt-table-col-label">預算毛利率</span>
+                                    </div>
+                                }
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "Status", ToggleSortDirection("Status"))'>
+                                    <span class="kt-table-col-label">專案狀態</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "ProjectStage", ToggleSortDirection("ProjectStage"))'>
+                                    <span class="kt-table-col-label">案件階段</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 120px; min-width: 120px; max-width: 120px;">
+                                <a class="kt-table-col w-full min-w-0" href='@BuildIndexUrl(1, "IsActive", ToggleSortDirection("IsActive"))'>
+                                    <span class="kt-table-col-label">啟用狀態</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">操作</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="14" class="text-center text-secondary-foreground py-10">
+                                    目前沒有符合條件的專案資料。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                var rowStageCode = (item.ProjectStageCode ?? string.Empty).Trim().ToUpperInvariant();
+                                var rowPermissions = projectPermissionByProjectId.TryGetValue(item.Id, out var cachedPermissions)
+                                    ? cachedPermissions
+                                    : await ProjectPagePermissionService.GetAsync(User, item.Id);
+                                var relatedProjectPermissions = item.RelatedProjectId.HasValue
+                                    ? await ProjectPagePermissionService.GetAsync(User, item.RelatedProjectId.Value)
+                                    : null;
+                                var canViewRelatedProject = relatedProjectPermissions?.CanViewProjectDetails == true;
+                                var hasProjectRowActions = rowPermissions.CanViewProjectDetails
+                                    || rowPermissions.CanEditProject
+                                    || rowPermissions.CanChangeProjectStatus
+                                    || rowPermissions.CanConvertBidToFormal
+                                    || canDeleteProject;
+
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 150px; min-width: 150px; max-width: 150px;">
+                                        @if (rowPermissions.CanViewProjectDetails)
+                                        {
+                                            <a asp-area="Project"
+                                               asp-controller="Projects"
+                                               asp-action="Overview"
+                                               asp-route-id="@item.Id"
+                                               class="leading-none font-medium text-sm text-mono hover:text-primary">
+                                                @item.ProjectNo
+                                            </a>
+                                        }
+                                        else
+                                        {
+                                            <span class="leading-none font-medium text-sm text-mono">@item.ProjectNo</span>
+                                        }
+                                    </td>
+
+                                    <td class="align-top" style="width: 420px; min-width: 420px; max-width: 420px;">
+                                        <div class="flex flex-col gap-1">
+                                            @if (rowPermissions.CanViewProjectDetails)
+                                            {
+                                                <a asp-area="Project"
+                                                   asp-controller="Projects"
+                                                   asp-action="Overview"
+                                                   asp-route-id="@item.Id"
+                                                   class="block font-medium text-sm text-mono hover:text-primary leading-5 whitespace-normal break-words">
+                                                    @item.ProjectNameCN
+                                                </a>
+                                            }
+                                            else
+                                            {
+                                                <span class="block font-medium text-sm text-mono leading-5 whitespace-normal break-words">@item.ProjectNameCN</span>
+                                            }
+
+                                            @if (!string.IsNullOrWhiteSpace(item.ProjectNameEN))
+                                            {
+                                                <span class="text-xs text-secondary-foreground font-normal leading-5 whitespace-normal break-words">
+                                                    @item.ProjectNameEN
+                                                </span>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td class="align-top" style="width: 220px; min-width: 220px; max-width: 220px;">
+                                        <div class="flex flex-col gap-1.5">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @ProjectKindBadgeClass(rowStageCode)">
+                                                @ProjectKindText(rowStageCode)
+                                            </span>
+                                            @if (item.RelatedProjectId.HasValue)
+                                            {
+                                                @if (canViewRelatedProject)
+                                                {
+                                                    <a asp-area="Project"
+                                                       asp-controller="Projects"
+                                                       asp-action="Overview"
+                                                       asp-route-id="@item.RelatedProjectId.Value"
+                                                       class="text-xs text-primary hover:text-primary-active leading-5 break-words">
+                                                        @(IsBidStage(rowStageCode) ? "正式：" : "來源：")@item.RelatedProjectNo
+                                                    </a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-xs text-secondary-foreground leading-5 break-words">@(IsBidStage(rowStageCode) ? "正式：" : "來源：")@item.RelatedProjectNo</span>
+                                                }
+                                            }
+                                            else if (rowStageCode == "AWARDED")
+                                            {
+                                                <span class="text-xs text-secondary-foreground">可轉正式</span>
+                                            }
+                                            else if (rowStageCode == "CONVERTED")
+                                            {
+                                                <span class="text-xs text-secondary-foreground">已轉正式</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-secondary-foreground">-</span>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td class="text-foreground font-normal align-top" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                        <span class="block whitespace-normal break-words leading-5">@(string.IsNullOrWhiteSpace(item.OwnerName) ? "-" : item.OwnerName)</span>
+                                    </td>
+
+                                    <td class="text-foreground font-normal align-top" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                        <span class="block whitespace-normal break-words leading-5">@(string.IsNullOrWhiteSpace(item.OrdererName) ? "-" : item.OrdererName)</span>
+                                    </td>
+
+                                    <td class="text-foreground font-normal" style="width: 160px; min-width: 160px; max-width: 160px;">
+                                        @(string.IsNullOrWhiteSpace(item.ProjectManagerName) ? "-" : item.ProjectManagerName)
+                                    </td>
+
+                                    <td class="text-foreground font-normal" style="width: 110px; min-width: 110px; max-width: 110px;">
+                                        @(string.IsNullOrWhiteSpace(item.Year) ? "-" : item.Year)
+                                    </td>
+
+                                    <td class="text-end text-foreground font-normal whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                        <div class="flex flex-col items-end gap-1">
+                                            <span>@(rowPermissions.CanViewContractAmounts ? FormatAmount(item.RevenueContractAmount) : "未授權")</span>
+                                            <span class="text-xs text-muted-foreground">合約統計</span>
+                                        </div>
+                                    </td>
+
+                                    <td class="text-end text-foreground font-normal whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                        @FormatPercent(item.ProgressPercent)
+                                    </td>
+
+                                    <td class="text-end text-foreground font-normal whitespace-nowrap" style="width: 120px; min-width: 120px; max-width: 120px;">
+                                        <div class="flex flex-col items-end gap-1">
+                                            <span>@(rowPermissions.CanViewProfitMargin ? FormatPercent(item.BudgetGrossMarginRate) : "未授權")</span>
+                                            <span class="text-xs text-muted-foreground">預算統計</span>
+                                        </div>
+                                    </td>
+
+                                    <td style="width: 140px; min-width: 140px; max-width: 140px;">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">
+                                            @(string.IsNullOrWhiteSpace(item.ProjectStatusName) ? "-" : item.ProjectStatusName)
+                                        </span>
+                                    </td>
+
+                                    <td style="width: 160px; min-width: 160px; max-width: 160px;">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(rowStageCode == "BIDDING" || rowStageCode == "SUBMITTED" ? "kt-badge-warning" : rowStageCode == "LOST" || rowStageCode == "CANCELLED" ? "kt-badge-destructive" : "kt-badge-success")">
+                                            @(string.IsNullOrWhiteSpace(item.ProjectStageName) ? "-" : item.ProjectStageName)
+                                        </span>
+                                        @if (!string.IsNullOrWhiteSpace(item.BidNo))
+                                        {
+                                            <div class="text-xs text-secondary-foreground mt-1">@item.BidNo</div>
+                                        }
+                                    </td>
+
+                                    <td class="text-center whitespace-nowrap" style="width: 120px; min-width: 120px; max-width: 120px;">
+                                        @if (item.IsActive)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">啟用</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-destructive">停用</span>
+                                        }
+                                    </td>
+
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap" style="width: 70px; min-width: 70px; max-width: 70px;">
+                                        @if (hasProjectRowActions)
+                                        {
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item"
+                                                     data-kt-menu-item-offset="0, 10px"
+                                                     data-kt-menu-item-placement="bottom-end"
+                                                     data-kt-menu-item-toggle="dropdown"
+                                                     data-kt-menu-item-trigger="click|lg:click">
+                                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                                                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                    </button>
+
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                        @if (rowPermissions.CanViewProjectDetails)
+                                                        {
+                                                            <div class="kt-menu-item">
+                                                                <a asp-area="Project" asp-controller="Projects" asp-action="Overview" asp-route-id="@item.Id" class="kt-menu-link">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-chart-line-up"></i></span>
+                                                                    <span class="kt-menu-title">總覽</span>
+                                                                </a>
+                                                            </div>
+                                                            <div class="kt-menu-item">
+                                                                <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@item.Id" class="kt-menu-link">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                                    <span class="kt-menu-title">明細</span>
+                                                                </a>
+                                                            </div>
+
+                                                            @if (item.RelatedProjectId.HasValue && canViewRelatedProject)
+                                                            {
+                                                                <div class="kt-menu-item">
+                                                                    <a asp-area="Project" asp-controller="Projects" asp-action="Overview" asp-route-id="@item.RelatedProjectId.Value" class="kt-menu-link">
+                                                                        <span class="kt-menu-icon"><i class="ki-filled ki-arrow-right"></i></span>
+                                                                        <span class="kt-menu-title">@(IsBidStage(rowStageCode) ? "查看正式專案" : "查看來源備標案")</span>
+                                                                    </a>
+                                                                </div>
+                                                            }
+                                                        }
+
+                                                        @if (rowPermissions.CanEditProject)
+                                                        {
+                                                            <div class="kt-menu-item">
+                                                                <a asp-area="Project" asp-controller="Projects" asp-action="Edit" asp-route-id="@item.Id" class="kt-menu-link">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                                    <span class="kt-menu-title">編輯</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+
+                                                        @if (rowPermissions.CanChangeProjectStatus && (rowStageCode == "BIDDING" || rowStageCode == "SUBMITTED" || rowStageCode == "AWARDED"))
+                                                        {
+                                                            <div class="kt-menu-separator"></div>
+                                                        }
+
+                                                        @if (rowStageCode == "BIDDING" || rowStageCode == "SUBMITTED" || rowStageCode == "AWARDED")
+                                                        {
+                                                            <div class="kt-menu-item">
+                                                                <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Index" asp-route-projectId="@item.Id" class="kt-menu-link">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span>
+                                                                    <span class="kt-menu-title">流程表單</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+
+                                                        @if (rowPermissions.CanConvertBidToFormal && rowStageCode == "AWARDED" && !item.RelatedProjectId.HasValue)
+                                                        {
+                                                            <div class="kt-menu-item">
+                                                                <a asp-area="Project" asp-controller="Projects" asp-action="ConvertBidToFormalProject" asp-route-id="@item.Id" class="kt-menu-link">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-abstract-26"></i></span>
+                                                                    <span class="kt-menu-title">轉正式專案</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+
+                                                        @if (canDeleteProject)
+                                                        {
+                                                            <div class="kt-menu-separator"></div>
+                                                            <div class="kt-menu-item">
+                                                                <a asp-area="Project" asp-controller="Projects" asp-action="Delete" asp-route-id="@item.Id" class="kt-menu-link">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                                                    <span class="kt-menu-title">刪除</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted-foreground">-</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-area="Project"
+                  asp-controller="Projects"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="Year" value="@selectedYear" />
+                <input type="hidden" name="ProjectStatusID" value="@selectedProjectStatusId" />
+                <input type="hidden" name="ProjectStageCode" value="@selectedProjectStageCode" />
+                <input type="hidden" name="ProjectKindCode" value="@selectedProjectKindCode" />
+                <input type="hidden" name="OwnerID" value="@selectedOwnerId" />
+                <input type="hidden" name="OrdererID" value="@selectedOrdererId" />
+                <input type="hidden" name="AwardDateFrom" value="@DateValue(filter.AwardDateFrom)" />
+                <input type="hidden" name="AwardDateTo" value="@DateValue(filter.AwardDateTo)" />
+                <input type="hidden" name="StartDateFrom" value="@DateValue(filter.StartDateFrom)" />
+                <input type="hidden" name="StartDateTo" value="@DateValue(filter.StartDateTo)" />
+                <input type="hidden" name="EndDateFrom" value="@DateValue(filter.EndDateFrom)" />
+                <input type="hidden" name="EndDateTo" value="@DateValue(filter.EndDateTo)" />
+                <input type="hidden" name="ProgressPercentFrom" value="@DecimalValue(filter.ProgressPercentFrom)" />
+                <input type="hidden" name="ProgressPercentTo" value="@DecimalValue(filter.ProgressPercentTo)" />
+                <input type="hidden" name="IsActive" value="@selectedIsActive" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="上一頁"
+                                    aria-label="上一頁"
+                                    disabled>
+                                ←
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex - 1)'
+                               title="上一頁"
+                               aria-label="上一頁">
+                                ←
+                            </a>
+                        }
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button"
+                                        class="kt-datatable-pagination-button active disabled"
+                                        disabled>
+                                    @pageNumber
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageNumber)'>
+                                    @pageNumber
+                                </a>
+                            }
+                        }
+
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="下一頁"
+                                    aria-label="下一頁"
+                                    disabled>
+                                →
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex + 1)'
+                               title="下一頁"
+                               aria-label="下一頁">
+                                →
+                            </a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#project_picker_drawer"
+        id="project_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="project_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border">
+        <span id="project_picker_drawer_title">
+            選取資料
+        </span>
+
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div id="project_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow overflow-hidden w-full h-full max-h-full">
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        (() => {
+            const projectPickerLookupUrls = {
+                Vendor: '@Url.Action("VendorLookup", "Projects", new { area = "Project" })'
+            };
+
+            let pendingSelection = null;
+            let projectPickerSearchTimer = null;
+
+            const drawerToggle = document.getElementById('project_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('project_picker_drawer_title');
+            const drawerBody = document.getElementById('project_picker_drawer_body');
+
+            const escapeProjectPickerHtml = (value) => {
+                return (value ?? '')
+                    .toString()
+                    .replaceAll('&', '&amp;')
+                    .replaceAll('<', '&lt;')
+                    .replaceAll('>', '&gt;')
+                    .replaceAll('"', '&quot;')
+                    .replaceAll("'", '&#039;');
+            };
+
+            const updateProjectPickerPendingState = (selection) => {
+                const pendingElement = document.getElementById('project_picker_pending');
+                const confirmButton = document.querySelector('[data-project-picker-confirm="true"]');
+
+                if (pendingElement) {
+                    pendingElement.textContent = selection && selection.text
+                        ? '已暫選：' + selection.text
+                        : '尚未暫選資料';
+                }
+
+                if (confirmButton) {
+                    confirmButton.disabled = !selection;
+                }
+            };
+
+            const highlightProjectPickerSelection = (value) => {
+                document.querySelectorAll('[data-project-picker-row="true"]').forEach((row) => {
+                    const button = row.querySelector('[data-picker-select="true"]');
+                    const isSelected = row.dataset.pickerRowValue === value;
+
+                    row.classList.toggle('border-primary', isSelected);
+
+                    if (button) {
+                        button.classList.toggle('kt-btn-primary', isSelected);
+                        button.classList.toggle('kt-btn-outline', !isSelected);
+                        button.textContent = isSelected ? '已選取' : '選取';
+                    }
+                });
+            };
+
+            const renderProjectPickerMessage = (message) => {
+                const listElement = document.getElementById('project_picker_list');
+
+                if (!listElement) {
+                    return;
+                }
+
+                listElement.innerHTML = `
+                    <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>${escapeProjectPickerHtml(message || '')}</span>
+                        </div>
+                `;
+            };
+
+            const renderProjectRemotePickerPrompt = (message) => {
+                renderProjectPickerMessage(message || '請輸入關鍵字搜尋。');
+            };
+
+            const renderProjectPickerLoading = () => {
+                const listElement = document.getElementById('project_picker_list');
+
+                if (!listElement) {
+                    return;
+                }
+
+                listElement.innerHTML = `
+                    <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>搜尋中...</span>
+                        </div>
+                `;
+            };
+
+            const renderProjectPickerRows = (rows, fieldId, fieldName) => {
+                const listElement = document.getElementById('project_picker_list');
+
+                if (!listElement) {
+                    return;
+                }
+
+                if (!rows.length) {
+                    listElement.innerHTML = `
+                        <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>查無符合資料</span>
+                        </div>
+                    `;
+                    return;
+                }
+
+                listElement.innerHTML = rows.map((item) => {
+                    return `
+                        <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-project-picker-row="true" data-picker-row-value="${escapeProjectPickerHtml((item.id || '').toString())}">
+                            <div class="px-4 py-2.5">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="grid gap-1 min-w-0">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="text-sm font-medium text-mono truncate">
+                                                ${escapeProjectPickerHtml(item.name || '')}
+                                            </span>
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">
+                                                ${escapeProjectPickerHtml(item.code || '')}
+                                            </span>
+                                        </div>
+
+                                        <div class="text-xs text-secondary-foreground truncate">
+                                            ${escapeProjectPickerHtml(item.meta || '')}
+                                        </div>
+                                    </div>
+
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                            data-picker-select="true"
+                                            data-picker-value="${escapeProjectPickerHtml((item.id || '').toString())}"
+                                            data-picker-text="${escapeProjectPickerHtml(item.name || '')}"
+                                            data-picker-field-id="${escapeProjectPickerHtml(fieldId)}"
+                                            data-picker-field-name="${escapeProjectPickerHtml(fieldName)}">
+                                        選取
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            };
+
+            const renderProjectRemotePickerList = async (pickerType, fieldId, fieldName, keyword) => {
+                const endpoint = projectPickerLookupUrls[pickerType];
+                const normalizedKeyword = (keyword || '').trim();
+
+                if (!normalizedKeyword) {
+                    renderProjectRemotePickerPrompt('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                    return;
+                }
+
+                if (!endpoint) {
+                    renderProjectPickerMessage('尚未設定搜尋來源。');
+                    return;
+                }
+
+                renderProjectPickerLoading();
+
+                try {
+                    const response = await fetch(endpoint + '?keyword=' + encodeURIComponent(normalizedKeyword), {
+                        method: 'GET',
+                        headers: {
+                            'Accept': 'application/json'
+                        },
+                        credentials: 'same-origin'
+                    });
+
+                    if (!response.ok) {
+                        throw new Error('Vendor lookup failed.');
+                    }
+
+                    const data = await response.json();
+                    const rows = (Array.isArray(data) ? data : []).map((item) => {
+                        return {
+                            id: item.id,
+                            code: item.code || item.id,
+                            name: item.text || item.name || '',
+                            meta: item.meta || '廠商主檔'
+                        };
+                    });
+
+                    renderProjectPickerRows(rows, fieldId, fieldName);
+                } catch (error) {
+                    renderProjectPickerMessage('搜尋失敗，請稍後再試。');
+                window.gtecShowToast?.({
+                    type: 'destructive',
+                    title: '資料載入失敗',
+                    message: '搜尋資料失敗，請稍後再試。'
+                });
+                }
+            };
+
+            const buildProjectPickerShell = (pickerType, fieldId, fieldName) => {
+                return `
+                    <div class="flex flex-col min-h-0 h-full max-h-full overflow-hidden w-full">
+                        <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                            <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                       data-project-picker-search="true"
+                                       data-picker-type="${escapeProjectPickerHtml(pickerType)}"
+                                       data-picker-field-id="${escapeProjectPickerHtml(fieldId)}"
+                                       data-picker-field-name="${escapeProjectPickerHtml(fieldName)}"
+                                       placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                            <div id="project_picker_pending" class="text-xs text-secondary-foreground">
+                                尚未暫選資料
+                            </div>
+                        </div>
+
+                        <div id="project_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 border-t border-border px-4 py-3 shrink-0 bg-background">
+                            <button type="button"
+                                    class="kt-btn kt-btn-primary"
+                                    data-project-picker-confirm="true"
+                                    disabled>
+                                確定
+                            </button>
+                        <button type="button"
+                                    class="kt-btn kt-btn-outline"
+                                    data-project-picker-cancel="true">
+                                取消
+                            </button>
+                        </div>
+                    </div>
+                `;
+            };
+
+            const closeProjectPickerDrawer = () => {
+                const closeButton = document.querySelector('#project_picker_drawer [data-kt-drawer-dismiss="true"]');
+
+                if (closeButton) {
+                    closeButton.click();
+                }
+            };
+
+            document.addEventListener('click', (event) => {
+                const openButton = event.target.closest('[data-project-picker-open="true"]');
+
+                if (!openButton || !drawerToggle || !drawerTitle || !drawerBody) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const pickerType = openButton.dataset.pickerType;
+                const pickerTitle = openButton.dataset.pickerTitle;
+                const fieldId = openButton.dataset.pickerFieldId;
+                const fieldName = openButton.dataset.pickerFieldName;
+
+                pendingSelection = null;
+                drawerTitle.textContent = pickerTitle || '選取資料';
+                drawerBody.innerHTML = buildProjectPickerShell(pickerType, fieldId, fieldName);
+                updateProjectPickerPendingState(null);
+                renderProjectRemotePickerPrompt('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-project-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(() => {
+                        searchInput.focus();
+                    }, 150);
+                }
+            });
+
+            document.addEventListener('click', (event) => {
+                const clearButton = event.target.closest('[data-project-picker-clear="true"]');
+
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId;
+                const fieldName = clearButton.dataset.pickerFieldName;
+                const idInput = document.getElementById(fieldId);
+                const nameInput = document.getElementById(fieldName);
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', (event) => {
+                const selectButton = event.target.closest('[data-picker-select="true"]');
+
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                };
+
+                updateProjectPickerPendingState(pendingSelection);
+                highlightProjectPickerSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', (event) => {
+                const confirmButton = event.target.closest('[data-project-picker-confirm="true"]');
+
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(pendingSelection.fieldId);
+                const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.text;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeProjectPickerDrawer();
+            });
+
+            document.addEventListener('click', (event) => {
+                const cancelButton = event.target.closest('[data-project-picker-cancel="true"]');
+
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = null;
+                closeProjectPickerDrawer();
+            });
+
+            document.addEventListener('input', (event) => {
+                const searchInput = event.target.closest('[data-project-picker-search="true"]');
+
+                if (!searchInput) {
+                    return;
+                }
+
+                const pickerType = searchInput.dataset.pickerType;
+                const fieldId = searchInput.dataset.pickerFieldId;
+                const fieldName = searchInput.dataset.pickerFieldName;
+                const keyword = searchInput.value.trim();
+
+                pendingSelection = null;
+                updateProjectPickerPendingState(null);
+
+                window.clearTimeout(projectPickerSearchTimer);
+                projectPickerSearchTimer = window.setTimeout(() => {
+                    renderProjectRemotePickerList(pickerType, fieldId, fieldName, keyword);
+                }, 250);
+            });
+
+            const syncDateRangeInputs = () => {
+                document.querySelectorAll('[data-project-date-range-input]').forEach((rangeInput) => {
+                    const fieldWrapper = rangeInput.closest('.flex.flex-col');
+                    const fromInput = fieldWrapper?.querySelector('[data-project-date-range-from]');
+                    const toInput = fieldWrapper?.querySelector('[data-project-date-range-to]');
+
+                    if (!fromInput || !toInput) {
+                        return;
+                    }
+
+                    const sync = () => {
+                        const value = rangeInput.value.trim();
+
+                        if (!value) {
+                            fromInput.value = '';
+                            toInput.value = '';
+                            return;
+                        }
+
+                        const dates = value.match(/\d{4}-\d{2}-\d{2}/g) || [];
+
+                        if (dates.length === 1) {
+                            fromInput.value = dates[0];
+                            toInput.value = dates[0];
+                            return;
+                        }
+
+                        if (dates.length >= 2) {
+                            fromInput.value = dates[0];
+                            toInput.value = dates[dates.length - 1];
+                        }
+                    };
+
+                    rangeInput.addEventListener('change', sync);
+                    rangeInput.addEventListener('input', sync);
+
+                    const form = rangeInput.closest('form');
+                    form?.addEventListener('submit', sync);
+                });
+            };
+
+            syncDateRangeInputs();
+        })();
+    </script>
+}

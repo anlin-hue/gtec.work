@@ -1,0 +1,303 @@
+﻿@model int
+@{
+    var activeTab = (ViewData["AssetNavigatorActiveTab"]?.ToString() ?? "DETAILS").Trim().ToUpperInvariant();
+    var mode = (ViewData["AssetNavigatorMode"]?.ToString() ?? "DETAILS").Trim().ToUpperInvariant();
+    var assetController = ViewData["AssetControllerName"]?.ToString() ?? "Assets";
+    var assetMenuKey = ViewData["AssetMenuKey"]?.ToString() ?? "general_asset_01";
+
+    var isDetailsMode = mode == "DETAILS";
+    var isEditMode = mode == "EDIT";
+    var isDeleteMode = mode == "DELETE";
+    var isFilesIndexMode = mode == "FILES_INDEX";
+    var isFileCreateMode = mode == "FILE_CREATE";
+    var isFileDeleteMode = mode == "FILE_DELETE";
+    var isMovementCreateMode = mode == "MOVEMENT_CREATE";
+    var canCreateMovement = ViewData["AssetNavigatorCanCreateMovement"] is bool canCreateMovementValue
+        ? canCreateMovementValue
+        : true;
+
+    var showMovementPrimaryAction = isDetailsMode && canCreateMovement;
+    var showAddFilePrimaryAction = isFilesIndexMode;
+    var showDetailsOperation = !isDetailsMode;
+    var showEditOperation = !isEditMode;
+    var showFilesOperation = !(isFilesIndexMode || isFileCreateMode || isFileDeleteMode);
+    var showMovementOperation = !(isDetailsMode || isMovementCreateMode) && canCreateMovement;
+    var showDeleteOperation = !isDeleteMode;
+
+}
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 min-w-0 max-w-full">
+    <div class="grid min-w-0 max-w-full">
+        <div class="kt-scrollable-x-auto max-w-full">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "DETAILS" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                       asp-area="GeneralAssets"
+                       asp-controller="@assetController"
+                       asp-action="Details"
+                       asp-route-id="@Model"
+                       asp-route-key="@assetMenuKey">
+                        <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">資產明細</span>
+                    </a>
+                </div>
+
+                @if (!isDetailsMode)
+                {
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "MOVEMENTS" ? "active" : string.Empty)">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="GeneralAssets"
+                           asp-controller="@assetController"
+                           asp-action="Details"
+                           asp-route-id="@Model"
+                           asp-route-key="@assetMenuKey"
+                           asp-fragment="asset-detail-movements-card">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">異動紀錄</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "MAINTENANCE" ? "active" : string.Empty)">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="GeneralAssets"
+                           asp-controller="@assetController"
+                           asp-action="Details"
+                           asp-route-id="@Model"
+                           asp-route-key="@assetMenuKey"
+                           asp-fragment="asset-detail-maintenance-card">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">維修紀錄</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "LOANS" ? "active" : string.Empty)">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="GeneralAssets"
+                           asp-controller="@assetController"
+                           asp-action="Details"
+                           asp-route-id="@Model"
+                           asp-route-key="@assetMenuKey"
+                           asp-fragment="asset-detail-loans-card">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">借用紀錄</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "DISPOSALS" ? "active" : string.Empty)">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="GeneralAssets"
+                           asp-controller="@assetController"
+                           asp-action="Details"
+                           asp-route-id="@Model"
+                           asp-route-key="@assetMenuKey"
+                           asp-fragment="asset-detail-disposal-card">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">報廢紀錄</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "FILES" ? "active" : string.Empty)">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="GeneralAssets"
+                           asp-controller="AssetFiles"
+                           asp-action="Index"
+                           asp-route-assetId="@Model"
+                           asp-route-key="@assetMenuKey">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">相關檔案</span>
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-end grow lg:grow-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0 shrink-0">
+        @if (showMovementPrimaryAction)
+        {
+            <a asp-area="GeneralAssets"
+               asp-controller="AssetMovements"
+               asp-action="Create"
+               asp-route-assetId="@Model"
+               asp-route-key="@assetMenuKey"
+               class="kt-btn kt-btn-outline">
+                <i class="ki-filled ki-switch"></i>
+                資產異動
+            </a>
+        }
+
+        @if (showAddFilePrimaryAction)
+        {
+            <a asp-area="GeneralAssets"
+               asp-controller="AssetFiles"
+               asp-action="Create"
+               asp-route-assetId="@Model"
+               asp-route-key="@assetMenuKey"
+               class="kt-btn kt-btn-primary">
+                <i class="ki-filled ki-plus"></i>
+                新增附件
+            </a>
+        }
+
+        <div class="kt-menu" data-kt-menu="true">
+            <div class="kt-menu-item"
+                 data-kt-menu-item-offset="0, 10px"
+                 data-kt-menu-item-placement="bottom-end"
+                 data-kt-menu-item-toggle="dropdown"
+                 data-kt-menu-item-trigger="click|lg:click">
+                <button type="button"
+                        class="kt-menu-toggle kt-btn kt-btn-primary"
+                        aria-label="開啟資產作業選單">
+                    <i class="ki-filled ki-setting-2"></i>
+                    資產作業
+                    <i class="ki-filled ki-down"></i>
+                </button>
+                <div class="kt-menu-dropdown kt-menu-default w-[210px]" data-kt-menu-dismiss="true">
+                    @if (showDetailsOperation)
+                    {
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link"
+                               asp-area="GeneralAssets"
+                               asp-controller="@assetController"
+                               asp-action="Details"
+                               asp-route-id="@Model"
+                               asp-route-key="@assetMenuKey">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                <span class="kt-menu-title">資產明細</span>
+                            </a>
+                        </div>
+                    }
+
+                    @if (showEditOperation)
+                    {
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link"
+                               asp-area="GeneralAssets"
+                               asp-controller="@assetController"
+                               asp-action="Edit"
+                               asp-route-id="@Model"
+                               asp-route-key="@assetMenuKey">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                <span class="kt-menu-title">編輯資產</span>
+                            </a>
+                        </div>
+                    }
+
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link"
+                           asp-area="GeneralAssets"
+                           asp-controller="@assetController"
+                           asp-action="CopyCreate"
+                           asp-route-id="@Model"
+                           asp-route-key="@assetMenuKey">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span>
+                            <span class="kt-menu-title">複製新增</span>
+                        </a>
+                    </div>
+
+                    @if (showFilesOperation)
+                    {
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link"
+                               asp-area="GeneralAssets"
+                               asp-controller="AssetFiles"
+                               asp-action="Index"
+                               asp-route-assetId="@Model"
+                               asp-route-key="@assetMenuKey">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-files"></i></span>
+                                <span class="kt-menu-title">檔案管理</span>
+                            </a>
+                        </div>
+                    }
+
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link"
+                           asp-area="GeneralAssets"
+                           asp-controller="AssetMaintenances"
+                           asp-action="Index"
+                           asp-route-AssetId="@Model"
+                           asp-route-key="@assetMenuKey">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-wrench"></i></span>
+                            <span class="kt-menu-title">維修紀錄</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link"
+                           asp-area="GeneralAssets"
+                           asp-controller="AssetLoans"
+                           asp-action="Index"
+                           asp-route-AssetId="@Model"
+                           asp-route-key="@assetMenuKey">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-exit-right"></i></span>
+                            <span class="kt-menu-title">借用紀錄</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link"
+                           asp-area="GeneralAssets"
+                           asp-controller="AssetDisposals"
+                           asp-action="Index"
+                           asp-route-AssetId="@Model"
+                           asp-route-key="@assetMenuKey">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                            <span class="kt-menu-title">報廢紀錄</span>
+                        </a>
+                    </div>
+
+                    @if (showMovementOperation)
+                    {
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link"
+                               asp-area="GeneralAssets"
+                               asp-controller="AssetMovements"
+                               asp-action="Create"
+                               asp-route-assetId="@Model"
+                               asp-route-key="@assetMenuKey">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-switch"></i></span>
+                                <span class="kt-menu-title">資產異動</span>
+                            </a>
+                        </div>
+                    }
+
+                    @if (showDeleteOperation)
+                    {
+                        <div class="kt-menu-separator"></div>
+                        <div class="kt-menu-item">
+                            <a class="kt-menu-link text-destructive"
+                               asp-area="GeneralAssets"
+                               asp-controller="@assetController"
+                               asp-action="Delete"
+                               asp-route-id="@Model"
+                               asp-route-key="@assetMenuKey">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-archive"></i></span>
+                                <span class="kt-menu-title">封存資料</span>
+                            </a>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-toggle-group shrink-0">
+            <a asp-area="GeneralAssets"
+               asp-controller="AssetDashboard"
+               asp-action="Index"
+               asp-route-key="general_asset_00"
+               class="kt-btn kt-btn-icon kt-btn-secondary"
+               aria-label="資產儀表板"
+               data-kt-tooltip="#asset_detail_dashboard_tooltip"
+               data-kt-tooltip-placement="bottom-start" style="order: 98;">
+                <i class="ki-filled ki-status"></i>
+            </a>
+            <a asp-area="GeneralAssets"
+               asp-controller="@assetController"
+               asp-action="Index"
+               asp-route-key="@assetMenuKey"
+               class="kt-btn kt-btn-icon"
+               aria-label="資產清單"
+               data-kt-tooltip="#asset_detail_list_tooltip"
+               data-kt-tooltip-placement="bottom-start" style="order: 99;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        </div>
+
+        <div id="asset_detail_dashboard_tooltip" class="kt-tooltip">資產儀表板</div>
+        <div id="asset_detail_list_tooltip" class="kt-tooltip">資產清單</div>
+    </div>
+</div>

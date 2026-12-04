@@ -1,0 +1,71 @@
+﻿@model List<GTec.Domain.Entities.ProductSku>
+@{
+    var message = ViewBag.SearchMessage as string;
+}
+
+@if (!string.IsNullOrWhiteSpace(message))
+{
+    <div class="h-full flex items-center justify-center text-sm text-secondary-foreground">@message</div>
+}
+else if (!Model.Any())
+{
+    <div class="h-full flex items-center justify-center text-sm text-secondary-foreground">找不到符合條件的品項。</div>
+}
+else
+{
+    <div class="flex flex-col gap-2">
+        @foreach (var item in Model)
+        {
+            var productName = item.Product.ProductName;
+            var skuCode = item.SkuCode;
+            var spec = item.Product.SpecificationSummary ?? string.Empty;
+            var unit = item.BaseUnit?.UnitName ?? string.Empty;
+            var primaryImage = item.Product.Media
+                .Where(x => x.IsActive && x.MediaType == "IMAGE" && x.FileMaster.IsActive)
+                .OrderByDescending(x => x.IsPrimary)
+                .ThenBy(x => x.SortOrder)
+                .FirstOrDefault();
+            var imageUrl = primaryImage == null
+                ? string.Empty
+                : Url.Action("Media", "Products", new { area = "Product", mediaId = primaryImage.Id }) ?? string.Empty;
+            var jsName = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(productName);
+            var jsSku = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(skuCode);
+            var jsSpec = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(spec);
+            var jsUnit = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(unit);
+            var jsImageUrl = System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(imageUrl);
+
+            <div class="group rounded-lg border border-border bg-background p-3 transition-colors hover:border-primary hover:bg-primary/5">
+                <div class="flex items-start sm:items-center gap-3">
+                    <div class="size-14 rounded-lg border border-border bg-muted overflow-hidden shrink-0">
+                        @if (primaryImage != null)
+                        {
+                            <img src="@imageUrl" alt="@productName" class="w-full h-full object-cover" loading="lazy" />
+                        }
+                        else
+                        {
+                            <div class="w-full h-full flex items-center justify-center text-muted-foreground">
+                                <i class="ki-filled ki-picture text-xl"></i>
+                            </div>
+                        }
+                    </div>
+                    <div class="min-w-0 grow">
+                        <div class="font-medium text-foreground break-words transition-colors group-hover:text-primary">@productName</div>
+                        <div class="mt-1 text-xs text-secondary-foreground break-all">SKU：@skuCode</div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                        <button type="button"
+                                class="kt-btn kt-btn-sm kt-btn-outline justify-center"
+                                onclick="prItemShowProductDetail('@item.Id', '@Html.Raw(jsName)', '@Html.Raw(jsSku)', '@Html.Raw(jsSpec)', '@Html.Raw(jsUnit)', '@item.BaseUnitId', '@Html.Raw(jsImageUrl)')">
+                            明細
+                        </button>
+                        <button type="button"
+                                class="kt-btn kt-btn-sm kt-btn-primary justify-center"
+                                onclick="onMaterialSelected(this, '@item.Id', '@Html.Raw(jsName)', '@Html.Raw(jsSku)', '@Html.Raw(jsSpec)', '@Html.Raw(jsUnit)', '@item.BaseUnitId')">
+                            選取
+                        </button>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}

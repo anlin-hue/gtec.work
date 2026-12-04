@@ -1,0 +1,707 @@
+--- before/Business0002.cs
++++ after/Business0002.cs
+@@ -26,38 +26,9 @@
+         string ActorName,string SkuName,string[] Objects,SqlFile[] SqlFiles,Dictionary<string,long> Before,Dictionary<string,long> Inserts);
+     internal sealed record BusinessApproval(string Status,string ScopeSHA256,string ExecutionIdentitySHA256);
+ 
+-    internal static async Task<int> ExecuteApproved(string scopeFile,string approvalFile,string auditFile)
+-    {
+-        // No connection is opened until an external, independently trusted approval digest passes.
+-        Gate.Require(!File.Exists(auditFile),"AUDIT_EXISTS");
+-        var approvalBytes=File.ReadAllBytes(approvalFile);
+-        var trusted=System.Environment.GetEnvironmentVariable("BC2025_0002_TRUSTED_APPROVAL_SHA256");
+-        Gate.Require(trusted!=null&&trusted==Gate.Hash(approvalBytes),"WRITE_NOT_AUTHORIZED");
+-        var a=JsonSerializer.Deserialize<BusinessApproval>(approvalBytes,Gate.Json)??throw new GateException("APPROVAL_INVALID");
+-        var scopeBytes=File.ReadAllBytes(scopeFile);
+-        Gate.Require(a.Status=="AUTHORIZED_TEST_WRITE"&&a.ScopeSHA256==Gate.Hash(scopeBytes),"APPROVAL_SCOPE_MISMATCH");
+-        var scope=JsonSerializer.Deserialize<BusinessScope>(scopeBytes,Gate.Json)??throw new GateException("SCOPE_INVALID");
+-        ValidateScope(scope,a);
+-        var parent=Path.GetDirectoryName(Path.GetFullPath(scopeFile))!;
+-        var sql=new List<string>();
+-        foreach(var f in scope.SqlFiles){
+-            Gate.Require(f.FileName==Path.GetFileName(f.FileName),"SQL_PATH_DENIED");
+-            var bytes=File.ReadAllBytes(Path.Combine(parent,"SQL",f.FileName));
+-            Gate.Require(f.Sha256==Gate.Hash(bytes),"SQL_HASH_MISMATCH");
+-            var body=new System.Text.UTF8Encoding(false,true).GetString(bytes);ValidateBusinessSql(body);sql.Add(body);
+-        }
+-        using var c=new SqlConnection("Data Source=tcp:WMULTRA16,1433;Initial Catalog=TestProcurixDb;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Pooling=False;ConnectRetryCount=0;Connect Timeout=6;Application Name=BC2025 approved 0002");
+-        await c.OpenAsync();
+-        var identity=await Query(c,"SELECT CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')),DB_NAME(),SUSER_SNAME(),encrypt_option FROM sys.dm_exec_connections WHERE session_id=@@SPID;");
+-        Gate.Require(identity.Rows.Count==1&&(string)identity.Rows[0][0]==scope.Server&&(string)identity.Rows[0][1]==scope.Database&&
+-            Gate.Hash(System.Text.Encoding.UTF8.GetBytes((string)identity.Rows[0][2]))==scope.ActorSHA256&&(string)identity.Rows[0][3]=="TRUE","TARGET_IDENTITY_MISMATCH");
+-        var targetKey=new Guid(Convert.FromHexString(Gate.Hash(System.Text.Encoding.UTF8.GetBytes(scope.Server+"/"+scope.Database+"/0002")))[..16]);
+-        await Save(auditFile,new{Status="STARTED",ScopeSHA256=Gate.Hash(scopeBytes),Utc=DateTimeOffset.UtcNow});
+-        var result=await Run(c,sql.ToArray(),targetKey,0,false,scope:scope);
+-        await Save(auditFile,result);
+-        Console.WriteLine(result.Outcome);
+-        return result.Outcome=="COMMITTED"?0:1;
+-    }
++    internal static Task<int> ExecuteApproved(string manifest,string approval,string output) =>
++        BusinessRunner.ExecuteApproved(manifest,approval,output);
++
+     private static void ValidateScope(BusinessScope s,BusinessApproval a)
+     {
+         Gate.Require(s.Batch=="0002"&&s.Environment=="TEST"&&s.Server=="WMULTRA16"&&s.Database=="TestProcurixDb"&&
+@@ -95,61 +66,7 @@
+     private static async Task Save(string path,object o)=>
+         await File.WriteAllTextAsync(path,JsonSerializer.Serialize(o,Gate.Json));
+ 
+-    internal static void ValidateBusinessSql(string sql)
+-    {
+-        var parser=new TSql160Parser(true);
+-        var ast=parser.Parse(new StringReader(sql),out var errors);
+-        Gate.Require(errors.Count==0,"BUSINESS_SQL_PARSE_ERROR");
+-        var visitor=new PolicyVisitor(); ast.Accept(visitor);
+-        Gate.Require(!visitor.Invalid,"BUSINESS_OBJECT_OR_STATEMENT_DENIED");
+-        var visited=new HashSet<TSqlFragment>(ReferenceEqualityComparer.Instance);
+-        void Walk(TSqlFragment node){
+-            if(!visited.Add(node))return;
+-            if(node is TSqlStatement)Gate.Require(node.GetType().Name is "SetOnOffStatement" or "PredicateSetStatement" or "IfStatement" or "ThrowStatement" or
+-                "DeclareVariableStatement" or "ExecuteStatement" or "InsertStatement" or "SelectStatement" or "BeginEndBlockStatement" or "SetVariableStatement","BUSINESS_STATEMENT_DENIED_"+node.GetType().Name);
+-            if(node is TableReference)Gate.Require(node is NamedTableReference or QualifiedJoin or UnqualifiedJoin or JoinParenthesisTableReference,"BUSINESS_TABLE_SOURCE_DENIED");
+-            if(node is FunctionCall fn)Gate.Require(fn.CallTarget==null,"BUSINESS_EXTERNAL_FUNCTION_DENIED");
+-            foreach(var property in node.GetType().GetProperties(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance)){
+-                if(property.Name==nameof(TSqlFragment.ScriptTokenStream)||!property.CanRead||property.GetIndexParameters().Length!=0)continue;
+-                if(property.GetValue(node) is TSqlFragment child)Walk(child);
+-                else if(property.GetValue(node) is System.Collections.IEnumerable list and not string)
+-                    foreach(var item in list)if(item is TSqlFragment f)Walk(f);
+-            }
+-        }
+-        Walk(ast);
+-    }
+-    private sealed class PolicyVisitor : TSqlFragmentVisitor
+-    {
+-        internal bool Invalid;
+-        public override void Visit(NamedTableReference n)
+-        {
+-            var name=string.Join('.',n.SchemaObject.Identifiers.Select(x=>x.Value));
+-            if(!Objects.Contains(name,StringComparer.Ordinal)) Invalid=true;
+-        }
+-        public override void Visit(InsertStatement n)
+-        {
+-            if(n.InsertSpecification.Target is not NamedTableReference t ||
+-               !Writable.Contains(string.Join('.',t.SchemaObject.Identifiers.Select(x=>x.Value)),StringComparer.Ordinal)) Invalid=true;
+-        }
+-        public override void Visit(UpdateStatement n)=>Invalid=true;
+-        public override void Visit(DeleteStatement n)=>Invalid=true;
+-        public override void Visit(MergeStatement n)=>Invalid=true;
+-        public override void Visit(ExecuteStatement n)
+-        {
+-            // Only the frozen lock invocation may execute a stored procedure.
+-            var tokens=n.ScriptTokenStream.Skip(n.FirstTokenIndex).Take(n.LastTokenIndex-n.FirstTokenIndex+1);
+-            var text=string.Concat(tokens.Select(t=>t.Text));
+-            if(!Regex.IsMatch(text,@"^EXEC\s+@lock\s*=\s*sys\.sp_getapplock\b",RegexOptions.IgnoreCase)) Invalid=true;
+-        }
+-        public override void Visit(SelectStatement n){if(n.Into!=null)Invalid=true;}
+-        public override void Visit(BeginTransactionStatement n)=>Invalid=true;
+-        public override void Visit(CommitTransactionStatement n)=>Invalid=true;
+-        public override void Visit(RollbackTransactionStatement n)=>Invalid=true;
+-        public override void Visit(UseStatement n)=>Invalid=true;
+-        public override void Visit(CreateTableStatement n)=>Invalid=true;
+-        public override void Visit(AlterTableAddTableElementStatement n)=>Invalid=true;
+-        public override void Visit(DropTableStatement n)=>Invalid=true;
+-    }
++    internal static void ValidateBusinessSql(string sql) => BusinessSqlPolicy.Validate(sql,Objects,Writable);
+ 
+     internal static async Task<int> VerifyIsolated(string executionDirectory)
+     {
+--- /dev/null
++++ after/BusinessManifest.cs
+@@ -0,0 +1,43 @@
++using System.Text.RegularExpressions;
++namespace BcPrep;
++
++internal sealed record BusinessTarget(string Environment,string Server,string ServerIdentity,string MachineIdentity,
++    string Database,string ActorSHA256,string ActorName,Guid? IsolationMarker,bool TrustLocalCertificate);
++internal sealed record BusinessSql(string Id,string FileName,string Sha256,string Phase);
++internal sealed record BusinessTable(string Object,string[] KeyColumns,string EvidenceSql,string[] Sources,long ExpectedBefore,long Inserts);
++internal sealed record BusinessAuditRule(string Action,string TargetType,int Count);
++internal sealed record BusinessManifest(string Format,string Batch,string ExecutionLabel,BusinessTarget Target,
++    string[] Objects,string[] Writable,Dictionary<string,string> Parameters,BusinessSql[] Sql,
++    BusinessTable[] Tables,BusinessAuditRule[] AuditRules,string AuditObject,string DeliveryFolder);
++internal sealed record BusinessAuthorization(string Status,string ManifestSHA256,string ExecutionIdentitySHA256);
++internal sealed record BusinessFault(string? FailBeforeStep=null,bool LoseCommitAcknowledgement=false);
++
++internal static class BusinessManifestPolicy
++{
++    internal static void Validate(BusinessManifest m)
++    {
++        Gate.Require(m.Format=="BC2025-Business-1"&&Regex.IsMatch(m.Batch,"^[0-9]{4}$")&&
++            Regex.IsMatch(m.ExecutionLabel,"^[A-Za-z0-9_/-]{1,100}$"),"MANIFEST_FORMAT_DENIED");
++        var t=m.Target;
++        Gate.Require(t.Environment is "TEST" or "ISOLATED_BUSINESS","ENVIRONMENT_DENIED");
++        Gate.Require(t.ActorName.Length is >0 and <=100&&Gate.Hash(System.Text.Encoding.UTF8.GetBytes(t.ActorName))==t.ActorSHA256,"EXECUTION_IDENTITY_DENIED");
++        if(t.Environment=="TEST")Gate.Require(t.Server=="tcp:WMULTRA16,1433"&&t.ServerIdentity=="WMULTRA16"&&
++            t.MachineIdentity=="WMULTRA16"&&t.Database=="TestProcurixDb"&&t.IsolationMarker==null&&
++            t.ActorSHA256=="c0fa4d678e5f7342f4badf573e04205b7860ca2cad12cd09205ba7c710bda0c9","TEST_TARGET_DENIED");
++        else Gate.Require(t.Server==Gate.LocalInstance&&Regex.IsMatch(t.Database,"^BC2025Final_[a-f0-9]{16}$")&&
++            t.IsolationMarker.HasValue&&t.IsolationMarker!=Guid.Empty,"ISOLATED_TARGET_DENIED");
++        Gate.Require(m.Objects.Length is >0 and <=64&&m.Objects.Distinct(StringComparer.Ordinal).Count()==m.Objects.Length&&
++            m.Objects.All(o=>Regex.IsMatch(o,"^[A-Za-z_][A-Za-z0-9_]*\\.[A-Za-z_][A-Za-z0-9_]*$")),"OBJECT_ALLOWLIST_INVALID");
++        Gate.Require(m.Writable.Length>0&&m.Writable.All(o=>m.Objects.Contains(o,StringComparer.Ordinal))&&
++            m.Tables.Length==m.Writable.Length&&m.Tables.Select(x=>x.Object).Order().SequenceEqual(m.Writable.Order()),"SNAPSHOT_CONTRACT_INVALID");
++        foreach(var table in m.Tables)Gate.Require(table.KeyColumns.Length>0&&table.KeyColumns.All(k=>Regex.IsMatch(k,"^[A-Za-z_][A-Za-z0-9_]*$"))&&
++            table.Inserts>=0&&table.ExpectedBefore>=0&&table.Sources.All(source=>m.Sql.Any(s=>s.FileName==source)),"TABLE_CONTRACT_INVALID");
++        Gate.Require(m.Sql.Length is >1 and <=99&&m.Sql.Select(s=>s.Id).Distinct().Count()==m.Sql.Length&&
++            m.Sql.Any(s=>s.Phase=="WRITE")&&m.Sql.Count(s=>s.Phase=="VALIDATE_READBACK")==1&&m.Sql[^1].Phase=="VALIDATE_READBACK"&&
++            m.Sql.All(s=>(s.Phase is "WRITE" or "VALIDATE_READBACK")&&s.FileName==Path.GetFileName(s.FileName)&&
++                Regex.IsMatch(s.FileName,"^[0-9]{4}_[0-9]{2}_[\\p{L}\\p{N}_-]+\\.sql$")&&Regex.IsMatch(s.Sha256,"^[0-9a-f]{64}$")),"SQL_MANIFEST_INVALID");
++        Gate.Require(m.Parameters.Keys.All(k=>Regex.IsMatch(k,"^@[A-Za-z][A-Za-z0-9_]*$")&&k!="@Execution")&&
++            m.Parameters.Values.All(v=>v.Length<=450)&&m.Parameters.GetValueOrDefault("@Actor")==t.ActorName,"PARAMETER_CONTRACT_INVALID");
++        Gate.Require(m.Writable.Contains(m.AuditObject,StringComparer.Ordinal)&&m.AuditRules.Length>0&&m.AuditRules.All(r=>r.Count>=0),"AUDIT_CONTRACT_INVALID");
++    }
++}
+--- /dev/null
++++ after/BusinessRunner.cs
+@@ -0,0 +1,274 @@
++using System.Data;
++using System.Globalization;
++using System.IO.Compression;
++using System.Text;
++using System.Text.Json;
++using Microsoft.Data.SqlClient;
++
++namespace BcPrep;
++
++// Batch-independent execution and evidence. Product/vendor semantics belong to signed manifests/SQL.
++internal static class BusinessRunner
++{
++    internal sealed record Change(string Object,string Operation,string Key,
++        SortedDictionary<string,object?>? Before,SortedDictionary<string,object?>? After,string[] Sources);
++    internal sealed record Result(Guid ExecutionId,string Outcome,string? Error,bool CommitAttempted,bool CommitAcknowledged,
++        bool IndependentReadback,int? WriteSession,int? ReadSession,int Inserts,string Output);
++    private sealed record LoadedScript(BusinessSql Step,string Body,byte[] Bytes);
++    private sealed record Loaded(BusinessManifest Manifest,string Hash,LoadedScript[] Sql,byte[] ManifestBytes);
++    private sealed record Snapshot(Dictionary<string,Dictionary<string,SortedDictionary<string,object?>>> Tables);
++    private sealed record Identity(string Server,string Machine,string Database,string ActorSHA256,int Session,
++        int TransactionCount,int LocalDB,string Encryption,string Transport,Guid ConnectionId);
++
++    internal static async Task<int> ExecuteApproved(string manifestFile,string approvalFile,string output)
++    {
++        var approvalBytes=File.ReadAllBytes(approvalFile);
++        Gate.Require(System.Environment.GetEnvironmentVariable("BC2025_TRUSTED_APPROVAL_SHA256")==Gate.Hash(approvalBytes),"WRITE_NOT_AUTHORIZED");
++        var a=JsonSerializer.Deserialize<BusinessAuthorization>(approvalBytes,Gate.Json)??throw new GateException("APPROVAL_INVALID");
++        var loaded=Load(manifestFile);
++        Gate.Require(a.Status=="AUTHORIZED_TEST_WRITE"&&loaded.Manifest.Target.Environment=="TEST"&&
++            a.ManifestSHA256==loaded.Hash&&a.ExecutionIdentitySHA256==loaded.Manifest.Target.ActorSHA256,"APPROVAL_SCOPE_MISMATCH");
++        var result=await Execute(loaded,output,null);
++        Console.WriteLine(result.Outcome);
++        return result.Outcome=="COMMITTED"?0:1;
++    }
++    internal static Task<Result> ExecuteIsolated(string manifestFile,string output,BusinessFault? fault=null)
++    {
++        var loaded=Load(manifestFile);
++        Gate.Require(loaded.Manifest.Target.Environment=="ISOLATED_BUSINESS","ISOLATED_ENTRY_DENIED");
++        return Execute(loaded,output,fault);
++    }
++    private static Loaded Load(string file)
++    {
++        var bytes=File.ReadAllBytes(file);
++        var m=JsonSerializer.Deserialize<BusinessManifest>(bytes,Gate.Json)??throw new GateException("MANIFEST_INVALID");
++        BusinessManifestPolicy.Validate(m);
++        var root=Path.GetDirectoryName(Path.GetFullPath(file))!;
++        var scripts=m.Sql.Select(step=>{
++            var path=Path.Combine(root,"SQL",step.FileName);
++            var info=new FileInfo(path);
++            Gate.Require(!info.Attributes.HasFlag(FileAttributes.ReparsePoint)&&info.Length<=1024*1024,"SQL_FILE_UNSAFE");
++            var bodyBytes=File.ReadAllBytes(path);Gate.Require(Gate.Hash(bodyBytes)==step.Sha256,"SQL_HASH_MISMATCH");
++            var body=new UTF8Encoding(false,true).GetString(bodyBytes).TrimStart('\uFEFF');
++            BusinessSqlPolicy.Validate(body,m.Objects,m.Writable,step.Phase!="WRITE");return new LoadedScript(step,body,bodyBytes);
++        }).ToArray();
++        foreach(var table in m.Tables)BusinessSqlPolicy.Validate(table.EvidenceSql,m.Objects,m.Writable,true);
++        return new(m,Gate.Hash(bytes),scripts,bytes);
++    }
++    internal static SqlConnection Connect(BusinessTarget t)=>new(new SqlConnectionStringBuilder{
++        DataSource=t.Server,InitialCatalog=t.Database,IntegratedSecurity=true,Encrypt=true,TrustServerCertificate=t.TrustLocalCertificate,
++        ConnectRetryCount=0,Pooling=false,MultipleActiveResultSets=false,ConnectTimeout=8,ApplicationName="BC2025 manifest business runner"}.ConnectionString);
++    private static string Q(string name)=>"["+name.Replace("]","]]",StringComparison.Ordinal)+"]";
++    private static string ObjectName(string value)=>string.Join('.',value.Split('.').Select(Q));
++    private static SqlCommand Command(SqlConnection c,SqlTransaction? tx,string sql,BusinessManifest m,Guid execution)
++    {
++        var cmd=new SqlCommand(sql,c,tx){CommandTimeout=30};
++        foreach(var p in m.Parameters)if(sql.Contains(p.Key,StringComparison.Ordinal))cmd.Parameters.Add(p.Key,SqlDbType.NVarChar,450).Value=p.Value;
++        if(sql.Contains("@Execution",StringComparison.Ordinal))cmd.Parameters.Add("@Execution",SqlDbType.UniqueIdentifier).Value=execution;
++        return cmd;
++    }
++    private static async Task<List<List<SortedDictionary<string,object?>>>> Read(SqlCommand cmd)
++    {
++        var sets=new List<List<SortedDictionary<string,object?>>>();
++        using var reader=await cmd.ExecuteReaderAsync();
++        do{
++            if(reader.FieldCount==0)continue;
++            var rows=new List<SortedDictionary<string,object?>>();
++            while(await reader.ReadAsync()){
++                var row=new SortedDictionary<string,object?>(StringComparer.Ordinal);
++                for(var i=0;i<reader.FieldCount;i++)row.Add(reader.GetName(i),reader.IsDBNull(i)?null:reader.GetValue(i));
++                rows.Add(row);
++            }
++            sets.Add(rows);
++        }while(await reader.NextResultAsync());
++        return sets;
++    }
++    private static async Task<Identity> Verify(SqlConnection c,BusinessManifest m)
++    {
++        Gate.Require(System.Environment.MachineName==m.Target.MachineIdentity,"EXECUTION_MACHINE_DENIED");
++        using var cmd=new SqlCommand("SELECT CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')) ServerName,CONVERT(nvarchar(128),SERVERPROPERTY('MachineName')) MachineName,DB_NAME() DatabaseName,SUSER_SNAME() Actor,@@SPID SessionId,@@TRANCOUNT TransactionCount,CONVERT(int,SERVERPROPERTY('IsLocalDB')) IsLocalDB,encrypt_option Encryption,net_transport Transport FROM sys.dm_exec_connections WHERE session_id=@@SPID;",c);
++        var rows=(await Read(cmd)).Single();Gate.Require(rows.Count==1,"TARGET_IDENTITY_MISSING");var r=rows[0];
++        string S(string k)=>Convert.ToString(r[k],CultureInfo.InvariantCulture)!;
++        int I(string k)=>Convert.ToInt32(r[k],CultureInfo.InvariantCulture);
++        var identity=new Identity(S("ServerName"),S("MachineName"),S("DatabaseName"),Gate.Hash(Encoding.UTF8.GetBytes(S("Actor"))),I("SessionId"),I("TransactionCount"),I("IsLocalDB"),S("Encryption"),S("Transport"),c.ClientConnectionId);
++        var t=m.Target;
++        Gate.Require(identity.Server==t.ServerIdentity,"SERVER_IDENTITY_MISMATCH");
++        Gate.Require(identity.Machine==t.MachineIdentity&&identity.Database==t.Database,"DATABASE_IDENTITY_MISMATCH");
++        Gate.Require(identity.ActorSHA256==t.ActorSHA256,"ACTOR_IDENTITY_MISMATCH");
++        Gate.Require(identity.TransactionCount==0,"TARGET_TRANSACTION_OPEN");
++        // LocalDB uses local Windows named pipes/shared memory. This measured local-only exception never applies to TEST TCP.
++        Gate.Require(identity.Encryption=="TRUE"||(t.Environment=="ISOLATED_BUSINESS"&&identity.LocalDB==1&&identity.Transport is "Shared memory" or "Named pipe"),"TARGET_ENCRYPTION_MISMATCH_"+identity.Encryption+"_"+identity.Transport);
++        if(t.Environment=="ISOLATED_BUSINESS"){
++            Gate.Require(identity.LocalDB==1,"NOT_LOCALDB");
++            using var marker=new SqlCommand("SELECT Marker FROM dbo.BC2025Isolation;",c);
++            var actual=await marker.ExecuteScalarAsync();Gate.Require(actual is Guid g&&g==t.IsolationMarker,"ISOLATION_MARKER_MISMATCH");
++        }else Gate.Require(identity.LocalDB==0,"TEST_NOT_APPROVED_SERVER");
++        return identity;
++    }
++    private static string Json(object? o)=>JsonSerializer.Serialize(o);
++    private static string RowHash(object? o)=>Gate.Hash(Encoding.UTF8.GetBytes(Json(o)));
++    private static string Key(BusinessTable table,SortedDictionary<string,object?> row)=>Json(table.KeyColumns.ToDictionary(k=>k,k=>row[k]));
++    private static async Task<Snapshot> Capture(SqlConnection c,SqlTransaction? tx,BusinessManifest m,Guid id)
++    {
++        var tables=new Dictionary<string,Dictionary<string,SortedDictionary<string,object?>>>();
++        foreach(var spec in m.Tables){
++            using var cmd=Command(c,tx,$"SELECT * FROM {ObjectName(spec.Object)}"+(tx!=null?" WITH(UPDLOCK,HOLDLOCK)":"")+";",m,id);
++            var rows=(await Read(cmd)).Single();tables.Add(spec.Object,rows.ToDictionary(r=>Key(spec,r),r=>r,StringComparer.Ordinal));
++        }
++        return new(tables);
++    }
++    private static List<Change> Diff(Snapshot before,Snapshot after,BusinessManifest m)
++    {
++        var result=new List<Change>();foreach(var table in m.Tables){
++            var old=before.Tables[table.Object];var current=after.Tables[table.Object];
++            foreach(var key in old.Keys.Union(current.Keys).Order(StringComparer.Ordinal)){
++                old.TryGetValue(key,out var a);current.TryGetValue(key,out var b);
++                if(a==null)result.Add(new(table.Object,"INSERT",key,null,b,table.Sources));
++                else if(b==null)result.Add(new(table.Object,"DELETE",key,a,null,table.Sources));
++                else if(RowHash(a)!=RowHash(b))result.Add(new(table.Object,"UPDATE",key,a,b,table.Sources));
++            }
++        }return result;
++    }
++    private static async Task Save(string path,object o)=>await File.WriteAllTextAsync(path,JsonSerializer.Serialize(o,Gate.Json),new UTF8Encoding(false));
++    private static async Task ExportEvidence(SqlConnection c,SqlTransaction? tx,BusinessManifest m,Guid id,string folder)
++    {
++        Directory.CreateDirectory(folder);foreach(var table in m.Tables){
++            using var cmd=Command(c,tx,table.EvidenceSql,m,id);
++            await Save(Path.Combine(folder,table.Object+".json"),new{Object=table.Object,Environment=m.Target.Environment,CapturedUtc=DateTimeOffset.UtcNow,ResultSets=await Read(cmd)});
++        }
++    }
++    private static async Task<string> Reserve(BusinessManifest m,Guid execution)
++    {
++        var key=RowHash(new{m.Target.Server,m.Target.Database,m.Batch});
++        var folder=Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),"GTec.Procurix","BC2025BusinessFences",key);
++        Directory.CreateDirectory(folder);var file=Path.Combine(folder,"batch.attempt");
++        try{using var f=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.Read);await f.WriteAsync(Encoding.UTF8.GetBytes(Json(new{ExecutionId=execution,m.Batch,m.Target.Environment})));f.Flush(true);return file;}
++        catch(IOException)when(File.Exists(file)){throw new GateException("PRIOR_ATTEMPT_REQUIRES_REVIEW");}
++    }
++    private static void ValidateChanges(List<Change> changes,BusinessManifest m,Guid execution)
++    {
++        Gate.Require(changes.All(c=>c.Operation=="INSERT")&&m.Tables.All(t=>changes.Count(c=>c.Object==t.Object)==t.Inserts),"EXPECTED_CHANGES_MISMATCH");
++        var audit=changes.Where(c=>c.Object==m.AuditObject).Select(c=>c.After!).ToArray();
++        Gate.Require(audit.Length==m.AuditRules.Sum(r=>r.Count)&&m.AuditRules.All(rule=>audit.Count(a=>
++            (string?)a["Action"]==rule.Action&&(string?)a["TargetType"]==rule.TargetType)==rule.Count),"AUDIT_COVERAGE_MISMATCH");
++        foreach(var row in audit){
++            Gate.Require((string?)row["ActorUserName"]==m.Target.ActorName&&row["OccurredAt"]!=null&&row["TargetId"]!=null&&row["NewValuesJson"] is string&&row["DataJson"] is string,"AUDIT_FIELDS_MISSING");
++            var data=JsonDocument.Parse((string)row["DataJson"]!).RootElement;
++            Gate.Require(data.GetProperty("BatchId").GetString()==m.Batch&&data.GetProperty("ExecutionId").GetGuid()==execution,"AUDIT_EXECUTION_MISMATCH");
++        }
++    }
++    private static async Task<Result> Execute(Loaded loaded,string output,BusinessFault? fault)
++    {
++        var m=loaded.Manifest;var id=Guid.NewGuid();output=Path.GetFullPath(output);
++        Gate.Require(!Directory.Exists(output),"EXECUTION_OUTPUT_EXISTS");Directory.CreateDirectory(output);
++        Directory.CreateDirectory(Path.Combine(output,"RelatedData"));Directory.CreateDirectory(Path.Combine(output,"Before"));Directory.CreateDirectory(Path.Combine(output,"After"));
++        if(fault!=null)Gate.Require(m.Target.Environment=="ISOLATED_BUSINESS","FAULT_INJECTION_DENIED");
++        using var logFile=new FileStream(Path.Combine(output,"ExecutionLog.txt"),FileMode.CreateNew,FileAccess.Write,FileShare.Read);
++        var log=new StreamWriter(logFile,new UTF8Encoding(false),leaveOpen:true){AutoFlush=true};
++        void Log(string type,object? data=null){log.WriteLine(Json(new{Utc=DateTimeOffset.UtcNow,ExecutionId=id,Event=type,Data=data}));logFile.Flush(true);}
++        await File.WriteAllBytesAsync(Path.Combine(output,"RelatedData","BusinessManifest.json"),loaded.ManifestBytes);
++        var sqlFolder=Path.Combine(output,"RelatedData","SQL");Directory.CreateDirectory(sqlFolder);
++        foreach(var s in loaded.Sql)await File.WriteAllBytesAsync(Path.Combine(sqlFolder,s.Step.FileName),s.Bytes);
++        await Save(Path.Combine(output,"RelatedData","SQLHashManifest.json"),new{ManifestSHA256=loaded.Hash,m.Sql});
++        Log("STARTED",new{m.Batch,m.ExecutionLabel,m.Target.Environment,ManifestSHA256=loaded.Hash});
++        string outcome="BLOCKED";string? error=null;string? fence=null;bool attempting=false,ack=false,readback=false;int? session=null,readSession=null;
++        Snapshot? before=null;List<Change> proposed=[];List<Change> confirmed=[];Identity? writeIdentity=null;Identity? readIdentity=null;
++        using var c=Connect(m.Target);SqlTransaction? tx=null;
++        try{
++            await c.OpenAsync();writeIdentity=await Verify(c,m);session=writeIdentity.Session;
++            await Save(Path.Combine(output,"RelatedData","WriteIdentity.json"),writeIdentity);
++            fence=await Reserve(m,id);Log("ATTEMPT_FENCED");
++            using(var xa=new SqlCommand("SET IMPLICIT_TRANSACTIONS OFF; SET XACT_ABORT ON;",c))await xa.ExecuteNonQueryAsync();
++            tx=(SqlTransaction)await c.BeginTransactionAsync(IsolationLevel.Serializable);
++            using(var locking=new SqlCommand("DECLARE @r int; EXEC @r=sys.sp_getapplock @Resource=@batchLock,@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=15000; SELECT @r;",c,tx)){
++                locking.Parameters.Add("@batchLock",SqlDbType.NVarChar,255).Value="BC2025."+m.Batch;
++                Gate.Require(Convert.ToInt32(await locking.ExecuteScalarAsync(),CultureInfo.InvariantCulture)>=0,"BATCH_LOCK_UNAVAILABLE");
++            }
++            before=await Capture(c,tx,m,id);
++            Gate.Require(m.Tables.All(t=>before.Tables[t.Object].Count==t.ExpectedBefore),"EXPECTED_BEFORE_MISMATCH");
++            await ExportEvidence(c,tx,m,id,Path.Combine(output,"Before"));
++            await Save(Path.Combine(output,"RelatedData","BeforeFingerprints.json"),before.Tables.ToDictionary(t=>t.Key,t=>t.Value.ToDictionary(r=>r.Key,r=>RowHash(r.Value))));
++            Log("BEFORE_CAPTURED",new{Counts=before.Tables.ToDictionary(t=>t.Key,t=>t.Value.Count),TransactionCount=1});
++            foreach(var script in loaded.Sql){
++                var step=script.Step;var body=script.Body;
++                using(var state=new SqlCommand("SELECT @@SPID SessionId,@@TRANCOUNT TransactionCount,XACT_STATE() TransactionState;",c,tx)){
++                    var r=(await Read(state)).Single().Single();Gate.Require(Convert.ToInt32(r["SessionId"],CultureInfo.InvariantCulture)==session&&Convert.ToInt32(r["TransactionCount"],CultureInfo.InvariantCulture)==1&&Convert.ToInt32(r["TransactionState"],CultureInfo.InvariantCulture)==1,"SINGLE_TRANSACTION_BROKEN");
++                }
++                if(fault?.FailBeforeStep==step.Id)throw new GateException("INJECTED_STEP_FAILURE");
++                Log("STEP_STARTED",new{step.Id,step.FileName,step.Sha256,Session=session});
++                using var cmd=Command(c,tx,body,m,id);var resultSets=await Read(cmd);
++                if(step.Phase=="VALIDATE_READBACK")await Save(Path.Combine(output,"RelatedData","PreCommitValidation.json"),resultSets);
++                Log("STEP_COMPLETED",new{step.Id,ResultSets=resultSets.Count});
++            }
++            var pending=await Capture(c,tx,m,id);proposed=Diff(before,pending,m);ValidateChanges(proposed,m,id);
++            await Save(Path.Combine(output,"RelatedData","ProposedExecutionAudit.json"),new{Status="UNCOMMITTED",ExecutionId=id,m.Batch,ManifestSHA256=loaded.Hash,Changes=proposed});
++            Log("PRECOMMIT_VALIDATED",new{Inserts=proposed.Count,Updates=0,Deletes=0});
++            attempting=true;Log("COMMIT_STARTED");await tx.CommitAsync();
++            if(fault?.LoseCommitAcknowledgement==true)throw new IOException("ISOLATED_COMMIT_ACKNOWLEDGEMENT_LOST");
++            ack=true;Log("COMMIT_ACKNOWLEDGED");
++            using(var state=new SqlCommand("SELECT @@TRANCOUNT;",c))Gate.Require(Convert.ToInt32(await state.ExecuteScalarAsync(),CultureInfo.InvariantCulture)==0,"POSTCOMMIT_TRANSACTION_OPEN");
++            using var independent=Connect(m.Target);await independent.OpenAsync();readIdentity=await Verify(independent,m);readSession=readIdentity.Session;
++            Gate.Require(readIdentity.ConnectionId!=writeIdentity.ConnectionId,"READBACK_CONNECTION_NOT_INDEPENDENT");
++            var rb=loaded.Sql.Single(s=>s.Step.Phase=="VALIDATE_READBACK");
++            using(var cmd=Command(independent,null,rb.Body,m,id))await Save(Path.Combine(output,"After","IndependentReadback.json"),new{Connection=readIdentity,ResultSets=await Read(cmd)});
++            var after=await Capture(independent,null,m,id);
++            Gate.Require(proposed.All(change=>after.Tables[change.Object].TryGetValue(change.Key,out var row)&&RowHash(row)==RowHash(change.After)),"POSTCOMMIT_ROW_MISMATCH");
++            await ExportEvidence(independent,null,m,id,Path.Combine(output,"After"));
++            confirmed=proposed;readback=true;outcome="COMMITTED";
++            await Save(Path.Combine(output,"After","InsertedRows.json"),confirmed);
++            await Save(Path.Combine(output,"RelatedData","ReadIdentity.json"),readIdentity);
++            Log("INDEPENDENT_READBACK_VERIFIED",new{ReadSession=readSession,ReadConnectionId=readIdentity.ConnectionId,InsertedRows=confirmed.Count});
++        }catch(Exception e){
++            error=e is GateException g?g.Code:e is SqlException sql?"SQL_ERROR_"+sql.Number.ToString(CultureInfo.InvariantCulture):e.GetType().Name;
++            if(attempting&&!ack){outcome="UNKNOWN";Log("COMMIT_UNKNOWN",new{Error=error,RetryAllowed=false});}
++            else if(ack){outcome="COMMITTED_READBACK_FAILED";Log(outcome,new{Error=error,RetryAllowed=false});}
++            else if(tx!=null){
++                try{
++                    if(tx.Connection!=null)await tx.RollbackAsync();
++                    using var state=new SqlCommand("SELECT @@TRANCOUNT;",c);
++                    var noTransaction=Convert.ToInt32(await state.ExecuteScalarAsync(),CultureInfo.InvariantCulture)==0;
++                    var actual=before==null?null:await Capture(c,null,m,id);
++                    var equal=before==null||Diff(before,actual!,m).Count==0;
++                    outcome=noTransaction&&equal?"ROLLED_BACK":"ROLLBACK_UNVERIFIED";
++                    if(outcome=="ROLLED_BACK"&&fence!=null)File.Delete(fence);
++                    await Save(Path.Combine(output,"RelatedData","RollbackEvidence.json"),new{NoOpenTransaction=noTransaction,FullRowsUnchanged=equal,Outcome=outcome});
++                }catch{outcome="ROLLBACK_UNVERIFIED";}
++                Log(outcome,new{Error=error});
++            }else{outcome="BLOCKED";Log(outcome,new{Error=error});}
++        }finally{
++            if(tx!=null)try{await tx.DisposeAsync();}catch{
++                if(attempting&&!ack)outcome="UNKNOWN";
++                else if(ack)outcome="COMMITTED_READBACK_FAILED";
++                else outcome="ROLLBACK_UNVERIFIED";
++                error="TRANSACTION_DISPOSAL_FAILED";Log(outcome,new{Error=error,RetryAllowed=false});
++            }
++        }
++        var result=new Result(id,outcome,error,attempting,ack,readback,session,readSession,confirmed.Count,output);
++        await Save(Path.Combine(output,"Validation.json"),new{Result=result,Environment=m.Target.Environment,ActualTestCommit=m.Target.Environment=="TEST"?outcome:"NOT TESTED",Expected=m.Tables.Select(t=>new{t.Object,t.ExpectedBefore,t.Inserts,Update=0,Delete=0}),CommitEvidence=new{Attempted=attempting,Acknowledged=ack,WriteIdentity=writeIdentity,IndependentReadIdentity=readIdentity},EvidenceStatus=readback?"CONFIRMED_COMMITTED_ROWS":"NO_CONFIRMED_AFTER",RetryAllowed=outcome=="ROLLED_BACK"});
++        await Save(Path.Combine(output,"RelatedData","ExecutionAudit.json"),new{ExecutionId=id,m.Batch,ManifestSHA256=loaded.Hash,Outcome=outcome,Changes=confirmed,UncommittedOrUnknownChanges=proposed.Where(p=>!readback),ActorSHA256=m.Target.ActorSHA256});
++        var csv=new StringBuilder("ExecutionId,Environment,Object,Operation,KeyJson,BeforeJson,AfterJson,SourceSqlFiles\r\n");
++        static string Cell(string? s)=>"\""+(s??"").Replace("\"","\"\"",StringComparison.Ordinal)+"\"";
++        foreach(var change in confirmed)csv.AppendLine(string.Join(',',new[]{id.ToString(),m.Target.Environment,change.Object,change.Operation,change.Key,Json(change.Before),Json(change.After),Json(change.Sources)}.Select(Cell)));
++        await File.WriteAllTextAsync(Path.Combine(output,"Changes.csv"),csv.ToString(),new UTF8Encoding(false));
++        await File.WriteAllTextAsync(Path.Combine(output,"完整執行稽核報告.md"),$"# Execution audit\n\nBatch {m.Batch}; {m.ExecutionLabel}; {m.Target.Environment}.\n\nExecutionId: {id}\nOutcome: {outcome}\nManifest SHA256: {loaded.Hash}\nCommit attempted: {attempting}; acknowledged: {ack}; independent readback: {readback}.\nConfirmed INSERT rows: {confirmed.Count}; UPDATE=0; DELETE=0.\n\nBefore contains precommit subject rows; After contains independently read committed rows only. RelatedData/ExecutionAudit.json traces every affected row, including master data without an application log.AuditLog creation contract. UNKNOWN or readback failure never means retry permission. A local attempt fence remains after commit/UNKNOWN.\n\nActual TestProcurixDb commit: {(m.Target.Environment=="TEST"?outcome:"NOT TESTED — isolated verification only")}. Production is prohibited.\n");
++        Log("EVIDENCE_COMPLETE",result);log.Dispose();logFile.Dispose();
++        Package(output,m);
++        return result;
++    }
++    internal static void Package(string output,BusinessManifest m)
++    {
++        var files=Directory.GetFiles(output,"*",SearchOption.AllDirectories)
++            .Where(f=>!Path.GetRelativePath(output,f).Split(Path.DirectorySeparatorChar,Path.AltDirectorySeparatorChar).Any(segment=>segment is "obj" or "bin" or ".git"))
++            .Order(StringComparer.Ordinal).ToArray();
++        var payload=files.Select(f=>new{Path=Path.GetRelativePath(output,f).Replace('\\','/'),Bytes=new FileInfo(f).Length,SHA256=Gate.Hash(File.ReadAllBytes(f))}).ToArray();
++        File.WriteAllText(Path.Combine(output,"PayloadManifest.json"),JsonSerializer.Serialize(new{m.Batch,m.ExecutionLabel,Environment=m.Target.Environment,Files=payload},Gate.Json));
++        var zipFile=Path.Combine(output,"Result.zip");
++        using(var zip=ZipFile.Open(zipFile,ZipArchiveMode.Create))foreach(var file in files.Append(Path.Combine(output,"PayloadManifest.json")))zip.CreateEntryFromFile(file,Path.GetRelativePath(output,file).Replace('\\','/'),CompressionLevel.Optimal);
++        using(var zip=ZipFile.OpenRead(zipFile))foreach(var entry in zip.Entries){using var stream=entry.Open();using var memory=new MemoryStream();stream.CopyTo(memory);var bytes=memory.ToArray();var expected=Gate.Hash(File.ReadAllBytes(Path.Combine(output,entry.FullName)));Gate.Require(Gate.Hash(bytes)==expected,"ZIP_CONTENT_HASH_MISMATCH");Gate.Require(Crc32(bytes)==entry.Crc32,"ZIP_CRC_MISMATCH");}
++        var artifacts=Directory.GetFiles(output).Where(f=>!f.EndsWith("DeliveryManifest.json",StringComparison.Ordinal)).Select(f=>new{FileName=Path.GetFileName(f),LocalPath=Path.GetFullPath(f),SHA256=Gate.Hash(File.ReadAllBytes(f)),Bytes=new FileInfo(f).Length}).ToArray();
++        File.WriteAllText(Path.Combine(output,"DeliveryManifest.json"),JsonSerializer.Serialize(new{Format="BC2025-Delivery-1",m.Batch,m.ExecutionLabel,Environment=m.Target.Environment,Folder=m.DeliveryFolder,Status="LOCAL_VERIFIED_CLOUD_PENDING",Artifacts=artifacts,ZipSHA256=Gate.Hash(File.ReadAllBytes(zipFile)),ZipCRC="PASS",Verification="entry SHA256 and CRC32 verified; uploader must verify remote bytes; no self-hash recursion"},Gate.Json));
++        var deliveryFiles=Directory.GetFiles(output).Select(f=>new{FileName=Path.GetFileName(f),LocalPath=Path.GetFullPath(f),SHA256=Gate.Hash(File.ReadAllBytes(f)),Bytes=new FileInfo(f).Length}).ToArray();
++        File.WriteAllText(Path.Combine(output,"DriveDeliveryPlan.json"),JsonSerializer.Serialize(new{Format="BC2025-Drive-Plan-1",m.Batch,FolderId=m.DeliveryFolder,Files=deliveryFiles,Adapter="Connected Google Drive upload_file and fetch(download_raw_file=true); then VerifyDriveDelivery.py. No connector credentials are stored."},Gate.Json));
++    }
++    private static uint Crc32(byte[] bytes){uint crc=0xffffffff;foreach(var b in bytes){crc^=b;for(var i=0;i<8;i++)crc=(crc&1)!=0?(crc>>1)^0xedb88320:crc>>1;}return ~crc;}
++}
+--- /dev/null
++++ after/BusinessSqlPolicy.cs
+@@ -0,0 +1,62 @@
++using System.Text.RegularExpressions;
++using Microsoft.SqlServer.TransactSql.ScriptDom;
++namespace BcPrep;
++internal static class BusinessSqlPolicy
++{
++    internal static void Validate(string sql, string[] objects, string[] writable, bool readOnly = false)
++    {
++        var parser=new TSql160Parser(true);
++        var ast=parser.Parse(new StringReader(sql),out var errors);
++        Gate.Require(errors.Count==0,"BUSINESS_SQL_PARSE_ERROR");
++        var visitor=new PolicyVisitor(objects,writable,readOnly); ast.Accept(visitor);
++        Gate.Require(!visitor.Invalid,"BUSINESS_OBJECT_OR_STATEMENT_DENIED");
++        var visited=new HashSet<TSqlFragment>(ReferenceEqualityComparer.Instance);
++        void Walk(TSqlFragment node){
++            if(!visited.Add(node))return;
++            if(node is TSqlStatement)Gate.Require(node.GetType().Name is "SetOnOffStatement" or "PredicateSetStatement" or "IfStatement" or "ThrowStatement" or
++                "DeclareVariableStatement" or "ExecuteStatement" or "InsertStatement" or "SelectStatement" or "BeginEndBlockStatement" or "SetVariableStatement","BUSINESS_STATEMENT_DENIED_"+node.GetType().Name);
++            if(node is TableReference)Gate.Require(node is NamedTableReference or QualifiedJoin or UnqualifiedJoin or JoinParenthesisTableReference,"BUSINESS_TABLE_SOURCE_DENIED");
++            if(node is FunctionCall fn)Gate.Require(fn.CallTarget==null,"BUSINESS_EXTERNAL_FUNCTION_DENIED");
++            foreach(var property in node.GetType().GetProperties(System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.Instance)){
++                if(property.Name==nameof(TSqlFragment.ScriptTokenStream)||!property.CanRead||property.GetIndexParameters().Length!=0)continue;
++                if(property.GetValue(node) is TSqlFragment child)Walk(child);
++                else if(property.GetValue(node) is System.Collections.IEnumerable list and not string)
++                    foreach(var item in list)if(item is TSqlFragment f)Walk(f);
++            }
++        }
++        Walk(ast);
++    }
++    private sealed class PolicyVisitor(string[] objects,string[] writable,bool readOnly) : TSqlFragmentVisitor
++    {
++        internal bool Invalid;
++        public override void Visit(NamedTableReference n)
++        {
++            var name=string.Join('.',n.SchemaObject.Identifiers.Select(x=>x.Value));
++            if(!objects.Contains(name,StringComparer.Ordinal)) Invalid=true;
++        }
++        public override void Visit(InsertStatement n)
++        {
++            if(readOnly || n.InsertSpecification.Target is not NamedTableReference t ||
++               !writable.Contains(string.Join('.',t.SchemaObject.Identifiers.Select(x=>x.Value)),StringComparer.Ordinal)) Invalid=true;
++        }
++        public override void Visit(UpdateStatement n)=>Invalid=true;
++        public override void Visit(DeleteStatement n)=>Invalid=true;
++        public override void Visit(MergeStatement n)=>Invalid=true;
++        public override void Visit(ExecuteStatement n)
++        {
++            // Only the frozen lock invocation may execute a stored procedure.
++            var tokens=n.ScriptTokenStream.Skip(n.FirstTokenIndex).Take(n.LastTokenIndex-n.FirstTokenIndex+1);
++            var text=string.Concat(tokens.Select(t=>t.Text));
++            if(!Regex.IsMatch(text,@"^EXEC\s+@lock\s*=\s*sys\.sp_getapplock\b",RegexOptions.IgnoreCase)) Invalid=true;
++        }
++        public override void Visit(SelectStatement n){if(n.Into!=null)Invalid=true;}
++        public override void Visit(BeginTransactionStatement n)=>Invalid=true;
++        public override void Visit(CommitTransactionStatement n)=>Invalid=true;
++        public override void Visit(RollbackTransactionStatement n)=>Invalid=true;
++        public override void Visit(UseStatement n)=>Invalid=true;
++        public override void Visit(CreateTableStatement n)=>Invalid=true;
++        public override void Visit(AlterTableAddTableElementStatement n)=>Invalid=true;
++        public override void Visit(DropTableStatement n)=>Invalid=true;
++    }
++
++}
+--- before/Program.cs
++++ after/Program.cs
+@@ -3,6 +3,17 @@
+ 
+ try
+ {
++    if (args.Length == 4 && args[0] == "business-run")
++        return await BusinessRunner.ExecuteApproved(args[1],args[2],args[3]);
++    if (args.Length == 3 && args[0] == "business-package")
++    {
++        var packageManifest=System.Text.Json.JsonSerializer.Deserialize<BusinessManifest>(File.ReadAllBytes(args[2]),Gate.Json) ?? throw new GateException("MANIFEST_INVALID");
++        BusinessManifestPolicy.Validate(packageManifest);
++        BusinessRunner.Package(Path.GetFullPath(args[1]),packageManifest);
++        return 0;
++    }
++    if (args.Length == 2 && args[0] == "targeted-finalization")
++        return await TargetedFinalization.Run(args[1]);
+     if (args.Length == 2 && args[0] == "business-at-0002")
+         return await Business0002.VerifyIsolated(args[1]);
+     if (args.Length == 4 && args[0] == "business-run-0002")
+--- before/README.md
++++ after/README.md
+@@ -1,6 +1,22 @@
+ # BC2025 PREP Transaction Runner
+ 
+-## Batch 0002 business adapter (SPEC-v0.7.0-0002-02)
++## Current manifest runner (E003 finalization)
++
++`business-run <BusinessManifest.json> <approved-file.json> <new-output-directory>` is the shared business entry. `business-run-0002` is a compatibility alias to the same implementation; its old E002 scope format is superseded. `Business0002.cs` retains only the historical fixture/compatibility adapter. New batches supply manifests/SQL and do not add a Business0003 class. Original PREP `run`/`self-test` and gates remain intact.
++
++The strict `BC2025-Business-1` manifest supplies the target identity, object/read-write lists, string SQL parameters, exact SQL byte hashes, phases, primary keys, subject snapshot SELECTs, Before counts, INSERT counts, expected database Audit actions and Drive destination parent. Actual TEST requires an external `BC2025_TRUSTED_APPROVAL_SHA256` and an approval file containing `Status=AUTHORIZED_TEST_WRITE`, the exact `ManifestSHA256`, and `ExecutionIdentitySHA256`. An untrusted/pre-approval file is rejected before opening a connection. PROD is always denied. Changes to the manifest require fresh approval. The fixed infrastructure policy still permits only the previously verified TEST endpoint or isolated LocalDB; adding infrastructure requires separate review, not a new batch class.
++
++`BusinessRunner` owns environment verification, manifest loading, SQL policy, durable fence, one write connection/Serializable transaction, exact keyed row differences, rollback and UNKNOWN, all Before/After evidence, independently connected readback, eight-or-more SQL result sets, CSV/Execution Audit, ZIP CRC/SHA256, and the reusable Drive delivery plan. Caller supplies a brand-new execution directory. `Before/` is captured inside the transaction before writes; `After/` and confirmed Changes exist only after acknowledged commit and independent readback. The original raw manifest/SQL bytes are included. Per-row Execution Audit covers master inserts without inventing new log.AuditLog business rules. All write steps share one connection; the additional post-commit connection is read-only. UNKNOWN retains the fence and never grants retry.
++
++LocalDB on this machine reports `Named pipe` / `encrypt_option=FALSE` even with Encrypt=true. The core records and permits this only when the configured LocalDB instance, actual IsLocalDB=1, local Windows machine/identity, database name pattern and isolation marker all match. TEST TCP still requires actual encryption TRUE. No network encryption exception is applied to TEST.
++
++On completion the core automatically emits Before/, After/, Changes.csv, RelatedData/, Validation.json, ExecutionLog.txt, Result.zip, 完整執行稽核報告.md, DeliveryManifest.json and DriveDeliveryPlan.json. The connected Google Drive adapter creates/selects the unique user-authorized execution folder, binds that folder into a resolved delivery plan, uploads every planned file through upload_file, and materializes original bytes through fetch(download_raw_file=true). `VerifyDriveDelivery.py <resolved-plan.json> <receipts.json> <new-report.json>` checks each observed File ID/URL/parent, SHA256, ZIP CRC and every ZIP payload hash. This boundary uses connector credentials; no OAuth token, password or signed download URL is written into the runner/package. Drive is not accessed through application credentials or a database transaction. Cloud verification is a separate sidecar because a ZIP cannot contain its own final hash/cloud ID.
++
++`targeted-finalization <E003 directory>` runs only the affected full evidence chain, one rollback, one UNKNOWN/resend and focused policy gates, using retained E002 LocalDB lookup data/DDL. It does not query/write TestProcurixDb or rerun the 34 business assertions/PREP 28. `business-package <directory> <manifest>` reruns packaging only, without a SQL connection. Existing execution directories and source-history bundles are preserved.
++
++Deferred: migrate the old PREP fixture runner onto the common business core, support non-string user parameters, expand infrastructure targets, and fully unattended cloud connector scheduling. These do not require per-batch C# subclasses and are outside this targeted finalization.
++
++## Historical E002 adapter notes (superseded entry contract)
+ 
+ `business-at-0002 <new execution directory>` loads the five SQL files in `SQL/`, parses a dedicated object/statement allowlist, clones compatible TEST metadata into a uniquely named LocalDB database, and executes only isolated business writes. `ApprovalState.json` comes from the authorized read-only tooling. Attempts use unique `BusinessAT[-NN]` evidence directories. This command never writes to TestProcurixDb. Original PREP fixtures and their gates remain unchanged and are not rerun.
+ 
+--- /dev/null
++++ after/TargetedFinalization.cs
+@@ -0,0 +1,109 @@
++using System.Data;
++using System.Globalization;
++using System.Text.Json;
++using System.Text.RegularExpressions;
++using Microsoft.Data.SqlClient;
++
++namespace BcPrep;
++
++// Only finalization controls: one complete evidence chain, one rollback, one UNKNOWN/resend.
++// E002's 34 business tests and the PREP fixture suite are not called.
++internal static class TargetedFinalization
++{
++    internal static async Task<int> Run(string executionDirectory)
++    {
++        var root=Path.GetFullPath(executionDirectory);
++        var input=Path.Combine(root,"Inputs");
++        var template=JsonSerializer.Deserialize<BusinessManifest>(File.ReadAllBytes(Path.Combine(input,"BusinessManifest.template.json")),Gate.Json)??throw new GateException("TEMPLATE_MISSING");
++        var source=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(input,"IsolationSource.json")));
++        var sourceDb=source.GetProperty("Database").GetString()!;
++        Gate.Require(source.GetProperty("Server").GetString()==Gate.LocalInstance&&Regex.IsMatch(sourceDb,"^BC2025Business_[a-f0-9]{16}$"),"ISOLATED_SEED_SOURCE_DENIED");
++        var checks=new List<object>();
++        var runRoot=Path.Combine(root,"TargetedRuns");
++        for(var n=2;Directory.Exists(runRoot);n++)runRoot=Path.Combine(root,"TargetedRuns-"+n.ToString("D2",CultureInfo.InvariantCulture));
++        Directory.CreateDirectory(runRoot);
++        void Check(string name,bool pass,object evidence)=>checks.Add(new{Name=name,Status=pass?"PASS":"FAIL",Evidence=evidence});
++        try{
++            var normal=await Prepare("CompleteChain");
++            var normalOutput=Path.Combine(runRoot,"CompleteChain","Execution");
++            var result=await BusinessRunner.ExecuteIsolated(normal,normalOutput);
++            Check("F01-F05-CompleteChain",result.Outcome=="COMMITTED"&&result.Inserts==29&&result.IndependentReadback,new{Result=result,Path=normalOutput});
++            Gate.Require(result.Outcome=="COMMITTED","COMPLETE_CHAIN_"+result.Error);
++            var readback=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(normalOutput,"After","IndependentReadback.json")));
++            Check("AllReadbackResultSets",readback.GetProperty("ResultSets").GetArrayLength()==8,new{ResultSets=readback.GetProperty("ResultSets").GetArrayLength()});
++            var executionAudit=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.Combine(normalOutput,"RelatedData","ExecutionAudit.json")));
++            var rows=executionAudit.GetProperty("Changes").EnumerateArray().ToArray();
++            var masters=new[]{"org.Vendor","prd.ProductAttribute","prd.CategoryAttribute"};
++            Check("F06-Audit",rows.Length==29&&rows.Count(r=>r.GetProperty("Object").GetString()==template.AuditObject)==8&&rows.Count(r=>masters.Contains(r.GetProperty("Object").GetString()))==10,new{ExecutionRows=rows.Length,DatabaseAuditRows=8,MasterExecutionAuditRows=10});
++            var repeat=await BusinessRunner.ExecuteIsolated(normal,Path.Combine(runRoot,"CompleteChain","Resend"));
++            Check("Idempotency",repeat.Outcome=="BLOCKED"&&repeat.Error=="PRIOR_ATTEMPT_REQUIRES_REVIEW",repeat);
++            var rollback=await Prepare("Rollback");
++            var rolled=await BusinessRunner.ExecuteIsolated(rollback,Path.Combine(runRoot,"Rollback","Execution"),new BusinessFault(FailBeforeStep:"04"));
++            Check("F09-Rollback",rolled.Outcome=="ROLLED_BACK"&&rolled.Error=="INJECTED_STEP_FAILURE"&&!rolled.CommitAttempted,rolled);
++            var unknown=await Prepare("Unknown");
++            var uncertain=await BusinessRunner.ExecuteIsolated(unknown,Path.Combine(runRoot,"Unknown","Execution"),new BusinessFault(LoseCommitAcknowledgement:true));
++            var denied=await BusinessRunner.ExecuteIsolated(unknown,Path.Combine(runRoot,"Unknown","Resend"));
++            var um=JsonSerializer.Deserialize<BusinessManifest>(File.ReadAllBytes(unknown),Gate.Json)!;
++            using var uc=BusinessRunner.Connect(um.Target);await uc.OpenAsync();
++            using var auditCount=new SqlCommand("SELECT COUNT_BIG(*) FROM log.AuditLog;",uc);
++            var actualAudit=Convert.ToInt64(await auditCount.ExecuteScalarAsync(),CultureInfo.InvariantCulture);
++            Check("F10-Unknown",uncertain.Outcome=="UNKNOWN"&&uncertain.CommitAttempted&&!uncertain.CommitAcknowledged&&denied.Outcome=="BLOCKED"&&denied.Error=="PRIOR_ATTEMPT_REQUIRES_REVIEW"&&actualAudit==8,new{Unknown=uncertain,Resend=denied,ObservedIsolatedAuditCount=actualAudit});
++            // Policy reuse is independent of batch identity, object ordering and file numbering.
++            var reused=template with{Batch="9073",ExecutionLabel="REUSE_POLICY_ONLY"};
++            BusinessManifestPolicy.Validate(reused);
++            Check("F11-ManifestReuse",true,new{PolicyAcceptsAnotherBatch=true,ExtraBatchClassRequired=false,ExtraBatchBusinessWrites=0});
++            var deniedProd=false;try{BusinessManifestPolicy.Validate(template with{Target=template.Target with{Environment="PRODUCTION"}});}catch(GateException){deniedProd=true;}
++            Check("ProductionGate",deniedProd,"No production connection is opened");
++            var untrusted=Path.Combine(input,"NotAuthorized.json");
++            await File.WriteAllTextAsync(untrusted,JsonSerializer.Serialize(new BusinessAuthorization("PRE_APPROVAL_NO_WRITE","",template.Target.ActorSHA256),Gate.Json));
++            var deniedAuth=false;try{await BusinessRunner.ExecuteApproved(Path.Combine(input,"BusinessManifest.template.json"),untrusted,Path.Combine(runRoot,"Unauthorized"));}catch(GateException g){deniedAuth=g.Code=="WRITE_NOT_AUTHORIZED";}
++            Check("AuthorizationGate",deniedAuth&&!Directory.Exists(Path.Combine(runRoot,"Unauthorized")),"No actual TEST connection opened; external trusted approval required");
++            var deniedReadWrite=false;try{BusinessSqlPolicy.Validate("INSERT org.Vendor(VendorName) VALUES(N'x');",template.Objects,template.Writable,true);}catch(GateException){deniedReadWrite=true;}
++            Check("ReadOnlySnapshotGate",deniedReadWrite,"INSERT rejected in Before/After/independent readback contract");
++            var badManifest=template with{Target=JsonSerializer.Deserialize<BusinessManifest>(File.ReadAllBytes(normal),Gate.Json)!.Target,
++                Sql=template.Sql.Select((s,i)=>i==0?s with{Sha256=new string('0',64)}:s).ToArray(),Tables=JsonSerializer.Deserialize<BusinessManifest>(File.ReadAllBytes(normal),Gate.Json)!.Tables};
++            var badDir=Path.Combine(runRoot,"HashTamper");Directory.CreateDirectory(badDir);Directory.CreateDirectory(Path.Combine(badDir,"SQL"));
++            foreach(var s in template.Sql)File.Copy(Path.Combine(input,"SQL",s.FileName),Path.Combine(badDir,"SQL",s.FileName));
++            var badFile=Path.Combine(badDir,"BusinessManifest.json");await File.WriteAllTextAsync(badFile,JsonSerializer.Serialize(badManifest,Gate.Json));
++            var deniedHash=false;try{await BusinessRunner.ExecuteIsolated(badFile,Path.Combine(badDir,"MustNotRun"));}catch(GateException g){deniedHash=g.Code=="SQL_HASH_MISMATCH";}
++            Check("SQLHashGate",deniedHash&&!Directory.Exists(Path.Combine(badDir,"MustNotRun")),"Manifest hash tamper rejected before SQL connection/evidence execution");
++        }catch(Exception e){Check("RequiredFinalization",false,e is GateException g?g.Code:e.GetType().Name+": "+e.Message);}
++        await File.WriteAllTextAsync(Path.Combine(runRoot,"RunnerChecks.json"),JsonSerializer.Serialize(checks,Gate.Json));
++        Console.WriteLine(JsonSerializer.Serialize(checks,Gate.Json));
++        return checks.Any(c=>JsonSerializer.SerializeToElement(c).GetProperty("Status").GetString()=="FAIL")?1:0;
++
++        async Task<string> Prepare(string label)
++        {
++            var directory=Path.Combine(runRoot,label);Directory.CreateDirectory(directory);Directory.CreateDirectory(Path.Combine(directory,"SQL"));
++            foreach(var s in template.Sql)File.Copy(Path.Combine(input,"SQL",s.FileName),Path.Combine(directory,"SQL",s.FileName));
++            var marker=Guid.NewGuid();var database="BC2025Final_"+marker.ToString("N")[..16];
++            var provisional=template.Target with{Environment="ISOLATED_BUSINESS",Server=Gate.LocalInstance,Database="master",IsolationMarker=marker};
++            using(var master=BusinessRunner.Connect(provisional)){
++                await master.OpenAsync();using var verify=new SqlCommand("SELECT CONVERT(int,SERVERPROPERTY('IsLocalDB'));",master);
++                Gate.Require(Convert.ToInt32(await verify.ExecuteScalarAsync(),CultureInfo.InvariantCulture)==1,"SETUP_NOT_LOCALDB");
++                using var create=new SqlCommand("CREATE DATABASE ["+database+"];",master);await create.ExecuteNonQueryAsync();
++            }
++            using var seed=BusinessRunner.Connect(provisional with{Database=sourceDb});await seed.OpenAsync();
++            using var local=BusinessRunner.Connect(provisional with{Database=database});await local.OpenAsync();
++            using(var identity=new SqlCommand("SELECT CONVERT(int,SERVERPROPERTY('IsLocalDB')),DB_NAME();",seed)){
++                using var reader=await identity.ExecuteReaderAsync();Gate.Require(await reader.ReadAsync()&&reader.GetInt32(0)==1&&reader.GetString(1)==sourceDb,"SEED_SOURCE_NOT_LOCALDB");
++            }
++            // Accepted E002 compatible DDL only; no metadata query against actual TEST.
++            foreach(var ddl in File.ReadLines(Path.Combine(input,"IsolatedCompatibleSchema.sql"))){if(string.IsNullOrWhiteSpace(ddl))continue;using var cmd=new SqlCommand(ddl,local);await cmd.ExecuteNonQueryAsync();}
++            foreach(var table in new[]{"cmn.Unit","cmn.Currency","prd.ProductType","prd.ProductCategory","prd.Brand","prd.ProductAttribute"}){
++                using var cmd=new SqlCommand("SELECT * FROM "+table+(table=="prd.ProductAttribute"?" WHERE AttributeCode=N'LENGTH_M'":"")+";",seed);
++                using var reader=await cmd.ExecuteReaderAsync();var data=new DataTable();data.Load(reader);
++                using var bulk=new SqlBulkCopy(local,SqlBulkCopyOptions.KeepIdentity|SqlBulkCopyOptions.CheckConstraints,null){DestinationTableName=table};
++                foreach(DataColumn col in data.Columns)bulk.ColumnMappings.Add(col.ColumnName,col.ColumnName);await bulk.WriteToServerAsync(data);
++            }
++            using(var stamp=new SqlCommand("CREATE TABLE dbo.BC2025Isolation(Marker uniqueidentifier NOT NULL PRIMARY KEY); INSERT dbo.BC2025Isolation VALUES('"+marker+"');",local))await stamp.ExecuteNonQueryAsync();
++            string server;string machine;string actor;
++            using(var cmd=new SqlCommand("SELECT CONVERT(nvarchar(128),SERVERPROPERTY('ServerName')),CONVERT(nvarchar(128),SERVERPROPERTY('MachineName')),SUSER_SNAME();",local)){
++                using var reader=await cmd.ExecuteReaderAsync();await reader.ReadAsync();server=reader.GetString(0);machine=reader.GetString(1);actor=reader.GetString(2);
++            }
++            var tables=new List<BusinessTable>();foreach(var table in template.Tables){using var cmd=new SqlCommand("SELECT COUNT_BIG(*) FROM "+table.Object+";",local);tables.Add(table with{ExpectedBefore=Convert.ToInt64(await cmd.ExecuteScalarAsync(),CultureInfo.InvariantCulture)});}
++            var manifest=template with{ExecutionLabel="E003/"+label,Target=new("ISOLATED_BUSINESS",Gate.LocalInstance,server,machine,database,Gate.Hash(System.Text.Encoding.UTF8.GetBytes(actor)),actor,marker,true),Tables=tables.ToArray(),Parameters=new(template.Parameters){["@Actor"]=actor}};
++            var file=Path.Combine(directory,"BusinessManifest.json");await File.WriteAllTextAsync(file,JsonSerializer.Serialize(manifest,Gate.Json));return file;
++        }
++    }
++}
+--- /dev/null
++++ after/VerifyDriveDelivery.py
+@@ -0,0 +1,51 @@
++"""Common connector boundary: verify provider IDs/parents and downloaded raw bytes.
++
++Credentials and signed download URLs stay in the connector. This helper reads only
++local connector-materialized files and never accesses a database or sends HTTP.
++"""
++import hashlib
++import json
++from pathlib import Path
++import sys
++import zipfile
++
++plan_path, receipt_path, report_path = map(Path, sys.argv[1:4])
++if report_path.exists():
++    raise SystemExit('VERIFICATION_REPORT_EXISTS')
++plan = json.loads(plan_path.read_text(encoding='utf-8-sig'))
++receipts = json.loads(receipt_path.read_text(encoding='utf-8-sig'))
++def require(value, reason):
++    if not value:
++        raise SystemExit(reason)
++require(plan['Format'] == 'BC2025-Drive-Plan-1', 'DELIVERY_PLAN_FORMAT')
++require(len(receipts) == len(plan['Files']), 'RECEIPT_COUNT_MISMATCH')
++verified = []
++for item in plan['Files']:
++    candidates = [r for r in receipts if r['FileName'] == item['FileName']]
++    require(len(candidates) == 1, 'RECEIPT_MISSING_OR_DUPLICATE')
++    receipt = candidates[0]
++    require(receipt['ParentId'] == plan['FolderId'], 'UPLOAD_PARENT_MISMATCH')
++    require(receipt['id'] == receipt['FetchedId'], 'FETCHED_ID_MISMATCH')
++    require(plan['FolderId'] in receipt['FetchedParentIds'], 'FETCHED_PARENT_MISMATCH')
++    require(receipt['id'] and receipt['url'].startswith('https://drive.google.com/')
++            and '/d/' + receipt['id'] + '/' in receipt['url'], 'FILE_ID_URL_MISMATCH')
++    local = Path(item['LocalPath']).read_bytes()
++    remote = Path(receipt['ReadbackPath']).read_bytes()
++    expected = item['SHA256']
++    require(hashlib.sha256(local).hexdigest() == expected, 'LOCAL_SHA256_MISMATCH')
++    require(hashlib.sha256(remote).hexdigest() == expected, 'CLOUD_SHA256_MISMATCH')
++    zip_result = None
++    if item['FileName'].endswith('.zip'):
++        with zipfile.ZipFile(receipt['ReadbackPath']) as archive:
++            require(archive.testzip() is None, 'ZIP_CRC_MISMATCH')
++            manifest = json.loads(archive.read('PayloadManifest.json'))
++            for entry in manifest['Files']:
++                require(hashlib.sha256(archive.read(entry['Path'])).hexdigest() == entry['SHA256'], 'ZIP_PAYLOAD_SHA256_MISMATCH')
++            zip_result = {'CRC': 'PASS', 'PayloadSHA256': 'PASS', 'Entries': len(archive.infolist())}
++    verified.append({'FileName': item['FileName'], 'id': receipt['id'], 'url': receipt['url'],
++                     'ParentId': receipt['ParentId'], 'SHA256': expected,
++                     'RawReadback': 'PASS', 'ZIP': zip_result})
++report = {'Status': 'PASS', 'Batch': plan['Batch'], 'FolderId': plan['FolderId'],
++          'Files': verified, 'SelfHash': 'Externally read back; excluded to avoid recursive hashing.'}
++report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
++print(json.dumps({'Status': 'PASS', 'Files': len(verified), 'ZIP_CRC': 'PASS'}))

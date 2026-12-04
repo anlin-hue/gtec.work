@@ -1,0 +1,522 @@
+@model AssetEditDto
+<input asp-for="AutoNumber" type="hidden" />
+<div class="text-xs text-secondary-foreground">@SharedText["Numbering.PreviewHelp"]</div>
+@using System.Globalization
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+
+@functions {
+    private string Invalid(string fieldName)
+    {
+        if (!ViewData.ModelState.TryGetValue(fieldName, out var entry))
+        {
+            return "false";
+        }
+
+        return entry.ValidationState == ModelValidationState.Invalid ? "true" : "false";
+    }
+
+    private string DateValue(string fieldName, DateTime? value)
+    {
+        if (Context.Request.HasFormContentType)
+        {
+            var postedValue = Context.Request.Form[fieldName].ToString();
+            if (!string.IsNullOrWhiteSpace(postedValue))
+            {
+                return postedValue;
+            }
+        }
+
+        return value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    }
+
+    private string SelectedText(string fieldName, IEnumerable<SelectListItem>? items, int? value)
+    {
+        if (Context.Request.HasFormContentType)
+        {
+            var postedText = Context.Request.Form[fieldName + "_PickerText"].ToString();
+            if (!string.IsNullOrWhiteSpace(postedText))
+            {
+                return postedText;
+            }
+        }
+
+        if (!value.HasValue)
+        {
+            return string.Empty;
+        }
+
+        return items?.FirstOrDefault(x => string.Equals(x.Value, value.Value.ToString(), StringComparison.OrdinalIgnoreCase))?.Text ?? string.Empty;
+    }
+}
+
+
+@{
+    var computerCategoryIds = ViewBag.ComputerAssetCategoryIds as string ?? string.Empty;
+    var computerCategoryIdSet = computerCategoryIds
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var showComputerName = Model.AssetCategoryId.HasValue && computerCategoryIdSet.Contains(Model.AssetCategoryId.Value.ToString());
+    var showNumberButton = !Model.Id.HasValue || string.IsNullOrWhiteSpace(Model.AssetNo);
+    var lockAssetCategory = Model.Id.HasValue && !string.IsNullOrWhiteSpace(Model.AssetNo);
+}
+
+<style>
+    [data-asset-validation-form="true"] .kt-input.input-validation-error,
+    [data-asset-validation-form="true"] .kt-select.input-validation-error,
+    [data-asset-validation-form="true"] .kt-textarea.input-validation-error,
+    [data-asset-validation-form="true"] [aria-invalid="true"].kt-input,
+    [data-asset-validation-form="true"] [aria-invalid="true"].kt-select,
+    [data-asset-validation-form="true"] [aria-invalid="true"].kt-textarea,
+    [data-asset-validation-form="true"] .kt-input:has(> .input-validation-error) {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] > .kt-input,
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] > .kt-select,
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] [data-kt-select-wrapper],
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] [role="combobox"] {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    [data-asset-validation-form="true"] .field-validation-error,
+    [data-asset-validation-form="true"] .kt-form-message:not(:empty) {
+        color: var(--color-destructive, #dc2626);
+    }
+</style>
+
+<input type="hidden" asp-for="Id" />
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <section id="asset-basic-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">資產基本資料</h3>
+                <div class="kt-card-description">請先確認資產類別，再依公司、資產類別與購買日期取號；狀態、公司、部門及使用人皆關聯既有主檔。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AssetCategoryId" class="kt-form-label"></label>
+                    @if (lockAssetCategory)
+                    {
+                        <input asp-for="AssetCategoryId" type="hidden" data-asset-category-select="true" data-computer-category-ids="@computerCategoryIds" />
+                        <input class="kt-input w-full bg-muted/40" value="@SelectedText(nameof(Model.AssetCategoryId), ViewBag.AssetCategoryOptions as IEnumerable<SelectListItem>, Model.AssetCategoryId)" readonly />
+                        <div class="text-xs text-secondary-foreground">財產編號已建立，資產類別不可直接修改；誤建資料請封存後重新建立。</div>
+                    }
+                    else
+                    {
+                        <div class="kt-form-control grow w-full">
+                            <select asp-for="AssetCategoryId" asp-items="ViewBag.AssetCategoryOptions" class="kt-select w-full" data-kt-select="true" data-asset-category-select="true" data-computer-category-ids="@computerCategoryIds" aria-invalid="@Invalid(nameof(Model.AssetCategoryId))"></select>
+                        </div>
+                        <span asp-validation-for="AssetCategoryId" class="kt-form-message"></span>
+                    }
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AssetNo" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="flex items-center gap-2">
+                            <input asp-for="AssetNo" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.AssetNo))" />
+                            @if (showNumberButton)
+                            {
+                                <button type="button"
+                                        class="kt-btn kt-btn-outline kt-btn-sm h-10 shrink-0"
+                                        data-asset-number-generate="true"
+                                        data-generate-url="@Url.Action("GenerateNumber", "Assets", new { area = "GeneralAssets" })">
+                                    取號
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    <div class="text-xs text-secondary-foreground" data-asset-number-message="true">可手動輸入，或依公司、資產類別與購買日期自動取號；有值時不可重複。</div>
+                    <span asp-validation-for="AssetNo" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AssetName" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="AssetName" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.AssetName))" />
+                    </div>
+                    <span asp-validation-for="AssetName" class="kt-form-message"></span>
+                </div>
+
+                @if (Model.Id.HasValue)
+                {
+                    <input asp-for="AssetStatusId" type="hidden" />
+                    <input asp-for="CompanyId" type="hidden" />
+                    <input asp-for="DepartmentId" type="hidden" />
+                    <input asp-for="AssignedEmployeeId" type="hidden" />
+                    <input asp-for="AssetLocationId" type="hidden" />
+
+                    <div class="kt-alert kt-alert-info" role="alert">
+                        <div class="kt-alert-icon">
+                            <i class="ki-filled ki-information-2"></i>
+                        </div>
+                        <div class="kt-alert-title">
+                            目前公司、部門、使用人、所在地點與資產狀態僅可透過「資產異動」更新；財產編號建立後，資產類別也會鎖定，避免編號與類別不一致。
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssetStatusId" class="kt-form-label"></label>
+                        <input class="kt-input w-full bg-muted/40" value="@SelectedText(nameof(Model.AssetStatusId), ViewBag.AssetStatusOptions as IEnumerable<SelectListItem>, Model.AssetStatusId)" readonly />
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="CompanyId" class="kt-form-label"></label>
+                        <input class="kt-input w-full bg-muted/40" value="@SelectedText(nameof(Model.CompanyId), ViewBag.CompanyOptions as IEnumerable<SelectListItem>, Model.CompanyId)" readonly />
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="DepartmentId" class="kt-form-label"></label>
+                        <input class="kt-input w-full bg-muted/40" value="@SelectedText(nameof(Model.DepartmentId), ViewBag.DepartmentOptions as IEnumerable<SelectListItem>, Model.DepartmentId)" readonly />
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssignedEmployeeId" class="kt-form-label"></label>
+                        <input class="kt-input w-full bg-muted/40" value="@SelectedText(nameof(Model.AssignedEmployeeId), ViewBag.EmployeeOptions as IEnumerable<SelectListItem>, Model.AssignedEmployeeId)" readonly />
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssetLocationId" class="kt-form-label"></label>
+                        <input class="kt-input w-full bg-muted/40" value="@SelectedText(nameof(Model.AssetLocationId), ViewBag.AssetLocationOptions as IEnumerable<SelectListItem>, Model.AssetLocationId)" readonly />
+                    </div>
+                }
+                else
+                {
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AssetStatusId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <select asp-for="AssetStatusId" asp-items="ViewBag.AssetInitialStatusOptions" class="kt-select w-full" data-kt-select="true" data-asset-initial-status-select="true" data-in-use-status-id="@ViewBag.AssetInUseStatusId" data-spare-status-id="@ViewBag.AssetSpareStatusId" aria-invalid="@Invalid(nameof(Model.AssetStatusId))"></select>
+                    </div>
+                    <div class="text-xs text-secondary-foreground">新增僅允許「備用」或「使用中」；選擇使用人時會自動切換為使用中。</div>
+                    <span asp-validation-for="AssetStatusId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CompanyId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="CompanyId" type="hidden" aria-invalid="@Invalid(nameof(Model.CompanyId))" />
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.CompanyId))">
+                            <i class="ki-filled ki-office-bag"></i>
+                            <input type="text"
+                                   id="CompanyId_PickerText"
+                                   name="CompanyId_PickerText"
+                                   class="grow cursor-pointer"
+                                   value="@SelectedText(nameof(Model.CompanyId), ViewBag.CompanyOptions as IEnumerable<SelectListItem>, Model.CompanyId)"
+                                   placeholder="請選擇公司主檔"
+                                   readonly=""
+                                   data-asset-picker-open="true"
+                                   data-picker-type="Company"
+                                   data-picker-title="選取公司主檔"
+                                   data-picker-field-id="CompanyId"
+                                   data-picker-field-name="CompanyId_PickerText"
+                                   data-picker-url="@Url.Action("CompanyLookup", "Assets", new { area = "GeneralAssets" })" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-asset-picker-clear="true"
+                                    data-picker-field-id="CompanyId"
+                                    data-picker-field-name="CompanyId_PickerText"
+                                    aria-label="清除公司">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="CompanyId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DepartmentId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="DepartmentId" type="hidden" aria-invalid="@Invalid(nameof(Model.DepartmentId))" />
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.DepartmentId))">
+                            <i class="ki-filled ki-abstract-26"></i>
+                            <input type="text"
+                                   id="DepartmentId_PickerText"
+                                   name="DepartmentId_PickerText"
+                                   class="grow cursor-pointer"
+                                   value="@SelectedText(nameof(Model.DepartmentId), ViewBag.DepartmentOptions as IEnumerable<SelectListItem>, Model.DepartmentId)"
+                                   placeholder="請選擇保管部門"
+                                   readonly=""
+                                   data-asset-picker-open="true"
+                                   data-picker-type="Department"
+                                   data-picker-title="選取保管部門"
+                                   data-picker-field-id="DepartmentId"
+                                   data-picker-field-name="DepartmentId_PickerText"
+                                   data-picker-url="@Url.Action("DepartmentLookup", "Assets", new { area = "GeneralAssets" })" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-asset-picker-clear="true"
+                                    data-picker-field-id="DepartmentId"
+                                    data-picker-field-name="DepartmentId_PickerText"
+                                    aria-label="清除部門">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="DepartmentId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AssignedEmployeeId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="AssignedEmployeeId" type="hidden" aria-invalid="@Invalid(nameof(Model.AssignedEmployeeId))" />
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.AssignedEmployeeId))">
+                            <i class="ki-filled ki-user"></i>
+                            <input type="text"
+                                   id="AssignedEmployeeId_PickerText"
+                                   name="AssignedEmployeeId_PickerText"
+                                   class="grow cursor-pointer"
+                                   value="@SelectedText(nameof(Model.AssignedEmployeeId), ViewBag.EmployeeOptions as IEnumerable<SelectListItem>, Model.AssignedEmployeeId)"
+                                   placeholder="請選擇使用人"
+                                   readonly=""
+                                   data-asset-picker-open="true"
+                                   data-picker-type="Employee"
+                                   data-picker-title="選取使用人"
+                                   data-picker-field-id="AssignedEmployeeId"
+                                   data-picker-field-name="AssignedEmployeeId_PickerText"
+                                   data-picker-url="@Url.Action("EmployeeLookup", "Assets", new { area = "GeneralAssets" })" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-asset-picker-clear="true"
+                                    data-picker-field-id="AssignedEmployeeId"
+                                    data-picker-field-name="AssignedEmployeeId_PickerText"
+                                    aria-label="清除使用人">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="AssignedEmployeeId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AssetLocationId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <select asp-for="AssetLocationId" asp-items="ViewBag.AssetLocationOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.AssetLocationId))"></select>
+                    </div>
+                    <span asp-validation-for="AssetLocationId" class="kt-form-message"></span>
+                </div>
+                }
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ProjectId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="ProjectId" type="hidden" aria-invalid="@Invalid(nameof(Model.ProjectId))" />
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ProjectId))">
+                            <i class="ki-filled ki-briefcase"></i>
+                            <input type="text"
+                                   id="ProjectId_PickerText"
+                                   name="ProjectId_PickerText"
+                                   class="grow cursor-pointer"
+                                   value="@SelectedText(nameof(Model.ProjectId), ViewBag.ProjectOptions as IEnumerable<SelectListItem>, Model.ProjectId)"
+                                   placeholder="可留空，請選擇專案編號"
+                                   readonly=""
+                                   data-asset-picker-open="true"
+                                   data-picker-type="Project"
+                                   data-picker-title="選取專案編號"
+                                   data-picker-field-id="ProjectId"
+                                   data-picker-field-name="ProjectId_PickerText"
+                                   data-picker-url="@Url.Action("ProjectLookup", "Assets", new { area = "GeneralAssets" })" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-asset-picker-clear="true"
+                                    data-picker-field-id="ProjectId"
+                                    data-picker-field-name="ProjectId_PickerText"
+                                    aria-label="清除專案">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="text-xs text-secondary-foreground">專案編號允許留空；選取後會關聯既有專案主檔。</div>
+                    <span asp-validation-for="ProjectId" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="asset-device-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">設備資訊</h3>
+                <div class="kt-card-description">維護設備序號、廠牌與型號；電腦名稱僅在電腦類資產顯示。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5 @(showComputerName ? string.Empty : "hidden")" data-asset-computer-name-field="true">
+                    <label asp-for="ComputerName" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="ComputerName" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.ComputerName))" /></div>
+                    <div class="text-xs text-secondary-foreground">僅筆記型電腦與桌上型電腦使用；自動取號時會同步產生。</div>
+                    <span asp-validation-for="ComputerName" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="SerialNo" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="SerialNo" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.SerialNo))" /></div>
+                    <span asp-validation-for="SerialNo" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Brand" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="Brand" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.Brand))" /></div>
+                    <span asp-validation-for="Brand" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Model" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="Model" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.Model))" /></div>
+                    <span asp-validation-for="Model" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="asset-purchase-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">採購與保固</h3>
+                <div class="kt-card-description">購買廠商直接關聯既有廠商主檔，日期欄位使用系統標準 DatePicker。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="VendorId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="VendorId" type="hidden" aria-invalid="@Invalid(nameof(Model.VendorId))" />
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.VendorId))">
+                            <i class="ki-filled ki-shop"></i>
+                            <input type="text"
+                                   id="VendorId_PickerText"
+                                   name="VendorId_PickerText"
+                                   class="grow cursor-pointer"
+                                   value="@SelectedText(nameof(Model.VendorId), ViewBag.VendorOptions as IEnumerable<SelectListItem>, Model.VendorId)"
+                                   placeholder="請選擇購買廠商"
+                                   readonly=""
+                                   data-asset-picker-open="true"
+                                   data-picker-type="Vendor"
+                                   data-picker-title="選取購買廠商"
+                                   data-picker-field-id="VendorId"
+                                   data-picker-field-name="VendorId_PickerText"
+                                   data-picker-url="@Url.Action("VendorLookup", "Assets", new { area = "GeneralAssets" })" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-asset-picker-clear="true"
+                                    data-picker-field-id="VendorId"
+                                    data-picker-field-name="VendorId_PickerText"
+                                    aria-label="清除廠商">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="VendorId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PurchaseRequestNo" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="PurchaseRequestNo" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.PurchaseRequestNo))" /></div>
+                    <span asp-validation-for="PurchaseRequestNo" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="InvoiceNo" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="InvoiceNo" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.InvoiceNo))" /></div>
+                    <span asp-validation-for="InvoiceNo" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PurchaseDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.PurchaseDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="PurchaseDate"
+                                   type="text"
+                                   value="@DateValue(nameof(Model.PurchaseDate), Model.PurchaseDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇購買日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="PurchaseDate" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="WarrantyEndDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.WarrantyEndDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="WarrantyEndDate"
+                                   type="text"
+                                   value="@DateValue(nameof(Model.WarrantyEndDate), Model.WarrantyEndDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇保固到期日"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="WarrantyEndDate" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="asset-notes-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">用途與備註</h3>
+                <div class="kt-card-description">記錄共用設備、備用機、特殊使用情境及其他補充資訊。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Purpose" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="Purpose" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" aria-invalid="@Invalid(nameof(Model.Purpose))" /></div>
+                    <span asp-validation-for="Purpose" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Remarks" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="Remarks" class="kt-textarea w-full min-h-[120px]" aria-invalid="@Invalid(nameof(Model.Remarks))"></textarea></div>
+                    <span asp-validation-for="Remarks" class="kt-form-message"></span>
+                </div>
+                @if (Model.Id.HasValue)
+                {
+                    <input asp-for="IsActive" type="hidden" />
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="IsActive" class="kt-form-label"></label>
+                        <input class="kt-input w-full bg-muted/40" value='@(Model.IsActive ? "啟用" : "已封存")' readonly />
+                        <div class="text-xs text-secondary-foreground">封存僅用於誤建、重複或匯入錯誤資料；正常生命周期請使用資產異動。</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="IsActive" class="kt-form-label"></label>
+                        <div class="kt-form-control grow w-full">
+                            <label class="kt-label flex items-center gap-3">
+                                <input asp-for="IsActive" class="kt-checkbox" />
+                                <span>啟用此資產資料</span>
+                            </label>
+                        </div>
+                        <span asp-validation-for="IsActive" class="kt-form-message"></span>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />

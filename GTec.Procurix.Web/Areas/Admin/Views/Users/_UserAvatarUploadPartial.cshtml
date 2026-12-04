@@ -1,0 +1,108 @@
+@{
+    var avatarPreviewUrl = ViewData["AvatarPreviewUrl"]?.ToString();
+    var hasCurrentAvatar = !string.IsNullOrWhiteSpace(avatarPreviewUrl);
+}
+
+<div class="kt-form-item flex flex-col gap-2.5">
+    <label class="kt-form-label">頭像</label>
+    <div class="kt-form-control w-full">
+        <div class="flex flex-col md:flex-row items-stretch md:items-center gap-5">
+            <div class="size-24 shrink-0 rounded-full border border-border bg-muted/20 overflow-hidden flex items-center justify-center"
+                 data-user-avatar-preview="true">
+                @if (hasCurrentAvatar)
+                {
+                    <img src="@avatarPreviewUrl"
+                         alt="使用者頭像"
+                         class="size-full object-cover"
+                         data-user-avatar-preview-image="true" />
+                }
+                else
+                {
+                    <i class="ki-filled ki-user text-4xl text-muted-foreground" data-user-avatar-preview-placeholder="true"></i>
+                }
+            </div>
+
+            <label class="grow border border-dashed border-border rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors cursor-pointer"
+                   data-user-avatar-dropzone="true">
+                <input type="file"
+                       id="AvatarFile"
+                       name="AvatarFile"
+                       accept="image/jpeg,image/png,image/webp"
+                       class="hidden"
+                       data-user-avatar-file="true" />
+                <div class="flex flex-col sm:flex-row items-center justify-between gap-4 px-5 py-5">
+                    <div class="flex items-center gap-3 min-w-0">
+                        <div class="size-10 rounded-full bg-background border border-border flex items-center justify-center shrink-0">
+                            <i class="ki-filled ki-cloud-add text-xl text-primary"></i>
+                        </div>
+                        <div class="min-w-0 text-center sm:text-start">
+                            <div class="text-sm font-medium text-mono">拖曳圖片到這裡，或點擊選擇頭像</div>
+                            <div class="text-xs text-secondary-foreground mt-1">支援 JPG、PNG、WEBP，單檔上限 5 MB。</div>
+                        </div>
+                    </div>
+                    <span class="kt-btn kt-btn-outline kt-btn-sm shrink-0" role="button">選擇圖片</span>
+                </div>
+            </label>
+        </div>
+        <div class="text-xs text-secondary-foreground mt-2" data-user-avatar-file-name="true">
+            @(hasCurrentAvatar ? "目前已有頭像；選擇新圖片後會取代。" : "尚未選擇圖片")
+        </div>
+        @Html.ValidationMessage("AvatarFile", null, new { @class = "kt-form-message" })
+    </div>
+</div>
+
+<script>
+    (function () {
+        const input = document.querySelector('[data-user-avatar-file="true"]');
+        const dropzone = document.querySelector('[data-user-avatar-dropzone="true"]');
+        const preview = document.querySelector('[data-user-avatar-preview="true"]');
+        const fileName = document.querySelector('[data-user-avatar-file-name="true"]');
+
+        if (!input || !dropzone || !preview || !fileName) {
+            return;
+        }
+
+        function applyFile(file) {
+            if (!file) {
+                return;
+            }
+
+            fileName.textContent = file.name;
+            const reader = new FileReader();
+            reader.addEventListener('load', function () {
+                preview.innerHTML = `<img src="${reader.result}" alt="使用者頭像預覽" class="size-full object-cover" data-user-avatar-preview-image="true" />`;
+            });
+            reader.readAsDataURL(file);
+        }
+
+        input.addEventListener('change', function () {
+            applyFile(input.files?.[0]);
+        });
+
+        ['dragenter', 'dragover'].forEach(function (name) {
+            dropzone.addEventListener(name, function (event) {
+                event.preventDefault();
+                dropzone.classList.add('border-primary', 'bg-primary/10');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(function (name) {
+            dropzone.addEventListener(name, function (event) {
+                event.preventDefault();
+                dropzone.classList.remove('border-primary', 'bg-primary/10');
+            });
+        });
+
+        dropzone.addEventListener('drop', function (event) {
+            const file = event.dataTransfer?.files?.[0];
+            if (!file) {
+                return;
+            }
+
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            input.files = transfer.files;
+            applyFile(file);
+        });
+    })();
+</script>

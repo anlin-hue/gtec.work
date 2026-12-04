@@ -1,0 +1,696 @@
+﻿@model GTec.Procurix.Web.Areas.Procurement.Models.ProcurementQuotationComparisonViewModel
+@{
+    ViewData["Title"] = "報價比較表";
+    ViewData["ActiveTab"] = "COMPARISON";
+    ViewData["ProcurementCaseId"] = Model.ProcurementCaseId;
+    ViewData["InquiryId"] = Model.InquiryId;
+    ViewData["ComparisonRecommendationId"] = Model.RecommendationId;
+    ViewData["ComparisonRecommendationStatus"] = Model.RecommendationStatus;
+    ViewData["ComparisonCanSubmitPaperApproval"] = Model.CanSubmitPaperApproval;
+    ViewData["ComparisonCanReturnPaperApproval"] = Model.CanReturnPaperApproval;
+    ViewData["ComparisonCanCompletePaperApproval"] = Model.CanCompletePaperApproval;
+    ViewData["ComparisonSelectionComplete"] = Model.RecommendationSelectionComplete;
+    ViewData["ProcurementCaseStatus"] = Model.ProcurementCaseStatus;
+    ViewData["LatestInquiryStatus"] = Model.InquiryStatus;
+    ViewData["ProcurementCaseCanProcess"] = Model.CanEditRecommendation || Model.CanCompleteComparison || Model.CanCreateNextRound || Model.CanSubmitPaperApproval;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var tableWidth = 410 + (Model.Vendors.Count * 260);
+    string UnitPriceText(decimal value)
+    {
+        if (value == decimal.Truncate(value)) return value.ToString("N0");
+        return value.ToString("N2").TrimEnd('0').TrimEnd('.');
+    }
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-xl font-medium leading-none text-mono">報價比較表</h1>
+            <span class="kt-badge gtec-icon-badge kt-badge-info">第 @Model.RoundNo 輪</span>
+        </div>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.InquiryNo｜@Model.PurchaseRequestNo</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Areas/Procurement/Views/ProcurementCases/_ProcurementCaseNavigator.cshtml")
+
+<style>
+    .procurement-comparison-details-layout {
+        align-items: flex-start;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .procurement-comparison-details-layout #procurement_comparison_details_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .procurement-comparison-details-layout #procurement_comparison_details_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .procurement-comparison-details-layout [id^="comparison-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div class="procurement-comparison-details-layout flex grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+    <aside id="procurement_comparison_details_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="procurement_comparison_details_inner_menu" class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">報價比較</div>
+                @{ var decisionLabel = "本輪比價結論"; }
+                @{ var comparisonAnchors = new List<(string Id, string Label)>
+                    {
+                        ("comparison-summary", "比較摘要"),
+                        ("comparison-items", "品項選商"),
+                        ("comparison-terms", "交易條件"),
+                        ("comparison-recommendation", decisionLabel)
+                    };
+                    if (Model.CanEditRecommendation || Model.CanCompleteComparison || Model.CanCreateNextRound)
+                    {
+                        comparisonAnchors.Add(("comparison-action", "執行"));
+                    }
+                }
+                @foreach (var anchor in comparisonAnchors)
+                {
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                       data-kt-scrollspy-anchor="true" href="#@anchor.Item1">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        @anchor.Item2
+                    </a>
+                }
+            </div>
+        </div>
+    </aside>
+
+    <form id="procurement_recommendation_form" asp-action="SaveRecommendation" asp-route-inquiryId="@Model.InquiryId" method="post" class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="InquiryId" value="@Model.InquiryId" />
+        <section id="comparison-summary" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7">
+                <div class="kt-card-heading"><h3 class="kt-card-title">比較摘要</h3></div>
+                <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.SubmittedVendorCount / @Model.Vendors.Count 家已報價</span>
+            </div>
+            <div class="kt-card-content px-7 py-6 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">詢價輪次</label><input class="kt-input w-full" readonly value="@Model.InquiryNo｜第 @Model.RoundNo 輪" /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">比較幣別</label><input class="kt-input w-full" readonly value="@Model.CurrencyCode" /></div>
+                <div class="kt-alert @(Model.CanEditRecommendation ? "kt-alert-info" : "kt-alert-warning")">
+                    <div class="kt-alert-content"><div class="kt-alert-description">
+                        @if (Model.CanEditRecommendation) { <text>最低價只比較正式送出的完整報價；比價草稿可隨時儲存。同一品項可依數量拆分給多家廠商，未分配完的數量可保留至下一輪詢價。</text> }
+                        else if (Model.IsComparisonCompleted && Model.ProcurementCaseStatus == GTec.Application.Procurement.PR.ProcurementCaseStatusCodes.Comparison)
+                        {
+                            if (Model.OutstandingPurchaseRequestItemCount > 0)
+                            {
+                                <text>本輪比價已完成；目前尚有 @Model.OutstandingPurchaseRequestItemCount 項請購品項未完成採購決策，請建立下一輪詢價。</text>
+                            }
+                            else
+                            {
+                                <text>本輪比價已完成。全案採購結果請回「比價紀錄」確認。</text>
+                            }
+                        }
+                        else { <text>此輪比價結果僅供查閱。</text> }
+                    </div></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="comparison-items" class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-5 px-7">
+                <div class="kt-card-heading"><h3 class="kt-card-title">品項報價比較</h3></div>
+                <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.Items.Count 項</span>
+            </div>
+            <div class="kt-card-table min-w-0">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto gtec-datatable-scroll" tabindex="0" role="region" aria-label="報價比較表，可左右捲動檢視全部廠商">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:@(tableWidth)px;min-width:@(tableWidth)px;">
+                        <colgroup>
+                            <col style="width:320px" /><col style="width:90px" />
+                            @foreach (var vendor in Model.Vendors) { <col style="width:260px" /> }
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-[3] bg-background px-4 py-3 text-sm">品項／規格</th>
+                                <th class="text-end px-4 py-3 text-sm">需求數量</th>
+                                @foreach (var vendor in Model.Vendors)
+                                {
+                                    var vendorCanSelectAll = vendor.IsSubmitted && Model.Items.All(item =>
+                                        item.Quotations.Any(cell => cell.InquiryVendorId == vendor.InquiryVendorId && cell.IsComplete));
+                                    var vendorSelectedForAll = Model.Items.Count > 0 && Model.Items.All(item =>
+                                        item.Quotations.Any(cell => cell.InquiryVendorId == vendor.InquiryVendorId &&
+                                                                    cell.AwardQuantity >= item.RequiredQuantity));
+                                    <th class="px-4 py-3 align-top">
+                                        <div class="flex flex-col gap-1">
+                                            @if (!Model.CanEditRecommendation && vendorSelectedForAll)
+                                            {
+                                                <div><span class="kt-badge kt-badge-xs kt-badge-primary gtec-icon-badge w-fit shrink-0">整項採用</span></div>
+                                            }
+                                            <div class="flex flex-wrap items-center gap-2">
+                                                @if (Model.CanEditRecommendation)
+                                                {
+                                                    <input class="kt-checkbox js-select-vendor"
+                                                           type="checkbox"
+                                                           data-vendor-id="@vendor.InquiryVendorId"
+                                                           checked="@(vendorSelectedForAll ? "checked" : null)"
+                                                           disabled="@(!vendorCanSelectAll ? "disabled" : null)"
+                                                           aria-label="全部數量採用 @vendor.VendorName"
+                                                           title="將每個品項的本輪需求數量全部分配給此廠商" />
+                                                }
+                                                <span class="text-sm font-semibold text-mono">@vendor.VendorName</span>
+                                            </div>
+                                            <span class="text-xs text-secondary-foreground">@vendor.QuotationStatusDisplayName</span>
+                                        </div>
+                                    </th>
+                                }
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @for (var itemIndex = 0; itemIndex < Model.Items.Count; itemIndex++)
+                        {
+                            var item = Model.Items[itemIndex];
+                            var allocationIndex = 0;
+                            <tr>
+                                <td class="sticky left-0 z-[2] bg-background px-4 py-3 text-sm">
+                                    <input type="hidden" name="Items[@itemIndex].InquiryItemId" value="@item.InquiryItemId" />
+                                    <div class="flex items-start gap-3">
+                                        <span class="text-secondary-foreground shrink-0">@item.LineNo</span>
+                                        <div class="min-w-0">
+                                            <div class="text-sm font-medium text-mono">@item.Description</div>
+                                            <div class="text-xs text-secondary-foreground mt-1">@(string.IsNullOrWhiteSpace(item.Spec) ? "-" : item.Spec)</div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-end whitespace-nowrap px-4 py-3 text-sm">
+                                    <div>@item.RequiredQuantity.ToString("N2") <span data-gtec-unit="@item.Unit">@item.Unit</span></div>
+                                    @if (item.AllocatedQuantity > 0m)
+                                    {
+                                        <div class="text-xs text-secondary-foreground mt-1">已分配 @item.AllocatedQuantity.ToString("N2")／剩餘 @item.RemainingQuantity.ToString("N2")</div>
+                                    }
+                                </td>
+                                @for (var cellIndex = 0; cellIndex < item.Quotations.Count; cellIndex++)
+                                {
+                                    var cell = item.Quotations[cellIndex];
+                                    <td class="align-top px-4 py-3 text-sm">
+                                        @if (!cell.IsComplete)
+                                        {
+                                            <span class="text-secondary-foreground">—</span>
+                                        }
+                                        else
+                                        {
+                                            <div class="flex flex-col gap-1.5">
+                                                @if (Model.CanEditRecommendation)
+                                                {
+                                                    var currentAllocationIndex = allocationIndex++;
+                                                    var effectiveUnitAmount = cell.Quantity.GetValueOrDefault() > 0m
+                                                        ? cell.LineAmount.GetValueOrDefault() / cell.Quantity.GetValueOrDefault()
+                                                        : 0m;
+                                                    <input type="hidden" name="Items[@itemIndex].Allocations[@currentAllocationIndex].QuotationItemId" value="@cell.QuotationItemId" />
+                                                    <div class="flex items-center gap-2">
+                                                        <input class="kt-checkbox js-allocation-toggle"
+                                                               type="checkbox"
+                                                               data-item-index="@itemIndex"
+                                                               data-vendor-id="@cell.InquiryVendorId"
+                                                               checked="@(cell.AwardQuantity > 0m ? "checked" : null)" />
+                                                        <span class="text-sm font-medium">採用</span>
+                                                    </div>
+                                                    <div class="flex flex-col gap-1">
+                                                        <span class="text-xs text-secondary-foreground">採購數量</span>
+                                                        <input class="kt-input js-allocation-quantity w-full text-sm"
+                                                               name="Items[@itemIndex].Allocations[@currentAllocationIndex].Quantity"
+                                                               value="@(cell.AwardQuantity > 0m ? cell.AwardQuantity.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture) : string.Empty)"
+                                                               inputmode="decimal"
+                                                               data-procurement-numeric="decimal"
+                                                               data-procurement-numeric-scale="4"
+                                                               data-item-index="@itemIndex"
+                                                               data-vendor-id="@cell.InquiryVendorId"
+                                                               data-required="@item.RequiredQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                               data-max="@cell.Quantity.GetValueOrDefault().ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                               data-effective-unit="@effectiveUnitAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                                               placeholder="0" />
+                                                    </div>
+                                                }
+                                                else if (cell.AwardQuantity > 0m || cell.IsLowestPrice)
+                                                {
+                                                    <div class="flex flex-wrap items-center gap-1.5">
+                                                        @if (cell.AwardQuantity > 0m)
+                                                        {
+                                                            <span class="kt-badge kt-badge-xs kt-badge-primary gtec-icon-badge w-fit shrink-0">已採用 @cell.AwardQuantity.ToString("N2") <span data-gtec-unit="@item.Unit">@item.Unit</span></span>
+                                                        }
+                                                        @if (cell.IsLowestPrice)
+                                                        {
+                                                            <span class="kt-badge kt-badge-xs kt-badge-success gtec-icon-badge w-fit shrink-0">最低價</span>
+                                                        }
+                                                    </div>
+                                                }
+                                                <div class="flex items-center justify-between gap-2">
+                                                    <span class="text-xs text-secondary-foreground">未稅單價</span>
+                                                    <span class="text-xs font-semibold @(cell.IsLowestPrice ? "text-success" : "text-mono")">@UnitPriceText(cell.UnitPrice!.Value)</span>
+                                                </div>
+                                                <div class="flex items-center justify-between gap-2"><span class="text-xs text-secondary-foreground">未稅金額</span><span class="text-xs">@cell.LineAmount!.Value.ToString("N0")</span></div>
+                                                @if (!cell.IsLowestPrice && cell.PriceDifference.HasValue)
+                                                {
+                                                    <span class="text-xs text-danger">高 @cell.PriceDifference.Value.ToString("N0")（@cell.DifferenceRate!.Value.ToString("P1")）</span>
+                                                }
+                                                @if (!string.IsNullOrWhiteSpace(cell.BrandModel))
+                                                {
+                                                    <span class="text-xs text-secondary-foreground">@cell.BrandModel</span>
+                                                }
+                                            </div>
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                            @if (Model.CanEditRecommendation)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-[2] bg-background px-4 py-3 text-sm font-medium">品項備註</td>
+                                    <td colspan="@(Model.Vendors.Count + 1)" class="px-4 py-3">
+                                        <input class="kt-input w-full text-sm" name="Items[@itemIndex].ItemReason" value="@item.ItemReason" maxlength="1000" placeholder="如有特殊品項說明可填寫，無則留白" />
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <th class="sticky left-0 z-[3] bg-background">未稅總額</th>
+                                <th></th>
+                                @foreach (var vendor in Model.Vendors)
+                                {
+                                    <th class="text-end">
+                                        @if (vendor.IsSubmitted && vendor.UntaxedTotalAmount.HasValue)
+                                        {
+                                            <div class="flex flex-col items-end gap-1">
+                                                <span class="text-sm font-semibold @(vendor.IsLowestUntaxedTotal ? "text-success" : "text-mono")">@vendor.UntaxedTotalAmount.Value.ToString("N0") @vendor.CurrencyCode</span>
+                                                @if (vendor.IsLowestUntaxedTotal) { <span class="kt-badge kt-badge-xs kt-badge-success gtec-icon-badge w-fit shrink-0">整單最低</span> }
+                                                else if (vendor.UntaxedTotalDifference.HasValue) { <span class="text-xs text-danger">高 @vendor.UntaxedTotalDifference.Value.ToString("N0")</span> }
+                                            </div>
+                                        }
+                                        else { <span>—</span> }
+                                    </th>
+                                }
+                            </tr>
+                            <tr>
+                                <th class="sticky left-0 z-[3] bg-background">稅額</th>
+                                <th></th>
+                                @foreach (var vendor in Model.Vendors)
+                                {
+                                    <th class="text-end">@(vendor.IsSubmitted && vendor.TaxAmount.HasValue ? $"{vendor.TaxAmount.Value:N0} {vendor.CurrencyCode}" : "—")</th>
+                                }
+                            </tr>
+                            <tr>
+                                <th class="sticky left-0 z-[3] bg-background">含稅總額</th>
+                                <th></th>
+                                @foreach (var vendor in Model.Vendors)
+                                {
+                                    <th class="text-end">@(vendor.IsSubmitted && vendor.TotalAmount.HasValue ? $"{vendor.TotalAmount.Value:N0} {vendor.CurrencyCode}" : "—")</th>
+                                }
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="comparison-terms" class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden scroll-mt-28">
+            <div class="kt-card-header py-5 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">交易條件比較</h3></div></div>
+            <div class="kt-card-table min-w-0">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:@(220 + Model.Vendors.Count * 260)px;min-width:@(220 + Model.Vendors.Count * 260)px;">
+                        <colgroup><col style="width:220px" />@foreach (var vendor in Model.Vendors) { <col style="width:260px" /> }</colgroup>
+                        <thead><tr><th class="sticky left-0 z-[2] bg-background px-4 py-3 text-sm">比較項目</th>@foreach (var vendor in Model.Vendors) { <th class="px-4 py-3 text-sm font-semibold text-mono">@vendor.VendorName</th> }</tr></thead>
+                        <tbody>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">整單折讓</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-end text-sm">@(v.DiscountAmount?.ToString("N0") ?? "—")</td> }</tr>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">運費</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-end text-sm">@(v.FreightAmount?.ToString("N0") ?? "—")</td> }</tr>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">預計交貨</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-sm">@(v.ExpectedDeliveryDate?.ToString("yyyy/MM/dd") ?? (v.LeadTimeDays.HasValue ? $"{v.LeadTimeDays} 天" : "—"))</td> }</tr>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">報價有效期限</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-sm">@(v.ValidUntilDate?.ToString("yyyy/MM/dd") ?? "—")</td> }</tr>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">付款條件</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-sm">@(string.IsNullOrWhiteSpace(v.PaymentTerm) ? "—" : v.PaymentTerm)</td> }</tr>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">交貨條件</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-sm">@(string.IsNullOrWhiteSpace(v.DeliveryTerm) ? "—" : v.DeliveryTerm)</td> }</tr>
+                            <tr><td class="sticky left-0 z-[1] bg-background px-4 py-3 text-sm font-medium">保固條件</td>@foreach (var v in Model.Vendors) { <td class="px-4 py-3 text-sm">@(string.IsNullOrWhiteSpace(v.WarrantyTerm) ? "—" : v.WarrantyTerm)</td> }</tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="comparison-recommendation" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7">
+                <div class="kt-card-heading"><h3 class="kt-card-title">本輪比價結論</h3></div>
+                <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.RecommendationStatusDisplayName</span>
+            </div>
+            <div class="kt-card-content px-7 py-6 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">建議未稅總額</label>
+                    <input id="recommendation_total" class="kt-input w-full" readonly value="@Model.RecommendedSubtotalAmount.ToString("N0") @Model.CurrencyCode" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">本輪選商原因</label>
+                    <textarea class="kt-textarea w-full min-h-24" name="SelectionReason" maxlength="2000" readonly="@(!Model.CanEditRecommendation)" placeholder="說明價格、交期、付款、保固或其他選商依據">@Model.SelectionReason</textarea>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">本輪比價結論</label>
+                    <textarea class="kt-textarea w-full min-h-24" name="ProcurementComment" maxlength="2000" readonly="@(!Model.CanEditRecommendation)" placeholder="填寫採購建議與後續辦理事項">@Model.ProcurementComment</textarea>
+                </div>
+                @if (Model.PaperSubmittedAt.HasValue || Model.ApprovedAt.HasValue || Model.ReturnedAt.HasValue)
+                {
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">送紙本核准時間</label><input class="kt-input" readonly value="@(Model.PaperSubmittedAt?.AddHours(8).ToString("yyyy/MM/dd HH:mm") ?? "-")" /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">退回時間</label><input class="kt-input" readonly value="@(Model.ReturnedAt?.AddHours(8).ToString("yyyy/MM/dd HH:mm") ?? "-")" /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">採購核定時間</label><input class="kt-input" readonly value="@(Model.ApprovedAt?.AddHours(8).ToString("yyyy/MM/dd HH:mm") ?? "-")" /></div>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.ReturnReason))
+                {
+                    <div class="kt-alert kt-alert-warning" role="alert"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">紙本核准退回</div><div class="kt-alert-description">@Model.ReturnReason</div></div></div>
+                }
+            </div>
+        </section>
+
+        @if (Model.CanEditRecommendation || Model.CanCompleteComparison || Model.CanCreateNextRound)
+        {
+            <div id="comparison-action" class="scroll-mt-28 flex flex-wrap items-center justify-end gap-3">
+                @if (Model.CanEditRecommendation)
+                {
+                    <a asp-area="Procurement" asp-controller="ProcurementInquiries" asp-action="Details" asp-route-id="@Model.InquiryId" class="kt-btn kt-btn-outline">取消</a>
+                    <button type="submit" id="save_recommendation_draft" class="kt-btn kt-btn-outline">儲存本輪比價草稿</button>
+                }
+
+                @if (Model.CanCompleteComparison)
+                {
+                    <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#complete_comparison_modal">
+                        <i class="ki-filled ki-check-circle"></i>
+                        完成本輪比價
+                    </button>
+                }
+                else if (Model.IsComparisonCompleted)
+                {
+                    @if (Model.CanCreateNextRound)
+                    {
+                        <a asp-area="Procurement" asp-controller="ProcurementInquiries" asp-action="Create" asp-route-procurementCaseId="@Model.ProcurementCaseId" class="kt-btn kt-btn-outline">
+                            <i class="ki-filled ki-plus"></i>
+                            建立下一輪詢價
+                        </a>
+                    }
+
+                }
+            </div>
+        }
+
+        <section id="comparison-numbering" class="scroll-mt-28">
+            @await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")
+        </section>
+    </form>
+
+</div>
+
+@if (Model.CanCompleteComparison)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="complete_comparison_modal" role="dialog" aria-modal="true" aria-labelledby="complete_comparison_modal_title">
+        <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            <form asp-action="CompleteComparison" asp-route-inquiryId="@Model.InquiryId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header">
+                    <div class="flex flex-col gap-1">
+                        <h3 id="complete_comparison_modal_title" class="kt-modal-title">確定完成本輪比價？</h3>
+                        <span class="text-xs text-secondary-foreground">完成後，本輪選商結果將鎖定；如仍有未決品項可建立下一輪詢價，全案結果請至「比價紀錄」確認。</span>
+                    </div>
+                    <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#complete_comparison_modal"><i class="ki-filled ki-cross text-xl"></i></button>
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5">
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#complete_comparison_modal">取消</button>
+                    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check-circle"></i>確認完成</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanReturnPaperApproval)
+{
+    <div class="kt-modal kt-modal-center"
+         data-kt-modal="true"
+         data-kt-modal-backdrop-static="true"
+         id="return_paper_approval_modal"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="return_paper_approval_modal_title">
+        <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            <form asp-action="ReturnPaperApproval" asp-route-inquiryId="@Model.InquiryId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header">
+                    <div class="flex items-center gap-3">
+                        <div class="flex items-center justify-center size-10 rounded-full bg-warning/10 text-warning shrink-0">
+                            <i class="ki-filled ki-arrow-left text-xl"></i>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <h3 id="return_paper_approval_modal_title" class="kt-modal-title">退回修改</h3>
+                            <span class="text-xs text-secondary-foreground">退回後採購建議將重新開放修改，並保留本次退回原因。</span>
+                        </div>
+                    </div>
+                    <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#return_paper_approval_modal">
+                        <i class="ki-filled ki-cross text-xl"></i>
+                    </button>
+                </div>
+                <div class="kt-modal-body py-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label" for="return_paper_approval_reason">退回原因 <span class="text-danger">*</span></label>
+                        <textarea id="return_paper_approval_reason"
+                                  name="returnReason"
+                                  class="kt-textarea w-full min-h-28"
+                                  maxlength="1000"
+                                  required
+                                  placeholder="請說明需要修改的內容或退回原因"></textarea>
+                        <div class="text-xs text-secondary-foreground">此內容會保存於採購流程歷程，供後續追蹤。</div>
+                    </div>
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5">
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#return_paper_approval_modal">取消</button>
+                    <button type="submit" class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-arrow-left"></i>
+                        確認退回
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanCompletePaperApproval)
+{
+    <div class="kt-modal kt-modal-center"
+         data-kt-modal="true"
+         data-kt-modal-backdrop-static="true"
+         id="complete_paper_approval_modal"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="complete_paper_approval_modal_title">
+        <div class="kt-modal-content mx-auto" style="width:min(520px,calc(100vw - 2rem));max-width:520px;">
+            <form asp-action="CompletePaperApproval" asp-route-inquiryId="@Model.InquiryId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header">
+                    <div class="flex items-center gap-3">
+                        <div class="flex items-center justify-center size-10 rounded-full bg-success/10 text-success shrink-0">
+                            <i class="ki-filled ki-check-circle text-xl"></i>
+                        </div>
+                        <div class="flex flex-col gap-1">
+                            <h3 id="complete_paper_approval_modal_title" class="kt-modal-title">確認紙本核准完成</h3>
+                            <span class="text-xs text-secondary-foreground">請確認實體紙本已完成核准程序。</span>
+                        </div>
+                    </div>
+                    <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#complete_paper_approval_modal">
+                        <i class="ki-filled ki-cross text-xl"></i>
+                    </button>
+                </div>
+                <div class="kt-modal-body py-5">
+                    <div class="kt-alert kt-alert-info" role="alert">
+                        <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                        <div class="kt-alert-content">
+                            <div class="kt-alert-title">完成後將正式採購核定</div>
+                            <div class="kt-alert-description">系統會將案件更新為「採購已核定」，並開放後續 PO／合約作業。</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5">
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#complete_paper_approval_modal">取消</button>
+                    <button type="submit" class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-check"></i>
+                        確認完成
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanEditRecommendation)
+{
+    <button type="button"
+            id="recommendation_validation_modal_toggle"
+            class="hidden"
+            data-kt-modal-toggle="#recommendation_validation_modal"
+            aria-hidden="true"></button>
+
+    <div class="kt-modal kt-modal-center"
+         data-kt-modal="true"
+         data-kt-modal-backdrop-static="true"
+         id="recommendation_validation_modal"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="recommendation_validation_modal_title">
+        <div class="kt-modal-content mx-auto"
+             style="width:min(520px,calc(100vw - 2rem));max-width:520px;">
+            <div class="kt-modal-header">
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center justify-center size-10 rounded-full bg-warning/10 text-warning shrink-0">
+                        <i class="ki-filled ki-information-2 text-xl"></i>
+                    </div>
+                    <div class="flex flex-col gap-1">
+                        <h3 id="recommendation_validation_modal_title" class="kt-modal-title">採購建議尚未完成</h3>
+                        <span class="text-xs text-secondary-foreground">請完成必要的選商資料後再儲存</span>
+                    </div>
+                </div>
+                <button type="button"
+                        class="kt-modal-close"
+                        aria-label="關閉"
+                        data-kt-modal-dismiss="#recommendation_validation_modal">
+                    <i class="ki-filled ki-cross text-xl"></i>
+                </button>
+            </div>
+            <div class="kt-modal-body py-5">
+                <div class="kt-alert kt-alert-warning" role="alert">
+                    <div class="kt-alert-icon">
+                        <i class="ki-filled ki-information-2"></i>
+                    </div>
+                    <div class="kt-alert-content">
+                        <div class="kt-alert-title">尚未選擇建議廠商</div>
+                        <div class="kt-alert-description">
+                            請回到「品項報價比較」，確認每一個品項都已選擇採用的廠商報價。
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end">
+                <button type="button"
+                        id="recommendation_validation_return"
+                        class="kt-btn kt-btn-primary"
+                        data-kt-modal-dismiss="#recommendation_validation_modal">
+                    <i class="ki-filled ki-arrow-up"></i>
+                    返回品項選商
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@section Scripts {
+<script>
+(() => {
+    const form = document.getElementById('procurement_recommendation_form');
+    if (!form) return;
+    const quantityInputs = [...form.querySelectorAll('.js-allocation-quantity')];
+    const toggles = [...form.querySelectorAll('.js-allocation-toggle')];
+    const vendorSelectors = [...form.querySelectorAll('.js-select-vendor')];
+    const total = form.querySelector('#recommendation_total');
+    const currency = '@Model.CurrencyCode';
+    const saveRecommendationButton = document.getElementById('save_recommendation_draft');
+
+    const numberValue = input => {
+        const value = Number(input.value || 0);
+        return Number.isFinite(value) && value > 0 ? value : 0;
+    };
+
+    const refreshTotal = () => {
+        const amount = quantityInputs.reduce((sum, input) =>
+            sum + numberValue(input) * Number(input.dataset.effectiveUnit || 0), 0);
+        if (total) total.value = `${new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 }).format(amount)} ${currency}`;
+    };
+
+    const refreshToggles = () => {
+        toggles.forEach(toggle => {
+            const input = quantityInputs.find(x => x.dataset.itemIndex === toggle.dataset.itemIndex && x.dataset.vendorId === toggle.dataset.vendorId);
+            toggle.checked = !!input && numberValue(input) > 0;
+        });
+    };
+
+    const refreshVendorSelectors = () => {
+        vendorSelectors.forEach(selector => {
+            const vendorInputs = quantityInputs.filter(x => x.dataset.vendorId === selector.dataset.vendorId);
+            selector.checked = vendorInputs.length === @Model.Items.Count && vendorInputs.every(x => numberValue(x) >= Number(x.dataset.required || 0));
+        });
+    };
+
+    toggles.forEach(toggle => {
+        toggle.addEventListener('change', () => {
+            const input = quantityInputs.find(x => x.dataset.itemIndex === toggle.dataset.itemIndex && x.dataset.vendorId === toggle.dataset.vendorId);
+            if (!input) return;
+            if (!toggle.checked) {
+                input.value = '';
+            } else if (numberValue(input) <= 0) {
+                const sameItem = quantityInputs.filter(x => x.dataset.itemIndex === input.dataset.itemIndex && x !== input);
+                const already = sameItem.reduce((sum, x) => sum + numberValue(x), 0);
+                const required = Number(input.dataset.required || 0);
+                const max = Number(input.dataset.max || required);
+                input.value = Math.max(0, Math.min(required - already, max)).toString();
+            }
+            refreshToggles();
+            refreshVendorSelectors();
+            refreshTotal();
+        });
+    });
+
+    quantityInputs.forEach(input => {
+        input.addEventListener('input', () => {
+            let value = numberValue(input);
+            const max = Number(input.dataset.max || 0);
+            if (max > 0 && value > max) { value = max; input.value = max.toString(); }
+            const sameItem = quantityInputs.filter(x => x.dataset.itemIndex === input.dataset.itemIndex);
+            const required = Number(input.dataset.required || 0);
+            const totalItem = sameItem.reduce((sum, x) => sum + numberValue(x), 0);
+            if (totalItem > required) {
+                const others = sameItem.filter(x => x !== input).reduce((sum, x) => sum + numberValue(x), 0);
+                input.value = Math.max(0, required - others).toString();
+            }
+            refreshToggles();
+            refreshVendorSelectors();
+            refreshTotal();
+        });
+    });
+
+    vendorSelectors.forEach(selector => {
+        selector.addEventListener('change', () => {
+            const useVendor = selector.checked;
+            const vendorId = selector.dataset.vendorId;
+            const itemIndexes = [...new Set(quantityInputs.map(x => x.dataset.itemIndex))];
+            itemIndexes.forEach(itemIndex => {
+                const itemInputs = quantityInputs.filter(x => x.dataset.itemIndex === itemIndex);
+                const target = itemInputs.find(x => x.dataset.vendorId === vendorId);
+                if (!target) return;
+                itemInputs.forEach(x => x.value = '');
+                if (useVendor) {
+                    const required = Number(target.dataset.required || 0);
+                    const max = Number(target.dataset.max || required);
+                    target.value = Math.min(required, max).toString();
+                }
+            });
+            refreshToggles();
+            refreshVendorSelectors();
+            refreshTotal();
+        });
+    });
+
+    if (saveRecommendationButton) saveRecommendationButton.disabled = false;
+    refreshToggles();
+    refreshVendorSelectors();
+    refreshTotal();
+})();
+</script>
+}

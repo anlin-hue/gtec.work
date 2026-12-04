@@ -1,0 +1,189 @@
+﻿@model GTec.Procurix.Web.Areas.Admin.Models.NotificationIndexViewModel
+@{
+    ViewData["Title"] = "通知";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(Model.Status);
+    var advancedContentClass = hasAdvancedFilter ? "kt-accordion-content basis-full w-full" : "kt-accordion-content hidden basis-full w-full";
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    string TypeText(string value) => value switch { "System" => "系統", "Document" => "文件", "Work" => "工作", _ => "一般" };
+    string AudienceText(string value) => value switch { "Department" => "指定部門", "Role" => "指定角色", "User" => "指定使用者", _ => "全部使用者" };
+    string StatusText(string value) => value switch { "Draft" => "草稿", "Sending" => "發送中", "Sent" => "已發送", "Failed" => "失敗", _ => value };
+    string StatusClass(string value) => value switch { "Sent" => "kt-badge-success", "Sending" => "kt-badge-info", "Failed" => "kt-badge-destructive", _ => "kt-badge-secondary" };
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">通知管理</h1>
+            <div class="text-sm font-normal text-secondary-foreground">系統管理 / 通知</div>
+        </div>
+    </div>
+
+    <partial name="_SystemManagementPageToolbar" />
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0">
+        <div class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : string.Empty)" data-kt-accordion-item="true">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">通知清單</h3>
+                        <div class="kt-card-description">管理系統通知、發送狀態與收件／已讀統計。</div>
+                    </div>
+
+                    <form method="get" asp-area="Admin" asp-controller="Notifications" asp-action="Index" class="flex items-center ms-auto">
+                        <input type="hidden" name="PageIndex" value="1" />
+                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                        <input type="hidden" name="Status" value="@Model.Status" />
+                        <label class="kt-input w-[320px] max-w-full">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input type="text" name="Keyword" value="@Model.Keyword" placeholder="全文檢索" onchange="this.form.submit()" />
+                        </label>
+                    </form>
+
+                    <button type="button" id="notification_advanced_search_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" data-kt-tooltip="#notification_advanced_search_tooltip" data-kt-tooltip-placement="bottom-start" aria-controls="notification_advanced_search_content" aria-label="進階搜尋"><i class="ki-filled ki-filter-search"></i></button>
+                    <div id="notification_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                    <div id="notification_advanced_search_content" class="@advancedContentClass" aria-labelledby="notification_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper">
+                            <div class="border-t border-border pt-5 mt-5">
+                                <form method="get" asp-area="Admin" asp-controller="Notifications" asp-action="Index" class="grid gap-5">
+                                    <input type="hidden" name="Keyword" value="@Model.Keyword" />
+                                    <input type="hidden" name="PageIndex" value="1" />
+                                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                    <div class="flex items-center gap-2 text-sm text-secondary-foreground"><i class="ki-filled ki-filter-search"></i><span>進階搜尋</span></div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                        <div class="flex flex-col gap-2.5">
+                                            <label class="kt-form-label">發送狀態</label>
+                                            <select name="Status" class="kt-select w-full">
+                                                @if (string.IsNullOrWhiteSpace(Model.Status)) { <option value="" selected>全部狀態</option> } else { <option value="">全部狀態</option> }
+                                                @if (Model.Status == "Draft") { <option value="Draft" selected>草稿</option> } else { <option value="Draft">草稿</option> }
+                                                @if (Model.Status == "Sending") { <option value="Sending" selected>發送中</option> } else { <option value="Sending">發送中</option> }
+                                                @if (Model.Status == "Sent") { <option value="Sent" selected>已發送</option> } else { <option value="Sent">已發送</option> }
+                                                @if (Model.Status == "Failed") { <option value="Failed" selected>失敗</option> } else { <option value="Failed">失敗</option> }
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center justify-end gap-2.5">
+                                        <a class="kt-btn kt-btn-outline" asp-area="Admin" asp-controller="Notifications" asp-action="Index" asp-route-PageIndex="1" asp-route-PageSize="@Model.PageSize">清除條件</a>
+                                        <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-filter-search"></i>套用搜尋</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-table min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto">
+                    <table class="kt-table kt-table-border table-fixed min-w-[1250px]" data-kt-datatable-table="true">
+                        <colgroup>
+                            <col style="width: 165px;" />
+                            <col style="width: 300px;" />
+                            <col style="width: 120px;" />
+                            <col style="width: 160px;" />
+                            <col style="width: 110px;" />
+                            <col style="width: 110px;" />
+                            <col style="width: 120px;" />
+                            <col style="width: 72px;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start">建立時間</th>
+                                <th>標題</th>
+                                <th>類型</th>
+                                <th>對象</th>
+                                <th>收件</th>
+                                <th>已讀</th>
+                                <th>狀態</th>
+                                <th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Items.Any())
+                            {
+                                <tr><td colspan="8" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr class="hover:bg-muted/50">
+                                        <td class="sticky left-0 z-10 bg-background whitespace-nowrap gtec-datatable-sticky-start">
+                                            <div class="font-medium text-mono">@item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd")</div>
+                                            <div class="text-xs text-secondary-foreground">@item.CreatedAt.ToLocalTime().ToString("HH:mm:ss")</div>
+                                        </td>
+                                        <td><div class="font-medium text-mono truncate" title="@item.Title">@item.Title</div></td>
+                                        <td><span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-primary rounded-full whitespace-nowrap">@TypeText(item.NotificationType)</span></td>
+                                        <td><span class="text-sm whitespace-nowrap">@AudienceText(item.AudienceType)</span></td>
+                                        <td>@item.RecipientCount</td>
+                                        <td>@item.ReadCount</td>
+                                        <td><span class="kt-badge kt-badge-xs kt-badge-outline @StatusClass(item.Status) rounded-full whitespace-nowrap">@StatusText(item.Status)</span></td>
+                                        <td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[175px]" data-kt-menu-dismiss="true">
+                                                        @if (!string.Equals(item.Status, "Sent", StringComparison.OrdinalIgnoreCase))
+                                                        {
+                                                            <div class="kt-menu-item">
+                                                                <form method="post" asp-area="Admin" asp-controller="Notifications" asp-action="Send" asp-route-id="@item.Id" class="w-full">
+                                                                    @Html.AntiForgeryToken()
+                                                                    <button type="submit" class="kt-menu-link w-full text-start" data-kt-menu-dismiss="true"><i class="ki-filled ki-send"></i><span class="kt-menu-title">發送通知</span></button>
+                                                                </form>
+                                                            </div>
+                                                        }
+                                                        else
+                                                        {
+                                                            <div class="kt-menu-item"><span class="kt-menu-link text-secondary-foreground"><i class="ki-filled ki-check-circle"></i><span class="kt-menu-title">已發送</span></span></div>
+                                                        }
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            @if (Model.TotalCount > 0)
+            {
+                <form method="get" asp-area="Admin" asp-controller="Notifications" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <input type="hidden" name="Keyword" value="@Model.Keyword" />
+                    <input type="hidden" name="Status" value="@Model.Status" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <div class="flex items-center gap-2 order-2 md:order-1">
+                        顯示
+                        <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                            @foreach (var size in pageSizeOptions)
+                            {
+                                if (Model.PageSize == size) { <option value="@size" selected>@size</option> } else { <option value="@size">@size</option> }
+                            }
+                        </select>
+                        筆 / 頁
+                    </div>
+                    <div class="flex items-center gap-4 order-1 md:order-2">
+                        <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                        <div class="kt-datatable-pagination">
+                            <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)" asp-action="Index" asp-route-Keyword="@Model.Keyword" asp-route-Status="@Model.Status" asp-route-PageIndex="@(Math.Max(1,pageIndex-1))" asp-route-PageSize="@Model.PageSize" aria-label="上一頁">←</a>
+                            @for (var p = pageWindowStart; p <= pageWindowEnd; p++)
+                            {
+                                <a class="kt-datatable-pagination-button @(p == pageIndex ? "active" : string.Empty)" asp-action="Index" asp-route-Keyword="@Model.Keyword" asp-route-Status="@Model.Status" asp-route-PageIndex="@p" asp-route-PageSize="@Model.PageSize">@p</a>
+                            }
+                            <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)" asp-action="Index" asp-route-Keyword="@Model.Keyword" asp-route-Status="@Model.Status" asp-route-PageIndex="@(Math.Min(totalPages,pageIndex+1))" asp-route-PageSize="@Model.PageSize" aria-label="下一頁">→</a>
+                        </div>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+</div>

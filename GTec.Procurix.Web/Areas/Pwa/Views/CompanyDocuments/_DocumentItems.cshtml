@@ -1,0 +1,142 @@
+@using GTec.Application.Documents
+@using GTec.Application.Documents.Dtos
+@model IReadOnlyList<InternalDocumentListItemDto>
+@{
+    var canDownload = ViewData["CanDownload"] is bool value && value;
+    var returnUrl = ViewData["ReturnUrl"]?.ToString() ?? "/Pwa/CompanyDocuments";
+
+    string ResolveIcon(string? extension)
+    {
+        return (extension ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            ".pdf" => Url.Content("~/pwa/media/file-icons/pdf.svg"),
+            ".doc" or ".docx" => Url.Content("~/pwa/media/file-icons/word.svg"),
+            ".xls" or ".xlsx" or ".csv" => Url.Content("~/pwa/media/file-icons/excel.svg"),
+            ".ppt" or ".pptx" => Url.Content("~/pwa/media/file-icons/powerpoint.svg"),
+            ".zip" or ".rar" or ".7z" => Url.Content("~/pwa/media/file-icons/archive.svg"),
+            _ => Url.Content("~/pwa/media/file-icons/file.svg")
+        };
+    }
+}
+
+@foreach (var item in Model)
+{
+    var sop = item.DocumentType is InternalDocumentConstants.Sop or InternalDocumentConstants.SopSupport;
+    var canOpenFile = (!sop || item.SupportCanDownload) && canDownload && item.IsDownloadable && item.Status == "Published" && item.CurrentFileMasterId.HasValue;
+    var previewUrl = canOpenFile
+        ? Url.Action("Preview", "Attachments", new { area = "Pwa", id = item.CurrentFileMasterId!.Value, returnUrl })
+        : null;
+    var extensionText = string.IsNullOrWhiteSpace(item.CurrentFileExtension)
+        ? null
+        : item.CurrentFileExtension.TrimStart('.').ToUpperInvariant();
+    var canPreview = canOpenFile && (item.CurrentFileExtension ?? string.Empty).Equals(".pdf", StringComparison.OrdinalIgnoreCase);
+
+    <article class="kt-card min-w-0 overflow-visible"
+             data-company-document-item
+             data-pwa-attachment-menu
+             data-attachment-id="@(canOpenFile ? item.CurrentFileMasterId : null)"
+             data-file-name="@(canOpenFile ? item.CurrentFileName ?? item.DocumentName : null)"
+             data-file-extension="@(canOpenFile ? item.CurrentFileExtension : null)"
+             data-file-size="-"
+             data-file-updated="@(item.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-")"
+             data-can-preview="@canPreview.ToString().ToLowerInvariant()">
+        <div class="kt-card-content flex w-full min-w-0 flex-nowrap items-start gap-3 px-4 py-4 sm:gap-4 sm:px-6 sm:py-5">
+            @if (canOpenFile)
+            {
+                <a href="@previewUrl" class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted/60 hover:bg-muted sm:size-14" aria-label="開啟 @item.DocumentName">
+                    <img src="@ResolveIcon(item.CurrentFileExtension)" alt="@extensionText 檔案" class="size-8 object-contain sm:size-9" />
+                </a>
+            }
+            else
+            {
+                <span class="flex size-12 shrink-0 items-center justify-center rounded-xl bg-muted/60 opacity-60 sm:size-14">
+                    <img src="@ResolveIcon(item.CurrentFileExtension)" alt="文件" class="size-8 object-contain sm:size-9" />
+                </span>
+            }
+
+            <div class="min-w-0 flex-1">
+                @if (item.DocumentType == InternalDocumentConstants.Sop || item.DocumentType == InternalDocumentConstants.SopSupport) {
+                    <a class="text-primary text-sm" asp-area="Pwa" asp-controller="CompanyDocuments" asp-action="Details" asp-route-id="@item.Id">@SharedText["Documents.SopSupport.View"]</a>
+                    <div class="text-xs mt-2">@SharedText["Documents.SopSupport.Status"]: @SharedText["Documents.SopSupport.Status." + item.Status]</div>
+                    @if (item.DocumentType == InternalDocumentConstants.SopSupport) {
+                        <div class="text-xs mt-2">@item.SupportTypeName | @SharedText["Documents.SopSupport.Parent"]: @(item.ParentCanView ? $"{item.ParentInternalDocumentCode} {item.ParentInternalDocumentName}" : "無可查閱的主文件")</div>
+                        <div class="text-xs mt-2">@SharedText["Documents.SopSupport.Applicable"]: @(item.ApplicableParentVersionNo ?? "—")</div>
+                        @if(item.NeedsParentVersionReview) { <span class="kt-badge kt-badge-xs kt-badge-warning">@SharedText["Documents.SopSupport.NeedsReview"]</span> }
+                    }
+                }
+                <div class="flex flex-wrap items-center gap-2">
+                    @if (!string.IsNullOrWhiteSpace(item.DocumentCode))
+                    {
+                        <span class="kt-badge kt-badge-xs kt-badge-primary kt-badge-outline">@item.DocumentCode</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                    {
+                        <span class="kt-badge kt-badge-xs kt-badge-outline">第 @item.CurrentVersionNo 版</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(extensionText))
+                    {
+                        <span class="kt-badge kt-badge-xs kt-badge-info kt-badge-outline">@extensionText</span>
+                    }
+                </div>
+
+                @if (canOpenFile)
+                {
+                    <a href="@previewUrl" class="mt-2 block min-w-0 break-words text-base font-semibold leading-6 text-mono hover:text-primary [overflow-wrap:anywhere]">@item.DocumentName</a>
+                }
+                else
+                {
+                    <div class="mt-2 min-w-0 break-words text-base font-semibold leading-6 text-mono [overflow-wrap:anywhere]">@item.DocumentName</div>
+                }
+
+                <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary-foreground">
+                    <span class="inline-flex items-center gap-1"><i class="ki-filled ki-category"></i>@InternalDocumentDisplay.Category(item.DocumentType, item.CategoryCode, item.CategoryName, SharedText)</span>
+                    @if (item.CurrentEffectiveDate.HasValue)
+                    {
+                        <span class="inline-flex items-center gap-1"><i class="ki-filled ki-calendar"></i>生效 @item.CurrentEffectiveDate.Value.ToString("yyyy/MM/dd")</span>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(item.OwnerDepartmentName))
+                    {
+                        <span class="inline-flex items-center gap-1"><i class="ki-filled ki-people"></i>@item.OwnerDepartmentName</span>
+                    }
+                </div>
+            </div>
+
+            @if (canOpenFile)
+            {
+                <div class="kt-menu flex shrink-0 self-start" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-overflow="true" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="文件操作" aria-label="文件操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default z-[1000] w-full max-w-[250px]" data-kt-menu-dismiss="true">
+                            @if (canPreview)
+                            {
+                                <div class="kt-menu-item"><a class="kt-menu-link w-full text-start" href="@previewUrl"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">預覽附件</span></a></div>
+                            }
+                            <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="share-link" data-attachment-id="@item.CurrentFileMasterId"><span class="kt-menu-icon"><i class="ki-filled ki-paper-plane"></i></span><span class="kt-menu-title">分享附件</span></button></div>
+                            <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="copy" data-attachment-id="@item.CurrentFileMasterId"><span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span><span class="kt-menu-title">複製連結</span></button></div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+        @if (item.SopSupports.Count > 0)
+        {
+            var panelId = $"pwa-sop-children-{item.Id}";
+            <div data-kt-accordion="true" class="kt-accordion border-t border-border">
+                <div data-kt-accordion-item="true" class="kt-accordion-item">
+                    <button type="button" data-kt-accordion-toggle="true" class="kt-accordion-toggle px-4" aria-controls="@panelId" aria-expanded="false">
+                        <span class="kt-accordion-title">SOP 配套文件</span>
+                        <span class="kt-accordion-indicator" aria-hidden="true">
+                            <i class="ki-filled ki-plus kt-accordion-indicator-on"></i>
+                            <i class="ki-filled ki-minus kt-accordion-indicator-off"></i>
+                        </span>
+                    </button>
+                    <div class="kt-accordion-content hidden" id="@panelId">
+                        <div class="kt-accordion-wrapper px-4 pb-4">
+                            <partial name="_SopSupportLinks" model="item.SopSupports" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </article>
+}

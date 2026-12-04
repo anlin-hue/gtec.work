@@ -1,0 +1,163 @@
+@model PagedResult<InternalDocumentVersionListItemDto>
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@{
+    var filter = ViewBag.Filter as InternalDocumentVersionListFilterDto ?? new InternalDocumentVersionListFilterDto();
+    var document = ViewBag.Document as InternalDocumentDto;
+    var rootNavigation = ViewBag.RootNavigation as InternalDocumentRootNavigationDto;
+    var documentId = filter.DocumentId ?? document?.Id ?? 0;
+    var documentType = document?.DocumentType ?? rootNavigation?.DocumentType ?? "REGULATION";
+    var documentKey = rootNavigation?.NavigationKey ?? Context.Request.Query["key"].ToString();
+
+    ViewData["Title"] = "文件版本管理";
+    ViewData["ActiveTab"] = "Documents";
+    ViewData["InternalDocumentsNavigatorMode"] = "Versions";
+    ViewData["InternalDocumentId"] = documentId;
+    ViewData["InternalDocumentType"] = documentType;
+    ViewData["InternalDocumentKey"] = documentKey;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "PublishDate";
+    var sortDirection = (filter.SortDirection ?? "desc").ToLowerInvariant();
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+
+    var canEditVersion = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.Edit")).Succeeded;
+    var canDeleteVersion = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.Delete")).Succeeded;
+    var canDownloadDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Download")).Succeeded;
+    var canManageCurrentDocument = ViewBag.CanManageCurrentDocument as bool? ?? false;
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    string BuildIndexUrl(int pageIndexValue, string? sortFieldValue = null, string? sortDirectionValue = null)
+    {
+        return Url.Action("Index", "DocumentVersions", new
+        {
+            area = "Documents",
+            key = documentKey,
+            DocumentId = documentId,
+            Keyword = keyword,
+            Status = filter.Status,
+            IsCurrent = filter.IsCurrent,
+            PageIndex = pageIndexValue,
+            PageSize = Model.PageSize,
+            SortField = sortFieldValue ?? sortField,
+            SortDirection = sortDirectionValue ?? sortDirection
+        }) ?? "#";
+    }
+
+    string StatusClass(string? value) => value switch { "Published" => "kt-badge-success", "Archived" => "kt-badge-secondary", _ => "kt-badge-outline" };
+}
+
+<div class="flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+        <div class="flex flex-col justify-center gap-2 min-w-0"><h1 class="text-xl font-medium leading-none text-mono">文件版本管理</h1><div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0"><span class="truncate">@document?.DocumentCode @document?.DocumentName</span></div></div>
+    </div>
+
+    <partial name="~/Areas/Documents/Views/Shared/_InternalDocumentsNavigator.cshtml" />
+
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">版本清單</h3>
+
+                <form method="get" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="@documentKey" />
+                    <input type="hidden" name="DocumentId" value="@documentId" />
+                    <input type="hidden" name="Status" value="@filter.Status" />
+                    <input type="hidden" name="IsCurrent" value="@filter.IsCurrent" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <label class="kt-input w-72"><i class="ki-filled ki-magnifier"></i><input type="search" name="Keyword" value="@keyword" placeholder="搜尋版本 / 檔名" onchange="this.form.submit()" /></label>
+                </form>
+
+                <button type="button" id="internal_version_advanced_search_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" data-kt-tooltip="#internal_version_advanced_search_tooltip" data-kt-tooltip-placement="bottom-start" aria-controls="internal_version_advanced_search_content" aria-label="進階搜尋"><i class="ki-filled ki-filter-search"></i></button>
+                <div id="internal_version_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+                <div id="internal_version_advanced_search_content" class="kt-accordion-content hidden basis-full w-full" aria-labelledby="internal_version_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper"><div class="border-t border-border pt-5 mt-5">
+                        <form method="get" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" class="grid gap-5">
+                            <input type="hidden" name="key" value="@documentKey" /><input type="hidden" name="DocumentId" value="@documentId" /><input type="hidden" name="Keyword" value="@keyword" /><input type="hidden" name="PageIndex" value="1" /><input type="hidden" name="PageSize" value="@Model.PageSize" /><input type="hidden" name="SortField" value="@sortField" /><input type="hidden" name="SortDirection" value="@sortDirection" />
+                            <div class="flex items-center gap-2 text-sm text-secondary-foreground"><i class="ki-filled ki-filter-search"></i><span>進階搜尋</span></div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">版本狀態</label><select name="Status" class="kt-select w-full"><option value="" selected='@(string.IsNullOrWhiteSpace(filter.Status))'>全部狀態</option>@foreach(var status in InternalDocumentConstants.Statuses){<option value="@status" selected='@(filter.Status == status)'>@InternalDocumentConstants.GetStatusText(status)</option>}</select></div>
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">目前版本</label><select name="IsCurrent" class="kt-select w-full"><option value="" selected='@(!filter.IsCurrent.HasValue)'>全部</option><option value="true" selected='@(filter.IsCurrent == true)'>目前版本</option><option value="false" selected='@(filter.IsCurrent == false)'>非目前版本</option></select></div>
+                            </div>
+                            <div class="flex flex-wrap justify-end gap-2.5"><a class="kt-btn kt-btn-outline" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="@documentKey" asp-route-PageSize="@Model.PageSize" asp-route-SortField="@sortField" asp-route-SortDirection="@sortDirection">清除條件</a><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-filter-search"></i>套用篩選</button></div>
+                        </form>
+                    </div></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table w-full max-w-full min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
+                <table class="kt-table kt-table-border table-auto" style="width: 1320px; min-width: 1320px;" data-kt-datatable-table="true">
+                    <thead><tr>
+                        <th class="sticky left-0 z-30 bg-background whitespace-nowrap w-[120px] min-w-[120px] gtec-datatable-sticky-start" style="width:120px;min-width:120px;max-width:120px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "VersionNo", ToggleSortDirection("VersionNo"))'><span class="kt-table-col-label">版本</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="whitespace-nowrap w-[150px] min-w-[150px]" style="width:150px;min-width:150px;max-width:150px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "PublishDate", ToggleSortDirection("PublishDate"))'><span class="kt-table-col-label">發布日期</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="whitespace-nowrap w-[150px] min-w-[150px]" style="width:150px;min-width:150px;max-width:150px;">生效日期</th>
+                        <th class="whitespace-nowrap w-[430px] min-w-[430px]" style="width:430px;min-width:430px;max-width:430px;">檔案名稱</th>
+                        <th class="whitespace-nowrap w-[130px] min-w-[130px]" style="width:130px;min-width:130px;max-width:130px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "Status", ToggleSortDirection("Status"))'><span class="kt-table-col-label">狀態</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="whitespace-nowrap w-[130px] min-w-[130px] text-center" style="width:130px;min-width:130px;max-width:130px;">目前版本</th>
+                        <th class="whitespace-nowrap w-[160px] min-w-[160px]" style="width:160px;min-width:160px;max-width:160px;">建立時間</th>
+                        <th class="sticky right-0 z-30 bg-background text-center whitespace-nowrap w-[88px] min-w-[88px] gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:88px;min-width:88px;max-width:88px;">操作</th>
+                    </tr></thead>
+                    <tbody>
+                        @if(!Model.Items.Any()){
+                            <tr><td colspan="8" class="text-center text-muted-foreground py-10">目前沒有符合條件的文件版本。</td></tr>
+                        } else {
+                            foreach(var item in Model.Items){
+                                <tr>
+                                    <td class="sticky left-0 z-30 bg-background whitespace-nowrap w-[120px] min-w-[120px] gtec-datatable-sticky-start" style="width:120px;min-width:120px;max-width:120px;"><a asp-area="Documents" asp-controller="DocumentVersions" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@documentKey" class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light hover:text-primary" title="查看版本明細">@item.VersionNo @if(item.ApplicableParentVersionId.HasValue) { <span class="block text-xs">@SharedText["Documents.SopSupport.Applicable"]: @item.ApplicableParentVersionNo</span> }</a> @if ((ViewBag.Document as InternalDocumentDto)?.DocumentType == InternalDocumentConstants.SopSupport && item.FileMasterId.HasValue) {
+                                        <a class="text-primary" asp-area="Pwa" asp-controller="Attachments" asp-action="Preview" asp-route-id="@item.FileMasterId">@SharedText["Documents.SopSupport.Preview"]</a>
+                                    }</td>
+                                    <td class="whitespace-nowrap w-[150px] min-w-[150px]" style="width:150px;min-width:150px;max-width:150px;">@item.PublishDate.ToString("yyyy/MM/dd")</td>
+                                    <td class="whitespace-nowrap w-[150px] min-w-[150px]" style="width:150px;min-width:150px;max-width:150px;">@(item.EffectiveDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                    <td class="whitespace-nowrap w-[430px] min-w-[430px]" style="width:430px;min-width:430px;max-width:430px;"><div class="flex flex-col gap-1 max-w-[430px]"><a asp-area="Documents" asp-controller="DocumentVersions" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@documentKey" class="font-medium text-foreground hover:text-primary truncate" title="查看版本明細：@(item.DisplayFileName ?? item.OriginalFileName)">@(item.DisplayFileName ?? item.OriginalFileName)</a>@if(!string.IsNullOrWhiteSpace(item.ChangeSummary)){<span class="text-xs text-secondary-foreground truncate" title="@item.ChangeSummary">@item.ChangeSummary</span>}</div></td>
+                                    <td class="whitespace-nowrap w-[130px] min-w-[130px]" style="width:130px;min-width:130px;max-width:130px;"><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(item.Status)">@InternalDocumentConstants.GetStatusText(item.Status)</span></td>
+                                    <td class="whitespace-nowrap w-[130px] min-w-[130px] text-center" style="width:130px;min-width:130px;max-width:130px;">@if(item.IsCurrent){<span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary">目前</span>}else{<span class="text-secondary-foreground">-</span>}</td>
+                                    <td class="whitespace-nowrap w-[160px] min-w-[160px]" style="width:160px;min-width:160px;max-width:160px;">@item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                    <td class="sticky right-0 z-30 bg-background text-center whitespace-nowrap w-[88px] min-w-[88px] gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:88px;min-width:88px;max-width:88px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="開啟版本工具選單"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-48">
+                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@documentKey"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看明細</span></a></div>
+                                            @if (canEditVersion && canManageCurrentDocument)
+                                            {
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="@documentKey"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@documentKey" asp-fragment="internal-version-basic"><span class="kt-menu-icon"><i class="ki-filled ki-arrows-circle"></i></span><span class="kt-menu-title">置換檔案</span></a></div>
+                                            }
+                                            @if (canDownloadDocument)
+                                            {
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Download" asp-route-id="@item.Id" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title">下載</span></a></div>
+                                            }
+                                            @if (!item.IsCurrent && canEditVersion && canManageCurrentDocument)
+                                            {
+                                                <div class="kt-menu-item"><form asp-area="Documents" asp-controller="DocumentVersions" asp-action="SetCurrent" asp-route-id="@item.Id" method="post" class="w-full">@Html.AntiForgeryToken()<input type="hidden" name="documentId" value="@documentId" /><button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span><span class="kt-menu-title">設為目前版本</span></button></form></div>
+                                            }
+                                            @if (!item.IsCurrent && canDeleteVersion && canManageCurrentDocument)
+                                            {
+                                                <div class="kt-menu-separator"></div>
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Delete" asp-route-id="@item.Id" asp-route-key="@documentKey"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">停用</span></a></div>
+                                            }
+                                        </div></div></div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <form method="get" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+            <input type="hidden" name="key" value="@documentKey" /><input type="hidden" name="DocumentId" value="@documentId" /><input type="hidden" name="Keyword" value="@keyword" /><input type="hidden" name="Status" value="@filter.Status" /><input type="hidden" name="IsCurrent" value="@filter.IsCurrent" /><input type="hidden" name="SortField" value="@sortField" /><input type="hidden" name="SortDirection" value="@sortDirection" /><input type="hidden" name="PageIndex" value="1" />
+            <div class="flex items-center gap-2 order-2 md:order-1">顯示 <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">@foreach(var size in pageSizeOptions){<option value="@size" selected='@(Model.PageSize == size)'>@size</option>}</select> 筆 / 頁</div>
+            <div class="flex items-center gap-4 order-1 md:order-2"><span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span><div class="kt-datatable-pagination">@if(pageIndex<=1){<button type="button" class="kt-datatable-pagination-button disabled" title="上一頁" aria-label="上一頁" disabled>←</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex - 1)' title="上一頁" aria-label="上一頁">←</a>}@for(var pageNumber=pageWindowStart;pageNumber<=pageWindowEnd;pageNumber++){if(pageNumber==pageIndex){<button type="button" class="kt-datatable-pagination-button active disabled" disabled>@pageNumber</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageNumber)'>@pageNumber</a>}}@if(pageIndex>=totalPages){<button type="button" class="kt-datatable-pagination-button disabled" title="下一頁" aria-label="下一頁" disabled>→</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex + 1)' title="下一頁" aria-label="下一頁">→</a>}</div></div>
+        </form>
+    </div>
+</div>

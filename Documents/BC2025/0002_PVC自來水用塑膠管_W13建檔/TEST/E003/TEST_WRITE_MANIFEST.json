@@ -1,0 +1,244 @@
+{
+  "Format": "BC2025-Business-1",
+  "Batch": "0002",
+  "ExecutionLabel": "TEST/E004",
+  "Target": {
+    "Environment": "TEST",
+    "Server": "tcp:WMULTRA16,1433",
+    "ServerIdentity": "WMULTRA16",
+    "MachineIdentity": "WMULTRA16",
+    "Database": "TestProcurixDb",
+    "ActorSHA256": "c0fa4d678e5f7342f4badf573e04205b7860ca2cad12cd09205ba7c710bda0c9",
+    "ActorName": "WMULTRA16\\wave0",
+    "IsolationMarker": null,
+    "TrustLocalCertificate": true
+  },
+  "Objects": [
+    "org.Vendor",
+    "prd.ProductAttribute",
+    "prd.CategoryAttribute",
+    "prd.Product",
+    "prd.ProductInternalProfile",
+    "prd.ProductCommerceProfile",
+    "prd.ProductSku",
+    "prd.ProductAttributeValue",
+    "prd.ProductSpec_PlasticPipe",
+    "prd.ProductSkuVendor",
+    "log.AuditLog",
+    "cmn.Unit",
+    "cmn.Currency",
+    "prd.ProductCategory",
+    "prd.ProductType",
+    "prd.Brand"
+  ],
+  "Writable": [
+    "org.Vendor",
+    "prd.ProductAttribute",
+    "prd.CategoryAttribute",
+    "prd.Product",
+    "prd.ProductInternalProfile",
+    "prd.ProductCommerceProfile",
+    "prd.ProductSku",
+    "prd.ProductAttributeValue",
+    "prd.ProductSpec_PlasticPipe",
+    "prd.ProductSkuVendor",
+    "log.AuditLog"
+  ],
+  "Parameters": {
+    "@Actor": "WMULTRA16\\wave0",
+    "@SkuName": "PVC 自來水用塑膠管 / 3/8吋 / 厚2.5 mm / 長4m / CNS4053-1"
+  },
+  "Sql": [
+    {
+      "Id": "02",
+      "FileName": "0002_02_必要基礎主檔建置.sql",
+      "Sha256": "c367d457b1e57e46489d34e23d35c87d44831bb85bce0c60ad9d4a162d93202e",
+      "Phase": "WRITE"
+    },
+    {
+      "Id": "03",
+      "FileName": "0002_03_Product物料建置.sql",
+      "Sha256": "23cf4637ab2ec8e80a2a2a334cc2a8ecad61d307c4486d3c2c63c774e004c028",
+      "Phase": "WRITE"
+    },
+    {
+      "Id": "04",
+      "FileName": "0002_04_SKU品項建置.sql",
+      "Sha256": "5635430b2de385dede03a49150d98787566c61be53a8158a77768ea09a71e99c",
+      "Phase": "WRITE"
+    },
+    {
+      "Id": "05",
+      "FileName": "0002_05_供應商品項關聯.sql",
+      "Sha256": "03487f5987ac7f844c3e751f619fd385887202015c34255a2607292e325fdffd",
+      "Phase": "WRITE"
+    },
+    {
+      "Id": "06",
+      "FileName": "0002_06_建檔結果驗證.sql",
+      "Sha256": "b55be829c5d4984df822f0fd6ce70e71bc4a8d877163a44dae89b2cd486e0ae9",
+      "Phase": "VALIDATE_READBACK"
+    }
+  ],
+  "Tables": [
+    {
+      "Object": "org.Vendor",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM org.Vendor WHERE TaxIdNumber=N'22198499';",
+      "Sources": [
+        "0002_02_必要基礎主檔建置.sql"
+      ],
+      "ExpectedBefore": 50,
+      "Inserts": 1
+    },
+    {
+      "Object": "prd.ProductAttribute",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductAttribute WHERE AttributeCode IN(N'NOMINAL_DIAMETER_IN',N'APPROX_INNER_DIAMETER_MM',N'APPROX_WALL_THICKNESS_MM',N'LENGTH_M',N'ENGINEERING_STANDARD');",
+      "Sources": [
+        "0002_02_必要基礎主檔建置.sql"
+      ],
+      "ExpectedBefore": 22,
+      "Inserts": 4
+    },
+    {
+      "Object": "prd.CategoryAttribute",
+      "KeyColumns": [
+        "ProductCategoryId",
+        "ProductAttributeId"
+      ],
+      "EvidenceSql": "SELECT ca.* FROM prd.CategoryAttribute ca JOIN prd.ProductCategory c ON c.Id=ca.ProductCategoryId WHERE c.CategoryCode=N'PIPE';",
+      "Sources": [
+        "0002_02_必要基礎主檔建置.sql"
+      ],
+      "ExpectedBefore": 65,
+      "Inserts": 5
+    },
+    {
+      "Object": "prd.Product",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管';",
+      "Sources": [
+        "0002_03_Product物料建置.sql"
+      ],
+      "ExpectedBefore": 99,
+      "Inserts": 1
+    },
+    {
+      "Object": "prd.ProductInternalProfile",
+      "KeyColumns": [
+        "ProductId"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductInternalProfile WHERE ProductId IN(SELECT Id FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管');",
+      "Sources": [
+        "0002_03_Product物料建置.sql"
+      ],
+      "ExpectedBefore": 99,
+      "Inserts": 1
+    },
+    {
+      "Object": "prd.ProductCommerceProfile",
+      "KeyColumns": [
+        "ProductId"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductCommerceProfile WHERE ProductId IN(SELECT Id FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管');",
+      "Sources": [
+        "0002_03_Product物料建置.sql"
+      ],
+      "ExpectedBefore": 0,
+      "Inserts": 1
+    },
+    {
+      "Object": "prd.ProductSku",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductSku WHERE ProductId IN(SELECT Id FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管');",
+      "Sources": [
+        "0002_04_SKU品項建置.sql"
+      ],
+      "ExpectedBefore": 262,
+      "Inserts": 1
+    },
+    {
+      "Object": "prd.ProductAttributeValue",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductAttributeValue WHERE ProductId IN(SELECT Id FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管');",
+      "Sources": [
+        "0002_04_SKU品項建置.sql"
+      ],
+      "ExpectedBefore": 602,
+      "Inserts": 5
+    },
+    {
+      "Object": "prd.ProductSpec_PlasticPipe",
+      "KeyColumns": [
+        "ProductSkuId"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductSpec_PlasticPipe WHERE ProductSkuId IN(SELECT Id FROM prd.ProductSku WHERE ProductId IN(SELECT Id FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管'));",
+      "Sources": [
+        "0002_04_SKU品項建置.sql"
+      ],
+      "ExpectedBefore": 0,
+      "Inserts": 1
+    },
+    {
+      "Object": "prd.ProductSkuVendor",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM prd.ProductSkuVendor WHERE ProductSkuId IN(SELECT Id FROM prd.ProductSku WHERE ProductId IN(SELECT Id FROM prd.Product WHERE ProductName=N'PVC 自來水用塑膠管'));",
+      "Sources": [
+        "0002_05_供應商品項關聯.sql"
+      ],
+      "ExpectedBefore": 0,
+      "Inserts": 1
+    },
+    {
+      "Object": "log.AuditLog",
+      "KeyColumns": [
+        "Id"
+      ],
+      "EvidenceSql": "SELECT * FROM log.AuditLog WHERE JSON_VALUE(DataJson,'$.ExecutionId')=CONVERT(nvarchar(36),@Execution);",
+      "Sources": [
+        "0002_03_Product物料建置.sql",
+        "0002_04_SKU品項建置.sql",
+        "0002_05_供應商品項關聯.sql"
+      ],
+      "ExpectedBefore": 77,
+      "Inserts": 8
+    }
+  ],
+  "AuditRules": [
+    {
+      "Action": "Create",
+      "TargetType": "Product",
+      "Count": 1
+    },
+    {
+      "Action": "Create",
+      "TargetType": "ProductSku",
+      "Count": 1
+    },
+    {
+      "Action": "AttributeAdd",
+      "TargetType": "ProductSku",
+      "Count": 5
+    },
+    {
+      "Action": "VendorAdd",
+      "TargetType": "ProductSku",
+      "Count": 1
+    }
+  ],
+  "AuditObject": "log.AuditLog",
+  "DeliveryFolder": "1uUKa-pNQjJp2puUhy13GXMMT5GtUf32z"
+}

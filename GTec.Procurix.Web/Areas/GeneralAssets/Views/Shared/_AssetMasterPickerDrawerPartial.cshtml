@@ -1,0 +1,300 @@
+﻿<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#asset_master_picker_drawer"
+        id="asset_master_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="asset_master_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; overflow: hidden;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="asset_master_picker_drawer_title">選取資料</span>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div id="asset_master_picker_drawer_body" class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden"></div>
+</div>
+
+<script>
+    (function () {
+        const drawerToggle = document.getElementById('asset_master_picker_drawer_toggle');
+        const drawer = document.getElementById('asset_master_picker_drawer');
+        const drawerTitle = document.getElementById('asset_master_picker_drawer_title');
+        const drawerBody = document.getElementById('asset_master_picker_drawer_body');
+        let pendingSelection = null;
+        let currentPicker = null;
+        let searchTimer = null;
+
+        if (!drawerToggle || !drawer || !drawerTitle || !drawerBody) {
+            return;
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function closeDrawer() {
+            const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+            if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                drawerInstance.hide();
+                return;
+            }
+
+            drawer.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+        }
+
+        function buildDrawerShell() {
+            return `
+                <div class="flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-asset-picker-search="true"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+                        <div class="text-xs text-secondary-foreground" data-asset-picker-pending>尚未暫選資料</div>
+                    </div>
+                    <div class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain" data-asset-picker-results></div>
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button" class="kt-btn kt-btn-primary" data-asset-picker-confirm="true" disabled>確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-asset-picker-cancel="true">取消</button>
+                    </div>
+                </div>`;
+        }
+
+        function renderMessage(icon, text) {
+            const resultBox = drawerBody.querySelector('[data-asset-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            resultBox.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                    <i class="ki-filled ${escapeHtml(icon)} text-2xl"></i>
+                    <span>${escapeHtml(text)}</span>
+                </div>`;
+        }
+
+        function updatePending(selection) {
+            pendingSelection = selection;
+            const pendingBox = drawerBody.querySelector('[data-asset-picker-pending]');
+            const confirmButton = drawerBody.querySelector('[data-asset-picker-confirm="true"]');
+
+            if (pendingBox) {
+                pendingBox.textContent = selection ? `已暫選：${selection.text}` : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function renderResults(items) {
+            const resultBox = drawerBody.querySelector('[data-asset-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            if (!Array.isArray(items) || items.length === 0) {
+                renderMessage('ki-information-2', '沒有符合的資料。');
+                return;
+            }
+
+            resultBox.innerHTML = items.map(function (item) {
+                const id = String(item.id ?? '');
+                const code = String(item.code ?? '');
+                const text = String(item.text ?? '');
+                const meta = String(item.meta ?? '');
+                const title = code ? `${code} ${text}` : text;
+
+                return `
+                    <button type="button"
+                            class="w-full shrink-0 text-start rounded-md border border-border bg-background px-4 py-2.5 hover:border-primary/50 hover:bg-muted/30"
+                            data-asset-picker-select="true"
+                            data-picker-value="${escapeHtml(id)}"
+                            data-picker-text="${escapeHtml(title)}">
+                        <div class="text-sm font-medium text-mono">${escapeHtml(title)}</div>
+                        <div class="text-xs text-secondary-foreground mt-1">${escapeHtml(meta)}</div>
+                    </button>`;
+            }).join('');
+        }
+
+        async function searchPicker(keyword) {
+            if (!currentPicker || !currentPicker.url) {
+                renderMessage('ki-information-2', '尚未設定搜尋來源。');
+                return;
+            }
+
+            const normalizedKeyword = (keyword || '').trim();
+            if (!normalizedKeyword) {
+                renderMessage('ki-magnifier', '請輸入關鍵字後搜尋。');
+                return;
+            }
+
+            renderMessage('ki-loading', '搜尋中...');
+
+            try {
+                let url = currentPicker.url + '?keyword=' + encodeURIComponent(normalizedKeyword);
+                if (currentPicker.type === 'Department') {
+                    const companyId = document.getElementById('CompanyId')?.value || '';
+                    if (companyId) {
+                        url += '&companyId=' + encodeURIComponent(companyId);
+                    }
+                }
+
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Lookup failed.');
+                }
+
+                renderResults(await response.json());
+            } catch (error) {
+                renderMessage('ki-information-2', '搜尋失敗，請稍後再試。');
+            }
+        }
+
+        document.addEventListener('click', function (event) {
+            const clearButton = event.target.closest('[data-asset-picker-clear="true"]');
+            if (!clearButton) {
+                return;
+            }
+
+            event.preventDefault();
+            const fieldId = clearButton.dataset.pickerFieldId || '';
+            const fieldName = clearButton.dataset.pickerFieldName || '';
+            const idInput = document.getElementById(fieldId);
+            const nameInput = document.getElementById(fieldName);
+
+            if (idInput) {
+                idInput.value = '';
+                idInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (nameInput) {
+                nameInput.value = '';
+            }
+
+            if (fieldId === 'CompanyId') {
+                const departmentId = document.getElementById('DepartmentId');
+                const departmentText = document.getElementById('DepartmentId_PickerText');
+                if (departmentId) departmentId.value = '';
+                if (departmentText) departmentText.value = '';
+            }
+        });
+
+        document.addEventListener('click', function (event) {
+            const openButton = event.target.closest('[data-asset-picker-open="true"]');
+            if (!openButton || drawer.contains(openButton)) {
+                return;
+            }
+
+            event.preventDefault();
+            currentPicker = {
+                type: openButton.dataset.pickerType || '',
+                title: openButton.dataset.pickerTitle || '選取資料',
+                fieldId: openButton.dataset.pickerFieldId || '',
+                fieldName: openButton.dataset.pickerFieldName || '',
+                url: openButton.dataset.pickerUrl || ''
+            };
+            updatePending(null);
+            drawerTitle.textContent = currentPicker.title;
+            drawerBody.innerHTML = buildDrawerShell();
+            renderMessage('ki-magnifier', currentPicker.type === 'Department' && !document.getElementById('CompanyId')?.value
+                ? '可先選擇公司，再輸入部門關鍵字搜尋。'
+                : '請輸入關鍵字後搜尋。');
+            drawerToggle.click();
+
+            window.setTimeout(function () {
+                drawerBody.querySelector('[data-asset-picker-search="true"]')?.focus();
+            }, 150);
+        });
+
+        document.addEventListener('input', function (event) {
+            const searchInput = event.target.closest('[data-asset-picker-search="true"]');
+            if (!searchInput) {
+                return;
+            }
+
+            window.clearTimeout(searchTimer);
+            updatePending(null);
+            searchTimer = window.setTimeout(function () {
+                searchPicker(searchInput.value);
+            }, 250);
+        });
+
+        document.addEventListener('click', function (event) {
+            const selectButton = event.target.closest('[data-asset-picker-select="true"]');
+            if (!selectButton || !currentPicker) {
+                return;
+            }
+
+            event.preventDefault();
+            updatePending({
+                value: selectButton.dataset.pickerValue || '',
+                text: selectButton.dataset.pickerText || ''
+            });
+
+            drawerBody.querySelectorAll('[data-asset-picker-select="true"]').forEach(function (row) {
+                row.classList.toggle('border-primary', row === selectButton);
+                row.classList.toggle('bg-primary/5', row === selectButton);
+            });
+        });
+
+        document.addEventListener('click', function (event) {
+            const confirmButton = event.target.closest('[data-asset-picker-confirm="true"]');
+            if (!confirmButton || !pendingSelection || !currentPicker) {
+                return;
+            }
+
+            event.preventDefault();
+            const idInput = document.getElementById(currentPicker.fieldId);
+            const nameInput = document.getElementById(currentPicker.fieldName);
+
+            if (idInput) {
+                const oldValue = idInput.value;
+                idInput.value = pendingSelection.value;
+                idInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+                if (currentPicker.fieldId === 'CompanyId' && oldValue !== pendingSelection.value) {
+                    const departmentId = document.getElementById('DepartmentId');
+                    const departmentText = document.getElementById('DepartmentId_PickerText');
+                    if (departmentId) departmentId.value = '';
+                    if (departmentText) departmentText.value = '';
+                }
+            }
+
+            if (nameInput) {
+                nameInput.value = pendingSelection.text;
+            }
+
+            pendingSelection = null;
+            closeDrawer();
+        });
+
+        document.addEventListener('click', function (event) {
+            if (!event.target.closest('[data-asset-picker-cancel="true"]')) {
+                return;
+            }
+
+            event.preventDefault();
+            pendingSelection = null;
+            closeDrawer();
+        });
+    })();
+</script>

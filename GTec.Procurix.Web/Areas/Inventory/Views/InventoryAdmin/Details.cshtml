@@ -1,0 +1,78 @@
+@using GTec.Domain.Entities
+@using GTec.Procurix.Web.Areas.Pwa.Models
+@using GTec.Procurix.Web.Areas.Inventory.Controllers
+@model InventoryAdminController.BalanceRow
+@{
+    ViewData["Title"] = "庫存明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var history = ViewData["History"] as IReadOnlyList<AuditLog>;
+    var gallery = ViewData["PhotoGallery"] as WarehousePhotoGallery;
+    var anchors = new List<(string Id, string Label)>
+    {
+        ("inventory-admin-basic", "物料基本資料"),
+        ("inventory-admin-stock", "庫存資料")
+    };
+    if (gallery != null) anchors.Add(("inventory-admin-photos", "倉庫實拍照片"));
+    if (history?.Count > 0) anchors.Add(("inventory-admin-history", "庫存管理紀錄"));
+}
+<div class="container-fixed grid gap-5 min-w-0">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+        <h1 class="text-xl font-medium text-mono">庫存明細</h1>
+        <div class="flex flex-wrap items-center justify-end gap-2.5 ms-auto" data-gtec-page-tools="true">
+            @if (ViewData["CanManage"] is true && Model.Quantity > 0)
+            {
+                <a class="kt-btn kt-btn-primary" asp-action="Edit" asp-route-id="@Model.Id"><i class="ki-filled ki-notepad-edit" aria-hidden="true"></i>編輯庫存</a>
+                <a class="kt-btn kt-btn-destructive" asp-action="Delete" asp-route-id="@Model.Id"><i class="ki-filled ki-trash" aria-hidden="true"></i>刪除庫存</a>
+            }
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" title="返回清單" aria-label="返回清單"><i class="ki-filled ki-abstract-14" aria-hidden="true"></i></a>
+        </div>
+    </div>
+    @if (TempData["InventoryAdminResult"] is string result) { <p role="status">@result</p> }
+    <div class="flex gap-5 lg:gap-7.5 min-w-0">
+        <partial name="_InventoryAdminPageSidebar" model="anchors" />
+        <div class="flex flex-col gap-5 min-w-0 flex-1">
+            <section id="inventory-admin-basic" class="kt-card min-w-0 scroll-mt-28">
+                <div class="kt-card-header"><h2 class="kt-card-title">物料基本資料</h2></div>
+                <dl class="kt-card-content grid gap-4 p-5 md:grid-cols-3">
+                    <div><dt>物料</dt><dd>@Model.Product</dd></div>
+                    <div><dt>品項</dt><dd>@(Model.SkuName ?? "—")</dd></div>
+                    <div><dt>SKU 代碼</dt><dd>@Model.SkuCode</dd></div>
+                </dl>
+            </section>
+            <section id="inventory-admin-stock" class="kt-card min-w-0 scroll-mt-28">
+                <div class="kt-card-header"><h2 class="kt-card-title">庫存資料</h2></div>
+                <dl class="kt-card-content grid gap-4 p-5 md:grid-cols-3">
+                    <div><dt>倉庫</dt><dd>@Model.Warehouse</dd></div>
+                    <div><dt>儲位</dt><dd>@Model.Location</dd></div>
+                    <div><dt>箱號</dt><dd>@(Model.Bin ?? "不放箱子")</dd></div>
+                    <div><dt>數量</dt><dd>@Model.Quantity.ToString("0.####") @Model.Unit</dd></div>
+                    <div><dt>狀態</dt><dd>@Model.Status</dd></div>
+                    <div><dt>批號</dt><dd>@Model.Lot</dd></div>
+                    <div><dt>來源</dt><dd>@Model.SourceType @Model.Source</dd></div>
+                </dl>
+            </section>
+            @if (gallery != null)
+            {
+                <section id="inventory-admin-photos" class="kt-card min-w-0 scroll-mt-28">
+                    <div class="kt-card-header"><h2 class="kt-card-title">倉庫實拍照片</h2></div>
+                    <div class="kt-card-content p-5">
+                        <partial name="~/Areas/Pwa/Views/Materials/_WarehousePhotoManager.cshtml" model="gallery" />
+                    </div>
+                </section>
+                <script src="~/js/inventory/pwa-warehouse-photos.js" asp-append-version="true" defer></script>
+            }
+            @if (history?.Count > 0)
+            {
+                <section id="inventory-admin-history" class="kt-card min-w-0 scroll-mt-28">
+                    <div class="kt-card-header"><h2 class="kt-card-title">庫存管理紀錄</h2></div>
+                    <ul class="kt-card-content grid gap-2 p-5">
+                        @foreach (var item in history)
+                        {
+                            <li>@item.OccurredAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm") · @item.ActorUserName · @item.Summary</li>
+                        }
+                    </ul>
+                </section>
+            }
+        </div>
+    </div>
+</div>

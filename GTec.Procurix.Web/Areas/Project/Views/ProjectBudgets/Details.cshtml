@@ -1,0 +1,214 @@
+﻿@model ProjectBudgetDetailDto
+@using GTec.Application.Project
+@{
+    ViewData["Title"] = "專案預算明細";
+    ViewData["ActiveTab"] = "PROJECT_BUDGET";
+    ViewData["ProjectHeaderModuleName"] = "專案預算";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectBudgetDetailActionId"] = Model.Id.ToString();
+    ViewData["ProjectBudgetDetailCanEdit"] = Model.CanEdit ? "true" : "false";
+    ViewData["ProjectBudgetDetailStatusCode"] = Model.StatusCode ?? string.Empty;
+    ViewData["ProjectBudgetDetailIsOfficial"] = Model.IsOfficial ? "true" : "false";
+    ViewData["ProjectBudgetDetailIsCurrent"] = Model.IsCurrent ? "true" : "false";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var projectPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions ?? new ProjectPagePermissions();
+    var canViewContractAmounts = projectPermissions.CanViewContractAmounts;
+    var canViewProfitMargin = projectPermissions.CanViewProfitMargin;
+    string Money(decimal value) => value.ToString("N0");
+    string Percent(decimal? value) => value.HasValue ? value.Value.ToString("N2") + "%" : "-";
+    string ProgressWidth(decimal value) => Math.Max(0m, Math.Min(100m, value)).ToString("0.##") + "%";
+}
+
+<div class="kt-container-fixed">
+    <partial name="~/Areas/Project/Views/ProjectDocuments/_ProjectDocumentProjectHeader.cshtml" model="Model.Project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="Model.Project" />
+
+    <div class="flex flex-col gap-1 mb-7">
+        <h1 class="text-xl font-semibold text-foreground">專案預算明細</h1>
+        <div class="text-sm text-muted-foreground">@Model.ProjectNo @Model.ProjectNameCN｜@Model.BudgetNo @Model.BudgetName｜@($"v{Model.BudgetVersion}")</div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-5">
+        <div class="kt-card">
+            <div class="kt-card-content p-5 lg:p-6">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex flex-col gap-2 min-w-0">
+                        <span class="text-sm font-medium text-muted-foreground">合約金額快照</span>
+                        <span class="text-2xl font-semibold text-foreground leading-none">@(canViewContractAmounts ? Money(Model.ContractAmountSnapshot) : "未授權")</span>
+                    </div>
+                    <div class="flex items-center justify-center size-12 rounded-lg bg-primary/10 text-primary shrink-0">
+                        <i class="ki-filled ki-dollar text-xl"></i>
+                    </div>
+                </div>
+                <div class="text-xs text-muted-foreground mt-4 truncate">@ProjectAmountSummarySourceLabels.BudgetContractSnapshot</div>
+            </div>
+        </div>
+        <div class="kt-card">
+            <div class="kt-card-content p-5 lg:p-6">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex flex-col gap-2 min-w-0">
+                        <span class="text-sm font-medium text-muted-foreground">預算總成本</span>
+                        <span class="text-2xl font-semibold text-foreground leading-none">@Money(Model.TotalCost)</span>
+                    </div>
+                    <div class="flex items-center justify-center size-12 rounded-lg bg-primary/10 text-primary shrink-0">
+                        <i class="ki-filled ki-chart-line-up text-xl"></i>
+                    </div>
+                </div>
+                <div class="text-xs text-muted-foreground mt-4 truncate">@Model.ItemCount 筆預算項目</div>
+            </div>
+        </div>
+        <div class="kt-card">
+            <div class="kt-card-content p-5 lg:p-6">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex flex-col gap-2 min-w-0">
+                        <span class="text-sm font-medium text-muted-foreground">預算毛利</span>
+                        <span class="text-2xl font-semibold leading-none @(canViewProfitMargin && Model.BudgetGrossProfit < 0 ? "text-destructive" : "text-foreground")">@(canViewProfitMargin ? Money(Model.BudgetGrossProfit) : "未授權")</span>
+                    </div>
+                    <div class="flex items-center justify-center size-12 rounded-lg bg-primary/10 text-primary shrink-0">
+                        <i class="ki-filled ki-percentage text-xl"></i>
+                    </div>
+                </div>
+                <div class="text-xs text-muted-foreground mt-4 truncate">預算毛利率 @(canViewProfitMargin ? Percent(Model.BudgetGrossMarginRate) : "未授權")</div>
+            </div>
+        </div>
+        <div class="kt-card">
+            <div class="kt-card-content p-5 lg:p-6">
+                <div class="flex items-center justify-between gap-4">
+                    <div class="flex flex-col gap-2 min-w-0">
+                        <span class="text-sm font-medium text-muted-foreground">已投入成本</span>
+                        <span class="text-2xl font-semibold text-foreground leading-none">@Money(Model.AccumulatedCost)</span>
+                    </div>
+                    <div class="flex items-center justify-center size-12 rounded-lg bg-primary/10 text-primary shrink-0">
+                        <i class="ki-filled ki-wallet text-xl"></i>
+                    </div>
+                </div>
+                <div class="flex items-center justify-between gap-3 mt-4">
+                    <div class="kt-progress kt-progress-sm grow">
+                        <div class="kt-progress-bar" style="width:@ProgressWidth(Model.TotalCost == 0 ? 0 : Model.AccumulatedCost / Model.TotalCost * 100m)"></div>
+                    </div>
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">@Model.StatusName</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card mb-5">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">分類小計</h3>
+                <div class="kt-card-description">依材料設備、人力費用、發包工程、行政費用及細分類統計。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-5 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            @if (!Model.CategorySummaries.Any())
+            {
+                <div class="text-sm text-muted-foreground">尚未建立預算項目。</div>
+            }
+            else
+            {
+                foreach (var summary in Model.CategorySummaries)
+                {
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-medium text-foreground">@summary.CategoryName</div>
+                                <div class="text-xs text-muted-foreground">@summary.ParentCategoryName｜@summary.ItemCount 筆</div>
+                            </div>
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@Percent(summary.CompletionRate)</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3 mt-4 text-sm">
+                            <div><div class="text-xs text-muted-foreground">預算</div><div class="font-semibold">@Money(summary.TotalCost)</div></div>
+                            <div><div class="text-xs text-muted-foreground">已投入</div><div class="font-semibold">@Money(summary.AccumulatedCost)</div></div>
+                            <div><div class="text-xs text-muted-foreground">尚須完成</div><div class="font-semibold">@Money(summary.RemainingAmount)</div></div>
+                            <div><div class="text-xs text-muted-foreground">變異</div><div class="font-semibold @(summary.VarianceAmount > 0 ? "text-destructive" : "")">@Money(summary.VarianceAmount)</div></div>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
+    </div>
+
+    <div class="kt-card max-w-full">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">預算項目</h3>
+                <div class="kt-card-description">V1 先維護總成本、累積成本、尚須完成金額與變異；月份 Forecast 後續擴充。</div>
+            </div>
+        </div>
+        <div class="kt-card-table max-w-full">
+            <div class="kt-scrollable-x-auto max-w-full">
+                <table class="kt-table align-middle text-sm min-w-[1480px]">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background w-[160px] min-w-[160px] whitespace-nowrap gtec-datatable-sticky-start">分類</th>
+                            <th class="min-w-[260px] whitespace-nowrap">項目名稱</th>
+                            <th class="min-w-[220px] whitespace-nowrap">廠商 / 廠牌</th>
+                            <th class="text-end min-w-[140px] whitespace-nowrap">總成本</th>
+                            <th class="text-end min-w-[140px] whitespace-nowrap">累積成本</th>
+                            <th class="text-end min-w-[140px] whitespace-nowrap">尚須完成</th>
+                            <th class="text-end min-w-[120px] whitespace-nowrap">變異</th>
+                            <th class="text-center min-w-[120px] whitespace-nowrap">完成%</th>
+                            <th class="text-center min-w-[120px] whitespace-nowrap">核准</th>
+                            <th class="sticky right-0 z-20 bg-background text-end w-[72px] min-w-[72px] whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr><td colspan="10" class="text-center text-muted-foreground py-10 whitespace-nowrap">尚未建立預算項目。</td></tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-10 bg-background w-[160px] min-w-[160px] whitespace-nowrap gtec-datatable-sticky-start">
+                                        <div class="font-medium max-w-[135px] truncate">@item.CategoryName</div>
+                                        <div class="text-xs text-muted-foreground max-w-[135px] truncate">@item.ParentCategoryName</div>
+                                    </td>
+                                    <td class="min-w-[260px] whitespace-nowrap">
+                                        <div class="font-medium text-foreground max-w-[240px] truncate">@item.ItemName</div>
+                                        <div class="text-xs text-muted-foreground max-w-[240px] truncate">@item.ItemCode @item.Unit @item.Quantity?.ToString("N2")</div>
+                                    </td>
+                                    <td class="min-w-[220px] whitespace-nowrap text-center">
+                                        <div class="max-w-[200px] truncate">@item.VendorName</div>
+                                        <div class="text-xs text-muted-foreground max-w-[200px] truncate">@item.BrandName</div>
+                                    </td>
+                                    <td class="text-end min-w-[140px] whitespace-nowrap">@Money(item.TotalCost)</td>
+                                    <td class="text-end min-w-[140px] whitespace-nowrap">@Money(item.AccumulatedCost)</td>
+                                    <td class="text-end min-w-[140px] whitespace-nowrap">@Money(item.RemainingAmount)</td>
+                                    <td class="text-end min-w-[120px] whitespace-nowrap @(item.VarianceAmount > 0 ? "text-destructive" : "")">@Money(item.VarianceAmount)</td>
+                                    <td class="text-center min-w-[120px] whitespace-nowrap">@Percent(item.CompletionRate)</td>
+                                    <td class="text-center min-w-[120px] whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@item.ApprovalStatusName</span></td>
+                                    <td class="sticky right-0 z-10 bg-background text-end w-[72px] min-w-[72px] whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">
+                                        <div class="kt-menu inline-flex" data-kt-menu="true">
+                                            <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[150px]" data-kt-menu-dismiss="true">
+                                                    @if (Model.CanEdit)
+                                                    {
+                                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectBudgets" asp-action="EditItem" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                        <div class="kt-menu-separator"></div>
+                                                        <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="DeleteItem" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId" onsubmit="return confirm('確定刪除此預算項目？');">
+                                                            @Html.AntiForgeryToken()
+                                                            <input type="hidden" name="projectBudgetId" value="@Model.Id" />
+                                                            <button type="submit" class="kt-menu-link text-destructive w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></button>
+                                                        </form>
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="kt-menu-item"><span class="kt-menu-link text-muted-foreground"><span class="kt-menu-icon"><i class="ki-filled ki-lock"></i></span><span class="kt-menu-title">已鎖定</span></span></div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

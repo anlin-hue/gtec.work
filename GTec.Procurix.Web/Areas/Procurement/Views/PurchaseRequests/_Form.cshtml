@@ -1,0 +1,985 @@
+@using GTec.Application.Procurement.PR.Dtos
+@model PurchaseRequestCreateDto
+@{
+    var formAction = ViewData["FormAction"]?.ToString() ?? "Create";
+    var formId = ViewData["FormId"];
+    var isEdit = string.Equals(formAction, "Edit", StringComparison.OrdinalIgnoreCase);
+    var prNumber = ViewData["PRNumber"]?.ToString() ?? string.Empty;
+    var accountingLocked = isEdit && !string.IsNullOrWhiteSpace(prNumber);
+    var projectDisplayName = ViewBag.ProjectDisplayName as string ?? string.Empty;
+    var departmentDisplayName = ViewBag.DepartmentDisplayName as string ?? string.Empty;
+    var costCenterOptions = ViewBag.CostCenterOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var categoryOptions = ViewBag.RequestCategoryOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var currencyOptions = ViewBag.CurrencyOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var priorityOptions = ViewBag.PriorityOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var deliveryLocationOptions = ViewBag.DeliveryLocationOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var initialItems = (Model.Items ?? new List<PurchaseRequestCreateItemDto>())
+        .Where(x => !string.IsNullOrWhiteSpace(x.Description) || x.ProductSkuId.HasValue || (x.Quantity ?? 0) > 0)
+        .ToList();
+    var initialSuggestedVendors = (Model.SuggestedVendors ?? new List<PurchaseRequestSuggestedVendorInputDto>())
+        .Where(x => x.VendorId.HasValue && x.VendorId.Value > 0).Take(3).ToList();
+    var initialEstimatedUntaxedTotal = initialItems.Sum(x => x.Amount ?? ((x.Quantity ?? 0m) * (x.UnitPrice ?? 0m)));
+    bool Invalid(string key) => ViewData.ModelState.TryGetValue(key, out var state) && state.Errors.Count > 0;
+    var hasValidationErrors = !ViewData.ModelState.IsValid;
+}
+
+<style>
+    #purchase_request_form .kt-input.input-validation-error,
+    #purchase_request_form .kt-select.input-validation-error,
+    #purchase_request_form .kt-textarea.input-validation-error,
+    #purchase_request_form [aria-invalid="true"].kt-input,
+    #purchase_request_form [aria-invalid="true"].kt-select,
+    #purchase_request_form [aria-invalid="true"].kt-textarea,
+    #purchase_request_form .kt-input:has(> .input-validation-error),
+    #purchase_request_form .kt-card[aria-invalid="true"],
+    #purchase_request_item_drawer [aria-invalid="true"].kt-input,
+    #purchase_request_vendor_drawer [aria-invalid="true"].kt-input {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    #purchase_request_form [data-pr-validation-target="AccountingTypeCode"][aria-invalid="true"] {
+        border: 1px solid var(--color-destructive, #dc2626);
+        border-radius: var(--radius-md, 0.5rem);
+        box-shadow: none;
+        padding: 0.75rem;
+    }
+
+    #purchase_request_form .field-validation-error,
+    #purchase_request_form .kt-form-message:not(:empty),
+    #purchase_request_item_drawer .kt-form-message:not(:empty),
+    #purchase_request_vendor_drawer .kt-form-message:not(:empty) {
+        color: var(--color-destructive, #dc2626);
+    }
+</style>
+
+<form asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="@formAction" asp-route-id="@formId" method="post" id="purchase_request_form" class="flex flex-col gap-7.5" novalidate>
+    @Html.AntiForgeryToken()
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <nav class="lg:hidden sticky top-[var(--header-height)] z-20 -mx-1 px-1 py-2 bg-background/95 backdrop-blur border-b border-border overflow-x-auto" aria-label="頁內導覽">
+        <div class="flex min-w-max gap-2">
+            <a class="kt-btn kt-btn-sm kt-btn-outline" href="#pr_accounting">費用歸屬</a>
+            <a class="kt-btn kt-btn-sm kt-btn-outline" href="#pr_basic">基本資料</a>
+            <a class="kt-btn kt-btn-sm kt-btn-outline" href="#pr_items">請採購明細</a>
+            <a class="kt-btn kt-btn-sm kt-btn-outline" href="#pr_vendors">建議廠商</a>
+            <a class="kt-btn kt-btn-sm kt-btn-outline" href="#pr_note">說明與備註</a>
+            <a class="kt-btn kt-btn-sm kt-btn-primary" href="#pr_action">執行</a>
+        </div>
+    </nav>
+
+    <div class="flex min-w-0 gap-4 lg:gap-6">
+        <aside class="hidden lg:block w-[230px] shrink-0">
+            <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#pr_accounting"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>費用歸屬</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#pr_basic"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>基本資料</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#pr_items"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>請採購明細</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#pr_vendors"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>建議廠商</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#pr_note"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>說明與備註</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#pr_action"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>執行</a>
+                </div>
+            </div>
+        </aside>
+
+        <main id="purchase_request_content" class="w-0 min-w-0 flex-1 flex flex-col gap-7.5">
+            <section id="pr_accounting" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading">
+                        <h3 class="kt-card-title">費用歸屬</h3>
+                    </div>
+                </div>
+                <div class="kt-card-content p-4 sm:p-5 lg:p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">歸帳類型 <span class="text-destructive">*</span></label>
+                        <input asp-for="AccountingSourceCode" type="hidden" value="SELECTED" />
+                        <input asp-for="AccountingCode" type="hidden" />
+                        <input asp-for="AccountingName" type="hidden" />
+                        @if (accountingLocked)
+                        {
+                            <input type="hidden" name="AccountingTypeCode" value="@Model.AccountingTypeCode" />
+                        }
+                        <div class="flex flex-wrap gap-5" role="radiogroup" aria-label="歸帳類型" data-pr-validation-target="AccountingTypeCode" aria-invalid="@(Invalid(nameof(Model.AccountingTypeCode)) ? "true" : "false")">
+                            <label class="kt-label flex items-center gap-2 @(accountingLocked ? "cursor-default opacity-70" : "cursor-pointer")">
+                                <input asp-for="AccountingTypeCode" type="radio" class="kt-radio" value="COST_CENTER" onchange="prAccountingChanged()" required disabled="@accountingLocked" />
+                                <span>成本中心</span>
+                            </label>
+                            <label class="kt-label flex items-center gap-2 @(accountingLocked ? "cursor-default opacity-70" : "cursor-pointer")">
+                                <input asp-for="AccountingTypeCode" type="radio" class="kt-radio" value="PROJECT" onchange="prAccountingChanged()" disabled="@accountingLocked" />
+                                <span>專案</span>
+                            </label>
+                        </div>
+                        @if (accountingLocked)
+                        {
+                            <div class="text-xs text-secondary-foreground">請購單編號已產生，費用歸屬不可再修改。</div>
+                        }
+                        <span asp-validation-for="AccountingTypeCode" class="kt-form-message"></span>
+                    </div>
+
+                    <div id="accounting_cost_center" class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AccountingDepartmentId" class="kt-form-label">成本中心 <span class="text-destructive">*</span></label>
+                        @if (accountingLocked)
+                        {
+                            <input type="hidden" name="AccountingDepartmentId" value="@Model.AccountingDepartmentId" />
+                        }
+                        <select asp-for="AccountingDepartmentId" asp-items="costCenterOptions" class="kt-select" onchange="prSyncAccountingSelected()" aria-invalid="@(Invalid(nameof(Model.AccountingDepartmentId)) ? "true" : "false")" disabled="@accountingLocked">
+                            <option value="">請選擇成本中心</option>
+                        </select>
+                        <span asp-validation-for="AccountingDepartmentId" class="kt-form-message"></span>
+                    </div>
+
+                    <div id="accounting_project_picker" class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ProjectId" class="kt-form-label">專案編號 <span class="text-destructive">*</span></label>
+                        <input asp-for="ProjectId" type="hidden" />
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" data-pr-validation-target="ProjectId" aria-invalid="@(Invalid(nameof(Model.ProjectId)) ? "true" : "false")">
+                                <i class="ki-filled ki-briefcase"></i>
+                                @if (accountingLocked)
+                                {
+                                    <input type="text" id="ProjectId_PickerText" class="grow cursor-default opacity-80" value="@projectDisplayName" placeholder="請選擇專案" readonly />
+                                }
+                                else
+                                {
+                                    <input type="text" id="ProjectId_PickerText" class="grow cursor-pointer" value="@projectDisplayName" placeholder="請選擇專案" readonly data-asset-picker-open="true" data-picker-type="Project" data-picker-preview="@(isEdit ? null : "true")" data-picker-title="選取專案" data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" data-picker-url="@Url.Action(isEdit ? "ProjectLookup" : "PurchaseRequestProjectLookup", "Projects", new { area = "Project" })" />
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" aria-label="清除專案"><i class="ki-filled ki-cross"></i></button>
+                                }
+                            </div>
+                        </div>
+                        <span asp-validation-for="ProjectId" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="pr_basic" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3"><div class="kt-card-heading"><h3 class="kt-card-title">基本資料</h3></div></div>
+                <div class="kt-card-content p-4 sm:p-5 lg:p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="DepartmentId" class="kt-form-label">請購單位 <span class="text-destructive">*</span></label>
+                        <input asp-for="DepartmentId" type="hidden" />
+                        <div class="kt-form-control grow w-full"><div class="kt-input w-full flex items-center gap-2 h-10" data-pr-validation-target="DepartmentId" aria-invalid="@(Invalid(nameof(Model.DepartmentId)) ? "true" : "false")"><i class="ki-filled ki-people"></i><input type="text" id="DepartmentId_PickerText" class="grow cursor-pointer" value="@departmentDisplayName" placeholder="請選擇請購部門" readonly data-asset-picker-open="true" data-picker-type="Department" data-picker-preview="@(isEdit ? null : "true")" data-picker-title="選取請購部門" data-picker-field-id="DepartmentId" data-picker-field-name="DepartmentId_PickerText" data-picker-url="@Url.Action("DepartmentLookup", "PurchaseRequests", new { area = "Procurement" })" /><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="DepartmentId" data-picker-field-name="DepartmentId_PickerText" aria-label="清除部門"><i class="ki-filled ki-cross"></i></button></div></div>
+                        <span asp-validation-for="DepartmentId" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="RequestCategoryCode" class="kt-form-label">採購類別 <span class="text-destructive">*</span></label><select asp-for="RequestCategoryCode" asp-items="categoryOptions" class="kt-select" required aria-invalid="@(Invalid(nameof(Model.RequestCategoryCode)) ? "true" : "false")"><option value="">請選擇採購類別</option></select><span asp-validation-for="RequestCategoryCode" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="BudgetAmount" class="kt-form-label">預算金額</label>
+                        <input asp-for="BudgetAmount" type="hidden" id="BudgetAmount" />
+                        <input id="BudgetAmount_Display" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" placeholder="請輸入整張請採購單可支用預算" data-pr-numeric-display="BudgetAmount" data-pr-numeric-scale="2" data-procurement-numeric="decimal" data-procurement-numeric-scale="2" />
+                        <span asp-validation-for="BudgetAmount" class="kt-form-message"></span>
+                        <div class="text-xs text-secondary-foreground">整張請採購單可支用的預算上限，不等同本次預估採購金額。</div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="RequestDate" class="kt-form-label">填單日 <span class="text-destructive">*</span></label><div class="kt-input flex items-center gap-2" data-pr-validation-target="RequestDate" aria-invalid="@(Invalid(nameof(Model.RequestDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="RequestDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div><span asp-validation-for="RequestDate" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="RequiredDate" class="kt-form-label">需求日期 <span class="text-destructive">*</span></label><div class="kt-input flex items-center gap-2" data-pr-validation-target="RequiredDate" aria-invalid="@(Invalid(nameof(Model.RequiredDate)) ? "true" : "false")"><i class="ki-outline ki-calendar"></i><input asp-for="RequiredDate" asp-format="{0:yyyy-MM-dd}" type="text" class="grow bg-transparent border-0 outline-none" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" readonly /></div><span asp-validation-for="RequiredDate" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="DeliveryLocationCode" class="kt-form-label">交貨地點 <span class="text-destructive">*</span></label><select asp-for="DeliveryLocationCode" asp-items="deliveryLocationOptions" class="kt-select" id="DeliveryLocationCode" onchange="prSyncHeaderDeliveryLocation()" required aria-invalid="@(Invalid(nameof(Model.DeliveryLocationCode)) ? "true" : "false")"><option value="">請選擇交貨地點</option></select><input asp-for="DeliveryLocation" type="hidden" id="DeliveryLocation" /><span asp-validation-for="DeliveryLocationCode" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="CurrencyCode" class="kt-form-label">幣別 <span class="text-destructive">*</span></label><select asp-for="CurrencyCode" asp-items="currencyOptions" class="kt-select" required aria-invalid="@(Invalid(nameof(Model.CurrencyCode)) ? "true" : "false")"><option value="">請選擇幣別</option></select><span asp-validation-for="CurrencyCode" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Priority" class="kt-form-label">優先權</label><select asp-for="Priority" asp-items="priorityOptions" class="kt-select"><option value="">請選擇優先權</option></select><span asp-validation-for="Priority" class="kt-form-message"></span></div>
+                </div>
+            </section>
+
+            <section id="pr_items" class="kt-card min-w-0 max-w-full overflow-hidden scroll-mt-28" data-pr-validation-target="Items" aria-invalid="@(Invalid(nameof(Model.Items)) ? "true" : "false")">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">請採購明細</h3></div>
+                    @if (isEdit)
+                    {
+                        <button type="button" class="kt-btn kt-btn-primary" data-kt-drawer-toggle="#purchase_request_item_drawer" onclick="prItemOpenCreate()"><i class="ki-filled ki-plus"></i>新增請採購明細</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="kt-btn kt-btn-primary" onclick="prAutoCreateDraft('item', this)"><i class="ki-filled ki-plus"></i>新增請採購明細</button>
+                    }
+                </div>
+                <div class="kt-card-table gtec-datatable-scope min-w-0 max-w-full">
+                    <div class="kt-scrollable-x-auto gtec-datatable-scroll min-w-0 max-w-full" role="region" aria-label="請採購明細，可左右捲動檢視全部欄位" tabindex="0">
+                        <table class="kt-table kt-table-border table-fixed min-w-[1500px] align-middle text-sm" id="pr_item_table">
+                            <colgroup><col style="width:80px"><col style="width:150px"><col style="width:300px"><col style="width:280px"><col style="width:110px"><col style="width:120px"><col style="width:150px"><col style="width:150px"><col style="width:150px"><col style="width:220px"><col style="width:72px"></colgroup>
+                            <thead><tr><th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width:80px; min-width:80px; max-width:80px;">項次</th><th>品項來源</th><th>品名</th><th>規格／產地</th><th>單位</th><th class="text-end">數量</th><th class="text-end">預估單價</th><th class="text-end">預估金額</th><th>需求日期</th><th>交貨地點</th><th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px; min-width:72px; max-width:72px;">操作</th></tr></thead>
+                            <tbody id="pr_item_rows">
+                            @for (var i = 0; i < initialItems.Count; i++)
+                            {
+                                var item = initialItems[i];
+                                <tr data-index="@i">
+                                    <td class="sticky left-0 z-10 bg-background font-medium whitespace-nowrap gtec-datatable-sticky-start" style="width:80px; min-width:80px; max-width:80px;">@(i + 1)</td>
+                                    <td><span class="kt-badge kt-badge-xs gtec-icon-badge kt-badge-outline">@(item.ProductSkuId.HasValue ? "既有品項" : "臨時品項")</span></td>
+                                    <td class="font-medium">@item.Description</td><td>@item.Spec</td><td><span data-gtec-unit="@item.Unit">@item.Unit</span></td>
+                                    <td class="text-end">@item.Quantity?.ToString("N4")</td><td class="text-end">@item.UnitPrice?.ToString("N2")</td><td class="text-end">@item.Amount?.ToString("N2")</td><td>@item.RequiredDate?.ToString("yyyy-MM-dd")</td><td>@item.DeliveryLocation</td>
+                                    <td class="sticky right-0 z-10 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px; min-width:72px; max-width:72px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" data-kt-drawer-toggle="#purchase_request_item_drawer" onclick="prItemOpenEdit(@i)"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯明細</span></button></div><div class="kt-menu-separator"></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" onclick="prItemDelete(@i)"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除明細</span></button></div></div></div></div>
+                                    </td>
+                                    <td class="hidden pr-hidden-fields">
+                                        <input name="Items[@i].ItemSourceCode" value="@item.ItemSourceCode"/><input name="Items[@i].LineNo" value="@(item.LineNo ?? ((i+1)*10))"/><input name="Items[@i].ProductSkuId" value="@item.ProductSkuId"/><input name="Items[@i].Description" value="@item.Description"/><input name="Items[@i].Spec" value="@item.Spec"/><input name="Items[@i].UnitId" value="@item.UnitId"/><input name="Items[@i].Unit" value="@item.Unit"/><input name="Items[@i].Quantity" value="@item.Quantity"/><input name="Items[@i].UnitPrice" value="@item.UnitPrice"/><input name="Items[@i].Amount" value="@item.Amount"/><input name="Items[@i].RequiredDate" value="@item.RequiredDate?.ToString("yyyy-MM-dd")"/><input name="Items[@i].DeliveryLocationCode" value="@item.DeliveryLocationCode"/><input name="Items[@i].DeliveryLocation" value="@item.DeliveryLocation"/><input name="Items[@i].Remark" value="@item.Remark"/>
+                                    </td>
+                                </tr>
+                            }
+                            @if (initialItems.Count == 0) { <tr id="pr_item_empty"><td colspan="11" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr> }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="flex justify-end border-t border-border px-5 py-3">
+                        <div class="flex items-baseline gap-3 text-sm">
+                            <span class="text-secondary-foreground">預估未稅總額</span>
+                            <span id="pr_item_estimated_total" class="text-base font-semibold text-foreground tabular-nums">NT$ @initialEstimatedUntaxedTotal.ToString("N0")</span>
+                        </div>
+                    </div>
+                    <div class="px-5 pb-4">
+                        @if (ViewData.ModelState.TryGetValue(nameof(Model.Items), out var itemValidationState))
+                        {
+                            foreach (var error in itemValidationState.Errors)
+                            {
+                                <div class="kt-form-message">@error.ErrorMessage</div>
+                            }
+                        }
+                    </div>
+                </div>
+            </section>
+
+
+            <section id="pr_vendors" class="kt-card min-w-0 max-w-full overflow-hidden scroll-mt-28 gtec-datatable-scope" data-pr-validation-target="SuggestedVendors" aria-invalid="@(Invalid(nameof(Model.SuggestedVendors)) ? "true" : "false")">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">建議廠商</h3></div>
+                    @if (isEdit)
+                    {
+                        <button id="pr_vendor_add_button" type="button" class="kt-btn kt-btn-sm kt-btn-primary" data-kt-drawer-toggle="#purchase_request_vendor_drawer" onclick="prVendorOpenCreate()"><i class="ki-filled ki-plus"></i>新增建議廠商</button>
+                    }
+                    else
+                    {
+                        <button id="pr_vendor_add_button" type="button" class="kt-btn kt-btn-sm kt-btn-primary" onclick="prAutoCreateDraft('vendor', this)"><i class="ki-filled ki-plus"></i>新增建議廠商</button>
+                    }
+                </div>
+                <div class="kt-card-table gtec-datatable-scope min-w-0">
+                    <div class="kt-scrollable-x-auto gtec-datatable-scroll" role="region" aria-label="建議廠商，可左右捲動檢視全部欄位" tabindex="0">
+                        <table class="kt-table table-auto align-middle text-sm min-w-[1280px]">
+                            <thead><tr><th class="whitespace-nowrap" style="width:180px; min-width:180px;">簡稱</th><th class="whitespace-nowrap" style="width:340px; min-width:340px;">廠商名稱</th><th style="width:200px; min-width:200px;">聯絡人</th><th style="width:220px; min-width:220px;">聯絡電話</th><th style="width:260px; min-width:260px;">備註</th><th class="whitespace-nowrap text-center gtec-datatable-action-cell" style="width:80px; min-width:80px;">操作</th></tr></thead>
+                            <tbody id="pr_vendor_rows" class="divide-y divide-border"></tbody>
+                        </table>
+                    </div>
+                    <div class="px-5 pb-4">
+                        @Html.ValidationMessage(nameof(Model.SuggestedVendors), null, new { @class = "kt-form-message" })
+                    </div>
+                </div>
+            </section>
+
+            <section id="pr_note" class="kt-card scroll-mt-28"><div class="kt-card-header py-5 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">說明與備註</h3></div></div><div class="kt-card-content p-4 sm:p-5 lg:p-7 flex flex-col gap-5"><div class="flex flex-col gap-2.5"><label asp-for="Description" class="kt-form-label">請購說明</label><textarea asp-for="Description" class="kt-textarea" rows="4" aria-invalid="@(Invalid(nameof(Model.Description)) ? "true" : "false")"></textarea><span asp-validation-for="Description" class="kt-form-message"></span></div><div class="flex flex-col gap-2.5"><label asp-for="Remark" class="kt-form-label">備註</label><textarea asp-for="Remark" class="kt-textarea" rows="4" aria-invalid="@(Invalid(nameof(Model.Remark)) ? "true" : "false")"></textarea><span asp-validation-for="Remark" class="kt-form-message"></span></div></div></section>
+
+            <div id="pr_action" class="scroll-mt-28 flex justify-end items-center gap-2.5 pt-2">
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-save-2"></i>儲存</button>
+                <a asp-action="Index" class="kt-btn kt-btn-outline">取消</a>
+            </div>
+
+            @await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")
+        </main>
+    </div>
+</form>
+
+
+<div id="purchase_request_vendor_drawer"
+     class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+     style="width:min(560px,100vw);min-width:min(560px,100vw);max-width:100vw;height:100vh;border-radius:0!important;"
+     data-kt-drawer="true" data-kt-drawer-container="body">
+    <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0">
+        <div class="grid gap-1"><h3 id="pr_vendor_drawer_title" class="text-sm font-semibold text-mono">新增建議廠商</h3><div class="text-sm text-secondary-foreground">從廠商主檔選取，並填寫本次請購建議資料。</div></div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim" data-kt-drawer-dismiss="true"><i class="ki-filled ki-cross"></i></button>
+    </div>
+    <div class="grow min-h-0 flex flex-col gap-5 p-5 kt-scrollable-y-auto">
+        <input type="hidden" id="vendor_drawer_index" value="-1"><input type="hidden" id="vendor_drawer_id">
+        <div class="flex flex-col gap-2.5 relative">
+            <label class="kt-form-label">廠商 <span class="text-destructive">*</span></label>
+            <div class="relative">
+                <i class="ki-filled ki-magnifier absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"></i>
+                <input id="vendor_drawer_keyword" class="kt-input ps-9 w-full" autocomplete="off" placeholder="輸入廠商編號或廠商名稱" oninput="prVendorAutocompleteInput()" onkeydown="prVendorAutocompleteKeydown(event)" onfocus="prVendorAutocompleteFocus()">
+                <div id="vendor_drawer_results" class="hidden absolute z-[4100] top-full start-0 end-0 mt-1 rounded-lg border border-border bg-background shadow-lg max-h-[280px] overflow-y-auto"></div>
+            </div>
+            <div id="vendor_drawer_selected_hint" class="text-xs text-secondary-foreground">輸入廠商編號或名稱搜尋，選取後會自動帶入廠商資料。</div>
+        </div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">簡稱</label><input id="vendor_drawer_short_name" class="kt-input" readonly></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">廠商名稱</label><input id="vendor_drawer_name" class="kt-input" readonly></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">聯絡人</label><input id="vendor_drawer_contact" class="kt-input" maxlength="100"></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">聯絡電話</label><input id="vendor_drawer_phone" class="kt-input" maxlength="100"></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea id="vendor_drawer_remark" class="kt-textarea" rows="3" maxlength="1000"></textarea></div>
+    </div>
+    <div class="shrink-0 border-t border-border px-5 py-4 flex justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button><button type="button" class="kt-btn kt-btn-primary" onclick="prVendorSave()"><i class="ki-filled ki-check"></i>加入</button></div>
+</div>
+
+<div id="purchase_request_item_drawer"
+     class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+     style="width:min(520px,100vw);min-width:min(520px,100vw);max-width:100vw;height:100vh;max-height:100vh;border-radius:0!important;overflow:hidden;"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body">
+    <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0">
+        <div class="grid gap-1">
+            <h3 id="pr_item_drawer_title" class="text-sm font-semibold text-mono">新增請採購明細</h3>
+            <div class="text-sm text-secondary-foreground">完成單筆資料後加入明細清單。</div>
+        </div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div class="grow min-h-0 flex flex-col gap-5 p-5 kt-scrollable-y-auto">
+        <input type="hidden" id="drawer_index" value="-1"><input type="hidden" id="drawer_product_sku_id">
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">品項來源</label><select id="drawer_source" class="kt-select" onchange="prItemSourceChanged()"><option value="MANUAL">臨時品項</option><option value="EXISTING">既有 Product SKU</option></select></div>
+        <div id="drawer_sku_picker" class="hidden flex-col gap-4">
+            <div id="drawer_sku_search" class="kt-card min-w-0 max-w-full overflow-hidden">
+                <div class="kt-accordion" data-kt-accordion="true">
+                    <div class="kt-accordion-item active" data-kt-accordion-item="true">
+                        <button type="button"
+                                id="drawer_sku_search_toggle"
+                                class="kt-accordion-toggle w-full p-4 flex items-center justify-between gap-3 text-start"
+                                data-kt-accordion-toggle="true"
+                                aria-controls="drawer_sku_search_content"
+                                aria-expanded="true">
+                            <span class="flex items-center gap-2 font-medium"><i class="ki-filled ki-magnifier"></i>搜尋品項</span>
+                            <i class="ki-filled ki-down text-secondary-foreground kt-accordion-active:rotate-180 transition-transform"></i>
+                        </button>
+                        <div id="drawer_sku_search_content" class="kt-accordion-content" aria-labelledby="drawer_sku_search_toggle">
+                            <div class="kt-accordion-wrapper border-t border-border">
+                                <div class="p-3 border-b border-b-border shrink-0">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <input id="drawer_sku_keyword" class="kt-input min-w-0 flex-1" placeholder="至少輸入 2 個字搜尋品項或 SKU" autocomplete="off">
+                                        <button type="button" class="kt-btn kt-btn-primary shrink-0" style="width:auto;flex:0 0 auto;" onclick="prItemLoadSku()"><i class="ki-filled ki-magnifier"></i>搜尋</button>
+                                    </div>
+                                    <div class="mt-2 text-xs text-secondary-foreground">搜尋後才載入結果，每次最多顯示 20 筆。</div>
+                                </div>
+                                <div id="drawer_sku_results" class="h-[300px] sm:h-[360px] max-h-[40dvh] sm:max-h-[360px] overflow-y-auto overscroll-contain kt-scrollable-y-auto p-3">
+                                    <div class="h-full flex items-center justify-center text-sm text-secondary-foreground">請輸入至少 2 個字搜尋品項。</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">Product SKU</label>
+                <input id="drawer_sku_display" class="kt-input" readonly placeholder="請先搜尋並選取品項" aria-invalid="false">
+                <span id="drawer_sku_display_message" class="kt-form-message hidden text-xs text-destructive"></span>
+            </div>
+        </div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">品名 <span class="text-destructive">*</span></label><input id="drawer_description" class="kt-input" maxlength="500" aria-invalid="false"><span id="drawer_description_message" class="kt-form-message hidden text-xs text-destructive"></span></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">規格／產地</label><textarea id="drawer_spec" class="kt-textarea" rows="3"></textarea></div>
+        <div class="flex flex-col gap-2.5">
+            <label class="kt-form-label">單位 <span class="text-destructive">*</span></label>
+            <div class="relative">
+                <i class="ki-filled ki-magnifier absolute start-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"></i>
+                <input id="drawer_unit_keyword" class="kt-input ps-9 w-full" autocomplete="off" placeholder="輸入單位代碼或名稱，例如 台、套、組" oninput="prUnitAutocompleteInput()" onkeydown="prUnitAutocompleteKeydown(event)" onfocus="prUnitAutocompleteFocus()" aria-invalid="false">
+                <div id="drawer_unit_results" class="hidden absolute z-[3100] start-0 end-0 top-full mt-1 max-h-56 overflow-y-auto rounded-md border border-border bg-background shadow-lg"></div>
+            </div>
+            <input type="hidden" id="drawer_unit_id">
+            <input type="hidden" id="drawer_unit">
+            <span id="drawer_unit_keyword_message" class="kt-form-message hidden text-xs text-destructive"></span>
+        </div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">數量 <span class="text-destructive">*</span></label><input id="drawer_quantity" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" data-procurement-numeric="decimal" data-procurement-numeric-scale="4" oninput="prNumericInput(this,4);prItemCalcAmount()" onblur="prNumericBlur(this,4);prItemCalcAmount()" aria-invalid="false"><span id="drawer_quantity_message" class="kt-form-message hidden text-xs text-destructive"></span></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">預估單價</label><input id="drawer_unit_price" class="kt-input text-end" type="text" inputmode="decimal" autocomplete="off" data-procurement-numeric="decimal" data-procurement-numeric-scale="4" oninput="prNumericInput(this,4);prItemCalcAmount()" onblur="prNumericBlur(this,4);prItemCalcAmount()"></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">預估金額</label><input id="drawer_amount" class="kt-input text-end" type="text" readonly></div>
+        <div class="flex flex-col gap-2.5">
+            <label class="kt-form-label">需求日期</label>
+            <div class="kt-input w-full flex items-center gap-2 h-10">
+                <i class="ki-outline ki-calendar"></i>
+                <input id="drawer_required_date"
+                       type="text"
+                       class="grow"
+                       placeholder="YYYY-MM-DD"
+                       autocomplete="off"
+                       readonly
+                       data-kt-date-picker="true"
+                       data-kt-date-picker-format="yyyy-MM-dd"
+                      
+                       data-kt-date-picker-input-mode="true"
+                       data-kt-date-picker-position-to-input="left"
+                      
+                       />
+            </div>
+        </div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">交貨地點</label><select id="drawer_delivery_location_code" class="kt-select"><option value="">請選擇交貨地點</option>@foreach (var option in deliveryLocationOptions) { <option value="@option.Value">@option.Text</option> }</select></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea id="drawer_remark" class="kt-textarea" rows="3"></textarea></div>
+    </div>
+    <div class="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-t-border shrink-0 bg-background">
+        <button type="button" class="kt-btn kt-btn-primary" onclick="prItemSave()">確定</button>
+        <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button>
+    </div>
+</div>
+
+<button type="button" id="purchase_request_product_detail_modal_toggle" class="hidden" data-kt-modal-toggle="#purchase_request_product_detail_modal" aria-hidden="true"></button>
+<div class="kt-modal kt-modal-center purchase-request-product-detail-modal p-4" data-kt-modal="true" id="purchase_request_product_detail_modal">
+    <div class="kt-modal-content flex flex-col overflow-hidden mx-auto" style="width:min(760px,calc(100vw - 1.5rem));height:min(820px,88dvh);max-width:760px;max-height:calc(100dvh - 1.5rem);">
+        <div class="kt-modal-header shrink-0">
+            <div class="kt-card-heading">
+                <h3 class="kt-modal-title">品項明細</h3>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-kt-modal-dismiss="true" aria-label="關閉品項明細"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div class="kt-modal-body kt-scrollable-y min-h-0 grow overflow-y-auto overscroll-contain p-4 sm:p-6 pe-2">
+            <div class="flex flex-col gap-5">
+                <div class="flex justify-center">
+                    <div class="w-full max-w-[320px] aspect-[4/3] rounded-xl border border-border bg-muted overflow-hidden">
+                        <img id="product_detail_image" class="hidden w-full h-full object-contain" alt="商品照片" />
+                        <div id="product_detail_image_placeholder" class="w-full h-full flex flex-col items-center justify-center gap-2 text-muted-foreground">
+                            <i class="ki-filled ki-picture text-4xl"></i>
+                            <span class="text-sm">尚未設定商品照片</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">品名</label><input id="product_detail_name" class="kt-input" readonly></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">SKU</label><input id="product_detail_sku" class="kt-input" readonly></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">規格</label><textarea id="product_detail_spec" class="kt-textarea" rows="7" readonly></textarea></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">單位</label><input id="product_detail_unit" class="kt-input" readonly></div>
+            </div>
+        </div>
+        <div class="kt-modal-footer shrink-0 flex justify-end gap-2.5 px-4 sm:px-6" style="padding-bottom:max(1rem, env(safe-area-inset-bottom));">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">關閉</button>
+            <button type="button" id="product_detail_select_button" class="kt-btn kt-btn-primary" onclick="prItemSelectProductFromDetail()"><i class="ki-filled ki-check"></i>選取此品項</button>
+        </div>
+    </div>
+</div>
+
+<button type="button" id="purchase_request_notice_modal_toggle" class="hidden" data-kt-modal-toggle="#purchase_request_notice_modal" aria-hidden="true"></button>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="purchase_request_notice_modal">
+    <div class="kt-modal-content mx-auto" style="width:min(520px,calc(100vw - 2rem));max-width:520px;">
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-warning/10 text-warning shrink-0">
+                    <i class="ki-filled ki-information-2 text-xl"></i>
+                </div>
+                <h3 id="purchase_request_notice_title" class="kt-modal-title">請確認輸入內容</h3>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#purchase_request_notice_modal">
+                <i class="ki-filled ki-cross text-xl"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-5">
+            <div class="kt-alert kt-alert-warning" role="alert">
+                <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                <div class="kt-alert-content">
+                    <div id="purchase_request_notice_message" class="kt-alert-description"></div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end">
+            <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-dismiss="#purchase_request_notice_modal">我知道了</button>
+        </div>
+    </div>
+</div>
+
+<button type="button" id="purchase_request_confirm_modal_toggle" class="hidden" data-kt-modal-toggle="#purchase_request_confirm_modal" aria-hidden="true"></button>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="purchase_request_confirm_modal">
+    <div class="kt-modal-content mx-auto" style="width:min(520px,calc(100vw - 2rem));max-width:520px;">
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-destructive/10 text-destructive shrink-0">
+                    <i class="ki-filled ki-trash text-xl"></i>
+                </div>
+                <h3 id="purchase_request_confirm_title" class="kt-modal-title">確認移除</h3>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#purchase_request_confirm_modal">
+                <i class="ki-filled ki-cross text-xl"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-5">
+            <p id="purchase_request_confirm_message" class="text-sm text-secondary-foreground"></p>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#purchase_request_confirm_modal">取消</button>
+            <button type="button" id="purchase_request_confirm_button" class="kt-btn kt-btn-destructive" data-kt-modal-dismiss="#purchase_request_confirm_modal">
+                <i class="ki-filled ki-trash"></i>確認移除
+            </button>
+        </div>
+    </div>
+</div>
+
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />
+
+<style>
+    #purchase_request_item_drawer,
+    #purchase_request_item_drawer.kt-drawer,
+    #purchase_request_item_drawer[data-kt-drawer="true"] {
+        border-radius: 0 !important;
+    }
+
+</style>
+
+<script>
+let prPendingConfirmAction=null;
+function prRaisePurchaseRequestModal(modalId){
+    if(typeof window.gtecRaiseModalAboveDrawer==='function'){
+        window.gtecRaiseModalAboveDrawer(modalId);
+        return;
+    }
+
+    const modal=document.getElementById(modalId);
+    if(!modal)return;
+    modal.classList.add('gtec-modal-over-drawer');
+    document.body.appendChild(modal);
+}
+function prShowNotice(message,title){
+    document.getElementById('purchase_request_notice_title').textContent=title||'請確認輸入內容';
+    document.getElementById('purchase_request_notice_message').textContent=message||'請檢查輸入內容。';
+    document.getElementById('purchase_request_notice_modal_toggle')?.click();
+    prRaisePurchaseRequestModal('purchase_request_notice_modal');
+}
+function prShowConfirm(message,action,title){
+    prPendingConfirmAction=typeof action==='function'?action:null;
+    document.getElementById('purchase_request_confirm_title').textContent=title||'確認移除';
+    document.getElementById('purchase_request_confirm_message').textContent=message||'確定要移除此項目嗎？';
+    document.getElementById('purchase_request_confirm_modal_toggle')?.click();
+    prRaisePurchaseRequestModal('purchase_request_confirm_modal');
+}
+document.getElementById('purchase_request_confirm_button')?.addEventListener('click',function(){
+    const action=prPendingConfirmAction;
+    prPendingConfirmAction=null;
+    if(action)action();
+});
+const prRequestId = @(isEdit && formId != null ? formId.ToString() : "0");
+const prVendors = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(initialSuggestedVendors.Select(x => new { id=x.Id, vendorId=x.VendorId, vendorNameSnapshot=x.VendorNameSnapshot, vendorShortNameSnapshot=x.VendorShortNameSnapshot, contactPerson=x.ContactPerson, contactPhone=x.ContactPhone, remark=x.Remark, isPreferred=x.IsPreferred, sortOrder=x.SortOrder })));
+let prVendorAutocompleteTimer = null;
+let prVendorAutocompleteAbort = null;
+let prVendorAutocompleteActiveIndex = -1;
+let prVendorLookupRows = [];
+function prVendorRender(){const body=document.getElementById('pr_vendor_rows'); if(!body)return; const btn=document.getElementById('pr_vendor_add_button'); if(btn)btn.disabled=prVendors.length>=3; if(!prVendors.length){body.innerHTML='<tr><td colspan="6" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>';return;} body.innerHTML=prVendors.map((x,i)=>`<tr><td class="whitespace-nowrap font-medium" style="width:180px; min-width:180px;">${esc(x.vendorShortNameSnapshot||'')}</td><td class="whitespace-nowrap">${esc(x.vendorNameSnapshot||'')}</td><td>${esc(x.contactPerson||'')}</td><td>${esc(x.contactPhone||'')}</td><td>${esc(x.remark||'')}</td><td class="whitespace-nowrap text-center gtec-datatable-action-cell" style="width:80px; min-width:80px;"><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" data-kt-drawer-toggle="#purchase_request_vendor_drawer" onclick="prVendorOpenEdit(${i})"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯建議廠商</span></button></div><div class="kt-menu-separator"></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-destructive" onclick="prVendorDelete(${i})"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除建議廠商</span></button></div></div></div></div>${prVendorHidden(i,x)}</td></tr>`).join(''); if(window.KTMenu?.createInstances) window.KTMenu.createInstances();}
+function prVendorHidden(i,x){return `<div class="hidden"><input name="SuggestedVendors[${i}].VendorId" value="${esc(x.vendorId??'')}"><input name="SuggestedVendors[${i}].VendorNameSnapshot" value="${esc(x.vendorNameSnapshot||'')}"><input name="SuggestedVendors[${i}].VendorShortNameSnapshot" value="${esc(x.vendorShortNameSnapshot||'')}"><input name="SuggestedVendors[${i}].ContactPerson" value="${esc(x.contactPerson||'')}"><input name="SuggestedVendors[${i}].ContactPhone" value="${esc(x.contactPhone||'')}"><input name="SuggestedVendors[${i}].Remark" value="${esc(x.remark||'')}"><input name="SuggestedVendors[${i}].IsPreferred" value="${i===0?'true':'false'}"><input name="SuggestedVendors[${i}].SortOrder" value="${(i+1)*10}"></div>`;}
+
+function prResetDrawerScroll(drawerId){
+    const drawer=document.getElementById(drawerId);
+    if(!drawer)return;
+    const scroller=Array.from(drawer.children).find(x=>x.classList?.contains('kt-scrollable-y-auto'));
+    if(!scroller)return;
+    scroller.scrollTop=0;
+    window.requestAnimationFrame(()=>{scroller.scrollTop=0;});
+    window.setTimeout(()=>{scroller.scrollTop=0;},80);
+}
+
+function prResetPurchaseRequestDrawers(){
+    prResetDrawerScroll('purchase_request_item_drawer');
+    prResetDrawerScroll('purchase_request_vendor_drawer');
+}
+function prVendorOpenCreate(){prResetDrawerScroll('purchase_request_vendor_drawer');if(prVendors.length>=3){prShowNotice('建議廠商最多三筆。');return;} document.getElementById('pr_vendor_drawer_title').textContent='新增建議廠商'; document.getElementById('vendor_drawer_index').value='-1'; ['id','short_name','name','contact','phone','remark'].forEach(k=>{const e=document.getElementById('vendor_drawer_'+k);if(e)e.value='';}); const keyword=document.getElementById('vendor_drawer_keyword'); if(keyword)keyword.value=''; prVendorAutocompleteClose(); const hint=document.getElementById('vendor_drawer_selected_hint'); if(hint)hint.textContent='輸入廠商編號或名稱搜尋，選取後會自動帶入廠商資料。';}
+function prVendorOpenEdit(i){prResetDrawerScroll('purchase_request_vendor_drawer');const x=prVendors[i]; if(!x)return; document.getElementById('pr_vendor_drawer_title').textContent='編輯建議廠商'; document.getElementById('vendor_drawer_index').value=i; document.getElementById('vendor_drawer_id').value=x.vendorId||''; document.getElementById('vendor_drawer_short_name').value=x.vendorShortNameSnapshot||''; document.getElementById('vendor_drawer_name').value=x.vendorNameSnapshot||''; document.getElementById('vendor_drawer_contact').value=x.contactPerson||''; document.getElementById('vendor_drawer_phone').value=x.contactPhone||''; document.getElementById('vendor_drawer_remark').value=x.remark||''; const keyword=document.getElementById('vendor_drawer_keyword'); if(keyword)keyword.value=x.vendorNameSnapshot||x.vendorShortNameSnapshot||''; const hint=document.getElementById('vendor_drawer_selected_hint'); if(hint)hint.textContent=`已選取：${x.vendorNameSnapshot||x.vendorShortNameSnapshot||''}`; prVendorAutocompleteClose();}
+function prVendorAutocompleteClose(){
+    const c=document.getElementById('vendor_drawer_results');
+    if(!c)return;
+    c.classList.add('hidden');
+    c.innerHTML='';
+    prVendorAutocompleteActiveIndex=-1;
+}
+function prVendorAutocompleteFocus(){
+    const k=(document.getElementById('vendor_drawer_keyword')?.value||'').trim();
+    if(k.length>=1)prVendorAutocompleteSearch();
+}
+function prVendorAutocompleteInput(){
+    window.clearTimeout(prVendorAutocompleteTimer);
+    const keyword=document.getElementById('vendor_drawer_keyword');
+    const selectedId=document.getElementById('vendor_drawer_id');
+    if(selectedId)selectedId.value='';
+    const hint=document.getElementById('vendor_drawer_selected_hint');
+    if(hint)hint.textContent='輸入廠商編號或名稱搜尋，選取後會自動帶入廠商資料。';
+    const k=(keyword?.value||'').trim();
+    if(!k){prVendorAutocompleteClose();return;}
+    prVendorAutocompleteTimer=window.setTimeout(prVendorAutocompleteSearch,250);
+}
+function prVendorAutocompleteSearch(){
+    const k=(document.getElementById('vendor_drawer_keyword')?.value||'').trim();
+    const c=document.getElementById('vendor_drawer_results');
+    if(!c||!k){prVendorAutocompleteClose();return;}
+    c.classList.remove('hidden');
+    c.innerHTML='<div class="px-3 py-3 text-sm text-secondary-foreground">搜尋中...</div>';
+    if(prVendorAutocompleteAbort)prVendorAutocompleteAbort.abort();
+    prVendorAutocompleteAbort=new AbortController();
+    fetch(`@Url.Action("VendorLookup","PurchaseRequests",new { area="Procurement" })?keyword=${encodeURIComponent(k)}`,{signal:prVendorAutocompleteAbort.signal})
+        .then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json();})
+        .then(rows=>{
+            prVendorLookupRows=rows||[];
+            prVendorAutocompleteActiveIndex=-1;
+            if(!prVendorLookupRows.length){c.innerHTML='<div class="px-3 py-4 text-sm text-secondary-foreground text-center">找不到符合的廠商。</div>';return;}
+            c.innerHTML=prVendorLookupRows.map((x,i)=>`<button type="button" class="pr-vendor-autocomplete-option w-full text-start px-3 py-3 hover:bg-muted focus:bg-muted focus:outline-none border-b border-border last:border-b-0" data-index="${i}" onmousedown="event.preventDefault();prVendorPickByIndex(${i})"><span class="flex items-center gap-2 min-w-0"><span class="font-medium whitespace-nowrap">${esc(x.code||'')}</span><span class="text-muted-foreground">｜</span><span class="font-medium truncate">${esc(x.name||'')}</span></span>${(x.shortName||x.taxId)?`<span class="block mt-1 text-xs text-secondary-foreground truncate">${x.shortName?esc(x.shortName):''}${x.shortName&&x.taxId?' · ':''}${x.taxId?'統編 '+esc(x.taxId):''}</span>`:''}</button>`).join('');
+        })
+        .catch(error=>{if(error?.name==='AbortError')return;c.innerHTML='<div class="px-3 py-4 text-sm text-destructive text-center">載入廠商失敗。</div>';});
+}
+function prVendorAutocompleteKeydown(e){
+    const c=document.getElementById('vendor_drawer_results');
+    if(!c||c.classList.contains('hidden'))return;
+    const options=Array.from(c.querySelectorAll('.pr-vendor-autocomplete-option'));
+    if(!options.length)return;
+    if(e.key==='ArrowDown'){e.preventDefault();prVendorAutocompleteActiveIndex=Math.min(prVendorAutocompleteActiveIndex+1,options.length-1);}
+    else if(e.key==='ArrowUp'){e.preventDefault();prVendorAutocompleteActiveIndex=Math.max(prVendorAutocompleteActiveIndex-1,0);}
+    else if(e.key==='Enter'&&prVendorAutocompleteActiveIndex>=0){e.preventDefault();prVendorPickByIndex(prVendorAutocompleteActiveIndex);return;}
+    else if(e.key==='Escape'){prVendorAutocompleteClose();return;} else return;
+    options.forEach((x,i)=>x.classList.toggle('bg-muted',i===prVendorAutocompleteActiveIndex));
+    options[prVendorAutocompleteActiveIndex]?.scrollIntoView({block:'nearest'});
+}
+function prVendorPickByIndex(i){const x=prVendorLookupRows[i];if(x)prVendorPick(x);}
+async function prVendorPick(x){
+    document.getElementById('vendor_drawer_id').value=x.id||'';
+    document.getElementById('vendor_drawer_short_name').value=x.shortName||'';
+    document.getElementById('vendor_drawer_name').value=x.name||'';
+    document.getElementById('vendor_drawer_contact').value='';
+    document.getElementById('vendor_drawer_phone').value='';
+    const keyword=document.getElementById('vendor_drawer_keyword');
+    if(keyword)keyword.value=[x.code,x.name].filter(Boolean).join('｜');
+    const hint=document.getElementById('vendor_drawer_selected_hint');
+    if(hint)hint.textContent=`已選取：${[x.code,x.name].filter(Boolean).join('｜')}`;
+    prVendorAutocompleteClose();
+
+    try{
+        const r=await fetch(`/Procurement/PR/VendorDetail/${encodeURIComponent(x.id)}`);
+        if(!r.ok)return;
+        const detail=await r.json();
+        if(String(document.getElementById('vendor_drawer_id').value)!==String(detail.id))return;
+        document.getElementById('vendor_drawer_short_name').value=detail.shortName||x.shortName||'';
+        document.getElementById('vendor_drawer_name').value=detail.name||x.name||'';
+        document.getElementById('vendor_drawer_contact').value=detail.contactPerson||'';
+        document.getElementById('vendor_drawer_phone').value=detail.contactPhone||detail.phone||'';
+    }catch{}
+}
+document.addEventListener('click',function(e){
+    const keyword=document.getElementById('vendor_drawer_keyword');
+    const results=document.getElementById('vendor_drawer_results');
+    if(keyword&&results&&!keyword.contains(e.target)&&!results.contains(e.target))prVendorAutocompleteClose();
+});
+function prAntiforgeryToken(){return document.querySelector('#purchase_request_form input[name="__RequestVerificationToken"]')?.value||'';}
+async function prPostForm(url,data){const form=new FormData();Object.entries(data||{}).forEach(([k,v])=>{if(v!==null&&v!==undefined)form.append(k,String(v));});form.append('__RequestVerificationToken',prAntiforgeryToken());const response=await fetch(url,{method:'POST',body:form,headers:{'X-Requested-With':'XMLHttpRequest'}});let payload={};try{payload=await response.json();}catch{}if(!response.ok||payload.success===false)throw new Error(payload.message||`HTTP ${response.status}`);return payload;}
+async function prVendorSave(){const vendorId=parseInt(document.getElementById('vendor_drawer_id').value||'0');if(!vendorId){prShowNotice('請先選擇廠商。');return;}const shortName=document.getElementById('vendor_drawer_short_name').value.trim();if(!shortName){prShowNotice('所選廠商尚未設定簡稱，請先至廠商主檔補齊簡稱。');return;}const i=parseInt(document.getElementById('vendor_drawer_index').value);const current=i>=0?prVendors[i]:null;const x={suggestedVendorId:current?.id||'',vendorId,vendorShortNameSnapshot:shortName,vendorNameSnapshot:document.getElementById('vendor_drawer_name').value,contactPerson:document.getElementById('vendor_drawer_contact').value,contactPhone:document.getElementById('vendor_drawer_phone').value,remark:document.getElementById('vendor_drawer_remark').value};if(i<0&&prVendors.some(v=>Number(v.vendorId)===vendorId)){prShowNotice('此廠商已加入。');return;}if(i<0&&prVendors.length>=3){prShowNotice('建議廠商最多三筆。');return;}try{const result=await prPostForm(`/Procurement/PR/SuggestedVendor/Save/${prRequestId}`,x);if(i>=0)prVendors[i]=result.vendor;else prVendors.push(result.vendor);prVendorRender();document.querySelector('#purchase_request_vendor_drawer [data-kt-drawer-dismiss="true"]')?.click();window.setTimeout(()=>prResetDrawerScroll('purchase_request_vendor_drawer'),120);}catch(error){prShowNotice(error.message||'建議廠商儲存失敗。');}}
+function prVendorDelete(i){const row=prVendors[i];if(!row)return;prShowConfirm('確定要移除此建議廠商？',async()=>{try{if(row.id)await prPostForm(`/Procurement/PR/SuggestedVendor/Delete/${prRequestId}/${row.id}`,{});prVendors.splice(i,1);prVendorRender();}catch(error){prShowNotice(error.message||'刪除建議廠商失敗。');}},'移除建議廠商');}
+let prItems = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(initialItems.Select((x,i)=>new { id=x.Id, itemSourceCode=x.ProductSkuId.HasValue?"EXISTING":"MANUAL", lineNo=x.LineNo??((i+1)*10), productSkuId=x.ProductSkuId, description=x.Description, spec=x.Spec, unitId=x.UnitId, unit=x.Unit, quantity=x.Quantity, unitPrice=x.UnitPrice, amount=x.Amount, requiredDate=x.RequiredDate?.ToString("yyyy-MM-dd"), deliveryLocationCode=x.DeliveryLocationCode, deliveryLocation=x.DeliveryLocation, remark=x.Remark })));
+function esc(v){return String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));}
+function prSetDrawerRequiredDate(value){
+    const element=document.getElementById('drawer_required_date');
+    if(!element)return;
+    element.value=value||'';
+}
+
+function prSetDrawerValidation(id,message){
+    const field=document.getElementById(id);
+    field?.setAttribute('aria-invalid',message?'true':'false');
+    const output=document.getElementById(`${id}_message`);
+    if(output){
+        output.textContent=message||'';
+        output.classList.toggle('hidden',!message);
+    }
+}
+function prClearItemDrawerValidation(){
+    ['drawer_sku_display','drawer_description','drawer_unit_keyword','drawer_quantity'].forEach(id=>prSetDrawerValidation(id,''));
+}
+function prNumericParse(value){
+    const normalized=String(value??'').replace(/,/g,'').trim();
+    if(!normalized)return 0;
+    const number=Number(normalized);
+    return Number.isFinite(number)?number:0;
+}
+function prNumericFormat(value,scale=2){
+    if(value===null||value===undefined||value==='')return '';
+    const number=prNumericParse(value);
+    return number.toLocaleString('zh-TW',{minimumFractionDigits:0,maximumFractionDigits:scale});
+}
+function prNumericInput(input,scale=2){
+    if(!input)return;
+    const raw=String(input.value??'').replace(/[^0-9.,-]/g,'').replace(/,/g,'');
+    const parts=raw.split('.');
+    let integer=parts.shift()||'';
+    let decimal=parts.join('').slice(0,scale);
+    const negative=integer.startsWith('-');
+    integer=integer.replace(/-/g,'').replace(/^0+(?=\d)/,'');
+    const grouped=(integer||'0').replace(/\B(?=(\d{3})+(?!\d))/g,',');
+    input.value=(negative?'-':'')+grouped+(raw.includes('.')?'.'+decimal:'');
+}
+function prNumericBlur(input,scale=2){
+    if(!input)return;
+    if(String(input.value??'').trim()===''){input.value='';return;}
+    input.value=prNumericFormat(input.value,scale);
+}
+function prSyncNumericDisplayToHidden(displayId,hiddenId,scale=2){
+    const display=document.getElementById(displayId),hidden=document.getElementById(hiddenId);
+    if(!display||!hidden)return;
+    if(String(display.value??'').trim()===''){hidden.value='';return;}
+    hidden.value=String(prNumericParse(display.value));
+    prNumericBlur(display,scale);
+}
+function prItemOpenCreate(){prResetDrawerScroll('purchase_request_item_drawer');prClearItemDrawerValidation();document.getElementById('pr_item_drawer_title').textContent='新增請採購明細'; document.getElementById('drawer_index').value='-1'; ['product_sku_id','sku_display','description','spec','unit','quantity','unit_price','amount','remark'].forEach(x=>document.getElementById('drawer_'+x).value=''); document.getElementById('drawer_unit_id').value=''; document.getElementById('drawer_unit_keyword').value=''; prUnitAutocompleteClose(); document.getElementById('drawer_source').value='MANUAL'; prSetDrawerRequiredDate(document.querySelector('[name="RequiredDate"]')?.value||''); document.getElementById('drawer_delivery_location_code').value=document.getElementById('DeliveryLocationCode')?.value||''; prItemSourceChanged();prItemResetSkuSearch();}
+function prItemOpenEdit(i){prResetDrawerScroll('purchase_request_item_drawer');prClearItemDrawerValidation();const x=prItems[i]; if(!x)return; document.getElementById('pr_item_drawer_title').textContent='編輯請採購明細'; document.getElementById('drawer_index').value=i; document.getElementById('drawer_source').value=x.itemSourceCode||'MANUAL'; document.getElementById('drawer_product_sku_id').value=x.productSkuId||''; document.getElementById('drawer_sku_display').value=x.productSkuId?`${x.description||''} (${x.productSkuId})`:''; document.getElementById('drawer_unit_id').value=x.unitId||''; document.getElementById('drawer_unit_keyword').value=x.unit||''; document.getElementById('drawer_description').value=x.description||''; document.getElementById('drawer_spec').value=x.spec||''; document.getElementById('drawer_unit').value=x.unit||''; document.getElementById('drawer_quantity').value=prNumericFormat(x.quantity??'',4); document.getElementById('drawer_unit_price').value=prNumericFormat(x.unitPrice??'',4); document.getElementById('drawer_amount').value=prNumericFormat(x.amount??'',2); prSetDrawerRequiredDate(x.requiredDate||''); document.getElementById('drawer_delivery_location_code').value=x.deliveryLocationCode||''; document.getElementById('drawer_remark').value=x.remark||''; prUnitAutocompleteClose(); prItemSourceChanged();}
+function prItemSourceChanged(){const existing=document.getElementById('drawer_source').value==='EXISTING'; document.getElementById('drawer_sku_picker').classList.toggle('hidden',!existing); document.getElementById('drawer_sku_picker').classList.toggle('flex',existing); if(!existing){document.getElementById('drawer_product_sku_id').value='';document.getElementById('drawer_sku_display').value='';}else{setTimeout(()=>document.getElementById('drawer_sku_keyword')?.focus(),0);}}
+let prUnitLookupRows=[];
+let prUnitAutocompleteTimer=null;
+let prUnitAutocompleteActiveIndex=-1;
+function prUnitAutocompleteClose(){const c=document.getElementById('drawer_unit_results');if(!c)return;c.classList.add('hidden');c.innerHTML='';prUnitAutocompleteActiveIndex=-1;}
+function prUnitAutocompleteFocus(){const k=(document.getElementById('drawer_unit_keyword')?.value||'').trim();prUnitAutocompleteSearch(k);}
+function prUnitAutocompleteInput(){window.clearTimeout(prUnitAutocompleteTimer);document.getElementById('drawer_unit_id').value='';document.getElementById('drawer_unit').value='';prSetDrawerValidation('drawer_unit_keyword','');const k=(document.getElementById('drawer_unit_keyword')?.value||'').trim();prUnitAutocompleteTimer=window.setTimeout(()=>prUnitAutocompleteSearch(k),160);}
+function prUnitAutocompleteSearch(k){const c=document.getElementById('drawer_unit_results');if(!c)return;c.classList.remove('hidden');c.innerHTML='<div class="px-3 py-3 text-sm text-secondary-foreground">搜尋中...</div>';fetch(`@Url.Action("UnitLookup","PurchaseRequests",new { area="Procurement" })?keyword=${encodeURIComponent(k||'')}`).then(r=>r.json()).then(rows=>{prUnitLookupRows=rows||[];prUnitAutocompleteActiveIndex=-1;if(!prUnitLookupRows.length){c.innerHTML='<div class="px-3 py-4 text-sm text-secondary-foreground text-center">目前沒有可用單位。</div>';return;}c.innerHTML=prUnitLookupRows.map((x,i)=>`<button type="button" class="pr-unit-autocomplete-option w-full text-start px-3 py-2.5 hover:bg-muted focus:bg-muted focus:outline-none border-b border-border last:border-b-0" data-index="${i}" onmousedown="event.preventDefault();prUnitPickByIndex(${i})"><span class="font-medium">${esc(x.name||'')}</span><span class="ms-2 text-xs text-secondary-foreground">${esc(x.code||'')}</span></button>`).join('');}).catch(()=>c.innerHTML='<div class="px-3 py-4 text-sm text-destructive text-center">載入單位失敗。</div>');}
+function prUnitAutocompleteKeydown(e){const c=document.getElementById('drawer_unit_results');if(!c||c.classList.contains('hidden'))return;const options=Array.from(c.querySelectorAll('.pr-unit-autocomplete-option'));if(!options.length)return;if(e.key==='ArrowDown'){e.preventDefault();prUnitAutocompleteActiveIndex=Math.min(prUnitAutocompleteActiveIndex+1,options.length-1);}else if(e.key==='ArrowUp'){e.preventDefault();prUnitAutocompleteActiveIndex=Math.max(prUnitAutocompleteActiveIndex-1,0);}else if(e.key==='Enter'&&prUnitAutocompleteActiveIndex>=0){e.preventDefault();prUnitPickByIndex(prUnitAutocompleteActiveIndex);return;}else if(e.key==='Escape'){prUnitAutocompleteClose();return;}else return;options.forEach((x,i)=>x.classList.toggle('bg-muted',i===prUnitAutocompleteActiveIndex));options[prUnitAutocompleteActiveIndex]?.scrollIntoView({block:'nearest'});}
+function prUnitPickByIndex(i){const x=prUnitLookupRows[i];if(!x)return;document.getElementById('drawer_unit_id').value=x.id||'';document.getElementById('drawer_unit').value=x.name||'';document.getElementById('drawer_unit_keyword').value=x.name||'';prSetDrawerValidation('drawer_unit_keyword','');prUnitAutocompleteClose();}
+document.addEventListener('click',function(e){const keyword=document.getElementById('drawer_unit_keyword'),results=document.getElementById('drawer_unit_results');if(keyword&&results&&!keyword.contains(e.target)&&!results.contains(e.target))prUnitAutocompleteClose();});
+function prItemCalcAmount(){const q=prNumericParse(document.getElementById('drawer_quantity').value),p=prNumericParse(document.getElementById('drawer_unit_price').value);document.getElementById('drawer_amount').value=prNumericFormat(q*p,2);}
+async function prResolveUnitKeyword(){
+    const keywordElement=document.getElementById('drawer_unit_keyword');
+    const unitIdElement=document.getElementById('drawer_unit_id');
+    const unitElement=document.getElementById('drawer_unit');
+    const keyword=(keywordElement?.value||'').trim();
+    if(!keyword||unitIdElement?.value)return !!unitIdElement?.value;
+    try{
+        const response=await fetch(`@Url.Action("UnitLookup","PurchaseRequests",new { area="Procurement" })?keyword=${encodeURIComponent(keyword)}`);
+        if(!response.ok)return false;
+        const rows=await response.json()||[];
+        const normalized=keyword.toLocaleLowerCase('zh-TW');
+        const matches=rows.filter(x=>String(x.name||'').trim().toLocaleLowerCase('zh-TW')===normalized||String(x.code||'').trim().toLocaleLowerCase('zh-TW')===normalized);
+        if(matches.length!==1)return false;
+        const match=matches[0];
+        unitIdElement.value=match.id||'';
+        unitElement.value=match.name||'';
+        keywordElement.value=match.name||keyword;
+        prUnitAutocompleteClose();
+        return !!unitIdElement.value;
+    }catch{return false;}
+}
+async function prItemSave(){
+    prClearItemDrawerValidation();
+    const existing=document.getElementById('drawer_source').value==='EXISTING';
+    const skuId=document.getElementById('drawer_product_sku_id').value;
+    const d=document.getElementById('drawer_description').value.trim();
+    let unitId=document.getElementById('drawer_unit_id').value;
+    const unitKeyword=(document.getElementById('drawer_unit_keyword').value||'').trim();
+    const q=prNumericParse(document.getElementById('drawer_quantity').value);
+    if(!unitId&&unitKeyword){
+        await prResolveUnitKeyword();
+        unitId=document.getElementById('drawer_unit_id').value;
+    }
+    let valid=true;
+    let firstMessage='';
+    const invalidate=(id,message)=>{prSetDrawerValidation(id,message);if(!firstMessage)firstMessage=message;valid=false;};
+    if(existing&&!skuId)invalidate('drawer_sku_display','請選擇 Product SKU。');
+    if(!d)invalidate('drawer_description','請輸入品名。');
+    if(!unitId)invalidate('drawer_unit_keyword',unitKeyword?`「${unitKeyword}」尚未選取有效單位，請從搜尋清單選擇。`:'請搜尋並選擇單位。');
+    if(!(q>0))invalidate('drawer_quantity','數量必須大於 0。');
+    if(!valid){
+        const firstInvalid=document.querySelector('#purchase_request_item_drawer [aria-invalid="true"]');
+        firstInvalid?.scrollIntoView({behavior:'smooth',block:'center'});
+        window.setTimeout(()=>firstInvalid?.focus({preventScroll:true}),180);
+        return;
+    }
+    const i=parseInt(document.getElementById('drawer_index').value);
+    const current=i>=0?prItems[i]:null;
+    const x={itemId:current?.id||'',itemSourceCode:document.getElementById('drawer_source').value,productSkuId:skuId||'',description:d,spec:document.getElementById('drawer_spec').value,unitId:unitId||'',unit:document.getElementById('drawer_unit').value,quantity:q,unitPrice:prNumericParse(document.getElementById('drawer_unit_price').value),requiredDate:document.getElementById('drawer_required_date').value||'',deliveryLocationCode:document.getElementById('drawer_delivery_location_code').value||'',deliveryLocation:document.getElementById('drawer_delivery_location_code').selectedOptions[0]?.text||'',remark:document.getElementById('drawer_remark').value};
+    try{const result=await prPostForm(`/Procurement/PR/Item/Save/${prRequestId}`,x);result.item.itemSourceCode=x.itemSourceCode;if(i>=0)prItems[i]=result.item;else prItems.push(result.item);prItemRender();document.querySelector('#purchase_request_item_drawer [data-kt-drawer-dismiss="true"]')?.click();window.setTimeout(()=>prResetDrawerScroll('purchase_request_item_drawer'),120);}catch(error){prShowNotice(error.message||'請採購明細儲存失敗。');}
+}
+function prItemDelete(i){const row=prItems[i];if(!row)return;prShowConfirm('確定要刪除此請採購明細？',async()=>{try{if(row.id)await prPostForm(`/Procurement/PR/Item/Delete/${prRequestId}/${row.id}`,{});prItems.splice(i,1);prItemRender();}catch(error){prShowNotice(error.message||'刪除請採購明細失敗。');}},'刪除請採購明細');}
+function hidden(i,n,v){return `<input name="Items[${i}].${n}" value="${esc(v??'')}">`;}
+function prItemUpdateEstimatedTotal(){const total=prItems.reduce((sum,x)=>sum+(Number(x.amount)||((Number(x.quantity)||0)*(Number(x.unitPrice)||0))),0);const el=document.getElementById('pr_item_estimated_total');if(el)el.textContent=`NT$ ${Math.round(total).toLocaleString('zh-TW')}`;}
+function prItemRender(){const body=document.getElementById('pr_item_rows'); if(!prItems.length){body.innerHTML='<tr id="pr_item_empty"><td colspan="11" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>';prItemUpdateEstimatedTotal();return;} body.innerHTML=prItems.map((x,i)=>{x.lineNo=(i+1)*10;return `<tr data-index="${i}"><td class="sticky left-0 z-10 bg-background font-medium whitespace-nowrap gtec-datatable-sticky-start" style="width:80px; min-width:80px; max-width:80px;">${i+1}</td><td><span class="kt-badge kt-badge-xs gtec-icon-badge kt-badge-outline">${x.productSkuId?'既有品項':'臨時品項'}</span></td><td class="font-medium">${esc(x.description)}</td><td>${esc(x.spec)}</td><td>${esc(x.unit)}</td><td class="text-end">${prNumericFormat(x.quantity||0,4)}</td><td class="text-end">${prNumericFormat(x.unitPrice||0,4)}</td><td class="text-end">${prNumericFormat(x.amount||0,2)}</td><td>${esc(x.requiredDate)}</td><td>${esc(x.deliveryLocation)}</td><td class="sticky right-0 z-10 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px; min-width:72px; max-width:72px;"><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" data-kt-drawer-toggle="#purchase_request_item_drawer" onclick="prItemOpenEdit(${i})"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯明細</span></button></div><div class="kt-menu-separator"></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full" onclick="prItemDelete(${i})"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除明細</span></button></div></div></div></div></td><td class="hidden">${hidden(i,'ItemSourceCode',x.itemSourceCode)}${hidden(i,'LineNo',x.lineNo)}${hidden(i,'ProductSkuId',x.productSkuId)}${hidden(i,'Description',x.description)}${hidden(i,'Spec',x.spec)}${hidden(i,'UnitId',x.unitId)}${hidden(i,'Unit',x.unit)}${hidden(i,'Quantity',x.quantity)}${hidden(i,'UnitPrice',x.unitPrice)}${hidden(i,'Amount',x.amount)}${hidden(i,'RequiredDate',x.requiredDate)}${hidden(i,'DeliveryLocationCode',x.deliveryLocationCode)}${hidden(i,'DeliveryLocation',x.deliveryLocation)}${hidden(i,'Remark',x.remark)}</td></tr>`}).join('');prItemUpdateEstimatedTotal(); if(window.KTMenu?.createInstances) window.KTMenu.createInstances();}
+function prItemResetSkuSearch(){const k=document.getElementById('drawer_sku_keyword'),c=document.getElementById('drawer_sku_results');if(k)k.value='';if(c)c.innerHTML='<div class="h-full flex items-center justify-center text-sm text-secondary-foreground">請輸入至少 2 個字搜尋品項。</div>';}
+function prItemLoadSku(){const input=document.getElementById('drawer_sku_keyword'),k=(input?.value||'').trim(),c=document.getElementById('drawer_sku_results');if(k.length<2){c.innerHTML='<div class="h-full flex items-center justify-center text-sm text-secondary-foreground">請輸入至少 2 個字搜尋品項。</div>';input?.focus();return;}c.innerHTML='<div class="h-full flex items-center justify-center text-sm text-secondary-foreground">載入中...</div>';fetch(`@Url.Action("GetMaterialList","PurchaseRequests",new { area="Procurement" })?keyword=${encodeURIComponent(k)}`).then(r=>{if(!r.ok)throw new Error();return r.text();}).then(h=>c.innerHTML=h).catch(()=>c.innerHTML='<div class="h-full flex items-center justify-center text-sm text-destructive">載入失敗，請稍後再試。</div>');}
+function onMaterialSelected(btn,id,name,sku,spec,unit,unitId){document.getElementById('drawer_product_sku_id').value=id;document.getElementById('drawer_sku_display').value=sku||name;document.getElementById('drawer_description').value=name;document.getElementById('drawer_spec').value=spec||'';document.getElementById('drawer_unit_id').value=unitId||'';document.getElementById('drawer_unit').value=unit||'';document.getElementById('drawer_unit_keyword').value=unit||'';prUnitAutocompleteClose();}
+function prItemShowProductDetail(id,name,sku,spec,unit,unitId,imageUrl){const selectButton=document.getElementById('product_detail_select_button');selectButton.dataset.productSkuId=id||'';selectButton.dataset.productName=name||'';selectButton.dataset.skuCode=sku||'';selectButton.dataset.spec=spec||'';selectButton.dataset.unit=unit||'';selectButton.dataset.unitId=unitId||'';document.getElementById('product_detail_name').value=name||'';document.getElementById('product_detail_sku').value=sku||'';document.getElementById('product_detail_spec').value=spec||'';document.getElementById('product_detail_unit').value=unit||'';const image=document.getElementById('product_detail_image'),placeholder=document.getElementById('product_detail_image_placeholder');if(imageUrl){image.src=imageUrl;image.alt=name||'商品照片';image.classList.remove('hidden');placeholder.classList.add('hidden');}else{image.removeAttribute('src');image.classList.add('hidden');placeholder.classList.remove('hidden');}document.getElementById('purchase_request_product_detail_modal_toggle')?.click();setTimeout(prItemRaiseProductDetailModal,0);}
+function prItemRaiseProductDetailModal(){if(typeof window.gtecRaiseModalAboveDrawer==='function'){window.gtecRaiseModalAboveDrawer('purchase_request_product_detail_modal');return;}const modal=document.getElementById('purchase_request_product_detail_modal');if(modal){modal.classList.add('gtec-modal-over-drawer');document.body.appendChild(modal);}}
+function prItemSelectProductFromDetail(){const b=document.getElementById('product_detail_select_button');onMaterialSelected(null,b.dataset.productSkuId,b.dataset.productName,b.dataset.skuCode,b.dataset.spec,b.dataset.unit,b.dataset.unitId||'');document.querySelector('#purchase_request_product_detail_modal [data-kt-modal-dismiss="true"]')?.click();}
+function prSyncHeaderDeliveryLocation(){const s=document.getElementById('DeliveryLocationCode');document.getElementById('DeliveryLocation').value=s?.selectedOptions[0]?.text||'';}
+function prParsePickerText(text){const v=(text||'').trim();if(!v)return {code:'',name:''};const p=v.indexOf(' ');return p<0?{code:v,name:''}:{code:v.substring(0,p).trim(),name:v.substring(p+1).trim()};}
+function prGetAccountingType(){return document.querySelector('input[name="AccountingTypeCode"]:checked')?.value||'';}
+function prSyncAccountingSelected(){const type=prGetAccountingType(),code=document.getElementById('AccountingCode'),name=document.getElementById('AccountingName');if(!code||!name)return;if(type==='PROJECT'){const parsed=prParsePickerText(document.getElementById('ProjectId_PickerText')?.value);code.value=parsed.code;name.value=parsed.name;}else if(type==='COST_CENTER'){const option=document.getElementById('AccountingDepartmentId')?.selectedOptions?.[0],parsed=prParsePickerText((option?.text||'').replace('｜',' '));code.value=option?.value?parsed.code:'';name.value=option?.value?parsed.name:'';}else{code.value='';name.value='';}}
+function prAccountingChanged(){const type=prGetAccountingType();document.getElementById('accounting_cost_center')?.classList.toggle('hidden',type!=='COST_CENTER');document.getElementById('accounting_project_picker')?.classList.toggle('hidden',type!=='PROJECT');if(type==='PROJECT'){const c=document.getElementById('AccountingDepartmentId');if(c)c.value='';}else if(type==='COST_CENTER'){const p=document.getElementById('ProjectId'),t=document.getElementById('ProjectId_PickerText');if(p)p.value='';if(t)t.value='';}prSyncAccountingSelected();}
+{const el=document.getElementById('ProjectId_PickerText');if(el)new MutationObserver(prSyncAccountingSelected).observe(el,{attributes:true,attributeFilter:['value']});el?.addEventListener('change',prSyncAccountingSelected);el?.addEventListener('input',prSyncAccountingSelected);}
+
+
+function prInitPurchaseRequestItemDrawer(){
+    const drawer=document.getElementById('purchase_request_item_drawer');
+    if(!drawer)return;
+    drawer.style.borderRadius='0';
+    // Drawer 已顯示後再初始化日期元件，避免隱藏狀態時計算 popup 位置失敗。
+}
+
+document.addEventListener('click',function(event){
+    if(event.target.closest('[data-kt-drawer-toggle="#purchase_request_item_drawer"]')){
+        prResetDrawerScroll('purchase_request_item_drawer');
+        window.setTimeout(prInitPurchaseRequestItemDrawer,0);
+        window.setTimeout(prInitPurchaseRequestItemDrawer,120);
+    }
+    if(event.target.closest('[data-kt-drawer-toggle="#purchase_request_vendor_drawer"]')){
+        prResetDrawerScroll('purchase_request_vendor_drawer');
+    }
+    const dismiss=event.target.closest('[data-kt-drawer-dismiss="true"]');
+    if(dismiss?.closest('#purchase_request_item_drawer')){
+        window.setTimeout(()=>prResetDrawerScroll('purchase_request_item_drawer'),120);
+    }
+    if(dismiss?.closest('#purchase_request_vendor_drawer')){
+        window.setTimeout(()=>prResetDrawerScroll('purchase_request_vendor_drawer'),120);
+    }
+});
+
+document.addEventListener('click',e=>{if(e.target.closest('[data-asset-picker-clear="true"]'))setTimeout(prSyncAccountingSelected,0);});
+prAccountingChanged();
+document.getElementById('drawer_sku_keyword')?.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();prItemLoadSku();}});
+
+const prIsEditMode=@(isEdit ? "true" : "false");
+let prAutoCreatingDraft=false;
+
+function prValidateHeaderForAutoDraft(form){
+    const names=['AccountingTypeCode','AccountingDepartmentId','ProjectId','DepartmentId','RequestDate','RequiredDate','DeliveryLocationCode','CurrencyCode'];
+    names.forEach(name=>prSetValidation(form,name,''));
+    let valid=true;
+    const invalidate=(name,message)=>{prSetValidation(form,name,message);valid=false;};
+    const accountingType=prGetAccountingType();
+    if(!accountingType)invalidate('AccountingTypeCode','請選擇歸帳類型。');
+    if(accountingType==='PROJECT'&&!document.getElementById('ProjectId')?.value)invalidate('ProjectId','請選擇費用歸屬專案。');
+    if(accountingType==='COST_CENTER'&&!document.getElementById('AccountingDepartmentId')?.value)invalidate('AccountingDepartmentId','請選擇成本中心。');
+    if(!document.getElementById('DepartmentId')?.value)invalidate('DepartmentId','請選擇請購單位。');
+    const requestDate=document.getElementById('RequestDate')?.value||'';
+    const requiredDate=document.getElementById('RequiredDate')?.value||'';
+    if(!requestDate)invalidate('RequestDate','請選擇填單日。');
+    if(!requiredDate)invalidate('RequiredDate','請選擇需求日期。');
+    if(requestDate&&requiredDate&&requiredDate<requestDate)invalidate('RequiredDate','需求日期不可早於填單日。');
+    if(!document.getElementById('DeliveryLocationCode')?.value)invalidate('DeliveryLocationCode','請選擇交貨地點。');
+    if(!form.elements.namedItem('CurrencyCode')?.value)invalidate('CurrencyCode','請選擇幣別。');
+    return valid;
+}
+
+function prApplyAutoDraftServerErrors(form,errors){
+    if(!errors)return;
+    Object.entries(errors).forEach(([key,messages])=>{
+        const name=(key||'').replace(/^model\./i,'');
+        const message=Array.isArray(messages)?messages[0]:messages;
+        if(name)prSetValidation(form,name,message||'請確認此欄位。');
+    });
+}
+
+async function prAutoCreateDraft(target,button){
+    if(prIsEditMode){
+        if(target==='vendor')prVendorOpenCreate();else prItemOpenCreate();
+        return;
+    }
+    if(prAutoCreatingDraft)return;
+    const form=document.getElementById('purchase_request_form');
+    if(!form)return;
+    prSyncAccountingSelected();
+    prSyncHeaderDeliveryLocation();
+    if(!prValidateHeaderForAutoDraft(form)){
+        const firstInvalid=form.querySelector('[data-pr-validation-target][aria-invalid="true"],.kt-input[aria-invalid="true"],.kt-select[aria-invalid="true"]');
+        firstInvalid?.scrollIntoView({behavior:'smooth',block:'center'});
+        window.gtecShowToast?.({type:'destructive',title:'尚未建立草稿',message:'請先完成基本資料必填欄位。',autoClose:false});
+        return;
+    }
+
+    prAutoCreatingDraft=true;
+    const originalHtml=button?.innerHTML;
+    if(button){button.disabled=true;button.innerHTML='<i class="ki-filled ki-loading animate-spin"></i> 建立草稿中';}
+    try{
+        const response=await fetch('@Url.Action("AutoCreateDraft","PurchaseRequests",new { area="Procurement" })',{
+            method:'POST',
+            body:new FormData(form),
+            headers:{'X-Requested-With':'XMLHttpRequest'}
+        });
+        const payload=await response.json().catch(()=>({success:false,message:'建立草稿失敗。'}));
+        if(!response.ok||!payload.success){
+            prApplyAutoDraftServerErrors(form,payload.errors);
+            throw new Error(payload.message||'請確認必填欄位後再試一次。');
+        }
+        window.gtecShowToast?.({type:'success',title:'草稿已自動建立',message:`${payload.requestNo||'請採購單'} 已建立，正在開啟${target==='vendor'?'建議廠商':'請採購明細'}。`});
+        const separator=(payload.editUrl||'').includes('?')?'&':'?';
+        window.location.href=`${payload.editUrl}${separator}open=${encodeURIComponent(target)}`;
+    }catch(error){
+        window.gtecShowToast?.({type:'destructive',title:'草稿建立失敗',message:error?.message||'請稍後再試。',autoClose:false});
+        prAutoCreatingDraft=false;
+        if(button){button.disabled=false;button.innerHTML=originalHtml;}
+    }
+}
+
+function prValidationTarget(form,name){
+    const explicit=form.querySelector(`[data-pr-validation-target="${name}"]`);
+    if(explicit)return explicit;
+    const fields=form.elements.namedItem(name);
+    const field=fields instanceof RadioNodeList?fields[0]:fields;
+    return field?.closest?.('.kt-input')||field||null;
+}
+function prSetValidation(form,name,message){
+    const invalid=Boolean(message);
+    const target=prValidationTarget(form,name);
+    target?.setAttribute('aria-invalid',invalid?'true':'false');
+    const fields=form.elements.namedItem(name);
+    const list=fields instanceof RadioNodeList?Array.from(fields):(fields?[fields]:[]);
+    list.forEach(field=>field?.setAttribute?.('aria-invalid',invalid?'true':'false'));
+    const validationMessage=form.querySelector(`[data-valmsg-for="${name}"]`);
+    if(validationMessage){
+        validationMessage.textContent=message||'';
+        validationMessage.classList.toggle('field-validation-error',invalid);
+        validationMessage.classList.toggle('field-validation-valid',!invalid);
+    }
+}
+function prValidatePurchaseRequest(form){
+    const names=['AccountingTypeCode','AccountingDepartmentId','ProjectId','DepartmentId','RequestDate','RequiredDate','DeliveryLocationCode','CurrencyCode','Items'];
+    names.forEach(name=>prSetValidation(form,name,''));
+
+    let valid=true;
+    const invalidate=(name,message)=>{prSetValidation(form,name,message);valid=false;};
+    const accountingType=prGetAccountingType();
+    if(!accountingType)invalidate('AccountingTypeCode','請選擇歸帳類型。');
+    if(accountingType==='PROJECT'&&!document.getElementById('ProjectId')?.value)invalidate('ProjectId','請選擇費用歸屬專案。');
+    if(accountingType==='COST_CENTER'&&!document.getElementById('AccountingDepartmentId')?.value)invalidate('AccountingDepartmentId','請選擇成本中心。');
+    if(!document.getElementById('DepartmentId')?.value)invalidate('DepartmentId','請選擇請購單位。');
+
+    const requestDate=document.getElementById('RequestDate')?.value||'';
+    const requiredDate=document.getElementById('RequiredDate')?.value||'';
+    if(!requestDate)invalidate('RequestDate','請選擇填單日。');
+    if(!requiredDate)invalidate('RequiredDate','請選擇需求日期。');
+    if(requestDate&&requiredDate&&requiredDate<requestDate)invalidate('RequiredDate','需求日期不可早於填單日。');
+    if(!document.getElementById('DeliveryLocationCode')?.value)invalidate('DeliveryLocationCode','請選擇交貨地點。');
+    if(!form.elements.namedItem('CurrencyCode')?.value)invalidate('CurrencyCode','請選擇幣別。');
+    if(!prItems.length)invalidate('Items','請至少建立一筆請採購明細。');
+
+    form.querySelectorAll(':invalid').forEach(field=>{
+        const name=field.getAttribute('name');
+        if(name){
+            const message=field.validationMessage||'請確認此欄位。';
+            prSetValidation(form,name,message);
+            valid=false;
+        }
+    });
+    return valid;
+}
+document.getElementById('purchase_request_form')?.addEventListener('submit',function(e){
+    prSyncNumericDisplayToHidden('BudgetAmount_Display','BudgetAmount',2);
+    prSyncAccountingSelected();
+    if(prValidatePurchaseRequest(this))return;
+    e.preventDefault();
+    const firstInvalid=this.querySelector('[data-pr-validation-target][aria-invalid="true"],.kt-input[aria-invalid="true"],.kt-select[aria-invalid="true"],.kt-textarea[aria-invalid="true"],.kt-card[aria-invalid="true"]');
+    firstInvalid?.scrollIntoView({behavior:'smooth',block:'center'});
+    window.gtecShowToast?.({
+        type:'destructive',
+        title:'資料未儲存',
+        message:'請修正紅框欄位後再試一次。',
+        autoClose:false
+    });
+});
+
+document.addEventListener('DOMContentLoaded',()=>{
+    const budgetHidden=document.getElementById('BudgetAmount'),budgetDisplay=document.getElementById('BudgetAmount_Display');
+    if(budgetDisplay){
+        budgetDisplay.value=budgetHidden?.value?prNumericFormat(budgetHidden.value,2):'';
+        budgetDisplay.addEventListener('input',()=>{prNumericInput(budgetDisplay,2);if(budgetHidden)budgetHidden.value=String(prNumericParse(budgetDisplay.value));});
+        budgetDisplay.addEventListener('blur',()=>prSyncNumericDisplayToHidden('BudgetAmount_Display','BudgetAmount',2));
+    }
+    prVendorRender();
+    if(prIsEditMode){
+        const openTarget=new URLSearchParams(window.location.search).get('open');
+        if(openTarget==='item'||openTarget==='vendor'){
+            window.setTimeout(()=>{
+                const selector=openTarget==='vendor'
+                    ? '[data-kt-drawer-toggle="#purchase_request_vendor_drawer"]'
+                    : '[data-kt-drawer-toggle="#purchase_request_item_drawer"]';
+                document.querySelector(selector)?.click();
+                if(window.history?.replaceState){
+                    const url=new URL(window.location.href);
+                    url.searchParams.delete('open');
+                    window.history.replaceState({},document.title,url.pathname+url.search+url.hash);
+                }
+            },120);
+        }
+    }
+    @if (hasValidationErrors)
+    {
+        <text>
+        window.setTimeout(()=>{
+            const form=document.getElementById('purchase_request_form');
+            form?.querySelector('[data-pr-validation-target][aria-invalid="true"],.kt-input[aria-invalid="true"],.kt-select[aria-invalid="true"],.kt-textarea[aria-invalid="true"],.kt-card[aria-invalid="true"]')?.scrollIntoView({behavior:'smooth',block:'center'});
+            window.gtecShowToast?.({
+                type:'destructive',
+                title:'資料未儲存',
+                message:'請修正紅框欄位後再試一次。',
+                autoClose:false
+            });
+        },0);
+        </text>
+    }
+});
+</script>

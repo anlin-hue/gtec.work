@@ -1,0 +1,503 @@
+﻿@model HomeQuickLinkEditViewModel
+@{
+    var isEdit = Model.Id > 0;
+    var submitText = isEdit ? "儲存" : "新增";
+    var iconClassOptions = new[]
+    {
+        new { Value = "ki-filled ki-document", Text = "文件" },
+        new { Value = "ki-filled ki-picture", Text = "圖片" },
+        new { Value = "ki-filled ki-people", Text = "組織" },
+        new { Value = "ki-filled ki-abstract-26", Text = "工程實績" },
+        new { Value = "ki-filled ki-award", Text = "證照" },
+        new { Value = "ki-filled ki-briefcase", Text = "專案管理" },
+        new { Value = "ki-filled ki-flask", Text = "功能測試" },
+        new { Value = "ki-filled ki-setting-2", Text = "系統" },
+        new { Value = "ki-filled ki-folder", Text = "資料夾" },
+        new { Value = "ki-filled ki-link", Text = "連結" }
+    };
+    var iconToneOptions = new[]
+    {
+        new { Value = "text-primary", Text = "Primary", PreviewStyle = "color: var(--primary);" },
+        new { Value = "text-success", Text = "Success", PreviewStyle = "color: var(--color-green-500);" },
+        new { Value = "text-warning", Text = "Warning", PreviewStyle = "color: var(--color-yellow-500);" },
+        new { Value = "text-info", Text = "Info", PreviewStyle = "color: var(--color-violet-500);" },
+        new { Value = "text-danger", Text = "Danger", PreviewStyle = "color: var(--destructive);" },
+        new { Value = "text-gray-700", Text = "Gray", PreviewStyle = "color: var(--color-gray-700);" },
+        new { Value = "text-muted-foreground", Text = "Muted", PreviewStyle = "color: var(--muted-foreground);" }
+    };
+    var selectedIconToneStyle = iconToneOptions.FirstOrDefault(x => x.Value == Model.IconToneClass)?.PreviewStyle ?? "color: var(--muted-foreground);";
+}
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div id="resource_basic" class="kt-card scroll-mt-[calc(var(--header-height)+7rem)]">
+        <div class="kt-card-header py-7 px-7">
+            <h3 class="kt-card-title">基本資料</h3>
+            <button type="button"
+                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                    aria-label="基本資料">
+                <i class="ki-filled ki-information-2 text-muted-foreground text-lg"></i>
+            </button>
+        </div>
+        <div class="kt-card-content grid gap-5 py-6">
+            @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="LinkCode" class="kt-form-label"></label>
+                @if (isEdit)
+                {
+                    <input asp-for="LinkCode" class="kt-input" readonly />
+                }
+                else
+                {
+                    <input asp-for="LinkCode" class="kt-input" placeholder="例如：COMPANY_PROFILE" />
+                }
+                <span asp-validation-for="LinkCode" class="text-destructive text-xs"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Title" class="kt-form-label"></label>
+                <input asp-for="Title" class="kt-input" placeholder="例如：公司簡介" />
+                <span asp-validation-for="Title" class="text-destructive text-xs"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Subtitle" class="kt-form-label"></label>
+                <input asp-for="Subtitle" class="kt-input" placeholder="例如：發布日期：2026/05/15 或 Projects" />
+                <span asp-validation-for="Subtitle" class="text-destructive text-xs"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Description" class="kt-form-label"></label>
+                <textarea asp-for="Description" class="kt-textarea" rows="4" placeholder="請輸入資源說明"></textarea>
+                <span asp-validation-for="Description" class="text-destructive text-xs"></span>
+            </div>
+        </div>
+    </div>
+
+    <div id="resource_display" class="kt-card scroll-mt-[calc(var(--header-height)+7rem)]">
+        <div class="kt-card-header py-7 px-7">
+            <h3 class="kt-card-title">顯示設定</h3>
+            <button type="button"
+                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                    aria-label="顯示設定">
+                <i class="ki-filled ki-information-2 text-muted-foreground text-lg"></i>
+            </button>
+        </div>
+        <div class="kt-card-content grid gap-5 py-6">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="DisplayArea" class="kt-form-label"></label>
+                <select asp-for="DisplayArea" class="kt-select">
+                    <option value="HOME_RIGHT">HOME_RIGHT：首頁右側快速連結 / 資源下載</option>
+                </select>
+                <span asp-validation-for="DisplayArea" class="text-destructive text-xs"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IconClass" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" tabindex="0" role="button" aria-label="選擇 Icon Class">
+                            <span class="kt-input-addon kt-input-addon-icon">
+                                <i class='@(string.IsNullOrWhiteSpace(Model.IconClass) ? "ki-filled ki-abstract-26" : Model.IconClass)' style="@selectedIconToneStyle" data-home-quick-link-icon-preview="IconClass"></i>
+                            </span>
+                            <input asp-for="IconClass" class="kt-input cursor-pointer" readonly="" tabindex="-1" placeholder="例如：ki-filled ki-document" />
+                        </div>
+                        <div class="kt-dropdown p-2" style="width: 320px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="grid gap-1">
+                                @foreach (var icon in iconClassOptions)
+                                {
+                                    <button class="kt-dropdown-menu-link justify-start gap-2" type="button" data-kt-dropdown-dismiss="true" data-home-quick-link-select="icon-class" data-home-quick-link-target="IconClass" data-home-quick-link-value="@icon.Value">
+                                        <i class="@icon.Value text-lg" style="@selectedIconToneStyle"></i>
+                                        <span class="grow text-start">@icon.Text</span>
+                                        <span class="text-xs text-secondary-foreground">@icon.Value</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="IconClass" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IconToneClass" class="kt-form-label"></label>
+                <div class="grow">
+                    <div class="relative" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-start" data-kt-dropdown-trigger="click">
+                        <div class="kt-input-group cursor-pointer" data-kt-dropdown-toggle="true" tabindex="0" role="button" aria-label="選擇 Icon 色系">
+                            <span class="kt-input-addon kt-input-addon-icon">
+                                <i class="ki-filled ki-drop" style="@selectedIconToneStyle" data-home-quick-link-tone-preview="IconToneClass"></i>
+                            </span>
+                            <input asp-for="IconToneClass" class="kt-input cursor-pointer" readonly="" tabindex="-1" placeholder="例如：text-primary、text-success、text-warning" />
+                        </div>
+                        <div class="kt-dropdown p-2" style="width: 320px; max-width: calc(100vw - 2rem);" data-kt-dropdown-menu="true">
+                            <div class="grid gap-1">
+                                @foreach (var tone in iconToneOptions)
+                                {
+                                    <button class="kt-dropdown-menu-link justify-start gap-2" type="button" data-kt-dropdown-dismiss="true" data-home-quick-link-select="icon-tone" data-home-quick-link-target="IconToneClass" data-home-quick-link-value="@tone.Value">
+                                        <i class="ki-filled ki-drop text-lg" style="@tone.PreviewStyle"></i>
+                                        <span class="grow text-start">@tone.Text</span>
+                                        <span class="text-xs text-secondary-foreground">@tone.Value</span>
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                    <span asp-validation-for="IconToneClass" class="text-destructive text-xs mt-1 block"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="SortOrder" class="kt-form-label"></label>
+                <input asp-for="SortOrder" class="kt-input" type="number" min="0" max="9999" />
+                <span asp-validation-for="SortOrder" class="text-destructive text-xs"></span>
+            </div>
+        </div>
+    </div>
+
+    <div id="resource_file" class="kt-card scroll-mt-[calc(var(--header-height)+7rem)]">
+        <div class="kt-card-header py-7 px-7">
+            <h3 class="kt-card-title">檔案資訊</h3>
+            <button type="button"
+                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                    aria-label="檔案資訊">
+                <i class="ki-filled ki-information-2 text-muted-foreground text-lg"></i>
+            </button>
+        </div>
+        <div class="kt-card-content grid gap-5 py-6">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="LinkType" class="kt-form-label"></label>
+                <div class="flex flex-wrap gap-6">
+                    <label class="kt-label">
+                        <input asp-for="LinkType" class="kt-radio" type="radio" value="URL" />
+                        <span class="kt-label-text">URL / 系統頁面連結</span>
+                    </label>
+                    <label class="kt-label">
+                        <input asp-for="LinkType" class="kt-radio" type="radio" value="FILE" />
+                        <span class="kt-label-text">Cloud Storage 檔案下載</span>
+                    </label>
+                </div>
+                <span asp-validation-for="LinkType" class="text-destructive text-xs"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5" data-home-quick-link-url-section="true">
+                <label asp-for="Url" class="kt-form-label"></label>
+                <div class="kt-input">
+                    <i class="ki-filled ki-link"></i>
+                    <input asp-for="Url" class="grow" placeholder="例如：/Project/Projects/Index、/test 或 https://..." />
+                </div>
+                <span asp-validation-for="Url" class="text-destructive text-xs"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5" data-home-quick-link-file-section="true">
+                <label asp-for="UploadFile" class="kt-form-label"></label>
+                <label class="kt-card border-2 border-dashed border-border bg-muted/20 cursor-pointer hover:bg-muted/30 transition-colors" data-home-quick-link-upload-dropzone="true">
+                    <input asp-for="UploadFile" class="hidden" type="file" data-home-quick-link-upload-input="true" />
+                    <div class="kt-card-content flex flex-col items-center justify-center gap-3 py-10 text-center">
+                        <div class="flex items-center justify-center size-12 rounded-full bg-background border border-border">
+                            <i class="ki-filled ki-file-up text-2xl text-muted-foreground" data-home-quick-link-upload-icon="true"></i>
+                        </div>
+                        <div class="grid gap-1">
+                            <div class="text-sm font-medium text-mono" data-home-quick-link-upload-title="true">拖曳檔案到這裡，或點選上傳</div>
+                            <div class="text-xs text-secondary-foreground" data-home-quick-link-upload-hint="true">支援 Cloud Storage 檔案上傳，單檔上限 50MB。</div>
+                        </div>
+                        <span class="kt-btn kt-btn-outline kt-btn-sm" role="button" data-home-quick-link-upload-button="true">選擇檔案</span>
+                    </div>
+                </label>
+                <div class="kt-alert kt-alert-success hidden" role="alert" data-home-quick-link-upload-selected="true">
+                    <div class="kt-alert-icon">
+                        <i class="ki-filled ki-file"></i>
+                    </div>
+                    <div class="kt-alert-content">
+                        <div class="kt-alert-title">已選擇檔案</div>
+                        <div class="kt-alert-description break-all" data-home-quick-link-upload-file-name="true"></div>
+                    </div>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-light" data-home-quick-link-upload-clear="true">
+                        <i class="ki-filled ki-cross"></i>
+                        清除
+                    </button>
+                </div>
+                <span asp-validation-for="UploadFile" class="text-destructive text-xs"></span>
+
+                @if (!string.IsNullOrWhiteSpace(Model.CurrentFileName))
+                {
+                    <div class="kt-alert kt-alert-info" role="alert">
+                        <div class="kt-alert-icon">
+                            <i class="ki-filled ki-file"></i>
+                        </div>
+                        <div class="kt-alert-content">
+                            <div class="kt-alert-title">目前檔案：@Model.CurrentFileName</div>
+                            <div class="kt-alert-description break-all">@Model.CurrentObjectName</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div id="resource_publish" class="kt-card scroll-mt-[calc(var(--header-height)+7rem)]">
+        <div class="kt-card-header py-7 px-7">
+            <h3 class="kt-card-title">發布與權限</h3>
+            <button type="button"
+                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                    aria-label="發布與權限">
+                <i class="ki-filled ki-information-2 text-muted-foreground text-lg"></i>
+            </button>
+        </div>
+        <div class="kt-card-content grid gap-5 py-6">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">狀態</label>
+                <div class="flex flex-wrap gap-6">
+                    <label class="kt-label">
+                        <input asp-for="IsActive" class="kt-checkbox" type="checkbox" />
+                        <span class="kt-label-text">啟用</span>
+                    </label>
+                    <label class="kt-label">
+                        <input asp-for="OpenInNewTab" class="kt-checkbox" type="checkbox" />
+                        <span class="kt-label-text">另開新視窗</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+        <div class="kt-card-footer justify-end gap-2.5">
+            <button type="submit" class="kt-btn kt-btn-primary">
+                <i class="ki-filled ki-check"></i>
+                @submitText
+            </button>
+            <a class="kt-btn kt-btn-outline"
+               asp-area="Portal"
+               asp-controller="HomeQuickLinks"
+               asp-action="Index"
+               asp-route-key="portal_03">
+                取消
+            </a>
+        </div>
+    </div>
+</div>
+
+
+<script>
+    (function () {
+        function setInputValue(targetId, value) {
+            const target = document.getElementById(targetId);
+
+            if (!target) {
+                return;
+            }
+
+            target.value = value || '';
+            target.dispatchEvent(new Event('input', { bubbles: true }));
+            target.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        const iconTonePreviewStyles = {
+            'text-primary': 'color: var(--primary);',
+            'text-success': 'color: var(--color-green-500);',
+            'text-warning': 'color: var(--color-yellow-500);',
+            'text-info': 'color: var(--color-violet-500);',
+            'text-danger': 'color: var(--destructive);',
+            'text-gray-700': 'color: var(--color-gray-700);',
+            'text-muted-foreground': 'color: var(--muted-foreground);'
+        };
+
+        function getIconTonePreviewStyle(value) {
+            return iconTonePreviewStyles[(value || '').trim()] || 'color: var(--muted-foreground);';
+        }
+
+        function refreshIconPreview() {
+            const iconInput = document.getElementById('IconClass');
+            const toneInput = document.getElementById('IconToneClass');
+            const iconValue = iconInput && iconInput.value ? iconInput.value.trim() : 'ki-filled ki-abstract-26';
+            const toneValue = toneInput && toneInput.value ? toneInput.value.trim() : 'text-muted-foreground';
+            const tonePreviewStyle = getIconTonePreviewStyle(toneValue);
+            const iconPreview = document.querySelector('[data-home-quick-link-icon-preview="IconClass"]');
+            const tonePreview = document.querySelector('[data-home-quick-link-tone-preview="IconToneClass"]');
+
+            if (iconPreview) {
+                iconPreview.className = iconValue;
+                iconPreview.setAttribute('style', tonePreviewStyle);
+            }
+
+            if (tonePreview) {
+                tonePreview.className = 'ki-filled ki-drop';
+                tonePreview.setAttribute('style', tonePreviewStyle);
+            }
+        }
+
+        function refreshLinkTypeSections() {
+            const checkedLinkType = document.querySelector('input[name="LinkType"]:checked');
+            const linkTypeValue = checkedLinkType && checkedLinkType.value ? checkedLinkType.value.trim().toUpperCase() : 'URL';
+            const urlSection = document.querySelector('[data-home-quick-link-url-section="true"]');
+            const fileSection = document.querySelector('[data-home-quick-link-file-section="true"]');
+
+            if (urlSection) {
+                urlSection.classList.toggle('hidden', linkTypeValue !== 'URL');
+            }
+
+            if (fileSection) {
+                fileSection.classList.toggle('hidden', linkTypeValue !== 'FILE');
+            }
+        }
+
+        function formatFileSize(size) {
+            if (!Number.isFinite(size) || size <= 0) {
+                return '0 bytes';
+            }
+
+            const units = ['bytes', 'KB', 'MB', 'GB'];
+            let value = size;
+            let unitIndex = 0;
+
+            while (value >= 1024 && unitIndex < units.length - 1) {
+                value = value / 1024;
+                unitIndex += 1;
+            }
+
+            return `${value.toFixed(unitIndex === 0 ? 0 : 1)} ${units[unitIndex]}`;
+        }
+
+        function clearUploadFileSelection() {
+            const input = document.querySelector('[data-home-quick-link-upload-input="true"]');
+
+            if (!input) {
+                return;
+            }
+
+            input.value = '';
+            refreshUploadFilePreview();
+        }
+
+        function refreshUploadFilePreview() {
+            const input = document.querySelector('[data-home-quick-link-upload-input="true"]');
+            const selectedAlert = document.querySelector('[data-home-quick-link-upload-selected="true"]');
+            const selectedFileName = document.querySelector('[data-home-quick-link-upload-file-name="true"]');
+            const title = document.querySelector('[data-home-quick-link-upload-title="true"]');
+            const hint = document.querySelector('[data-home-quick-link-upload-hint="true"]');
+            const button = document.querySelector('[data-home-quick-link-upload-button="true"]');
+            const icon = document.querySelector('[data-home-quick-link-upload-icon="true"]');
+            const file = input && input.files && input.files.length > 0 ? input.files[0] : null;
+
+            if (file) {
+                if (selectedAlert) {
+                    selectedAlert.classList.remove('hidden');
+                }
+
+                if (selectedFileName) {
+                    selectedFileName.textContent = `${file.name}（${formatFileSize(file.size)}）`;
+                }
+
+                if (title) {
+                    title.textContent = '已選擇檔案，儲存後會上傳至 Cloud Storage';
+                }
+
+                if (hint) {
+                    hint.textContent = file.name;
+                }
+
+                if (button) {
+                    button.textContent = '重新選擇檔案';
+                }
+
+                if (icon) {
+                    icon.className = 'ki-filled ki-file-check text-2xl text-success';
+                }
+
+                return;
+            }
+
+            if (selectedAlert) {
+                selectedAlert.classList.add('hidden');
+            }
+
+            if (selectedFileName) {
+                selectedFileName.textContent = '';
+            }
+
+            if (title) {
+                title.textContent = '拖曳檔案到這裡，或點選上傳';
+            }
+
+            if (hint) {
+                hint.textContent = '支援 Cloud Storage 檔案上傳，單檔上限 50MB。';
+            }
+
+            if (button) {
+                button.textContent = '選擇檔案';
+            }
+
+            if (icon) {
+                icon.className = 'ki-filled ki-file-up text-2xl text-muted-foreground';
+            }
+        }
+
+        document.querySelectorAll('input[name="LinkType"]').forEach(function (radio) {
+            radio.addEventListener('change', refreshLinkTypeSections);
+        });
+
+        const uploadInput = document.querySelector('[data-home-quick-link-upload-input="true"]');
+        const uploadDropzone = document.querySelector('[data-home-quick-link-upload-dropzone="true"]');
+        const uploadClearButton = document.querySelector('[data-home-quick-link-upload-clear="true"]');
+
+        if (uploadInput) {
+            uploadInput.addEventListener('change', refreshUploadFilePreview);
+        }
+
+        if (uploadClearButton) {
+            uploadClearButton.addEventListener('click', clearUploadFileSelection);
+        }
+
+        if (uploadDropzone && uploadInput) {
+            ['dragenter', 'dragover'].forEach(function (eventName) {
+                uploadDropzone.addEventListener(eventName, function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    uploadDropzone.classList.add('border-primary');
+                });
+            });
+
+            ['dragleave', 'drop'].forEach(function (eventName) {
+                uploadDropzone.addEventListener(eventName, function (event) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    uploadDropzone.classList.remove('border-primary');
+                });
+            });
+
+            uploadDropzone.addEventListener('drop', function (event) {
+                const files = event.dataTransfer && event.dataTransfer.files ? event.dataTransfer.files : null;
+
+                if (!files || files.length === 0) {
+                    return;
+                }
+
+                const transfer = new DataTransfer();
+                transfer.items.add(files[0]);
+                uploadInput.files = transfer.files;
+                refreshUploadFilePreview();
+            });
+        }
+
+        document.querySelectorAll('[data-home-quick-link-select]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                setInputValue(button.getAttribute('data-home-quick-link-target'), button.getAttribute('data-home-quick-link-value'));
+                refreshIconPreview();
+            });
+        });
+
+        const iconInput = document.getElementById('IconClass');
+        const toneInput = document.getElementById('IconToneClass');
+
+        if (iconInput) {
+            iconInput.addEventListener('input', refreshIconPreview);
+            iconInput.addEventListener('change', refreshIconPreview);
+        }
+
+        if (toneInput) {
+            toneInput.addEventListener('input', refreshIconPreview);
+            toneInput.addEventListener('change', refreshIconPreview);
+        }
+
+        refreshIconPreview();
+        refreshLinkTypeSections();
+        refreshUploadFilePreview();
+    })();
+</script>

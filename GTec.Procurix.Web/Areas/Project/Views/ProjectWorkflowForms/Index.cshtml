@@ -1,0 +1,90 @@
+﻿@model GTec.Application.Project.Dtos.ProjectWorkflowFormIndexDto
+@using GTec.Application.Project
+@using GTec.Application.Project.Dtos
+@{
+    var project = Model.Project;
+    ViewData["Title"] = "專案流程表單";
+    ViewData["ActiveTab"] = "PROJECT_WORKFLOW_FORMS";
+    ViewData["ProjectHeaderModuleName"] = "專案流程表單";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var projectStageCode = (project?.ProjectStageCode ?? string.Empty).Trim().ToUpperInvariant();
+    var isBidProject = projectStageCode is "BIDDING" or "SUBMITTED" or "AWARDED" or "LOST" or "CANCELLED" or "CONVERTED";
+    var formTypes = isBidProject
+        ? new[] { ProjectWorkflowFormTypes.BidCostAnalysis, ProjectWorkflowFormTypes.BidOpeningReport, ProjectWorkflowFormTypes.BidClosingNotice }
+        : new[] { ProjectWorkflowFormTypes.ProjectAuthorization };
+    string Badge(string s) => s switch {
+        ProjectWorkflowFormStatuses.Approved => "kt-badge-success",
+        ProjectWorkflowFormStatuses.Submitted or ProjectWorkflowFormStatuses.InReview => "kt-badge-primary",
+        ProjectWorkflowFormStatuses.Returned => "kt-badge-warning",
+        ProjectWorkflowFormStatuses.Void => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+}
+@if (project != null)
+{
+    <partial name="~/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">備標／得標流程表單</h3>
+                <div class="kt-card-description">報價授權單由備標主檔直接產生；此處只管理後續獨立流程表單。</div>
+            </div>
+        </div>
+        <div class="kt-card-content">
+            <div class="kt-scrollable-x-auto">
+                <table class="kt-table kt-table-border table-auto">
+                    <thead><tr><th class="min-w-[220px]">表單</th><th class="min-w-[150px]">表單編號</th><th class="min-w-[100px]">狀態</th><th class="min-w-[120px]">核准日期</th><th class="w-[80px] text-center">操作</th></tr></thead>
+                    <tbody>
+                    @foreach (var type in formTypes)
+                    {
+                        var row = type == ProjectWorkflowFormTypes.BidOpeningReport
+                            ? Model.Forms.FirstOrDefault(x => x.FormTypeCode == ProjectWorkflowFormTypes.BidOpeningReport || x.FormTypeCode == ProjectWorkflowFormTypes.BidClosingReport)
+                            : Model.Forms.FirstOrDefault(x => x.FormTypeCode == type);
+                        var isFinalDocumentType = type == ProjectWorkflowFormTypes.BidOpeningReport || type == ProjectWorkflowFormTypes.BidClosingNotice;
+                        var anotherFinalDocumentExists = isFinalDocumentType && row == null && Model.Forms.Any(x =>
+                            x.FormTypeCode == ProjectWorkflowFormTypes.BidOpeningReport
+                            || x.FormTypeCode == ProjectWorkflowFormTypes.BidClosingNotice
+                            || x.FormTypeCode == ProjectWorkflowFormTypes.BidClosingReport);
+                        var waitingForSubmit = isFinalDocumentType && row == null && projectStageCode != "SUBMITTED";
+                        var lockedBySop = waitingForSubmit || anotherFinalDocumentExists;
+                        <tr>
+                            <td class="font-medium">@(type == ProjectWorkflowFormTypes.BidCostAnalysis ? "工程投標成本分析表（選用）" : ProjectWorkflowFormTypes.GetName(type))</td>
+                            <td>@(row?.FormNo ?? "尚未建立")</td>
+                            <td>
+                                @if (anotherFinalDocumentExists)
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-secondary">已選擇另一種結案文件</span>
+                                }
+                                else if (waitingForSubmit)
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-secondary">等待標記已投標</span>
+                                }
+                                else
+                                {
+                                    <span class="kt-badge kt-badge-sm @(row == null ? "kt-badge-secondary" : Badge(row.StatusCode))">@(row?.StatusName ?? "未建立")</span>
+                                }
+                            </td>
+                            <td>@(row?.ApprovedAt?.ToLocalTime().ToString("yyyy/MM/dd") ?? "-")</td>
+                            <td class="text-center">
+                                @if (!lockedBySop)
+                                {
+                                    <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.ProjectId" asp-route-formTypeCode="@type" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="開啟">
+                                        <i class="ki-filled ki-notepad-edit"></i>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted-foreground" title="前一個 SOP 節點完成後才能建立">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,11 @@
+# Final delivery roles
+
+狀態：READY_FOR_TEST_WRITE_APPROVAL；真實TEST COMMIT仍NOT TESTED。
+
+正式驗收：FinalizationAcceptance.json（F01～F16）、FinalRunnerChecks.json（11項全部PASS）、StaticAcceptance.json。正式異動索引：FinalChangedFiles.json＋SourceAfterHashes.json＋ChangedFiles.diff；SourceBefore/SourceAfter完整原始碼在Result.zip內。
+
+RunnerChecks.json為第一次失敗診斷，ChangedFiles.json為中間版本的變更hash索引；保留以利追溯，均不是最終驗收依據。Result.zip中的TargetedRuns-05/RunnerChecks.json及SourceAfterHashes.json/ChangedFiles.diff才是最後通過的內嵌證據。新增兩份Final檔是這些內嵌證據的易讀索引，不改動任何SQL或歷史Execution。
+
+DeliveryManifest.json由共用Runner先生成local階段，再由connected Drive adapter補入實際雲端File IDs/原始回讀hash。CloudVerification.json最後核對含DeliveryManifest在內的所有交付檔；它在ZIP外以避免自我雜湊循環。
+
+所有COMMITTED/After/Id範例僅屬LocalDB隔離環境。正式TEST不得使用這些ID或假定保留的Code。

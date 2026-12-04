@@ -1,0 +1,51 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@model GTec.Procurix.Web.Areas.Product.Models.ProductSkuEditViewModel
+@{
+    ViewData["Title"] = Model.SkuName;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Readonly"] = true;
+    var canEdit = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Skus.Edit")).Succeeded;
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium text-mono break-words">@Model.SkuName</h1>
+        <p class="text-sm text-secondary-foreground break-words">@Model.SkuCode</p>
+    </div>
+</div>
+@await Html.PartialAsync("~/Areas/Product/Views/Shared/_ProductNavigator.cshtml")
+@if (TempData["ProductSuccess"] is string success)
+{
+    <div data-sku-success class="kt-alert kt-alert-success mb-5" role="status">@success</div>
+}
+@section Styles { <link rel="stylesheet" href="~/css/photo-gallery.css" asp-append-version="true" /> }
+@section Scripts {
+    <script src="~/js/photo-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/product/sku-create.js" asp-append-version="true"></script>
+}
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    @await Html.PartialAsync("_SkuForm", Model, ViewData)
+    <section class="kt-card">
+        <div class="kt-card-header"><h2 class="kt-card-title">品項照片</h2></div>
+        <div class="kt-card-content p-5">
+            @await Html.PartialAsync("_SkuReadPhotoGallery", ViewData["SkuReadGallery"])
+        </div>
+    </section>
+    <div class="kt-card">
+        <div class="kt-card-content p-5 flex flex-wrap items-center justify-end gap-3">
+            <a asp-action="SkuVendors" asp-route-skuId="@Model.Id" class="kt-btn kt-btn-outline"><i class="ki-filled ki-delivery"></i>供應商資料</a>
+            <a asp-action="Details" asp-route-id="@Model.ProductId" asp-route-skuId="@Model.Id" asp-fragment="sku" class="kt-btn kt-btn-outline">
+                <i class="ki-filled ki-arrow-left"></i>返回品項明細
+            </a>
+            @if (canEdit)
+            {
+                <a asp-action="EditSku" asp-route-skuId="@Model.Id" class="kt-btn kt-btn-primary">
+                    <i class="ki-filled ki-pencil"></i>編輯 SKU
+                </a>
+            }
+        </div>
+    </div>
+</div>
+
+<partial name="~/Views/Shared/_PhotoGalleryDialogs.cshtml" />

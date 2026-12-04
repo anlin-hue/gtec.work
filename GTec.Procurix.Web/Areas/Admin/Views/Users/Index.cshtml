@@ -1,0 +1,597 @@
+﻿@model PagedResult<UserListItemViewModel>
+
+@{
+    ViewData["Title"] = "使用者管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as UserListFilterViewModel ?? new UserListFilterViewModel();
+    var roleOptions = ViewBag.RoleOptions as IReadOnlyList<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Array.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "User";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var previousPage = Math.Max(1, pageIndex - 1);
+    var nextPage = Math.Min(totalPages, pageIndex + 1);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+}
+
+<style>
+    .admin-user-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+    .admin-user-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+    }
+    .admin-user-table-scope .admin-user-sticky-start {
+        position: sticky !important;
+        left: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .admin-user-table-scope thead .admin-user-sticky-start { z-index: 2; }
+    .admin-user-table-scope .admin-user-sticky-end {
+        position: sticky !important;
+        right: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .admin-user-table-scope thead .admin-user-sticky-end { z-index: 2; }
+    .admin-user-table-scope .admin-user-action-cell { overflow: visible; }
+    .admin-user-table-scope .admin-user-action-cell:has(.kt-menu-item.show),
+    .admin-user-table-scope .admin-user-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) { z-index: 20; }
+    .admin-user-table-scope .kt-menu-dropdown { z-index: 30; }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">使用者管理</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            系統管理 / 使用者管理
+        </div>
+    </div>
+</div>
+
+<partial name="_SystemManagementPageToolbar" />
+
+
+
+<div class="grid gap-5 lg:gap-7.5 min-w-0">
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden admin-user-table-scope">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 admin-user-card-header-padded flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">使用者清單</h3>
+                    <div class="kt-card-description">查詢使用者帳號、員工關聯、登入方式、角色與啟用狀態。</div>
+                </div>
+
+                <form method="get"
+                      asp-area="Admin"
+                      asp-controller="Users"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="system_config_01" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <input type="hidden" name="RoleName" value="@filter.RoleName" />
+                    <input type="hidden" name="LoginProvider" value="@filter.LoginProvider" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                    <label class="kt-input w-[280px]">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋 Email / 姓名 / 員工"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="user_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#user_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="user_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="user_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+                <div id="user_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="user_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Admin"
+                                  asp-controller="Users"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="system_config_01" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select">
+                                            @if (filter.IsActive == true)
+                                            {
+                                                <option value="">全部</option>
+                                                <option value="true" selected>啟用</option>
+                                                <option value="false">停用</option>
+                                            }
+                                            else if (filter.IsActive == false)
+                                            {
+                                                <option value="">全部</option>
+                                                <option value="true">啟用</option>
+                                                <option value="false" selected>停用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="" selected>全部</option>
+                                                <option value="true">啟用</option>
+                                                <option value="false">停用</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">角色</label>
+                                        <select name="RoleName" class="kt-select">
+                                            <option value="">全部角色</option>
+                                            @foreach (var role in roleOptions)
+                                            {
+                                                if (role.Selected)
+                                                {
+                                                    <option value="@role.Value" selected>@role.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@role.Value">@role.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">登入方式</label>
+                                        <select name="LoginProvider" class="kt-select">
+                                            @if (filter.LoginProvider == "Local")
+                                            {
+                                                <option value="">全部登入</option>
+                                                <option value="Local" selected>本機</option>
+                                                <option value="Google">GWS</option>
+                                            }
+                                            else if (filter.LoginProvider == "Google")
+                                            {
+                                                <option value="">全部登入</option>
+                                                <option value="Local">本機</option>
+                                                <option value="Google" selected>GWS</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="" selected>全部登入</option>
+                                                <option value="Local">本機</option>
+                                                <option value="Google">GWS</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Admin"
+                                       asp-controller="Users"
+                                       asp-action="Index"
+                                       asp-route-key="system_config_01"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="@sortField"
+                                       asp-route-SortDirection="@sortDirection">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                <table class="kt-table table-auto kt-table-border min-w-[1040px]" data-kt-datatable-table="true">
+                    <thead>
+                        <tr>
+                            <th class="admin-user-sticky-start sticky left-0 z-[2] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 320px; min-width: 320px; max-width: 320px;">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="Users"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-RoleName="@filter.RoleName"
+                                   asp-route-LoginProvider="@filter.LoginProvider"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="User"
+                                   asp-route-SortDirection='@ToggleSortDirection("User")'>
+                                    <span class="kt-table-col-label">使用者</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="min-w-[240px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="Users"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-RoleName="@filter.RoleName"
+                                   asp-route-LoginProvider="@filter.LoginProvider"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="Employee"
+                                   asp-route-SortDirection='@ToggleSortDirection("Employee")'>
+                                    <span class="kt-table-col-label">員工關聯</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[140px] min-w-[140px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="Users"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-RoleName="@filter.RoleName"
+                                   asp-route-LoginProvider="@filter.LoginProvider"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="LoginType"
+                                   asp-route-SortDirection='@ToggleSortDirection("LoginType")'>
+                                    <span class="kt-table-col-label">登入方式</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="min-w-[220px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="Users"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-RoleName="@filter.RoleName"
+                                   asp-route-LoginProvider="@filter.LoginProvider"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="Role"
+                                   asp-route-SortDirection='@ToggleSortDirection("Role")'>
+                                    <span class="kt-table-col-label">角色</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[110px] min-w-[110px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="Users"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-RoleName="@filter.RoleName"
+                                   asp-route-LoginProvider="@filter.LoginProvider"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="IsActive"
+                                   asp-route-SortDirection='@ToggleSortDirection("IsActive")'>
+                                    <span class="kt-table-col-label">狀態</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="admin-user-sticky-end sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">操作</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center text-secondary-foreground py-10">
+                                    目前沒有符合條件的使用者。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr class="hover:bg-muted/50">
+                                    <td class="admin-user-sticky-start sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 320px; min-width: 320px; max-width: 320px;">
+                                        <div class="flex items-center gap-4">
+                                            <div class="leading-none w-5 shrink-0">
+                                                <i class="ki-filled ki-profile-circle text-xl text-muted-foreground"></i>
+                                            </div>
+
+                                            <div class="flex flex-col gap-0.5 min-w-0">
+                                                <a class="leading-none font-medium text-sm text-mono hover:text-primary whitespace-nowrap"
+                                                   asp-area="Admin"
+                                                   asp-controller="Users"
+                                                   asp-action="Details"
+                                                   asp-route-id="@item.Id"
+                                                   asp-route-key="system_config_01">
+                                                    @item.DisplayName
+                                                </a>
+                                                <span class="text-xs text-secondary-foreground font-normal whitespace-nowrap">
+                                                    @item.Email
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td class="min-w-[240px] whitespace-nowrap">
+                                        @if (item.EmployeeId.HasValue)
+                                        {
+                                            <div class="flex flex-col gap-0.5">
+                                                <span class="text-foreground font-normal whitespace-nowrap">@item.EmployeeName</span>
+                                                <span class="text-xs text-secondary-foreground font-normal whitespace-nowrap">
+                                                    @item.DepartmentId @item.JobTitle
+                                                </span>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-warning whitespace-nowrap">未關聯員工</span>
+                                        }
+                                    </td>
+
+                                    <td class="w-[140px] min-w-[140px] whitespace-nowrap">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline whitespace-nowrap">@item.LoginTypeText</span>
+                                    </td>
+
+                                    <td class="min-w-[220px] whitespace-nowrap">
+                                        @if (item.RoleNames.Any())
+                                        {
+                                            <div class="flex flex-wrap gap-1">
+                                                @foreach (var role in item.RoleNames)
+                                                {
+                                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-info whitespace-nowrap">@role</span>
+                                                }
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-secondary-foreground whitespace-nowrap">未設定</span>
+                                        }
+                                    </td>
+
+                                    <td class="w-[110px] min-w-[110px] whitespace-nowrap text-center">
+                                        @if (item.IsActive && !item.IsLockedOut)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success whitespace-nowrap">啟用</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive whitespace-nowrap">停用</span>
+                                        }
+                                    </td>
+
+                                    <td class="admin-user-sticky-end admin-user-action-cell sticky right-0 z-[1] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button"
+                                                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                        title="操作"
+                                                        aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Admin"
+                                                           asp-controller="Users"
+                                                           asp-action="Details"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="system_config_01"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-eye"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Admin"
+                                                           asp-controller="Users"
+                                                           asp-action="Edit"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="system_config_01"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-pencil"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">編輯</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Admin"
+                                                           asp-controller="Users"
+                                                           asp-action="ResetPassword"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="system_config_01"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-key"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">重設密碼</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-separator"></div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Admin"
+                                                           asp-controller="Users"
+                                                           asp-action="Delete"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="system_config_01"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-trash"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">停用</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-area="Admin"
+                  asp-controller="Users"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="system_config_01" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                <input type="hidden" name="RoleName" value="@filter.RoleName" />
+                <input type="hidden" name="LoginProvider" value="@filter.LoginProvider" />
+                <input type="hidden" name="PageIndex" value="1" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                           asp-area="Admin"
+                           asp-controller="Users"
+                           asp-action="Index"
+                           asp-route-key="system_config_01"
+                           asp-route-Keyword="@keyword"
+                           asp-route-IsActive="@filter.IsActive"
+                           asp-route-RoleName="@filter.RoleName"
+                           asp-route-LoginProvider="@filter.LoginProvider"
+                           asp-route-PageIndex="@previousPage"
+                           asp-route-PageSize="@Model.PageSize"
+                           asp-route-SortField="@sortField"
+                           asp-route-SortDirection="@sortDirection"
+                           title="上一頁"
+                           aria-label="上一頁">
+                            ←
+                        </a>
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            <a class="kt-datatable-pagination-button @(pageNumber == pageIndex ? "active" : string.Empty)"
+                               asp-area="Admin"
+                               asp-controller="Users"
+                               asp-action="Index"
+                               asp-route-key="system_config_01"
+                               asp-route-Keyword="@keyword"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-RoleName="@filter.RoleName"
+                               asp-route-LoginProvider="@filter.LoginProvider"
+                               asp-route-PageIndex="@pageNumber"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection">
+                                @pageNumber
+                            </a>
+                        }
+
+                        <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                           asp-area="Admin"
+                           asp-controller="Users"
+                           asp-action="Index"
+                           asp-route-key="system_config_01"
+                           asp-route-Keyword="@keyword"
+                           asp-route-IsActive="@filter.IsActive"
+                           asp-route-RoleName="@filter.RoleName"
+                           asp-route-LoginProvider="@filter.LoginProvider"
+                           asp-route-PageIndex="@nextPage"
+                           asp-route-PageSize="@Model.PageSize"
+                           asp-route-SortField="@sortField"
+                           asp-route-SortDirection="@sortDirection"
+                           title="下一頁"
+                           aria-label="下一頁">
+                            →
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

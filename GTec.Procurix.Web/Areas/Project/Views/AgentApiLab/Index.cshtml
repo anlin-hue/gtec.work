@@ -1,0 +1,656 @@
+﻿@model GTec.Procurix.Web.Areas.Project.Models.AgentApiLabPageViewModel
+@{
+    ViewData["Title"] = "Agent / API Lab";
+    ViewData["ActiveTab"] = "PROJECT_MODULE_LAB";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="kt-container-fixed">
+    <div class="flex flex-wrap items-center justify-between gap-5 mb-7">
+        <div class="flex flex-col gap-1">
+            <div class="flex items-center gap-2">
+                <h1 class="text-xl font-semibold text-foreground">Agent / API Lab</h1>
+                <span class="kt-badge kt-badge-sm kt-badge-outline">Local / Test only</span>
+            </div>
+            <div class="text-sm text-muted-foreground">
+                共用 Agent / LLM 測試頁：比較 Prompt、API 模式、Web Search、JSON Output、Token、時間與 Raw Response。
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <a asp-area="Project" asp-controller="ProjectModuleLab" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-sm">
+                <i class="ki-filled ki-arrow-left"></i>返回系統完整測試
+            </a>
+        </div>
+    </div>
+
+    <form id="agent_api_lab_token_form" class="hidden">
+        @Html.AntiForgeryToken()
+    </form>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="xl:col-span-2 grid gap-5">
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h2 class="kt-card-title">Live API 測試</h2>
+                        <div class="kt-card-description">實際呼叫 Provider；會消耗 API Token。建議先用相同 Prompt 比較不同模式。</div>
+                    </div>
+                </div>
+
+                <div class="kt-card-content p-5 grid gap-5">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">Provider</label>
+                            <select id="lab_provider" class="kt-select">
+                                <option value="deepseek" selected>DeepSeek @(Model.IsDeepSeekConfigured ? "" : "（未設定 Key）")</option>
+                                <option value="gemini">Gemini @(Model.IsGeminiConfigured ? "" : "（未設定 Key）")</option>
+                                <option value="openai">OpenAI @(Model.IsOpenAiConfigured ? "" : "（未設定 Key）")</option>
+                            </select>
+                        </div>
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">Model</label>
+                            <input id="lab_model" class="kt-input" value="@Model.DeepSeekDefaultModel" />
+                        </div>
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">API 模式</label>
+                            <select id="lab_api_mode" class="kt-select">
+                                <option value="RESPONSES" selected>Responses API</option>
+                                <option value="CHAT">Chat Completions</option>
+                                <option value="GENERATE_CONTENT">Gemini GenerateContent</option>
+                            </select>
+                        </div>
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">Output</label>
+                            <select id="lab_output_mode" class="kt-select">
+                                <option value="TEXT" selected>Text</option>
+                                <option value="JSON_OBJECT">JSON Object</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                        <label class="flex items-center gap-2 rounded-lg border border-border px-3 py-2.5">
+                            <input id="lab_minimal_request" type="checkbox" class="kt-checkbox" checked />
+                            <span class="text-sm">精簡請求（Chat-like）</span>
+                        </label>
+                        <label class="flex items-center gap-2 rounded-lg border border-border px-3 py-2.5">
+                            <input id="lab_web_search" type="checkbox" class="kt-checkbox" checked />
+                            <span class="text-sm">Web Search</span>
+                        </label>
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">Thinking</label>
+                            <select id="lab_thinking" class="kt-select">
+                                <option value="DEFAULT" selected>Default</option>
+                                <option value="DISABLED">Disabled</option>
+                            </select>
+                        </div>
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">Max Tokens</label>
+                            <input id="lab_max_tokens" class="kt-input" value="2400" inputmode="numeric" />
+                        </div>
+                        <div class="grid gap-2">
+                            <label class="kt-form-label">Temperature</label>
+                            <input id="lab_temperature" class="kt-input" value="0" inputmode="decimal" />
+                        </div>
+                    </div>
+
+                    <div class="text-xs text-muted-foreground -mt-2">
+                        「精簡請求」適合比對 DeepSeek Chat；「選型＋查價 JSON」會使用固定 System Prompt + Web Search + JSON Output，專門驗證正式備標 Agent 所需的候選資料。
+                    </div>
+
+                    <div class="grid gap-2">
+                        <label class="kt-form-label">測試範本</label>
+                        <select id="lab_preset" class="kt-select">
+                            <option value="switch_sourcing_json" selected>24 Port Switch - 選型＋查價 JSON</option>
+                            <option value="switch_chat_like">24 Port Switch - DeepSeek Chat-like</option>
+                            <option value="">自訂</option>
+                            <option value="switch_slim">24 Port Switch - Slim Prompt</option>
+                            <option value="cat6a_slim">Cat6A 材料 - Slim Prompt</option>
+                            <option value="switch_json">24 Port Switch - JSON 候選格式</option>
+                        </select>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <label class="kt-form-label">System Prompt</label>
+                        <textarea id="lab_system_prompt" class="kt-textarea" rows="3" placeholder="Chat-like 測試保持空白"></textarea>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <label class="kt-form-label">User Prompt</label>
+                        <textarea id="lab_user_prompt" class="kt-textarea" rows="7">24 Port Gigabit switch，4 x 10G SFP+ uplink</textarea>
+                    </div>
+
+                    <div class="grid gap-2">
+                        <label class="kt-form-label">Context</label>
+                        <textarea id="lab_context" class="kt-textarea" rows="4" placeholder="Chat-like 測試保持空白；之後再加入 Project / Item Context 做 A/B。"></textarea>
+                    </div>
+                </div>
+
+                <div class="kt-card-footer flex items-center justify-between gap-3">
+                    <div class="text-xs text-muted-foreground">
+                        Live API 測試會寫入 AI Usage Log；Raw Response 不寫入使用紀錄資料表。
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="lab_cancel" class="kt-btn kt-btn-outline hidden">
+                            <i class="ki-filled ki-cross"></i>取消
+                        </button>
+                        <button type="button" id="lab_execute" class="kt-btn kt-btn-primary">
+                            <i class="ki-filled ki-play"></i>執行測試
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="lab_result_card" class="kt-card hidden">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h2 class="kt-card-title">執行結果</h2>
+                        <div id="lab_result_summary" class="kt-card-description"></div>
+                    </div>
+                    <div id="lab_result_badge" class="kt-badge kt-badge-sm kt-badge-outline"></div>
+                </div>
+
+                <div class="kt-card-content p-5 grid gap-5">
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                        <div class="rounded-lg border border-border p-3">
+                            <div class="text-xs text-muted-foreground">HTTP</div>
+                            <div id="r_http" class="font-semibold">-</div>
+                        </div>
+                        <div class="rounded-lg border border-border p-3">
+                            <div class="text-xs text-muted-foreground">執行時間</div>
+                            <div id="r_duration" class="font-semibold">-</div>
+                        </div>
+                        <div class="rounded-lg border border-border p-3">
+                            <div class="text-xs text-muted-foreground">Input Token</div>
+                            <div id="r_input_tokens" class="font-semibold">-</div>
+                        </div>
+                        <div class="rounded-lg border border-border p-3">
+                            <div class="text-xs text-muted-foreground">Output Token</div>
+                            <div id="r_output_tokens" class="font-semibold">-</div>
+                        </div>
+                    </div>
+
+                    <div class="rounded-lg border border-border p-4">
+                        <div class="flex items-center justify-between gap-3 mb-3">
+                            <div class="font-medium">Output Text</div>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-copy-target="r_output">
+                                <i class="ki-filled ki-copy"></i>複製
+                            </button>
+                        </div>
+                        <pre id="r_output" class="text-sm whitespace-pre-wrap break-words max-h-[420px] overflow-y-auto"></pre>
+                    </div>
+
+                    <div id="lab_parsed_json_box" class="hidden rounded-lg border border-border p-4">
+                        <div class="flex items-center justify-between gap-3 mb-3">
+                            <div>
+                                <div class="font-medium">Parsed JSON</div>
+                                <div class="text-xs text-muted-foreground">Output Text 是合法 JSON 時自動格式化顯示，方便直接檢查候選資料。</div>
+                            </div>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-copy-target="r_parsed_json">
+                                <i class="ki-filled ki-copy"></i>複製 JSON
+                            </button>
+                        </div>
+                        <pre id="r_parsed_json" class="text-xs whitespace-pre-wrap break-words max-h-[520px] overflow-y-auto"></pre>
+                    </div>
+
+                    <div id="lab_error_box" class="hidden rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="font-semibold text-destructive">錯誤</div>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-copy-target="r_raw_response">
+                                <i class="ki-filled ki-copy"></i>複製 Raw Response
+                            </button>
+                        </div>
+                        <div id="r_error" class="text-sm mt-2 whitespace-pre-wrap"></div>
+                    </div>
+
+                    <div class="kt-accordion" data-kt-accordion="true">
+                        <div class="kt-accordion-item border border-border rounded-lg overflow-hidden" data-kt-accordion-item="true">
+                            <button type="button" class="w-full px-4 py-3 flex items-center justify-between gap-3" data-lab-accordion-toggle="true">
+                                <span class="font-medium">診斷資訊</span>
+                                <i class="ki-filled ki-down"></i>
+                            </button>
+                            <div class="kt-accordion-content hidden" data-lab-accordion-content="true">
+                                <div class="kt-accordion-wrapper">
+                                    <div class="p-4 grid gap-3 text-sm">
+                                    <div><span class="text-muted-foreground">Endpoint：</span><span id="r_endpoint"></span></div>
+                                    <div><span class="text-muted-foreground">Request ID：</span><span id="r_request_id"></span></div>
+                                    <div><span class="text-muted-foreground">Finish Reason：</span><span id="r_finish_reason"></span></div>
+                                    <div><span class="text-muted-foreground">Cached Token：</span><span id="r_cached_tokens"></span></div>
+                                    <div><span class="text-muted-foreground">Parser Error：</span><span id="r_parser_error"></span></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="kt-accordion-item border border-border rounded-lg overflow-hidden mt-3" data-kt-accordion-item="true">
+                            <button type="button" class="w-full px-4 py-3 flex items-center justify-between gap-3" data-lab-accordion-toggle="true">
+                                <span class="font-medium">Request Body</span>
+                                <i class="ki-filled ki-down"></i>
+                            </button>
+                            <div class="kt-accordion-content hidden" data-lab-accordion-content="true">
+                                <div class="kt-accordion-wrapper">
+                                    <div class="p-4">
+                                        <div class="flex justify-end mb-2">
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-copy-target="r_request_body"><i class="ki-filled ki-copy"></i>複製</button>
+                                        </div>
+                                        <pre id="r_request_body" class="text-xs whitespace-pre-wrap break-words max-h-[360px] overflow-y-auto"></pre>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="kt-accordion-item border border-border rounded-lg overflow-hidden mt-3" data-kt-accordion-item="true">
+                            <button type="button" class="w-full px-4 py-3 flex items-center justify-between gap-3" data-lab-accordion-toggle="true">
+                                <span class="font-medium">DeepSeek / Provider Raw Response</span>
+                                <i class="ki-filled ki-down"></i>
+                            </button>
+                            <div class="kt-accordion-content hidden" data-lab-accordion-content="true">
+                                <div class="kt-accordion-wrapper">
+                                    <div class="p-4">
+                                        <div class="flex justify-end mb-2">
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-copy-target="r_raw_response"><i class="ki-filled ki-copy"></i>複製</button>
+                                        </div>
+                                        <pre id="r_raw_response" class="text-xs whitespace-pre-wrap break-words max-h-[420px] overflow-y-auto"></pre>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="reasoning_accordion" class="kt-accordion-item border border-border rounded-lg overflow-hidden mt-3 hidden" data-kt-accordion-item="true">
+                            <button type="button" class="w-full px-4 py-3 flex items-center justify-between gap-3" data-lab-accordion-toggle="true">
+                                <span class="font-medium">Reasoning Content</span>
+                                <i class="ki-filled ki-down"></i>
+                            </button>
+                            <div class="kt-accordion-content hidden" data-lab-accordion-content="true">
+                                <div class="kt-accordion-wrapper">
+                                    <div class="p-4">
+                                        <div class="flex justify-end mb-2">
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-copy-target="r_reasoning"><i class="ki-filled ki-copy"></i>複製</button>
+                                        </div>
+                                        <pre id="r_reasoning" class="text-xs whitespace-pre-wrap break-words max-h-[320px] overflow-y-auto"></pre>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h2 class="kt-card-title">免費 Parser / Fixture 測試</h2>
+                        <div class="kt-card-description">不呼叫 API、不花 Token；可貼上 Provider Raw Response，驗證目前 Parser 是否能正確抽出 Output。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-5 grid gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <select id="fixture_provider" class="kt-select">
+                            <option value="deepseek">DeepSeek</option>
+                            <option value="openai">OpenAI</option>
+                        </select>
+                        <select id="fixture_mode" class="kt-select">
+                            <option value="RESPONSES">Responses API</option>
+                            <option value="CHAT">Chat Completions</option>
+                        </select>
+                        <select id="fixture_preset" class="kt-select">
+                            <option value="">選擇 Fixture</option>
+                            <option value="responses_valid">Responses - valid output_text</option>
+                            <option value="responses_nested">Responses - nested output/content/text</option>
+                            <option value="chat_valid">Chat - valid content</option>
+                            <option value="chat_reasoning">Chat - reasoning + content</option>
+                            <option value="truncated_json">JSON - truncated / parser error</option>
+                            <option value="empty_content">Chat - empty content</option>
+                        </select>
+                    </div>
+                    <textarea id="fixture_raw" class="kt-textarea font-mono text-xs" rows="12" placeholder="貼上 API Raw Response JSON"></textarea>
+                </div>
+                <div class="kt-card-footer flex justify-end">
+                    <button type="button" id="fixture_parse" class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-code"></i>只測 Parser
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid gap-5 content-start">
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h2 class="kt-card-title">建議測試方法</h2>
+                    </div>
+                </div>
+                <div class="kt-card-content p-5 text-sm grid gap-3 text-muted-foreground">
+                    <div><span class="font-medium text-foreground">A.</span> 同一句 Prompt 先測 Responses + Web Search + Text。</div>
+                    <div><span class="font-medium text-foreground">B.</span> 再測 JSON Object，確認是否變慢或 Output 為空。</div>
+                    <div><span class="font-medium text-foreground">C.</span> 加入完整 Context，比較 Token 與執行時間。</div>
+                    <div><span class="font-medium text-foreground">D.</span> 使用免費 Parser 區重播 Raw Response，不需再打 API。</div>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h2 class="kt-card-title">目前 API Key</h2>
+                    </div>
+                </div>
+                <div class="kt-card-content p-5 grid gap-3 text-sm">
+                    <div class="flex justify-between gap-3">
+                        <span>DeepSeek</span>
+                        <span class="kt-badge kt-badge-sm @(Model.IsDeepSeekConfigured ? "kt-badge-success" : "kt-badge-warning")">
+                            @(Model.IsDeepSeekConfigured ? "已設定" : "未設定")
+                        </span>
+                    </div>
+                    <div class="flex justify-between gap-3">
+                        <span>Gemini</span>
+                        <span class="kt-badge kt-badge-sm @(Model.IsGeminiConfigured ? "kt-badge-success" : "kt-badge-warning")">
+                            @(Model.IsGeminiConfigured ? "已設定" : "未設定")
+                        </span>
+                    </div>
+                    <div class="flex justify-between gap-3">
+                        <span>OpenAI</span>
+                        <span class="kt-badge kt-badge-sm @(Model.IsOpenAiConfigured ? "kt-badge-success" : "kt-badge-warning")">
+                            @(Model.IsOpenAiConfigured ? "已設定" : "未設定")
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h2 class="kt-card-title">測試用途</h2>
+                    </div>
+                </div>
+                <div class="kt-card-content p-5 text-sm text-muted-foreground grid gap-2">
+                    <div>• Bid Agent Prompt 精簡比較</div>
+                    <div>• Web Search 可用性</div>
+                    <div>• Structured / JSON Output 穩定性</div>
+                    <div>• Parser 與 Raw Response 診斷</div>
+                    <div>• DeepSeek / Gemini / OpenAI 速度比較</div>
+                    <div>• Token 使用量比較</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const deepSeekDefault = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.DeepSeekDefaultModel));
+    const openAiDefault = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.OpenAiDefaultModel));
+    const geminiDefault = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.GeminiDefaultModel));
+    const token = document.querySelector('#agent_api_lab_token_form input[name="__RequestVerificationToken"]')?.value || '';
+    let abortController = null;
+
+    const $ = id => document.getElementById(id);
+    const setText = (id, value) => { const el=$(id); if(el) el.textContent=value ?? ''; };
+
+    const presets = {
+        switch_sourcing_json: {
+            system: `你是工程採購研究 Agent。你的工作是針對單一成本項目做「選型＋查價」。
+
+固定規則：
+1. 最多提供 3 個實際候選，不要列更多。
+2. 每個候選必須包含品牌、型號、關鍵規格、技術符合度、公開參考價格、原始幣別、價格來源名稱、來源 URL、查價日期、推薦理由。
+3. 必須主動查公開價格；找不到可靠公開價格時，unitPrice 必須為 null，並在 reason 說明，不可猜價。
+4. 優先台灣可購買、台灣代理／經銷、原廠或可信 B2B 來源。
+5. 技術符合度優先於最低價格。
+6. 不得虛構品牌、型號、規格、價格或網址。
+7. 外幣價格請保留原始價格與幣別；同時依 1 USD = 31.5 TWD 換算 estimatedTwdPrice。若不是 USD 或 TWD 且無法可靠換算，estimatedTwdPrice=null。
+8. 只回傳合法 JSON，不要 Markdown、不要額外說明。
+
+JSON 格式：
+{
+  "candidates":[
+    {
+      "brand":null,
+      "model":null,
+      "specification":null,
+      "complianceStatus":"MATCH|PARTIAL|UNKNOWN",
+      "unitPrice":null,
+      "currency":null,
+      "estimatedTwdPrice":null,
+      "sourceName":null,
+      "sourceUrl":null,
+      "priceAsOf":null,
+      "reason":null
+    }
+  ]
+}`,
+            user: '24 Port Gigabit switch，4 x 10G SFP+ uplink',
+            context: '',
+            apiMode: 'RESPONSES',
+            webSearch: true,
+            outputMode: 'JSON_OBJECT',
+            minimalRequest: false
+        },
+        switch_chat_like: {
+            system: '',
+            user: '24 Port Gigabit switch，4 x 10G SFP+ uplink',
+            context: '',
+            apiMode: 'RESPONSES',
+            webSearch: true,
+            outputMode: 'TEXT',
+            minimalRequest: true
+        },
+        switch_slim: {
+            system: '你是採購研究助手。請簡潔、可驗證，不要輸出冗長思考過程。',
+            user: '24 Port Gigabit switch，4 x 10G SFP+ uplink。請搜尋市場上符合規格的實際產品，最多列出 3 個知名品牌候選，包含品牌、型號、關鍵規格、參考價格、來源。',
+            context: ''
+        },
+        cat6a_slim: {
+            system: '你是採購研究助手。請簡潔、可驗證，不要輸出冗長思考過程。',
+            user: 'Cat6A U/FTP 網路線，305M/箱，23AWG。請搜尋最多 3 個市場常見品牌與型號／系列，包含規格、參考價格與來源。',
+            context: ''
+        },
+        switch_json: {
+            system: '你是採購研究助手。只回傳合法 JSON，不要 Markdown。',
+            user: '24 Port Gigabit switch，4 x 10G SFP+ uplink。搜尋最多 3 個符合的實際產品。JSON 格式：{"candidates":[{"brand":"","model":"","specification":"","price":null,"currency":"","sourceName":"","sourceUrl":""}]}',
+            context: ''
+        }
+    };
+
+    const fixtures = {
+        responses_valid: JSON.stringify({
+            id:'resp_test_001', status:'completed',
+            output_text:'TP-Link SG3428X / 24x1GbE / 4x10G SFP+',
+            usage:{input_tokens:120,output_tokens:45,input_tokens_details:{cached_tokens:20}}
+        }, null, 2),
+        responses_nested: JSON.stringify({
+            id:'resp_nested_001', status:'completed',
+            output:[{
+                type:'message',
+                role:'assistant',
+                content:[{
+                    type:'output_text',
+                    text:{value:'TP-Link SG3428X / 24x1GbE / 4x10G SFP+'}
+                }]
+            }],
+            usage:{input_tokens:120,output_tokens:45,input_tokens_details:{cached_tokens:20}}
+        }, null, 2),
+        chat_valid: JSON.stringify({
+            id:'chatcmpl_test', choices:[{finish_reason:'stop',message:{role:'assistant',content:'候選：TP-Link SG3428X'}}],
+            usage:{prompt_tokens:80,completion_tokens:25,prompt_cache_hit_tokens:10}
+        }, null, 2),
+        chat_reasoning: JSON.stringify({
+            id:'chatcmpl_reason', choices:[{finish_reason:'stop',message:{role:'assistant',reasoning_content:'分析產品規格...',content:'候選：Cisco / Aruba / Juniper'}}],
+            usage:{prompt_tokens:100,completion_tokens:60}
+        }, null, 2),
+        truncated_json: '{"id":"resp_bad","output_text":"abc","usage":{"input_tokens":10',
+        empty_content: JSON.stringify({
+            id:'chat_empty',choices:[{finish_reason:'length',message:{role:'assistant',content:''}}],
+            usage:{prompt_tokens:100,completion_tokens:2200}
+        }, null, 2)
+    };
+
+    const initialPreset=presets.switch_sourcing_json;
+    $('lab_system_prompt').value=initialPreset.system;
+    $('lab_user_prompt').value=initialPreset.user;
+    $('lab_context').value=initialPreset.context;
+    $('lab_api_mode').value=initialPreset.apiMode;
+    $('lab_web_search').checked=initialPreset.webSearch;
+    $('lab_output_mode').value=initialPreset.outputMode;
+    $('lab_minimal_request').checked=initialPreset.minimalRequest;
+
+    $('lab_provider')?.addEventListener('change', e => {
+        const provider=e.target.value;
+        $('lab_model').value = provider === 'openai' ? openAiDefault : provider === 'gemini' ? geminiDefault : deepSeekDefault;
+        if(provider==='gemini') {
+            $('lab_api_mode').value='GENERATE_CONTENT';
+            $('lab_web_search').checked=false;
+        } else if($('lab_api_mode').value==='GENERATE_CONTENT') {
+            $('lab_api_mode').value='RESPONSES';
+        }
+    });
+
+    $('lab_preset')?.addEventListener('change', e => {
+        const p=presets[e.target.value];
+        if(!p)return;
+        $('lab_system_prompt').value=p.system;
+        $('lab_user_prompt').value=p.user;
+        $('lab_context').value=p.context;
+        if(p.apiMode) $('lab_api_mode').value=p.apiMode;
+        if(typeof p.webSearch==='boolean') $('lab_web_search').checked=p.webSearch;
+        if(p.outputMode) $('lab_output_mode').value=p.outputMode;
+        if(typeof p.minimalRequest==='boolean') $('lab_minimal_request').checked=p.minimalRequest;
+        if(e.target.value==='switch_json'){
+            $('lab_output_mode').value='JSON_OBJECT';
+            $('lab_minimal_request').checked=false;
+        }
+    });
+
+    $('fixture_preset')?.addEventListener('change', e => {
+        $('fixture_raw').value = fixtures[e.target.value] || '';
+        if(e.target.value.startsWith('chat_')) $('fixture_mode').value='CHAT';
+        if(e.target.value.startsWith('responses_') || e.target.value==='truncated_json') $('fixture_mode').value='RESPONSES';
+    });
+
+    function renderResult(data) {
+        $('lab_result_card')?.classList.remove('hidden');
+        const ok=!!data?.ok;
+        setText('lab_result_badge', ok?'成功':'失敗');
+        setText('lab_result_summary', `${data?.provider||'-'} / ${data?.apiMode||'-'} / ${data?.model||'-'}`);
+        setText('r_http', data?.httpStatus ?? '-');
+        setText('r_duration', data?.durationMs!=null ? `${(data.durationMs/1000).toFixed(2)} s` : '-');
+        setText('r_input_tokens', data?.inputTokens ?? 0);
+        setText('r_output_tokens', data?.outputTokens ?? 0);
+        setText('r_cached_tokens', data?.cachedTokens ?? 0);
+        setText('r_endpoint', data?.endpoint || '-');
+        setText('r_request_id', data?.requestId || '-');
+        setText('r_finish_reason', data?.finishReason || '-');
+        setText('r_parser_error', data?.parserError || '-');
+        setText('r_output', data?.outputText || '');
+        let prettyJson='';
+        try{
+            if(data?.outputText){
+                const parsed=JSON.parse(data.outputText);
+                prettyJson=JSON.stringify(parsed,null,2);
+            }
+        }catch{}
+        setText('r_parsed_json',prettyJson);
+        $('lab_parsed_json_box')?.classList.toggle('hidden',!prettyJson);
+        setText('r_request_body', data?.requestBody || '');
+        setText('r_raw_response', data?.rawResponse || '');
+        setText('r_reasoning', data?.reasoningContent || '');
+        const error=(data?.errorMessage || data?.parserError || '').trim();
+        $('lab_error_box')?.classList.toggle('hidden',!error);
+        setText('r_error',error);
+        $('reasoning_accordion')?.classList.toggle('hidden',!data?.reasoningContent);
+        document.querySelectorAll('#lab_result_card [data-lab-accordion-content]').forEach(el=>el.classList.add('hidden'));
+        document.querySelectorAll('#lab_result_card [data-lab-accordion-toggle]').forEach(btn=>{
+            btn.setAttribute('aria-expanded','false');
+            const icon=btn.querySelector('.ki-down');
+            if(icon) icon.style.transform='';
+        });
+        $('lab_result_card')?.scrollIntoView({behavior:'smooth',block:'start'});
+    }
+
+    $('lab_execute')?.addEventListener('click', async () => {
+        if(abortController)return;
+        abortController=new AbortController();
+        $('lab_execute').disabled=true;
+        $('lab_cancel')?.classList.remove('hidden');
+        $('lab_result_card')?.classList.add('hidden');
+
+        const payload={
+            provider:$('lab_provider').value,
+            apiMode:$('lab_api_mode').value,
+            model:$('lab_model').value.trim(),
+            systemPrompt:$('lab_system_prompt').value,
+            userPrompt:$('lab_user_prompt').value,
+            context:$('lab_context').value,
+            webSearch:$('lab_web_search').checked,
+            outputMode:$('lab_output_mode').value,
+            maxTokens:Number($('lab_max_tokens').value)||2400,
+            temperature:Number($('lab_temperature').value)||0,
+            thinkingMode:$('lab_thinking').value,
+            minimalRequest:$('lab_minimal_request').checked
+        };
+
+        try {
+            const response=await fetch('@Url.Action("Execute","AgentApiLab",new { area="Project" })',{
+                method:'POST',
+                headers:{'Content-Type':'application/json','RequestVerificationToken':token},
+                body:JSON.stringify(payload),
+                signal:abortController.signal
+            });
+            let data;
+            try { data=await response.json(); }
+            catch { data={ok:false,errorMessage:`HTTP ${response.status}，回應不是 JSON。`}; }
+            renderResult(data);
+        } catch(e) {
+            if(e?.name!=='AbortError') renderResult({ok:false,errorMessage:e?.message||'執行失敗。'});
+        } finally {
+            abortController=null;
+            $('lab_execute').disabled=false;
+            $('lab_cancel')?.classList.add('hidden');
+        }
+    });
+
+    $('lab_cancel')?.addEventListener('click',()=>abortController?.abort());
+
+    $('fixture_parse')?.addEventListener('click', async () => {
+        const payload={
+            provider:$('fixture_provider').value,
+            apiMode:$('fixture_mode').value,
+            rawResponse:$('fixture_raw').value
+        };
+        const response=await fetch('@Url.Action("ParseResponse","AgentApiLab",new { area="Project" })',{
+            method:'POST',
+            headers:{'Content-Type':'application/json','RequestVerificationToken':token},
+            body:JSON.stringify(payload)
+        });
+        renderResult(await response.json());
+    });
+
+    document.addEventListener('click', e => {
+        const btn=e.target.closest('[data-lab-accordion-toggle]');
+        if(!btn)return;
+        e.preventDefault();
+        e.stopPropagation();
+        const item=btn.closest('[data-kt-accordion-item]');
+        const content=item?.querySelector('[data-lab-accordion-content]');
+        if(!content)return;
+        const opening=content.classList.contains('hidden');
+        content.classList.toggle('hidden',!opening);
+        item?.classList.toggle('active',opening);
+        btn.setAttribute('aria-expanded',opening?'true':'false');
+        const icon=btn.querySelector('.ki-down');
+        if(icon) icon.style.transform=opening?'rotate(180deg)':'';
+    });
+
+    document.addEventListener('click', async e => {
+        const btn=e.target.closest('[data-copy-target]');
+        if(!btn)return;
+        const el=$(btn.dataset.copyTarget);
+        if(!el)return;
+        try {
+            await navigator.clipboard.writeText(el.textContent||'');
+            const original=btn.innerHTML;
+            btn.textContent='已複製';
+            setTimeout(()=>btn.innerHTML=original,1200);
+        } catch {}
+    });
+})();
+</script>

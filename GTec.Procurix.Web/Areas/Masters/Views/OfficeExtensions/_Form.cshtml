@@ -1,0 +1,274 @@
+@model GTec.Procurix.Web.Areas.Masters.Models.OfficeExtensionEditViewModel
+@{
+    var offices = ViewBag.OfficeOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Array.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var isReadonly = (ViewBag.IsReadonly as bool?) == true;
+}
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input asp-for="Id" type="hidden" />
+
+<div class="grid gap-5 lg:gap-7.5">
+    <section id="office-extension-basic-card" class="gtec-page-section kt-card scroll-mt-28">
+        <div class="kt-card-header py-5 px-7"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">基本資料</h3><div class="kt-card-description">設定辦公室與分機號碼。</div></div></div>
+        <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="OfficeId" class="kt-form-label"></label>
+                @if (isReadonly)
+                {
+                    <input class="kt-input w-full h-10" value="@(Model.OfficeDisplayName ?? "—")" readonly />
+                }
+                else
+                {
+                    <select asp-for="OfficeId" asp-items="offices" class="kt-select w-full"><option value="">請選擇辦公室</option></select>
+                    <span asp-validation-for="OfficeId" class="kt-form-message"></span>
+                }
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ExtensionNo" class="kt-form-label"></label>
+                <input asp-for="ExtensionNo" class="kt-input w-full h-10" readonly="@(isReadonly ? "readonly" : null)" autocomplete="off" />
+                @if (!isReadonly) { <span asp-validation-for="ExtensionNo" class="kt-form-message"></span> }
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="DisplayName" class="kt-form-label"></label>
+                <div class="text-xs text-secondary-foreground">公共分機可填總機、會議室等名稱；員工個人分機可留空。</div>
+                <input asp-for="DisplayName" class="kt-input w-full h-10" readonly="@(isReadonly ? "readonly" : null)" />
+                @if (!isReadonly) { <span asp-validation-for="DisplayName" class="kt-form-message"></span> }
+            </div>
+        </div></div>
+    </section>
+
+    <section id="office-extension-assignment-card" class="gtec-page-section kt-card scroll-mt-28">
+        <div class="kt-card-header py-5 px-7"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">人員指派</h3><div class="kt-card-description">分機可指派給員工；公共分機可保持未指派。</div></div></div>
+        <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="EmployeeId" class="kt-form-label"></label>
+                <div class="kt-form-control grow w-full">
+                    <input asp-for="EmployeeId" type="hidden" />
+                    <div class="kt-input">
+                        <i class="ki-filled ki-user"></i>
+                        @if (isReadonly)
+                        {
+                            <input type="text"
+                                   id="office_extension_employee_display"
+                                   class="grow"
+                                   value="@(Model.EmployeeDisplayName ?? string.Empty)"
+                                   placeholder="未指派員工 / 公共分機"
+                                   readonly="" />
+                        }
+                        else
+                        {
+                            <input type="text"
+                                   id="office_extension_employee_display"
+                                   class="grow cursor-pointer"
+                                   value="@(Model.EmployeeDisplayName ?? string.Empty)"
+                                   placeholder="未指派員工 / 公共分機"
+                                   readonly=""
+                                   data-office-extension-employee-picker-open="true" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    id="office_extension_employee_clear"
+                                    aria-label="清除">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        }
+                    </div>
+                </div>
+                @if (!isReadonly) { <span asp-validation-for="EmployeeId" class="kt-form-message"></span> }
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">部門</label><input id="office_extension_department_display" class="kt-input w-full h-10" value="@(Model.DepartmentName ?? "—")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">職稱</label><input id="office_extension_job_title_display" class="kt-input w-full h-10" value="@(Model.JobTitle ?? "—")" readonly /></div>
+        </div></div>
+    </section>
+
+    <section id="office-extension-seat-card" class="gtec-page-section kt-card scroll-mt-28">
+        <div class="kt-card-header py-5 px-7"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">座位配置</h3><div class="kt-card-description">設定座位表的顯示名稱與排列位置。</div></div></div>
+        <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SeatLabel" class="kt-form-label"></label><input asp-for="SeatLabel" class="kt-input w-full h-10" readonly="@(isReadonly ? "readonly" : null)" />@if (!isReadonly) { <span asp-validation-for="SeatLabel" class="kt-form-message"></span> }</div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SeatRow" class="kt-form-label"></label><input asp-for="SeatRow" class="kt-input w-full h-10" readonly="@(isReadonly ? "readonly" : null)" inputmode="numeric" />@if (!isReadonly) { <span asp-validation-for="SeatRow" class="kt-form-message"></span> }</div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SeatColumn" class="kt-form-label"></label><input asp-for="SeatColumn" class="kt-input w-full h-10" readonly="@(isReadonly ? "readonly" : null)" inputmode="numeric" />@if (!isReadonly) { <span asp-validation-for="SeatColumn" class="kt-form-message"></span> }</div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SortOrder" class="kt-form-label"></label><input asp-for="SortOrder" class="kt-input w-full h-10" readonly="@(isReadonly ? "readonly" : null)" inputmode="numeric" />@if (!isReadonly) { <span asp-validation-for="SortOrder" class="kt-form-message"></span> }</div>
+        </div></div>
+    </section>
+
+    <section id="office-extension-status-card" class="gtec-page-section kt-card scroll-mt-28">
+        <div class="kt-card-header py-5 px-7"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">狀態與備註</h3></div></div>
+        <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IsActive" class="kt-form-label"></label>
+                <div class="kt-form-control grow w-full flex items-center gap-2.5">
+                    @if (isReadonly)
+                    {
+                        if (Model.IsActive)
+                        {
+                            <input type="checkbox" class="kt-checkbox" checked disabled />
+                        }
+                        else
+                        {
+                            <input type="checkbox" class="kt-checkbox" disabled />
+                        }
+                    }
+                    else
+                    {
+                        <input asp-for="IsActive" class="kt-checkbox" />
+                    }
+                    <span class="text-sm text-secondary-foreground">啟用此分機</span>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Description" class="kt-form-label"></label><textarea asp-for="Description" class="kt-textarea w-full" rows="3" readonly="@(isReadonly ? "readonly" : null)"></textarea>@if (!isReadonly) { <span asp-validation-for="Description" class="kt-form-message"></span> }</div>
+        </div></div>
+    </section>
+
+    @if (isReadonly)
+    {
+        <section id="office-extension-system-card" class="gtec-page-section kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">系統資訊</h3></div></div>
+            <div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立時間</label><input class="kt-input w-full h-10" value="@(Model.CreatedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss") ?? "—")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">更新時間</label><input class="kt-input w-full h-10" value="@(Model.UpdatedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm:ss") ?? "—")" readonly /></div>
+            </div></div>
+        </section>
+    }
+</div>
+
+@if (!isReadonly)
+{
+    <button type="button"
+            class="hidden"
+            data-kt-drawer-toggle="#office_extension_employee_drawer"
+            id="office_extension_employee_drawer_toggle">
+    </button>
+
+    <div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+         data-kt-drawer="true"
+         data-kt-drawer-container="body"
+         id="office_extension_employee_drawer"
+         style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; overflow: hidden;">
+        <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+            <span>選取員工</span>
+            <button type="button"
+                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                    data-kt-drawer-dismiss="true"
+                    aria-label="關閉">
+                <i class="ki-filled ki-cross"></i>
+            </button>
+        </div>
+        <div class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+            <div class="p-4 border-b border-border shrink-0">
+                <label class="kt-input w-full">
+                    <i class="ki-filled ki-magnifier"></i>
+                    <input id="office_extension_employee_search" type="text" placeholder="全文檢索" autocomplete="off" />
+                </label>
+            </div>
+            <div id="office_extension_employee_results" class="min-h-0 grow overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        (() => {
+            const idInput = document.getElementById('EmployeeId');
+            const display = document.getElementById('office_extension_employee_display');
+            const dept = document.getElementById('office_extension_department_display');
+            const job = document.getElementById('office_extension_job_title_display');
+            const clear = document.getElementById('office_extension_employee_clear');
+            const search = document.getElementById('office_extension_employee_search');
+            const results = document.getElementById('office_extension_employee_results');
+            const drawer = document.getElementById('office_extension_employee_drawer');
+            const drawerToggle = document.getElementById('office_extension_employee_drawer_toggle');
+            let timer = null;
+
+            function closeDrawer() {
+                const instance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+                if (instance && typeof instance.hide === 'function') {
+                    instance.hide();
+                    return;
+                }
+                drawer?.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+            }
+
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replaceAll('&','&amp;')
+                    .replaceAll('<','&lt;')
+                    .replaceAll('>','&gt;')
+                    .replaceAll('"','&quot;')
+                    .replaceAll("'",'&#039;');
+            }
+
+            async function loadEmployees() {
+                const keyword = search?.value?.trim() || '';
+                if (results) {
+                    results.innerHTML = '<div class="py-10 px-4 text-center text-sm text-secondary-foreground">載入中...</div>';
+                }
+                const url = '@Url.Action("EmployeeLookup", "OfficeExtensions", new { area = "Masters" })' + '?keyword=' + encodeURIComponent(keyword);
+                try {
+                    const response = await fetch(url, { credentials: 'same-origin' });
+                    if (!response.ok) {
+                        if (results) {
+                            results.innerHTML = '<div class="py-10 px-4 text-center text-sm text-destructive">員工資料載入失敗，請稍後再試。</div>';
+                        }
+                        return;
+                    }
+
+                    const rows = await response.json();
+                    if (!results) return;
+                    if (!rows.length) {
+                        results.innerHTML = '<div class="py-10 px-4 text-center text-sm text-secondary-foreground">目前沒有符合條件的資料。</div>';
+                        return;
+                    }
+                    results.innerHTML = rows.map(x => `
+                        <button type="button"
+                                class="w-full text-start px-4 py-3 border-b border-border last:border-b-0 hover:bg-muted"
+                                data-office-extension-employee-select="true"
+                                data-id="${x.id}"
+                                data-title="${escapeHtml(x.title || '')}"
+                                data-department="${escapeHtml(x.departmentName || '')}"
+                                data-job-title="${escapeHtml(x.jobTitle || '')}">
+                            <div class="text-sm font-medium text-mono">${escapeHtml(x.title || '')}</div>
+                            <div class="text-xs text-secondary-foreground mt-1">${escapeHtml(x.description || '')}</div>
+                        </button>`).join('');
+                } catch (error) {
+                    console.error('OfficeExtension employee lookup failed.', error);
+                    if (results) {
+                        results.innerHTML = '<div class="py-10 px-4 text-center text-sm text-destructive">員工資料載入失敗，請稍後再試。</div>';
+                    }
+                }
+            }
+
+            document.addEventListener('click', (event) => {
+                const openTarget = event.target.closest('[data-office-extension-employee-picker-open="true"]');
+                if (openTarget) {
+                    event.preventDefault();
+                    drawerToggle?.click();
+                    window.setTimeout(() => {
+                        loadEmployees();
+                        search?.focus();
+                    }, 50);
+                    return;
+                }
+
+                const selected = event.target.closest('[data-office-extension-employee-select="true"]');
+                if (selected) {
+                    idInput.value = selected.dataset.id || '';
+                    display.value = selected.dataset.title || '';
+                    dept.value = selected.dataset.department || '—';
+                    job.value = selected.dataset.jobTitle || '—';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    closeDrawer();
+                }
+            });
+
+            search?.addEventListener('input', () => {
+                clearTimeout(timer);
+                timer = setTimeout(loadEmployees, 250);
+            });
+
+            clear?.addEventListener('click', () => {
+                idInput.value = '';
+                display.value = '';
+                dept.value = '—';
+                job.value = '—';
+                idInput.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+        })();
+    </script>
+}

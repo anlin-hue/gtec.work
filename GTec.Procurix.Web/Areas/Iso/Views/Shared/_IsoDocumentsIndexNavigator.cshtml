@@ -1,0 +1,585 @@
+﻿@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@{
+    var dashboardReturnUrl = ViewBag.DashboardReturnUrl as string;
+    var activeTab = ViewData["ActiveTab"]?.ToString() ?? "Documents";
+    var navigatorMode = ViewData["IsoDocumentsNavigatorMode"]?.ToString() ?? "Index";
+    var documentId = ViewData["IsoDocumentId"];
+    var formId = ViewData["IsoFormId"];
+    var categoryId = ViewData["IsoCategoryId"];
+    var documentVersionId = ViewData["IsoDocumentVersionId"];
+    var showDownloadCurrentVersion = ViewData["IsoDocumentShowDownloadCurrentVersion"]?.ToString() == "true";
+    var documentVersionHasFile = ViewData["IsoDocumentVersionHasFile"]?.ToString() == "true";
+    var canManageIsoDocuments = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Documents.View")).Succeeded;
+    var canDownloadIsoLibrary = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Library.Download")).Succeeded;
+}
+
+<div class="gtec-page-navigation flex items-center flex-wrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full min-w-0 max-w-full overflow-hidden">
+    <div class="grid flex-1 min-w-0">
+        <div class="kt-scrollable-x-auto w-full max-w-full min-w-0 overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "Documents" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                       asp-area="Iso"
+                       asp-controller="Documents"
+                       asp-action="Index"
+                       asp-route-key="iso_02">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">
+                            文件清單
+                        </span>
+                    </a>
+                </div>
+
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "Forms" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                       asp-area="Iso"
+                       asp-controller="Forms"
+                       asp-action="Index"
+                       asp-route-key="iso_03">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">
+                            標準表單
+                        </span>
+                    </a>
+                </div>
+
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "FormDownloads" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                       asp-area="Iso"
+                       asp-controller="FormDownloads"
+                       asp-action="Index"
+                       asp-route-key="iso_04">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">
+                            表單下載中心
+                        </span>
+                    </a>
+                </div>
+
+                @if (canManageIsoDocuments)
+                {
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "Categories" ? "active" : string.Empty)">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                           asp-area="Iso"
+                           asp-controller="Categories"
+                           asp-action="Index"
+                           asp-route-key="iso_05">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">
+                                文件分類維護
+                            </span>
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center flex-wrap justify-start lg:justify-end gap-2.5 pb-2 lg:pb-4 shrink min-w-0 max-w-full basis-full lg:basis-auto" data-gtec-page-tools="true">
+        @if (activeTab == "Documents")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Documents", new { area = "Iso", key = "iso_02" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   aria-label="返回文件清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="文件操作" aria-label="開啟文件操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            文件操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="Details" asp-route-id="@documentId" asp-route-key="iso_02">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                    <span class="kt-menu-title">查看明細</span>
+                                </a>
+                            </div>
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="iso_02">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">@(canManageIsoDocuments ? "版本管理" : "版本紀錄")</span>
+                                </a>
+                            </div>
+                            @if (showDownloadCurrentVersion && canDownloadIsoLibrary)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@documentId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載目前版本</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Documents", new { area = "Iso", key = "iso_02" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   aria-label="返回文件清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Details")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item"
+                         data-kt-menu-item-offset="0, 10px"
+                         data-kt-menu-item-placement="bottom-end"
+                         data-kt-menu-item-toggle="dropdown"
+                         data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button"
+                                class="kt-menu-toggle kt-btn kt-btn-primary"
+                                title="文件操作"
+                                aria-label="開啟文件操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            文件操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            @if (canManageIsoDocuments)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Documents" asp-action="Edit" asp-route-id="@documentId" asp-route-key="iso_02">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                        <span class="kt-menu-title">編輯文件</span>
+                                    </a>
+                                </div>
+                            }
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link"
+                                   asp-area="Iso"
+                                   asp-controller="DocumentVersions"
+                                   asp-action="Index"
+                                   asp-route-documentId="@documentId"
+                                   asp-route-key="iso_02">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">@(canManageIsoDocuments ? "版本管理" : "版本紀錄")</span>
+                                </a>
+                            </div>
+                            @if (canDownloadIsoLibrary)
+                            {
+                                if (showDownloadCurrentVersion)
+                                {
+                                    <div class="kt-menu-item">
+                                        <a class="kt-menu-link"
+                                           asp-area="Iso"
+                                           asp-controller="Documents"
+                                           asp-action="DownloadCurrentVersion"
+                                           asp-route-id="@documentId" data-gtec-download="true">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                            <span class="kt-menu-title">下載最新版本</span>
+                                        </a>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="kt-menu-item" title="目前沒有可下載的最新版本">
+                                        <button type="button" class="kt-menu-link opacity-50 cursor-not-allowed" disabled aria-disabled="true">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                            <span class="kt-menu-title">下載最新版本</span>
+                                        </button>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Documents", new { area = "Iso", key = "iso_02" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回文件清單"
+                   aria-label="返回文件清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Delete")
+            {
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Documents", new { area = "Iso", key = "iso_02" }))" class="kt-btn kt-btn-outline kt-btn-icon" title="返回文件清單" aria-label="返回文件清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionDelete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="iso_02" title="返回版本清單" aria-label="返回版本清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionDetails")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="版本操作" aria-label="開啟版本操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            版本操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            @if (canManageIsoDocuments)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Edit" asp-route-id="@documentVersionId" asp-route-key="iso_02">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                        <span class="kt-menu-title">編輯文件版本</span>
+                                    </a>
+                                </div>
+                            }
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@documentId" asp-route-key="iso_02">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">返回版本清單</span>
+                                </a>
+                            </div>
+                            @if (documentVersionHasFile)
+                            {
+                                <div class="kt-menu-separator"></div>
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Download" asp-route-id="@documentVersionId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載版本檔案</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Documents", new { area = "Iso", key = "iso_02" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   aria-label="回到文件清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionCreate" || navigatorMode == "VersionEdit")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon"
+                   asp-area="Iso"
+                   asp-controller="DocumentVersions"
+                   asp-action="Index"
+                   asp-route-documentId="@documentId"
+                   asp-route-key="iso_02"
+                   aria-label="返回版本清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Versions")
+            {
+                @if (canManageIsoDocuments)
+                {
+                    <a class="kt-btn kt-btn-primary"
+                       asp-area="Iso"
+                       asp-controller="DocumentVersions"
+                       asp-action="Create"
+                       asp-route-documentId="@documentId"
+                       asp-route-key="iso_02">
+                        <i class="ki-filled ki-plus"></i>
+                        新增版本
+                    </a>
+                }
+            }
+            else
+            {
+                @if (canManageIsoDocuments)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="Documents" asp-action="Create" asp-route-key="iso_02">
+                        <i class="ki-filled ki-plus"></i>
+                        新增標準文件
+                    </a>
+                }
+            }
+        }
+        else if (activeTab == "Forms")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Forms", new { area = "Iso", key = "iso_03" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   aria-label="返回標準表單清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="表單操作" aria-label="開啟表單操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            表單操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="Details" asp-route-id="@formId" asp-route-key="iso_03">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                    <span class="kt-menu-title">查看明細</span>
+                                </a>
+                            </div>
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@formId" asp-route-key="iso_03">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">@(canManageIsoDocuments ? "版本管理" : "版本紀錄")</span>
+                                </a>
+                            </div>
+                            @if (showDownloadCurrentVersion && canDownloadIsoLibrary)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="DownloadCurrentVersion" asp-route-id="@formId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載目前版本</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Forms", new { area = "Iso", key = "iso_03" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   aria-label="返回標準表單清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Details")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="表單操作" aria-label="開啟表單操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            表單操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            @if (canManageIsoDocuments)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="Edit" asp-route-id="@formId" asp-route-key="iso_03">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                        <span class="kt-menu-title">編輯表單</span>
+                                    </a>
+                                </div>
+                            }
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@formId" asp-route-key="iso_03">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">@(canManageIsoDocuments ? "版本管理" : "版本紀錄")</span>
+                                </a>
+                            </div>
+                            @if (showDownloadCurrentVersion && canDownloadIsoLibrary)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="Forms" asp-action="DownloadCurrentVersion" asp-route-id="@formId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載目前版本</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Forms", new { area = "Iso", key = "iso_03" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回標準表單清單"
+                   aria-label="返回標準表單清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Delete")
+            {
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Forms", new { area = "Iso", key = "iso_03" }))" class="kt-btn kt-btn-outline kt-btn-icon" title="返回標準表單清單" aria-label="返回標準表單清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionDelete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@formId" asp-route-key="iso_03" title="返回版本清單" aria-label="返回版本清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionDetails")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="版本操作" aria-label="開啟版本操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            版本操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            @if (canManageIsoDocuments)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Edit" asp-route-id="@documentVersionId" asp-route-key="iso_03">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                        <span class="kt-menu-title">編輯文件版本</span>
+                                    </a>
+                                </div>
+                            }
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@formId" asp-route-key="iso_03">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">返回版本清單</span>
+                                </a>
+                            </div>
+                            @if (documentVersionHasFile)
+                            {
+                                <div class="kt-menu-separator"></div>
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="DocumentVersions" asp-action="Download" asp-route-id="@documentVersionId" data-gtec-download="true">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                                        <span class="kt-menu-title">下載版本檔案</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Forms", new { area = "Iso", key = "iso_03" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   aria-label="回到標準表單清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "VersionCreate" || navigatorMode == "VersionEdit")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon"
+                   asp-area="Iso"
+                   asp-controller="DocumentVersions"
+                   asp-action="Index"
+                   asp-route-documentId="@formId"
+                   asp-route-key="iso_03"
+                   aria-label="返回版本清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Versions")
+            {
+                @if (canManageIsoDocuments)
+                {
+                    <a class="kt-btn kt-btn-primary"
+                       asp-area="Iso"
+                       asp-controller="DocumentVersions"
+                       asp-action="Create"
+                       asp-route-documentId="@formId"
+                       asp-route-key="iso_03">
+                        <i class="ki-filled ki-plus"></i>
+                        新增版本
+                    </a>
+                }
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "Forms", new { area = "Iso", key = "iso_03" }))" class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回標準表單清單"
+                   aria-label="返回標準表單清單">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else
+            {
+                @if (canManageIsoDocuments)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="Forms" asp-action="Create" asp-route-key="iso_03">
+                        <i class="ki-filled ki-plus"></i>
+                        新增標準表單
+                    </a>
+                }
+            }
+        }
+        else if (activeTab == "Categories")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon"
+                   asp-area="Iso"
+                   asp-controller="Categories"
+                   asp-action="Index"
+                   asp-route-key="iso_05"
+                   aria-label="返回文件分類清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="分類操作" aria-label="開啟分類操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            分類操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="Categories" asp-action="Details" asp-route-id="@categoryId" asp-route-key="iso_05">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                    <span class="kt-menu-title">查看明細</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <a class="kt-btn kt-btn-outline kt-btn-icon"
+                   asp-area="Iso"
+                   asp-controller="Categories"
+                   asp-action="Index"
+                   asp-route-key="iso_05"
+                   aria-label="返回文件分類清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Details")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" title="分類操作" aria-label="開啟分類操作選單">
+                            <i class="ki-filled ki-setting-2"></i>
+                            分類操作
+                            <i class="ki-filled ki-down"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="Categories" asp-action="Edit" asp-route-id="@categoryId" asp-route-key="iso_05">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                    <span class="kt-menu-title">編輯分類</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <a class="kt-btn kt-btn-outline kt-btn-icon"
+                   asp-area="Iso"
+                   asp-controller="Categories"
+                   asp-action="Index"
+                   asp-route-key="iso_05"
+                   title="返回文件分類清單"
+                   aria-label="返回文件分類清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Delete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="Categories" asp-action="Index" asp-route-key="iso_05" title="返回文件分類清單" aria-label="返回文件分類清單" style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else
+            {
+                <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="Categories" asp-action="Create" asp-route-key="iso_05">
+                    <i class="ki-filled ki-plus"></i>
+                    新增文件分類
+                </a>
+            }
+        }
+
+        <div class="kt-toggle-group shrink-0" data-gtec-page-icon-group="true">
+            <a class="kt-btn kt-btn-icon kt-btn-secondary"
+               asp-area="Iso"
+               asp-controller="Dashboard"
+               asp-action="Index"
+               asp-route-key="iso_01"
+               title="ISO 文件總覽"
+               aria-label="ISO 文件總覽">
+                <i class="ki-filled ki-status"></i>
+            </a>
+            @if (navigatorMode == "Versions")
+            {
+                <a class="kt-btn kt-btn-icon"
+                   asp-area="Iso"
+                   asp-controller="@(activeTab == "Forms" ? "Forms" : "Documents")"
+                   asp-action="Index"
+                   asp-route-key="@(activeTab == "Forms" ? "iso_03" : "iso_02")"
+                   title="@(activeTab == "Forms" ? "返回標準表單清單" : "返回標準文件清單")"
+                   aria-label="@(activeTab == "Forms" ? "返回標準表單清單" : "返回標準文件清單")">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+        </div>
+    </div>
+</div>

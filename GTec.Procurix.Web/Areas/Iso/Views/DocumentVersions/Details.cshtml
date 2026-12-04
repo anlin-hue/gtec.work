@@ -1,0 +1,107 @@
+﻿@model IsoDocumentVersionDto
+
+@{
+    ViewData["Title"] = "文件版本明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var documentKey = Context.Request.Query["key"].FirstOrDefault() ?? "iso_02";
+    var activeTab = documentKey == "iso_03" ? "Forms" : "Documents";
+    ViewData["ActiveTab"] = activeTab;
+    ViewData["IsoDocumentsNavigatorMode"] = "VersionDetails";
+    if (activeTab == "Forms")
+    {
+        ViewData["IsoFormId"] = Model.DocumentId;
+    }
+    else
+    {
+        ViewData["IsoDocumentId"] = Model.DocumentId;
+    }
+    ViewData["IsoDocumentVersionId"] = Model.Id;
+    ViewData["IsoDocumentVersionHasFile"] = Model.FileMasterId.HasValue ? "true" : "false";
+}
+
+<div class="flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+        <div class="flex flex-col justify-center gap-2 min-w-0">
+            <h1 class="text-xl font-medium leading-none text-mono">文件版本明細</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0">
+                <span class="truncate">@Model.DocumentCode @Model.DocumentName / 版本 @Model.VersionNo</span>
+            </div>
+        </div>
+    </div>
+
+    <partial name="_IsoDocumentsIndexNavigator" />
+
+    <partial name="_VersionReadonlyPartial" model="Model" />
+</div>
+
+<script>
+(function () {
+    document.querySelectorAll('[data-iso-version-file-upload="true"]:not([data-ready])').forEach(function (root) {
+        root.dataset.ready = '1';
+
+        const input = root.querySelector('[data-iso-version-file-input]');
+        const zone = root.querySelector('[data-iso-version-file-dropzone]');
+        const browse = root.querySelector('[data-iso-version-file-browse]');
+        const list = root.querySelector('[data-iso-version-file-list]');
+
+        if (!input || !zone || !browse || !list) {
+            return;
+        }
+
+        const render = function () {
+            const file = input.files && input.files.length > 0 ? input.files[0] : null;
+            list.classList.toggle('hidden', !file);
+
+            if (!file) {
+                list.innerHTML = '';
+                return;
+            }
+
+            list.innerHTML = '<div class="flex justify-between gap-3 py-1">' +
+                '<span class="min-w-0 truncate">1. ' + file.name + '</span>' +
+                '<span class="shrink-0 text-secondary-foreground">' +
+                (file.size / 1024 / 1024).toFixed(2) + ' MB</span></div>';
+        };
+
+        browse.addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            input.click();
+        });
+
+        zone.addEventListener('click', function () {
+            input.click();
+        });
+
+        input.addEventListener('change', render);
+
+        ['dragenter', 'dragover'].forEach(function (eventName) {
+            zone.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                zone.classList.add('border-primary', 'bg-primary/5');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(function (eventName) {
+            zone.addEventListener(eventName, function (event) {
+                event.preventDefault();
+                event.stopPropagation();
+                zone.classList.remove('border-primary', 'bg-primary/5');
+            });
+        });
+
+        zone.addEventListener('drop', function (event) {
+            const files = event.dataTransfer && event.dataTransfer.files;
+            if (!files || files.length === 0) {
+                return;
+            }
+
+            const transfer = new DataTransfer();
+            transfer.items.add(files[0]);
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+    });
+})();
+</script>

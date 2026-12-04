@@ -1,0 +1,95 @@
+﻿@model GTec.Procurix.Web.Areas.AgentTools.Models.VendorDiscoveryCandidateRowsViewModel
+@{
+    string DecisionText(string status) => status switch
+    {
+        "Undecided" => "待確認",
+        "Considering" => "列入考慮",
+        "Rejected" => "不採用",
+        _ => status
+    };
+}
+@if (Model.Candidates.Count == 0)
+{
+    <tr>
+        <td colspan="6" class="py-10 text-center text-secondary-foreground">@Model.EmptyText</td>
+    </tr>
+}
+else
+{
+    @foreach (var candidate in Model.Candidates)
+    {
+        var name = candidate.FullName ?? candidate.ShortName ?? candidate.AgentOriginalName;
+        var score = candidate.Score;
+        <tr>
+            <td class="sticky left-0 z-[1] bg-background font-medium gtec-datatable-sticky-start">@candidate.Rank</td>
+            <td class="font-medium whitespace-normal break-words">
+                <div class="mb-1 flex flex-wrap items-center gap-1.5">
+                    <span class="kt-badge kt-badge-xs kt-badge-outline @(candidate.DecisionStatus == "Considering" ? "kt-badge-success" : candidate.DecisionStatus == "Rejected" ? "kt-badge-destructive" : "kt-badge-secondary")">人工決策：@DecisionText(candidate.DecisionStatus)</span>
+                    @if (candidate.VendorId.HasValue)
+                    {
+                        var vendorCode = Model.ExistingVendorCodes.TryGetValue(candidate.VendorId.Value, out var code) ? code : string.Empty;
+                        <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-primary">既有供應商@(string.IsNullOrWhiteSpace(vendorCode) ? "" : $" {vendorCode}")</span>
+                    }
+                    else
+                    {
+                        <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary">新候選</span>
+                    }
+                </div>
+                <button type="button" class="kt-link kt-link-mono kt-link-underline hover:text-primary text-start"
+                        data-candidate-open="@candidate.Id"
+                        data-candidate-pdf-url="@Url.Action("CandidatePdf", "VendorDiscovery", new { area = "AgentTools", id = Model.SearchId, candidateId = candidate.Id })"
+                        data-candidate-detail-url="@Url.Action("CandidateDetails", "VendorDiscovery", new { area = "AgentTools", candidateId = candidate.Id })"
+                        data-kt-drawer-toggle="#vendor_discovery_candidate_drawer">@name</button>
+            </td>
+            <td class="text-end font-semibold whitespace-nowrap">@(score?.TotalScore.ToString("N2") ?? "-")</td>
+            <td class="text-end whitespace-nowrap">@(score?.SpecificationScore.ToString("N2") ?? "-")</td>
+            <td class="whitespace-normal break-words">
+                @{
+                    var investigationStatus = candidate.QualificationStatus ?? "待補資料";
+                    if (candidate.VendorId.HasValue)
+                    {
+                        var statusVendorCode = Model.ExistingVendorCodes.TryGetValue(candidate.VendorId.Value, out var code) ? code : string.Empty;
+                        investigationStatus = $"既有供應商{(string.IsNullOrWhiteSpace(statusVendorCode) ? "" : $" {statusVendorCode}")}｜{investigationStatus}";
+                    }
+                }
+                <button type="button" class="kt-link kt-link-mono kt-link-underline hover:text-primary text-start whitespace-normal break-words"
+                        data-candidate-open="@candidate.Id"
+                        data-candidate-pdf-url="@Url.Action("CandidatePdf", "VendorDiscovery", new { area = "AgentTools", id = Model.SearchId, candidateId = candidate.Id })"
+                        data-candidate-detail-url="@Url.Action("CandidateDetails", "VendorDiscovery", new { area = "AgentTools", candidateId = candidate.Id })"
+                        data-kt-drawer-toggle="#vendor_discovery_candidate_drawer">@investigationStatus</button>
+            </td>
+            <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+                <div class="kt-menu flex justify-center" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[190px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <button type="button" class="kt-menu-link w-full text-start"
+                                        data-candidate-open="@candidate.Id"
+                                        data-candidate-pdf-url="@Url.Action("CandidatePdf", "VendorDiscovery", new { area = "AgentTools", id = Model.SearchId, candidateId = candidate.Id })"
+                                        data-candidate-detail-url="@Url.Action("CandidateDetails", "VendorDiscovery", new { area = "AgentTools", candidateId = candidate.Id })"
+                                        data-kt-drawer-toggle="#vendor_discovery_candidate_drawer">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看快速明細</span>
+                                </button>
+                            </div>
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-action="CandidateDetails" asp-route-candidateId="@candidate.Id">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">查看完整明細</span>
+                                </a>
+                            </div>
+                            @if (candidate.SourceType == "External" && !candidate.ConvertedVendorId.HasValue)
+                            {
+                                <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Convert" asp-route-candidateId="@candidate.Id"><span class="kt-menu-icon"><i class="ki-filled ki-plus-squared"></i></span><span class="kt-menu-title">轉正式 Vendor</span></a></div>
+                            }
+                            @if (candidate.ConvertedVendorId.HasValue || candidate.VendorId.HasValue)
+                            {
+                                var vendorId = candidate.ConvertedVendorId ?? candidate.VendorId;
+                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Masters" asp-controller="Vendors" asp-action="Details" asp-route-id="@vendorId"><span class="kt-menu-icon"><i class="ki-filled ki-shop"></i></span><span class="kt-menu-title">Vendor Link</span></a></div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </td>
+        </tr>
+    }
+}

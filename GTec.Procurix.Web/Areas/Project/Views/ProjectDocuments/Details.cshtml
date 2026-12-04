@@ -1,0 +1,130 @@
+﻿@model GTec.Application.Project.Dtos.ProjectDocumentDetailsDto
+@{
+    ViewData["Title"] = "專案文件明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">專案文件明細</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.DocumentName</p>
+    </div>
+    <div class="flex items-center gap-2">
+        <a asp-action="CreateVersion" asp-route-projectDocumentId="@Model.Id" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline">
+            <i class="ki-filled ki-plus"></i>新增版本
+        </a>
+        <a asp-action="Edit" asp-route-id="@Model.Id" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-primary">
+            <i class="ki-filled ki-pencil"></i>編輯文件
+        </a>
+        <a asp-action="Index" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline kt-btn-icon" title="返回專案文件清單" aria-label="返回專案文件清單">
+            <i class="ki-filled ki-abstract-14"></i>
+        </a>
+    </div>
+</div>
+
+<div class="flex flex-col gap-6">
+    <section class="kt-card">
+        <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">基本資料</h3></div>
+        <div class="kt-card-content p-7">
+            <div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">文件名稱</label>
+                    <input class="kt-input w-full" value="@Model.DocumentName" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">文件類別</label>
+                    <input class="kt-input w-full" value="@Model.DocumentCategoryName" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">目前版本</label>
+                    <input class="kt-input w-full" value="@(Model.CurrentVersionNo ?? "尚無版本檔案")" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">說明</label>
+                    <textarea class="kt-textarea w-full" rows="3" readonly>@(Model.Description ?? "-")</textarea>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="kt-card kt-card-grid min-w-0 overflow-hidden">
+        <div class="kt-card-header py-7 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">版本清單</h3>
+                <div class="kt-card-description">實體檔案統一在版本明細上傳與管理。</div>
+            </div>
+        </div>
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto w-full overflow-x-auto">
+                <table class="kt-table kt-table-border table-auto w-full min-w-[980px] align-middle">
+                    <thead>
+                        <tr>
+                            <th class="w-[120px] min-w-[120px]">版本</th>
+                            <th class="min-w-[260px]">檔案</th>
+                            <th class="min-w-[280px]">摘要</th>
+                            <th class="w-[170px] min-w-[170px]">建立時間</th>
+                            <th class="w-[64px] min-w-[64px] max-w-[64px] px-1 text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Versions.Any())
+                        {
+                            <tr><td colspan="5" class="text-center py-10 text-secondary-foreground">目前尚無版本。</td></tr>
+                        }
+                        else
+                        {
+                            foreach (var v in Model.Versions)
+                            {
+                                <tr>
+                                    <td>
+                                        <a asp-action="VersionDetails" asp-route-id="@v.Id" asp-route-projectId="@Model.ProjectId" class="kt-link font-medium">@v.VersionNo</a>
+                                        @if (v.IsCurrent)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary ms-2">目前</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        @if (v.FileMasterId.HasValue)
+                                        {
+                                            <a asp-action="VersionDetails" asp-route-id="@v.Id" asp-route-projectId="@Model.ProjectId" class="kt-link">@(v.OriginalFileName ?? v.DisplayName)</a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-secondary-foreground">尚未上傳</span>
+                                        }
+                                    </td>
+                                    <td>@(v.ChangeSummary ?? "-")</td>
+                                    <td>@v.CreatedAt.ToString("yyyy/MM/dd HH:mm")</td>
+                                    <td class="w-[64px] min-w-[64px] max-w-[64px] px-1 whitespace-nowrap">
+                                        <div class="kt-menu flex items-center justify-center w-full" data-kt-menu="true">
+                                            <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="版本操作">
+                                                    <i class="ki-filled ki-dots-vertical"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[190px]">
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-action="VersionDetails" asp-route-id="@v.Id" asp-route-projectId="@Model.ProjectId">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看版本明細</span>
+                                                        </a>
+                                                    </div>
+                                                    @if (v.FileMasterId.HasValue)
+                                                    {
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-action="Download" asp-route-fileMasterId="@v.FileMasterId" data-gtec-download="true">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-cloud-download"></i></span><span class="kt-menu-title">下載版本檔案</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>

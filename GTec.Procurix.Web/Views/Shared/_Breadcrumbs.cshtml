@@ -1,0 +1,1093 @@
+@* /Views/Shared/_Breadcrumbs.cshtml *@
+@{
+    var key = Context.Request.Query["key"].ToString();
+    var currentPath = Context.Request.Path.ToString().TrimEnd('/');
+    var area = ViewContext.RouteData.Values["area"]?.ToString() ?? string.Empty;
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    int? ReadInt(object? source, params string[] propertyNames)
+    {
+        if (source == null)
+        {
+            return null;
+        }
+
+        if (source is int directInt)
+        {
+            return directInt;
+        }
+
+        if (source is long directLong && directLong <= int.MaxValue && directLong >= int.MinValue)
+        {
+            return (int)directLong;
+        }
+
+        var type = source.GetType();
+        foreach (var propertyName in propertyNames)
+        {
+            var property = type.GetProperty(propertyName);
+            if (property == null)
+            {
+                continue;
+            }
+
+            var value = property.GetValue(source);
+            if (value is int intValue)
+            {
+                return intValue;
+            }
+
+            if (value is long longValue && longValue <= int.MaxValue && longValue >= int.MinValue)
+            {
+                return (int)longValue;
+            }
+
+            if (value != null && int.TryParse(value.ToString(), out var parsed))
+            {
+                return parsed;
+            }
+        }
+
+        return null;
+    }
+
+    string? ReadString(object? source, params string[] propertyNames)
+    {
+        if (source == null)
+        {
+            return null;
+        }
+
+        var type = source.GetType();
+        foreach (var propertyName in propertyNames)
+        {
+            var property = type.GetProperty(propertyName);
+            if (property == null)
+            {
+                continue;
+            }
+
+            var value = property.GetValue(source)?.ToString();
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value;
+            }
+        }
+
+        return null;
+    }
+
+    int? ReadRequestInt(string name)
+    {
+        var routeValue = ViewContext.RouteData.Values[name]?.ToString();
+        if (int.TryParse(routeValue, out var routeParsed))
+        {
+            return routeParsed;
+        }
+
+        var queryValue = Context.Request.Query[name].ToString();
+        return int.TryParse(queryValue, out var queryParsed) ? queryParsed : null;
+    }
+
+    string ResolveUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return string.Empty;
+        }
+
+        if (url.StartsWith("http://", System.StringComparison.OrdinalIgnoreCase) ||
+            url.StartsWith("https://", System.StringComparison.OrdinalIgnoreCase))
+        {
+            return url;
+        }
+
+        if (url == "/")
+        {
+            return Url.Content("~/");
+        }
+
+        if (url.StartsWith("/"))
+        {
+            return Url.Content("~" + url);
+        }
+
+        return Url.Content(url);
+    }
+
+    string? ActionText(string actionName)
+    {
+        return actionName switch
+        {
+            "Index" => null,
+            "Details" => "明細",
+            "VersionDetails" => "版本明細",
+            "Create" => "新增",
+            "Edit" => "編輯",
+            "Delete" => "停用",
+            "ResetPassword" => "重設密碼",
+            "DeleteConfirmed" => "停用",
+            "Overview" => "總覽",
+            "AlbumDetails" => "照片輯明細",
+            "CreateItem" => "新增項目",
+            "EditItem" => "編輯項目",
+            "DeleteItem" => "刪除項目",
+            "Items" => "項目",
+            "ApplyTemplate" => "套用範本",
+            "Logs" => "異動紀錄",
+            "ConvertBidToFormalProject" => "轉正式專案",
+            "ShowDocument" => "開發文件",
+            "KtuiTest" => "KT UI 測試",
+            "TestPages" => "功能測試",
+            "ProcurementEndToEndTest" => "請採購全流程測試",
+            "ProcurementEndToEndLab" => "測試資料",
+            "PaymentRequestDetails" => "請款明細",
+            "ProjectMemberAccessMatrix" => "專案角色權限矩陣",
+            "ProjectAuthorizationDiagnostics" => "專案授權核心診斷",
+            "Storage" => "檔案儲存測試",
+            _ => string.IsNullOrWhiteSpace(actionName) ? null : actionName
+        };
+    }
+
+    string? ControllerText(string controllerName)
+    {
+        return controllerName switch
+        {
+            "Home" => null,
+            "Projects" => "專案管理",
+            "PurchaseRequests" => "採購申請",
+            "Admin" => "系統管理",
+            "Users" => "使用者管理",
+            "Roles" => "角色管理",
+            "Permissions" => "權限管理",
+            "SystemSettings" => "系統參數設定",
+            "ProjectRolePermissions" => "專案角色權限",
+            "ErrorLogs" => "錯誤紀錄",
+            "AiUsageLogs" => "AI 使用紀錄",
+            "AiProviders" => "AI Provider 管理",
+            "SearchSources" => "搜尋來源管理",
+                    "TemporaryStorage" => "暫存檔管理",
+            "Account" => "帳號管理",
+            "Companies" => "公司主檔維護",
+            "Departments" => "部門主檔維護",
+            "Employees" => "員工主檔維護",
+            "Vendors" => "廠商主檔維護",
+            "CodeLists" => "代碼清單維護",
+            "Currencies" => "幣別主檔維護",
+                    "OfficeExtensions" => "分機表管理",
+            "HomeAnnouncements" => "首頁公告維護",
+            "HomeQuickLinks" => "資源下載維護",
+            "Dashboard" => "ISO 文件儀表板",
+            "Documents" => "標準文件維護",
+            "DocumentVersions" => "標準文件版本",
+            "Forms" => "標準表單維護",
+            "FormDownloads" => "表單下載中心",
+            "Categories" => "文件分類維護",
+            "RecordDashboard" => "ISO 記錄儀表板",
+            "RecordDocuments" => "記錄文件維護",
+            "RecordArchives" => "記錄文件歸檔",
+            "RecordDocumentVersions" => "記錄文件版本管理",
+            "RecordDocumentDefaultPermissions" => "記錄文件預設權限",
+            "RecordDocumentPermissions" => "記錄文件權限設定",
+            "RecordDocumentDownloadLogs" => "記錄下載紀錄",
+            _ => string.IsNullOrWhiteSpace(controllerName) ? null : controllerName
+        };
+    }
+
+    string? ProjectControllerText(string controllerName)
+    {
+        return controllerName switch
+        {
+            "ProjectOverview" => "專案總覽",
+            "Projects" => null,
+            "ProjectMembers" => "成員",
+            "ProjectProgresses" => "進度",
+            "ProjectProgressTemplates" => "進度範本",
+            "ProjectProgressLogs" => "進度異動紀錄",
+            "ProjectContracts" => "合約",
+            "ProjectContractBillings" => "上包請款 / 計價",
+            "ProjectContractValuations" => "下包估驗 / 計價",
+            "ProjectContractChanges" => "合約變更",
+            "ProjectContractFiles" => "合約附件",
+            "ProjectDocuments" => "文件",
+            "ProjectPhotos" => "照片",
+            "ProjectFinances" => "財務摘要",
+            "ProjectBudgets" => "預算",
+            "ProjectReports" => "報表",
+            "ProjectModuleLab" => "全模組測試 Lab",
+            _ => string.IsNullOrWhiteSpace(controllerName) ? null : controllerName
+        };
+    }
+
+    bool PathEquals(string path)
+    {
+        var target = path.TrimEnd('/');
+
+        if (string.IsNullOrEmpty(target))
+        {
+            return string.IsNullOrEmpty(currentPath) || currentPath == "/";
+        }
+
+        return currentPath.Equals(target, System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    bool PathStartsWith(string path)
+    {
+        var target = path.TrimEnd('/');
+
+        return currentPath.Equals(target, System.StringComparison.OrdinalIgnoreCase)
+            || currentPath.StartsWith(target + "/", System.StringComparison.OrdinalIgnoreCase);
+    }
+
+    var isHomePage =
+        PathEquals("/") ||
+        PathEquals("/Home") ||
+        PathEquals("/Home/Index") ||
+        string.Equals(key, "overview", System.StringComparison.OrdinalIgnoreCase);
+
+    var isSingleReceive = string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+        && string.Equals(controller, "SingleReceive", System.StringComparison.OrdinalIgnoreCase)
+        && string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase);
+    var wrapStockLookupBreadcrumb = string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+        && string.Equals(controller, "StockLookup", System.StringComparison.OrdinalIgnoreCase)
+        && (string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase)
+            || string.Equals(action, "Item", System.StringComparison.OrdinalIgnoreCase));
+    var batchPage = ViewData["BatchRelatedPage"] as GTec.Procurix.Web.Areas.Inventory.Models.BatchRelatedPage;
+    var isMaterialReviewIndex = area == "Inventory" && controller == "MaterialReview" && action == "Index";
+    var hideBreadcrumb = ViewData["HideBreadcrumb"] as bool? == true;
+    var crumbs = new List<(string Text, string? Url)>();
+
+    if (!hideBreadcrumb)
+    {
+        crumbs.Add(("Home", "/"));
+
+        if (!isHomePage)
+        {
+            if (isSingleReceive)
+            {
+                crumbs[0] = (InventoryText["Stock.Home"].Value, "/");
+                crumbs.Add((SharedText["Menu.Inventory"].Value, "/Inventory/Preview"));
+                crumbs.Add((InventoryText["Group.receive"].Value, null));
+                crumbs.Add((InventoryText["Feature.receive"].Value, null));
+            }
+            else if (isMaterialReviewIndex)
+            {
+                crumbs[0] = ("首頁", "/");
+                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
+                crumbs.Add(("物料候選與主檔整理", null));
+            }
+            else if (batchPage is not null)
+            {
+                crumbs[0] = ("首頁", "/");
+                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
+                var batchUrl = batchPage.BatchId is int batchId
+                    ? Url.Action("Details", "OpeningBalances", new { area = "Inventory", id = batchId, itemId = batchPage.ItemId })
+                    : Url.Action("Index", "OpeningBalances", new { area = "Inventory" });
+                crumbs.Add(("批次入庫", batchUrl));
+                crumbs.Add((batchPage.Title, null));
+            }
+            else if (area=="Inventory" && controller=="OpeningImageImport" && action=="Index")
+            {
+                crumbs[0] = ("首頁", "/");
+                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
+                if (ViewData.Model is GTec.Application.Inventory.OpeningImagePage imagePage)
+                    crumbs.Add(("批次入庫", Url.Action("Details","OpeningBalances",new{area="Inventory",id=imagePage.BatchId})));
+                crumbs.Add(("圖片來源", null));
+            }
+            else if (string.Equals(area,"Inventory",System.StringComparison.OrdinalIgnoreCase)
+                && string.Equals(controller,"OpeningBalances",System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs[0] = ("首頁", "/");
+                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
+                crumbs.Add(("批次入庫", action == "Index" ? null : Url.Action("Index","OpeningBalances",new{area="Inventory"})));
+                if(action == "Edit")crumbs.Add((ReadInt(ViewData.Model,"Id") is > 0 ? "編輯批次入庫" : "建立批次入庫",null));
+                else if(action != "Index")crumbs.Add((action == "Details" ? "批次明細" : ActionText(action) ?? "批次入庫",null));
+            }
+            else if (string.Equals(area,"Inventory",System.StringComparison.OrdinalIgnoreCase)
+                && controller=="OpeningExcelImport" && action is "Index" or "SessionDetails")
+            {
+                crumbs[0] = ("首頁", "/");
+                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
+                crumbs.Add(("Excel 資料收集", action=="Index" ? null : Url.Action("Index","OpeningExcelImport",new{area="Inventory"})));
+                if(action=="SessionDetails")crumbs.Add(("Session 明細",null));
+            }
+            else if (area == "Inventory" && controller == "InventoryAdmin")
+            {
+                crumbs.Add((SharedText["Menu.Inventory"].Value, "/Inventory/Preview"));
+                crumbs.Add(("庫存明細管理", action == "Index" ? null : "/Inventory/InventoryAdmin/Index"));
+                if (action != "Index") crumbs.Add((ViewData["Title"]?.ToString() ?? "庫存明細", null));
+            }
+            else if (string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+                && string.Equals(controller, "StockLookup", System.StringComparison.OrdinalIgnoreCase)
+                && string.Equals(action, "Item", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs[0] = (InventoryText["Stock.Home"].Value, "/");
+                crumbs.Add((SharedText["Menu.Inventory"].Value, "/Inventory/Preview"));
+                crumbs.Add((InventoryText["Stock.Title"].Value, null));
+                crumbs.Add((InventoryText["Stock.ComprehensiveTitle"].Value,
+                    (ViewData.Model as GTec.Procurix.Web.Inventory.Lookup.ItemDetailPage)?.ReturnUrl ?? "/Inventory/StockLookup?tab=item"));
+                crumbs.Add((InventoryText["Stock.ItemDetail"].Value, null));
+            }
+            else if (string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+                && string.Equals(controller, "StockLookup", System.StringComparison.OrdinalIgnoreCase)
+                && string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs[0] = (InventoryText["Stock.Home"].Value, "/");
+                crumbs.Add((SharedText["Menu.Inventory"].Value, "/Inventory/Preview"));
+                crumbs.Add((InventoryText["Stock.Title"].Value, null));
+                crumbs.Add((InventoryText["Stock.ComprehensiveTitle"].Value, null));
+            }
+            else if (string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+                && string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase)
+                && (string.Equals(controller, "Foundation", System.StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(controller, "WarehouseBins", System.StringComparison.OrdinalIgnoreCase)))
+            {
+                var managementFeature = string.Equals(controller, "WarehouseBins", System.StringComparison.OrdinalIgnoreCase)
+                    ? "bins" : string.Equals(Context.Request.Query["mode"].ToString(), "Location", System.StringComparison.OrdinalIgnoreCase) ? "locations" : "warehouses";
+                crumbs[0] = (InventoryText["Stock.Home"].Value, "/");
+                crumbs.Add((SharedText["Menu.Inventory"].Value, "/Inventory/Preview"));
+                crumbs.Add((InventoryText["Group.masters"].Value, null));
+                crumbs.Add((InventoryText["Feature." + managementFeature].Value, null));
+            }
+            else if (string.Equals(area, "Project", System.StringComparison.OrdinalIgnoreCase) &&
+                     (controller.StartsWith("Project", System.StringComparison.OrdinalIgnoreCase) || controller == "Projects"))
+            {
+                crumbs.Add(("專案管理", "/Project/Projects/Index"));
+
+                var model = ViewData.Model;
+                var projectDetail = ViewData["ProjectDetail"];
+                var contract = ViewData["Contract"];
+
+                var projectId = ReadRequestInt("projectId")
+                    ?? ReadInt(model, "ProjectId")
+                    ?? ReadInt(projectDetail, "Id", "ProjectId")
+                    ?? ReadInt(contract, "ProjectId");
+
+                var contractId = ReadRequestInt("projectContractId")
+                    ?? ReadInt(model, "ProjectContractId")
+                    ?? ReadInt(contract, "Id", "ProjectContractId")
+                    ?? ReadInt(ViewData["ProjectContractId"]);
+
+                if (controller == "ProjectContracts" &&
+                    (string.Equals(action, "Details", System.StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(action, "Edit", System.StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(action, "Delete", System.StringComparison.OrdinalIgnoreCase)))
+                {
+                    contractId ??= ReadRequestInt("id");
+                    projectId ??= ReadInt(model, "ProjectId");
+                }
+
+                var contractChildControllers = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+                {
+                    "ProjectContractBillings",
+                    "ProjectContractValuations",
+                    "ProjectContractChanges",
+                    "ProjectContractFiles"
+                };
+
+                var projectChildControllers = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase)
+                {
+                    "ProjectMembers",
+                    "ProjectProgresses",
+                    "ProjectDocuments",
+                    "ProjectPhotos",
+                    "ProjectFinances",
+                    "ProjectBudgets",
+                    "ProjectReports"
+                };
+
+                if (controller == "Projects")
+                {
+                    var actionLabel = ActionText(action);
+                    if (!string.IsNullOrWhiteSpace(actionLabel))
+                    {
+                        crumbs.Add((actionLabel, null));
+                    }
+                }
+                else if (controller == "ProjectOverview")
+                {
+                    crumbs.Add(("專案總覽", null));
+                }
+                else if (controller == "ProjectContracts")
+                {
+                    var contractUrl = contractId.HasValue
+                        ? Url.Action("Details", "ProjectContracts", new { area = "Project", id = contractId.Value })
+                        : Url.Action("Index", "ProjectContracts", new { area = "Project", projectId });
+                    crumbs.Add(("合約", string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase) ? null : contractUrl));
+
+                    var actionLabel = ActionText(action);
+                    if (!string.IsNullOrWhiteSpace(actionLabel))
+                    {
+                        crumbs.Add((actionLabel, null));
+                    }
+                }
+                else if (contractChildControllers.Contains(controller))
+                {
+                    var contractUrl = contractId.HasValue
+                        ? Url.Action("Details", "ProjectContracts", new { area = "Project", id = contractId.Value })
+                        : Url.Action("Index", "ProjectContracts", new { area = "Project", projectId });
+                    crumbs.Add(("合約", contractUrl));
+
+                    var projectControllerLabel = ProjectControllerText(controller);
+                    if (!string.IsNullOrWhiteSpace(projectControllerLabel))
+                    {
+                        var childIndexUrl = contractId.HasValue
+                            ? Url.Action("Index", controller, new { area = "Project", projectContractId = contractId.Value })
+                            : null;
+                        crumbs.Add((projectControllerLabel, string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase) ? null : childIndexUrl));
+                    }
+
+                    var actionLabel = ActionText(action);
+                    if (!string.IsNullOrWhiteSpace(actionLabel))
+                    {
+                        crumbs.Add((actionLabel, null));
+                    }
+                }
+                else if (projectChildControllers.Contains(controller))
+                {
+                    if (projectId.HasValue)
+                    {
+                        crumbs.Add(("專案", Url.Action("Details", "Projects", new { area = "Project", id = projectId.Value })));
+                    }
+
+                    var projectControllerLabel = ProjectControllerText(controller);
+                    if (!string.IsNullOrWhiteSpace(projectControllerLabel))
+                    {
+                        var childIndexUrl = projectId.HasValue
+                            ? Url.Action("Index", controller, new { area = "Project", projectId = projectId.Value })
+                            : Url.Action("Index", controller, new { area = "Project" });
+                        crumbs.Add((projectControllerLabel, string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase) ? null : childIndexUrl));
+                    }
+
+                    var actionLabel = ActionText(action);
+                    if (!string.IsNullOrWhiteSpace(actionLabel))
+                    {
+                        crumbs.Add((actionLabel, null));
+                    }
+                }
+                else
+                {
+                    var projectControllerLabel = ProjectControllerText(controller);
+                    if (!string.IsNullOrWhiteSpace(projectControllerLabel))
+                    {
+                        crumbs.Add((projectControllerLabel, string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase) ? null : Url.Action("Index", controller, new { area = area })));
+                    }
+
+                    var actionLabel = ActionText(action);
+                    if (!string.IsNullOrWhiteSpace(actionLabel))
+                    {
+                        crumbs.Add((actionLabel, null));
+                    }
+                }
+            }
+            else if (string.Equals(area, "Product", System.StringComparison.OrdinalIgnoreCase)
+                && controller == "Products" && (action == "Edit" || action == "EditSku")
+                && ViewData.Model is GTec.Procurix.Web.Areas.Product.Models.ProductSkuDesktopViewModel desktopProduct)
+            {
+                crumbs.Add((InventoryText["Navigation.Materials"].Value, "/Product/Products/Index"));
+                crumbs.Add(("物料明細", desktopProduct.ReturnUrl));
+                crumbs.Add((desktopProduct.IsSku ? "品項編輯" : "產品編輯", null));
+            }
+            else if (string.Equals(area, "Product", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add((InventoryText["Navigation.Materials"].Value, "/Product/Products/Index"));
+
+                var productLabel = controller switch
+                {
+                    "Products" => "品項清單",
+                    "ProductCategories" => "品項分類",
+                    "ProductBrands" => "品牌管理",
+                    "ProductTypes" => "品項類型",
+                    _ => ControllerText(controller)
+                };
+
+                if (!string.IsNullOrWhiteSpace(productLabel) && controller != "Products")
+                {
+                    crumbs.Add((productLabel, Url.Action("Index", controller, new { area = area })));
+                }
+
+                var actionLabel = (controller, action) switch
+                {
+                    ("Products", "Deleted") => "已刪除物料",
+                    ("Products", "Delete") => "刪除物料",
+                    ("Products", "Restore") => "復原物料",
+                    ("Products", "CreateSku") => "新增品項",
+                    ("Products", "SkuDetails") => "品項明細",
+                    ("Products", "SkuIndex") => "品項清單",
+                    ("Products", "DeleteSku") => "刪除品項",
+                    ("Products", "RestoreSku") => "復原品項",
+                    _ => ActionText(action)
+                };
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "Portal", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("入口網站管理", null));
+
+                var portalLabel = controller switch
+                {
+                    "HomeAnnouncements" => "首頁公告維護",
+                    "HomeQuickLinks" => "資源下載維護",
+                    _ => ControllerText(controller)
+                };
+
+                var portalKey = controller switch
+                {
+                    "HomeAnnouncements" => "portal_01",
+                    "HomeQuickLinks" => "portal_03",
+                    _ => key
+                };
+
+                var portalUrl = Url.Action("Index", controller, new { area = area, key = portalKey });
+                if (!string.IsNullOrWhiteSpace(portalLabel))
+                {
+                    crumbs.Add((portalLabel, portalUrl));
+                }
+
+                var actionLabel = action switch
+                {
+                    "Details" => "明細",
+                    "Create" => "新增",
+                    "Edit" => "編輯",
+                    "Delete" => "刪除",
+                    "DeleteConfirmed" => "刪除",
+                    _ => ActionText(action)
+                };
+
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "OperationManuals", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("系統操作", null));
+                crumbs.Add(("操作文件", Url.Action("Basic", "Manuals", new { area = "OperationManuals" })));
+
+                var manualLabel = action switch
+                {
+                    "Basic" => "系統基本操作",
+                    "Projects" => "專案管理",
+                    "Documents" => "公司文件中心",
+                    "Iso" => "ISO 文件管理",
+                    "Assets" => "資產管理",
+                    "Search" => "搜尋操作文件",
+                    _ => "操作文件"
+                };
+
+                crumbs.Add((manualLabel, null));
+            }
+            else if (string.Equals(area, "Iso", System.StringComparison.OrdinalIgnoreCase))
+            {
+                var isRecordModule = controller.StartsWith("Record", System.StringComparison.OrdinalIgnoreCase);
+                crumbs.Add((isRecordModule ? "ISO 記錄管理" : "ISO 文件管理", null));
+
+                var isoLabel = controller switch
+                {
+                    "Dashboard" => "ISO 文件儀表板",
+                    "Documents" => "標準文件維護",
+                    "DocumentVersions" => "標準文件版本",
+                    "Forms" => "標準表單維護",
+                    "FormDownloads" => "表單下載中心",
+                    "Categories" => "文件分類維護",
+                    "RecordDashboard" => "ISO 記錄儀表板",
+                    "RecordDocuments" => "記錄文件維護",
+                    "RecordArchives" => "記錄文件歸檔",
+                    "RecordDocumentVersions" => "記錄文件版本管理",
+                    "RecordDocumentDefaultPermissions" => "記錄文件預設權限",
+                    "RecordDocumentPermissions" => "記錄文件權限設定",
+                    "RecordDocumentDownloadLogs" => "記錄下載紀錄",
+                    _ => ControllerText(controller)
+                };
+
+                var isoKey = controller switch
+                {
+                    "Documents" => "iso_doc_01",
+                    "DocumentVersions" => "iso_doc_02",
+                    "Forms" => "iso_form_01",
+                    "FormDownloads" => "iso_form_02",
+                    "RecordDocuments" => "iso_record_01",
+                    "RecordArchives" => "iso_record_02",
+                    "RecordDocumentDefaultPermissions" => "iso_record_03",
+                    "RecordDocumentPermissions" => "iso_record_04",
+                    "RecordDocumentDownloadLogs" => "iso_record_05",
+                    _ => key
+                };
+
+                var isoUrl = Url.Action("Index", controller, new { area = area, key = isoKey });
+                if (!string.IsNullOrWhiteSpace(isoLabel))
+                {
+                    crumbs.Add((isoLabel, isoUrl));
+                }
+
+                var actionLabel = action switch
+                {
+                    "Details" => "明細",
+                    "Create" => "新增",
+                    "Edit" => "編輯",
+                    "Delete" => "停用",
+                    "DeleteConfirmed" => "停用",
+                    _ => ActionText(action)
+                };
+
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "GeneralAssets", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("資產管理", null));
+
+                var isInventoryMovement = string.Equals(controller, "AssetMovements", System.StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(key, "general_asset_02", System.StringComparison.OrdinalIgnoreCase);
+                var isGeneralAssetContext = string.Equals(key, "general_asset_03", System.StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(controller, "GeneralAssets", System.StringComparison.OrdinalIgnoreCase);
+                var isSoftwareAssetContext = string.Equals(key, "general_asset_04", System.StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(controller, "SoftwareAssets", System.StringComparison.OrdinalIgnoreCase);
+                var assetControllerName = isSoftwareAssetContext
+                    ? "SoftwareAssets"
+                    : isGeneralAssetContext ? "GeneralAssets" : "Assets";
+                var assetMenuKey = isSoftwareAssetContext
+                    ? "general_asset_04"
+                    : isGeneralAssetContext ? "general_asset_03" : "general_asset_01";
+
+                var assetLabel = controller switch
+                {
+                    "AssetDashboard" => "資產儀表板",
+                    "Assets" => "電腦資產",
+                    "GeneralAssets" => "總務資產",
+                    "SoftwareAssets" => "軟體資產",
+                    "AssetFiles" => isGeneralAssetContext ? "總務資產相關檔案" : "電腦資產相關檔案",
+                    "AssetMovements" when isInventoryMovement => "資產盤點",
+                    "AssetMovements" => isGeneralAssetContext ? "總務資產異動" : "電腦資產異動",
+                    "AssetInventories" => "資產盤點",
+                    _ => ControllerText(controller)
+                };
+
+                string? assetUrl;
+                if (string.Equals(controller, "AssetDashboard", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    assetUrl = Url.Action("Index", "AssetDashboard", new { area = area, key = "general_asset_00" });
+                }
+                else if (string.Equals(controller, "AssetInventories", System.StringComparison.OrdinalIgnoreCase) || isInventoryMovement)
+                {
+                    assetUrl = Url.Action("Index", "AssetInventories", new { area = area, key = "general_asset_02" });
+                }
+                else if (string.Equals(controller, "AssetFiles", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    var assetIdText = Context.Request.Query["assetId"].ToString();
+                    assetUrl = int.TryParse(assetIdText, out var assetId)
+                        ? Url.Action("Index", "AssetFiles", new { area = area, assetId, key = assetMenuKey })
+                        : null;
+                }
+                else if (string.Equals(controller, "AssetMovements", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    var assetIdText = Context.Request.Query["assetId"].ToString();
+                    assetUrl = int.TryParse(assetIdText, out var assetId)
+                        ? Url.Action("Details", assetControllerName, new { area = area, id = assetId, key = assetMenuKey })
+                        : Url.Action("Index", assetControllerName, new { area = area, key = assetMenuKey });
+                }
+                else
+                {
+                    assetUrl = Url.Action("Index", assetControllerName, new { area = area, key = assetMenuKey });
+                }
+
+                if (!string.IsNullOrWhiteSpace(assetLabel))
+                {
+                    crumbs.Add((assetLabel, assetUrl));
+                }
+
+                var actionLabel = action switch
+                {
+                    "Details" => "明細",
+                    "Import" when string.Equals(controller, "SoftwareAssets", System.StringComparison.OrdinalIgnoreCase) => "匯入",
+                    "ImportPreview" when string.Equals(controller, "SoftwareAssets", System.StringComparison.OrdinalIgnoreCase) => "匯入預覽",
+                    "Assign" when string.Equals(controller, "SoftwareAssets", System.StringComparison.OrdinalIgnoreCase) => "新增使用分配",
+                    "Create" when string.Equals(controller, "AssetMovements", System.StringComparison.OrdinalIgnoreCase) => "新增異動",
+                    "Create" => "新增",
+                    "Check" => "盤點",
+                    "Resolve" => "差異處理",
+                    "Complete" => "結案",
+                    "Edit" => "編輯",
+                    "Delete" when string.Equals(controller, "AssetFiles", System.StringComparison.OrdinalIgnoreCase) => "刪除",
+                    "DeleteConfirmed" when string.Equals(controller, "AssetFiles", System.StringComparison.OrdinalIgnoreCase) => "刪除",
+                    "Delete" => "封存資料",
+                    "DeleteConfirmed" => "封存資料",
+                    _ => ActionText(action)
+                };
+
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "Masters", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add((SharedText["Menu.MasterManagement"].Value, null));
+
+                var masterLabel = controller switch
+                {
+                    "Companies" => "公司主檔維護",
+                    "Departments" => "部門主檔維護",
+                    "Employees" => "員工主檔維護",
+                    "Vendors" => "廠商主檔維護",
+                    "CodeLists" => "代碼清單維護",
+                    "Currencies" => "幣別主檔維護",
+                    "Units" => SharedText["Units.Title"].Value,
+                    "OfficeExtensions" => "分機表管理",
+                    _ => ControllerText(controller)
+                };
+
+                var masterKey = controller switch
+                {
+                    "Companies" => "master_data_01",
+                    "Departments" => "master_data_02",
+                    "Employees" => "master_data_03",
+                    "Vendors" => "master_data_04",
+                    "CodeLists" => "master_data_05",
+                    "Currencies" => "master_data_06",
+                    "Units" => "master_data_08",
+                    "OfficeExtensions" => "master_data_07",
+                    _ => key
+                };
+
+                var masterUrl = Url.Action("Index", controller, new { area = area, key = masterKey });
+                if (!string.IsNullOrWhiteSpace(masterLabel))
+                {
+                    crumbs.Add((masterLabel, masterUrl));
+                }
+
+                var actionLabel = action switch
+                {
+                    "CreateContact" => "新增聯絡人",
+                    "EditContact" => "編輯聯絡人",
+                    "DeleteContact" => "停用聯絡人",
+                    _ => ActionText(action)
+                };
+
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (PathStartsWith("/Masters/Companies"))
+            {
+                crumbs.Add((SharedText["Menu.MasterManagement"].Value, null));
+                crumbs.Add(("公司主檔維護", "/Masters/Companies/Index?key=master_data_01"));
+
+                var actionLabel = ActionText(action);
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (PathStartsWith("/Masters/Departments"))
+            {
+                crumbs.Add((SharedText["Menu.MasterManagement"].Value, null));
+                crumbs.Add(("部門主檔維護", "/Masters/Departments/Index?key=master_data_02"));
+
+                var actionLabel = ActionText(action);
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (PathStartsWith("/Masters/Employees"))
+            {
+                crumbs.Add((SharedText["Menu.MasterManagement"].Value, null));
+                crumbs.Add(("員工主檔維護", "/Masters/Employees/Index?key=master_data_03"));
+
+                var actionLabel = ActionText(action);
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "ElectronicForms", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("電子表單", Url.Action("Index", "Home", new { area = "ElectronicForms" })));
+                var formLabel = controller switch
+                {
+                    "PaymentRequests" => "一般請款單",
+                    "Home" => null,
+                    _ => ControllerText(controller)
+                };
+                if (!string.IsNullOrWhiteSpace(formLabel))
+                {
+                    crumbs.Add((formLabel, Url.Action("Index", controller, new { area = "ElectronicForms" })));
+                    var actionLabel = ActionText(action);
+                    if (!string.IsNullOrWhiteSpace(actionLabel)) crumbs.Add((actionLabel, null));
+                }
+            }
+
+            else if (string.Equals(area, "Procurement", System.StringComparison.OrdinalIgnoreCase) || PathStartsWith("/Procurement/PR"))
+            {
+                crumbs.Add(("採購管理", null));
+
+                var procurementLabel = controller switch
+                {
+                    "PurchaseRequests" => "採購申請單",
+                    "ProcurementCases" => "採購案件",
+                    "PurchaseOrders" => "採購單總覽",
+                    "ProcurementInquiries" => "詢價管理",
+                    "ProcurementVendorQuotations" => "廠商報價",
+                    "ProcurementQuotationComparisons" => "報價比較",
+                    _ => ControllerText(controller)
+                };
+
+                string? procurementUrl;
+                if (controller == "ProcurementQuotationComparisons" && ViewData["ProcurementCaseId"] is int comparisonProcurementCaseId)
+                {
+                    procurementUrl = Url.Action("Index", controller, new { area = area, procurementCaseId = comparisonProcurementCaseId });
+                }
+                else
+                {
+                    procurementUrl = Url.Action("Index", controller, new { area = area });
+                }
+                if (!string.IsNullOrWhiteSpace(procurementLabel))
+                {
+                    crumbs.Add((procurementLabel, procurementUrl));
+                }
+
+                var actionLabel = ActionText(action);
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+
+            else if (string.Equals(area, "Admin", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("系統管理", null));
+
+                var adminLabel = controller switch
+                {
+                    "Users" => "使用者管理",
+                    "Roles" => "角色管理",
+                    "Permissions" => "權限管理",
+                    "SystemSettings" => "系統參數設定",
+                    "ProjectRolePermissions" => "專案角色權限",
+                    "ErrorLogs" => "錯誤紀錄",
+                    "AiUsageLogs" => "AI 使用紀錄",
+                    "AiProviders" => "AI Provider 管理",
+                    "SearchSources" => "搜尋來源管理",
+                    "TemporaryStorage" => "暫存檔管理",
+                    _ => ControllerText(controller)
+                };
+
+                var adminKey = controller switch
+                {
+                    "Users" => "system_config_01",
+                    "Roles" => "system_config_02",
+                    "Permissions" => "system_config_03",
+                    "SystemSettings" => "system_config_04",
+                    "ProjectRolePermissions" => "system_config_05",
+                    "ErrorLogs" => "system_config_06",
+                    "AiUsageLogs" => "system_config_07",
+                    "AiProviders" => "system_config_09",
+                    "SearchSources" => "system_config_10",
+                    "TemporaryStorage" => "system_config_08",
+                    _ => key
+                };
+
+                var adminUrl = Url.Action("Index", controller, new { area = area, key = adminKey });
+                if (!string.IsNullOrWhiteSpace(adminLabel))
+                {
+                    crumbs.Add((adminLabel, adminUrl));
+                }
+
+                var actionLabel = action switch
+                {
+                    "Permissions" => "權限指派",
+                    "ResetPassword" => "重設密碼",
+                    _ => ActionText(action)
+                };
+
+                if (!string.IsNullOrWhiteSpace(actionLabel))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "AgentTools", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(controller, "VendorDiscoveryTutorial", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("Agent 小工具", Url.Action("Index", "AgentDashboard", new { area = "AgentTools" })));
+                crumbs.Add(("供應商探索", Url.Action("Index", "VendorDiscovery", new { area = "AgentTools" })));
+                crumbs.Add(("使用教學", string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase) ? null : Url.Action("Index", "VendorDiscoveryTutorial", new { area = "AgentTools" })));
+                if (!string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    var actionLabel = action switch { "Lab" => "Lab 測試", "Official" => "正式教學", "Session" => "教學 Session", "Pool" => "教學資料池", _ => ActionText(action) };
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+            else if (string.Equals(area, "AgentTools", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(controller, "VendorDiscovery", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("Agent 小工具", Url.Action("Index", "AgentDashboard", new { area = "AgentTools" })));
+                crumbs.Add(("供應商探索", null));
+            }
+            else if (string.Equals(area, "AgentTools", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(controller, "VendorDiscovery", System.StringComparison.OrdinalIgnoreCase) &&
+                     (string.Equals(action, "Create", System.StringComparison.OrdinalIgnoreCase) || string.Equals(action, "Edit", System.StringComparison.OrdinalIgnoreCase)))
+            {
+                crumbs.Add(("Agent 小工具", Url.Action("Index", "AgentDashboard", new { area = "AgentTools" })));
+                crumbs.Add(("供應商探索", Url.Action("Index", "VendorDiscovery", new { area = "AgentTools" })));
+                crumbs.Add((string.Equals(action, "Create", System.StringComparison.OrdinalIgnoreCase) ? "新增" : "編輯", null));
+            }
+            else if (string.Equals(area, "AgentTools", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(controller, "VendorDiscovery", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(action, "CandidateDetails", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("Agent 小工具", Url.Action("Index", "AgentDashboard", new { area = "AgentTools" })));
+                crumbs.Add(("供應商探索", Url.Action("Index", "VendorDiscovery", new { area = "AgentTools" })));
+
+                var model = ViewData.Model;
+                var search = model?.GetType().GetProperty("Search")?.GetValue(model);
+                var candidate = model?.GetType().GetProperty("Candidate")?.GetValue(model);
+                var searchId = ReadInt(search, "Id");
+                var searchNo = ReadString(search, "SearchNo") ?? "探索案件";
+                var candidateName = ReadString(candidate, "FullName", "ShortName", "AgentOriginalName") ?? "候選供應商";
+
+                var searchUrl = searchId.HasValue
+                    ? Url.Action("Details", "VendorDiscovery", new { area = "AgentTools", id = searchId.Value })
+                    : null;
+
+                crumbs.Add((searchNo, searchUrl));
+                crumbs.Add((candidateName, null));
+            }
+            else if (string.Equals(area, "AgentTools", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(controller, "VendorDiscovery", System.StringComparison.OrdinalIgnoreCase) &&
+                     string.Equals(action, "Details", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("Agent 小工具", Url.Action("Index", "AgentDashboard", new { area = "AgentTools" })));
+                crumbs.Add(("供應商探索", Url.Action("Index", "VendorDiscovery", new { area = "AgentTools" })));
+                crumbs.Add(("明細", null));
+            }
+            else if (PathEquals("/test/system-complete"))
+            {
+                crumbs.Add(("功能測試", "/test"));
+                crumbs.Add(("系統完整測試", null));
+            }
+            else if (PathEquals("/test"))
+            {
+                crumbs.Add(("功能測試", null));
+            }
+            else if (key.StartsWith("dev_doc", System.StringComparison.OrdinalIgnoreCase) ||
+                     PathStartsWith("/Admin/ShowDocument"))
+            {
+                crumbs.Add(("開發文件", "/admin/ShowDocument?id=md0000&key=dev_doc_00"));
+
+                if (!string.IsNullOrWhiteSpace(key) &&
+                    !key.Equals("dev_doc_00", System.StringComparison.OrdinalIgnoreCase))
+                {
+                    crumbs.Add((key, null));
+                }
+            }
+            else if (controller.Equals("Home", System.StringComparison.OrdinalIgnoreCase) &&
+                     action.Equals("ProcurementEndToEndLabPool", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("請採購全流程測試", "/test/system-complete/procurement"));
+                crumbs.Add(("測試資料池管理", null));
+            }
+            else if (controller.Equals("Home", System.StringComparison.OrdinalIgnoreCase) &&
+                     action.Equals("ProcurementEndToEndLab", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("請採購全流程測試", "/test/system-complete/procurement"));
+                crumbs.Add(("測試資料", null));
+            }
+            else if (key.StartsWith("master_data", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add((SharedText["Menu.MasterManagement"].Value, null));
+            }
+            else if (key.StartsWith("system_config", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("系統管理", null));
+            }
+            else if (key.StartsWith("inventory_control", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("系統規劃", null));
+                crumbs.Add(("庫存管理", null));
+            }
+            else if (key.StartsWith("purchase_control", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("系統規劃", null));
+                crumbs.Add(("採購管理", null));
+            }
+            else if (key.StartsWith("reports", System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.Add(("系統規劃", null));
+                crumbs.Add(("報告與分析", null));
+            }
+            else
+            {
+                var controllerLabel = ControllerText(controller);
+                var actionLabel = ActionText(action);
+
+                if (!string.IsNullOrWhiteSpace(controllerLabel))
+                {
+                    var controllerUrl = Url.Action("Index", controller, new { area = area });
+                    crumbs.Add((controllerLabel, controllerUrl));
+                }
+
+                if (!string.IsNullOrWhiteSpace(actionLabel) &&
+                    !actionLabel.Equals(controllerLabel, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    crumbs.Add((actionLabel, null));
+                }
+            }
+        }
+
+        for (var i = crumbs.Count - 1; i > 0; i--)
+        {
+            if (crumbs[i].Text.Equals(crumbs[i - 1].Text, System.StringComparison.OrdinalIgnoreCase))
+            {
+                crumbs.RemoveAt(i);
+            }
+        }
+    }
+}
+
+@if (!hideBreadcrumb && crumbs.Count > 0)
+{
+    <nav class="flex @(wrapStockLookupBreadcrumb || isSingleReceive || batchPage is not null || isMaterialReviewIndex ? "flex-wrap min-w-0 max-w-full" : "") [.kt-header_&]:below-lg:hidden items-center gap-1.25 text-xs lg:text-sm font-medium mb-2.5 lg:mb-0 [--kt-reparent-target:#contentContainer] lg:[--kt-reparent-target:#headerContainer] [--kt-reparent-mode:prepend] lg:[--kt-reparent-mode:prepend]" data-kt-reparent="true" aria-label="Breadcrumb">
+        @for (int i = 0; i < crumbs.Count; i++)
+        {
+            var crumb = crumbs[i];
+            var isLast = i == crumbs.Count - 1;
+            var hasUrl = !string.IsNullOrWhiteSpace(crumb.Url);
+            var isHome = crumb.Text.Equals("Home", System.StringComparison.OrdinalIgnoreCase);
+
+            if (!isLast && hasUrl)
+            {
+                <a href="@ResolveUrl(crumb.Url)" class="flex items-center gap-1.5 text-secondary-foreground hover:text-primary">
+                    @if (isHome)
+                    {
+                        <i class="ki-filled ki-element-11 text-sm"></i>
+                    }
+                    <span>@crumb.Text</span>
+                </a>
+            }
+            else
+            {
+                <span class="flex items-center gap-1.5 text-mono font-medium">
+                    @if (isHome)
+                    {
+                        <i class="ki-filled ki-element-11 text-sm"></i>
+                    }
+                    <span>@crumb.Text</span>
+                </span>
+            }
+
+            if (!isLast)
+            {
+                <i class="ki-filled ki-right text-muted-foreground text-[10px] mx-1"></i>
+            }
+        }
+    </nav>
+}

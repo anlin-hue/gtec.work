@@ -1,0 +1,349 @@
+﻿@using GTec.Procurix.Web.Areas.Procurement.Models
+@using GTec.Application.Procurement.PR
+@model ProcurementInquiryDetailsViewModel
+@{
+    ViewData["Title"] = "詢價單明細";
+    ViewData["ActiveTab"] = "INQUIRY_DETAILS";
+    ViewData["ProcurementCaseId"] = Model.Case.ProcurementCaseId;
+    ViewData["InquiryId"] = Model.Id;
+    ViewData["InquiryCanIssue"] = Model.CanIssue;
+    ViewData["InquiryCanEdit"] = Model.CanEdit;
+    ViewData["ProcurementCaseCanProcess"] = Model.Case.CanProcess;
+    ViewData["ProcurementCaseStatus"] = Model.Case.CaseStatus;
+    ViewData["LatestInquiryStatus"] = Model.Status;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-xl font-medium leading-none text-mono">@Model.InquiryNo</h1>
+            <span class="kt-badge gtec-icon-badge kt-badge-info">@Model.StatusDisplayName</span>
+        </div>
+        <p class="text-sm font-normal text-secondary-foreground">第 @Model.RoundNo 輪詢價｜@Model.Case.PurchaseRequestNo</p>
+    </div>
+</div>
+@await Html.PartialAsync("~/Areas/Procurement/Views/ProcurementCases/_ProcurementCaseNavigator.cshtml")
+
+<style>
+    .procurement-inquiry-details-layout {
+        align-items: flex-start;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .procurement-inquiry-details-layout #procurement_inquiry_details_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .procurement-inquiry-details-layout #procurement_inquiry_details_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .procurement-inquiry-details-layout [id^="inquiry-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div class="procurement-inquiry-details-layout flex grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+    <aside id="procurement_inquiry_details_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="procurement_inquiry_details_inner_menu" class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">詢價明細</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-case">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    採購案件
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-vendors">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    詢價廠商
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-items">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    詢價品項
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <section id="inquiry-basic" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading"><h3 class="kt-card-title">詢價基本資料</h3></div>
+        </div>
+        <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">詢價編號</label><input class="kt-input w-full" value="@Model.InquiryNo" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">輪次</label><input class="kt-input w-full" value="第 @Model.RoundNo 輪" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">詢價日期</label><input class="kt-input w-full" value="@Model.InquiryDate.ToString("yyyy/MM/dd")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">報價截止日</label><input class="kt-input w-full" value="@(Model.QuoteDueDate?.ToString("yyyy/MM/dd") ?? "-")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">幣別</label><input class="kt-input w-full" value="@Model.CurrencyCode" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">稅別</label><input class="kt-input w-full" value="@Model.TaxModeDisplayName" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">詢價主旨</label><input class="kt-input w-full" value="@(Model.Subject ?? "-")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">詢價說明</label><textarea class="kt-textarea w-full" rows="4" readonly>@(Model.Description ?? "-")</textarea></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">內部備註</label><textarea class="kt-textarea w-full" rows="3" readonly>@(Model.Remark ?? "-")</textarea></div>
+        </div>
+    </section>
+
+    <section id="inquiry-case" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading"><h3 class="kt-card-title">採購案件</h3></div>
+            <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.Case.CaseStatusDisplayName</span>
+        </div>
+        <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+            
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請購單編號</label><input class="kt-input w-full" value="@Model.Case.PurchaseRequestNo" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案</label><input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.Case.ProjectNo) ? "非專案採購" : $"{Model.Case.ProjectNo}｜{Model.Case.ProjectName}")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">採購承辦</label><input class="kt-input w-full" value="@(Model.Case.BuyerName ?? "-")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立人</label><input class="kt-input w-full" value="@(Model.CreatedByName ?? "-")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立時間</label><input class="kt-input w-full" value="@Model.CreatedAt.AddHours(8).ToString("yyyy/MM/dd HH:mm")" readonly /></div>
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">最後更新</label><input class="kt-input w-full" value="@(Model.UpdatedAt.HasValue ? $"{Model.UpdatedAt.Value.AddHours(8):yyyy/MM/dd HH:mm}｜{Model.UpdatedByName}" : "-")" readonly /></div>
+        </div>
+    </section>
+</div>
+
+<section id="inquiry-vendors" class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+    <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+        <div class="kt-card-heading"><h3 class="kt-card-title">詢價廠商</h3></div>
+        <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.Vendors.Count 家</span>
+    </div>
+    <div class="kt-card-table gtec-datatable-scope min-w-0">
+        <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto gtec-datatable-scroll" role="region" aria-label="詢價廠商，可左右捲動檢視全部欄位" tabindex="0">
+            <table class="kt-table kt-table-border table-fixed text-sm" style="width: 1378px; min-width: 1378px;">
+                <colgroup>
+                    <col style="width: 150px;" />
+                    <col style="width: 220px;" />
+                    <col style="width: 150px;" />
+                    <col style="width: 190px;" />
+                    <col style="width: 280px;" />
+                    <col style="width: 130px;" />
+                    <col style="width: 170px;" />
+                    <col style="width: 88px;" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width: 150px; min-width: 150px; max-width: 150px; white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">廠商代碼</th>
+                        <th class="whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">廠商別名</th>
+                        <th class="whitespace-nowrap" style="width: 150px; min-width: 150px; max-width: 150px;">聯絡人</th>
+                        <th class="whitespace-nowrap" style="width: 190px; min-width: 190px; max-width: 190px;">電話</th>
+                        <th class="whitespace-nowrap" style="width: 280px; min-width: 280px; max-width: 280px;">Email</th>
+                        <th class="whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">報價狀態</th>
+                        <th class="whitespace-nowrap text-end" style="width: 170px; min-width: 170px; max-width: 170px;">含稅總額</th>
+                        <th class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end gtec-datatable-action-cell whitespace-nowrap text-center" style="width: 88px; min-width: 88px; max-width: 88px; white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Vendors.Any())
+                    {
+                        <tr><td colspan="8" class="py-8 text-center text-secondary-foreground">沒有詢價廠商。</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var vendor in Model.Vendors)
+                        {
+                            <tr>
+                                <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width: 150px; min-width: 150px; max-width: 150px; white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">@(vendor.VendorCode ?? "-")</td>
+                                <td class="whitespace-nowrap font-medium overflow-hidden text-ellipsis" style="width: 220px; min-width: 220px; max-width: 220px;" title="@vendor.VendorName">@(string.IsNullOrWhiteSpace(vendor.ShortName) ? vendor.VendorName : vendor.ShortName)</td>
+                                <td class="whitespace-nowrap" style="width: 150px; min-width: 150px; max-width: 150px;">@(vendor.ContactPerson ?? "-")</td>
+                                <td class="whitespace-nowrap" style="width: 190px; min-width: 190px; max-width: 190px;">@(vendor.ContactPhone?.Split(new[] { '/', '、', ';', '；', ',', '，' }, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "-")</td>
+                                <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width: 280px; min-width: 280px; max-width: 280px;" title="@vendor.ContactEmail">@(vendor.ContactEmail ?? "-")</td>
+                                <td class="whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;"><span class="kt-badge kt-badge-xs gtec-icon-badge kt-badge-outline">@vendor.QuotationStatusDisplayName</span></td>
+                                <td class="whitespace-nowrap text-end" style="width: 170px; min-width: 170px; max-width: 170px;">@(vendor.QuotationTotalAmount.HasValue ? vendor.QuotationTotalAmount.Value.ToString("N0") : "-")</td>
+                                <td class="sticky right-0 z-[1] bg-background gtec-datatable-sticky-end gtec-datatable-action-cell whitespace-nowrap text-center" style="width: 88px; min-width: 88px; max-width: 88px; white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">
+                                    <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                        <div class="kt-menu-item"
+                                             data-kt-menu-item-toggle="dropdown"
+                                             data-kt-menu-item-trigger="click|lg:click"
+                                             data-kt-menu-item-placement="bottom-end"
+                                             data-kt-menu-item-offset="0, 10px">
+                                            <button type="button"
+                                                    class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                    title="操作"
+                                                    aria-label="操作">
+                                                <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                            </button>
+                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[175px]" data-kt-menu-dismiss="true">
+                                                @if (vendor.QuotationId.HasValue)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <a asp-controller="ProcurementVendorQuotations"
+                                                           asp-action="Details"
+                                                           asp-route-id="@vendor.QuotationId"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                            <span class="kt-menu-title">查看報價</span>
+                                                        </a>
+                                                    </div>
+                                                }
+                                                else if (vendor.CanCreateQuotation)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <a asp-controller="ProcurementVendorQuotations"
+                                                           asp-action="Create"
+                                                           asp-route-inquiryVendorId="@vendor.Id"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span>
+                                                            <span class="kt-menu-title">登錄報價</span>
+                                                        </a>
+                                                    </div>
+                                                }
+                                                else
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <span class="kt-menu-link opacity-60 cursor-default">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-information-2"></i></span>
+                                                            <span class="kt-menu-title">@(Model.Status == ProcurementInquiryStatusCodes.Closed ? "本輪已結束" : "請先發出詢價")</span>
+                                                        </span>
+                                                    </div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section id="inquiry-items" class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+    <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+        <div class="kt-card-heading"><h3 class="kt-card-title">詢價品項</h3></div>
+        <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.InquiryItems.Count 項</span>
+    </div>
+    <div class="kt-card-table gtec-datatable-scope min-w-0">
+        <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto gtec-datatable-scroll" role="region" aria-label="詢價品項，可左右捲動檢視全部欄位" tabindex="0">
+            <table class="kt-table kt-table-border table-fixed text-sm" style="width: 1320px; min-width: 1320px;">
+                <colgroup>
+                    <col style="width: 80px;" />
+                    <col style="width: 300px;" />
+                    <col style="width: 360px;" />
+                    <col style="width: 120px;" />
+                    <col style="width: 90px;" />
+                    <col style="width: 140px;" />
+                    <col style="width: 230px;" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width: 80px; min-width: 80px; max-width: 80px;">項次</th>
+                        <th class="whitespace-nowrap" style="width: 300px; min-width: 300px; max-width: 300px;">品項</th>
+                        <th class="whitespace-nowrap" style="width: 360px; min-width: 360px; max-width: 360px;">規格</th>
+                        <th class="whitespace-nowrap text-end" style="width: 120px; min-width: 120px; max-width: 120px;">數量</th>
+                        <th class="whitespace-nowrap" style="width: 90px; min-width: 90px; max-width: 90px;">單位</th>
+                        <th class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">需求日期</th>
+                        <th class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end whitespace-nowrap" style="width: 230px; min-width: 230px; max-width: 230px;">交貨地點</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.InquiryItems.Any())
+                    {
+                        <tr><td colspan="7" class="py-8 text-center text-secondary-foreground">沒有詢價品項。</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in Model.InquiryItems)
+                        {
+                            <tr>
+                                <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width: 80px; min-width: 80px; max-width: 80px;">@item.LineNo</td>
+                                <td class="whitespace-nowrap overflow-hidden text-ellipsis font-medium" style="width: 300px; min-width: 300px; max-width: 300px;" title="@item.Description">@item.Description</td>
+                                <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width: 360px; min-width: 360px; max-width: 360px;" title="@item.Spec">@(item.Spec ?? "-")</td>
+                                <td class="whitespace-nowrap text-end" style="width: 120px; min-width: 120px; max-width: 120px;">@item.Quantity.ToString("N2")</td>
+                                <td class="whitespace-nowrap" style="width: 90px; min-width: 90px; max-width: 90px;">@(item.Unit ?? "-")</td>
+                                <td class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">@(item.RequiredDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                <td class="sticky right-0 z-[1] bg-background gtec-datatable-sticky-end whitespace-nowrap overflow-hidden text-ellipsis" style="width: 230px; min-width: 230px; max-width: 230px;" title="@item.DeliveryLocation">@(item.DeliveryLocation ?? "-")</td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+    <section id="inquiry-numbering" class="scroll-mt-28">
+        @await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")
+    </section>
+    </div>
+</div>
+
+@if (Model.CanIssue)
+{
+    <div class="kt-modal" data-kt-modal="true" id="issue-inquiry-modal">
+        <div class="kt-modal-content max-w-[500px] top-[15%]">
+            <div class="kt-modal-header">
+                <h3 class="kt-modal-title">確定發出詢價？</h3>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-kt-modal-dismiss="true" aria-label="關閉">
+                    <i class="ki-filled ki-cross"></i>
+                </button>
+            </div>
+            <div class="kt-modal-body">
+                <div class="flex flex-col gap-3 text-sm text-secondary-foreground leading-6">
+                    <p>發出後，本輪詢價將正式生效，並可開始登錄廠商報價。請確認詢價廠商與詢價品項均已完成設定。</p>
+                    @if (Model.RoundNo > 1)
+                    {
+                        <p>若目前已有前一輪已發出或已完成報價的詢價，發出第 @Model.RoundNo 輪後，前一輪將自動結束。</p>
+                    }
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2.5">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+                <form action="/Procurement/Inquiries/@Model.Id/Issue" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-paper-plane"></i>
+                        確認發出
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+
+@if (Model.CanEdit)
+{
+    <div class="kt-modal" data-kt-modal="true" id="delete-inquiry-draft-modal">
+        <div class="kt-modal-content max-w-[500px] top-[15%]">
+            <div class="kt-modal-header">
+                <h3 class="kt-modal-title">確定刪除詢價草稿？</h3>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-kt-modal-dismiss="true" aria-label="關閉">
+                    <i class="ki-filled ki-cross"></i>
+                </button>
+            </div>
+            <div class="kt-modal-body">
+                <p class="text-sm text-secondary-foreground leading-6">
+                    @Model.InquiryNo 將永久刪除。本操作僅適用於尚未發出的最新一輪詢價草稿，刪除後無法復原。
+                </p>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2.5">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+                <form asp-area="Procurement" asp-controller="ProcurementInquiries" asp-action="DeleteDraft" asp-route-id="@Model.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="kt-btn kt-btn-destructive">刪除草稿</button>
+                </form>
+            </div>
+        </div>
+    </div>
+}
+

@@ -1,0 +1,70 @@
+@page
+@model EnableAuthenticatorModel
+@{
+    ViewData["Title"] = "Configure authenticator app";
+    ViewData["ActivePage"] = ManageNavPages.TwoFactorAuthentication;
+}
+
+<div class="max-w-xl mx-auto">
+    <h2 class="text-2xl font-semibold text-slate-800 mb-4">@ViewData["Title"]</h2>
+
+    <partial name="_StatusMessage" for="StatusMessage" />
+
+    <div class="kt-alert kt-alert-info mb-6" role="alert"><i class="ki-filled ki-information-2"></i><div>
+        <p class="mb-2">
+            使用行動裝置上的驗證器 App（例如 Google Authenticator、Microsoft Authenticator），
+            掃描下方 QR Code 或手動輸入密鑰，以啟用兩階段驗證。
+        </p>
+        <p class="text-xs text-slate-500">
+            啟用後，登入時將需要輸入一次性驗證碼，可大幅提升帳號安全性。
+        </p>
+        </div>
+    </div>
+
+    <div class="bg-white/80 shadow-sm rounded-xl border border-slate-100 p-6 space-y-6">
+        <div class="space-y-2">
+            <p class="text-sm font-medium text-slate-700">密鑰 (Key)</p>
+            <code class="inline-flex rounded bg-slate-900 px-3 py-1 text-xs font-mono text-slate-50">
+                @Model.SharedKey
+            </code>
+        </div>
+
+        <div class="space-y-2">
+            <p class="text-sm font-medium text-slate-700">QR Code</p>
+            <div id="qrCode" class="inline-block rounded-lg border border-slate-200 bg-white p-3"></div>
+        </div>
+
+        <form method="post" class="space-y-4">
+            @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+            <div class="space-y-1">
+                <label asp-for="Input.Code" class="block text-sm font-medium text-slate-700"></label>
+                <input asp-for="Input.Code"
+                       class="block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-700 shadow-sm
+                              focus:border-orange-500 focus:ring-2 focus:ring-orange-500/40"
+                       autocomplete="one-time-code" />
+                <span asp-validation-for="Input.Code" class="text-sm text-red-600"></span>
+            </div>
+
+            <div class="pt-2 flex items-center gap-3">
+                <button type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white
+                               shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2">
+                    驗證並啟用驗證器
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script src="~/lib/qrcodejs/qrcode.min.js"></script>
+    <script>
+        new QRCode(document.getElementById('qrCode'), {
+            text: '@Model.AuthenticatorUri',
+            width: 150,
+            height: 150
+        });
+    </script>
+}

@@ -1,0 +1,225 @@
+﻿@model IsoRecordDocumentEditDto
+
+@{
+    ViewData["Title"] = "編輯 ISO 記錄文件";
+    ViewData["ActiveTab"] = "RecordDocuments";
+    ViewData["IsoRecordDocumentsNavigatorMode"] = "Edit";
+    ViewData["IsoRecordDocumentId"] = Model.Id;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var newVersion = ViewBag.NewVersion as IsoRecordDocumentVersionEditDto;
+    var archivedAtValue = newVersion?.ArchivedAt?.ToString("yyyy-MM-ddTHH:mm") ?? DateTime.Now.ToString("yyyy-MM-ddTHH:mm");
+}
+
+<style>
+    .iso-record-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+</style>
+<style>
+    .record-page-sidebar {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">編輯 ISO 記錄文件</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">ISO 記錄管理 / 記錄文件維護 / 編輯</div>
+    </div>
+</div>
+
+<partial name="_IsoRecordDocumentsIndexNavigator" />
+
+<div class="flex grow gap-5 lg:gap-7.5">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+        <div class="record-page-sidebar w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col gap-3.5">
+                <div class="text-sm font-semibold text-foreground px-2.5">
+                    記錄文件
+                </div>
+
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body">
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-1.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-basic-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        記錄文件基本資料
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-1.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-owner-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        歸屬與關聯
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-1.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-retention-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        記錄與保存設定
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-1.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-access-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        存取與狀態
+                    </a>
+                    @if (newVersion != null)
+                    {
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-1.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                           data-kt-scrollspy-anchor="true"
+                           href="#record-version-card">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            檔案版本上傳
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grow gap-5 lg:gap-7.5 min-w-0">
+        <form asp-area="Iso" asp-controller="RecordDocuments" asp-action="Edit" asp-route-id="@Model.Id" method="post" class="grid gap-5 lg:gap-7.5">
+            @Html.AntiForgeryToken()
+            <partial name="_RecordDocumentFormPartial" model="Model" />
+
+            <div class="flex justify-end gap-2.5">
+                <button type="submit" class="kt-btn kt-btn-primary">
+                    <i class="ki-filled ki-check"></i>
+                    儲存
+                </button>
+                <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="iso_record_02">取消</a>
+            </div>
+        </form>
+
+        @if (newVersion != null)
+        {
+            <div id="record-version-card" class="kt-card scroll-mt-24">
+                <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">檔案版本上傳</h3>
+                        <p class="kt-card-description">此區用於重新上傳或補充新版記錄檔案；系統會建立新版本，不會覆蓋既有版本。</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <a class="kt-btn kt-btn-outline kt-btn-sm" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Index" asp-route-recordDocumentId="@Model.Id" asp-route-key="iso_record_02">
+                            <i class="ki-filled ki-document"></i>
+                            版本管理
+                        </a>
+                    </div>
+                </div>
+                <form asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Create" method="post" enctype="multipart/form-data">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="RecordDocumentId" value="@newVersion.RecordDocumentId" />
+                    <input type="hidden" name="RecordNo" value="@newVersion.RecordNo" />
+                    <input type="hidden" name="RecordTitle" value="@newVersion.RecordTitle" />
+                    <input type="hidden" name="Status" value="Archived" />
+                    <input type="hidden" name="ArchivedAt" value="@archivedAtValue" />
+                    <input type="hidden" name="IsCurrent" value="true" />
+
+                    <div class="kt-card-content p-7 grid gap-5">
+                        <div class="grid gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label required">新版版本</label>
+                                <div class="kt-form-control w-full">
+                                    <input name="VersionNo" class="kt-input w-full" value="@newVersion.VersionNo" />
+                                </div>
+                                <div class="text-xs text-secondary-foreground">系統已依目前版本數預帶下一版，可依實際 ISO 版本號調整。</div>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">顯示檔名</label>
+                                <div class="kt-form-control w-full">
+                                    <input name="DisplayFileName" class="kt-input w-full" value="@newVersion.DisplayFileName" placeholder="未填寫時使用原始檔名" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label required" for="recordVersionUploadFile">上傳記錄文件</label>
+                            <div class="border border-dashed border-border rounded-xl bg-muted/20 hover:bg-muted/30 transition-colors">
+                                <label for="recordVersionUploadFile" class="flex flex-col items-center justify-center gap-3 px-6 py-10 cursor-pointer text-center">
+                                    <span class="inline-flex items-center justify-center size-12 rounded-full bg-background border border-border">
+                                        <i class="ki-filled ki-cloud-add text-2xl text-muted-foreground"></i>
+                                    </span>
+                                    <span class="flex flex-col gap-1">
+                                        <span class="text-sm font-medium text-foreground">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                        <span class="text-xs text-muted-foreground">請上傳修正版或補充版正式記錄文件；儲存後會上傳到 Cloud Storage，並設為目前有效版本。</span>
+                                    </span>
+                                    <span class="kt-btn kt-btn-outline kt-btn-sm" type="button">選擇檔案</span>
+                                </label>
+                                <input id="recordVersionUploadFile" name="uploadFile" type="file" class="hidden" required />
+                            </div>
+                            <div class="text-xs text-muted-foreground" data-record-version-file-upload-name>尚未選擇檔案</div>
+                        </div>
+
+                        <div class="grid gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">變更原因</label>
+                                <div class="kt-form-control w-full">
+                                    <input name="ChangeReason" class="kt-input w-full" placeholder="例如：修正內容、補傳正式檔案" />
+                                </div>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">備註</label>
+                                <div class="kt-form-control w-full">
+                                    <input name="Remark" class="kt-input w-full" placeholder="版本補充說明" />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">變更摘要</label>
+                            <div class="kt-form-control w-full">
+                                <textarea name="ChangeSummary" class="kt-textarea w-full" rows="3" placeholder="簡述本次重新上傳或新增版本的內容"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="kt-card-footer justify-end gap-2.5">
+                        <button type="submit" class="kt-btn kt-btn-primary">
+                            <i class="ki-filled ki-cloud-add"></i>
+                            上傳並新增版本
+                        </button>
+                    </div>
+                </form>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const input = document.getElementById('recordVersionUploadFile');
+            const label = document.querySelector('[data-record-version-file-upload-name]');
+
+            if (!input || !label) {
+                return;
+            }
+
+            input.addEventListener('change', function () {
+                const file = input.files && input.files.length > 0 ? input.files[0] : null;
+
+                if (!file) {
+                    label.textContent = '尚未選擇檔案';
+                    return;
+                }
+
+                const sizeKb = Math.max(1, Math.round(file.size / 1024));
+                label.textContent = `${file.name}（${sizeKb} KB）`;
+            });
+        });
+    </script>
+    <partial name="_ValidationScriptsPartial" />
+}

@@ -1,0 +1,33 @@
+﻿@model InternalDocumentVersionEditDto
+@{
+    var document = ViewBag.Document as InternalDocumentDto;
+    var rootNavigation = ViewBag.RootNavigation as InternalDocumentRootNavigationDto;
+    var documentType = document?.DocumentType ?? rootNavigation?.DocumentType ?? "REGULATION";
+    var documentKey = rootNavigation?.NavigationKey ?? InternalDocumentConstants.GetNavigationKey(documentType);
+    ViewData["Title"] = "編輯文件版本";
+    ViewData["ActiveTab"] = "Documents";
+    ViewData["InternalDocumentsNavigatorMode"] = "VersionEdit";
+    ViewData["InternalDocumentId"] = Model.DocumentId;
+    ViewData["InternalDocumentType"] = documentType;
+    ViewData["InternalDocumentKey"] = documentKey;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+        <div class="flex flex-col justify-center gap-2 min-w-0"><h1 class="text-xl font-medium leading-none text-mono">編輯文件版本</h1><div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0"><span class="truncate">@document?.DocumentCode @document?.DocumentName / 版本 @Model.VersionNo</span></div></div>
+    </div>
+
+    <partial name="~/Areas/Documents/Views/Shared/_InternalDocumentsNavigator.cshtml" />
+
+    <form asp-area="Documents" asp-controller="DocumentVersions" asp-action="Edit" asp-route-id="@Model.Id" method="post" class="flex flex-col gap-5 lg:gap-7.5 w-full max-w-full min-w-0">
+        @Html.AntiForgeryToken()
+        <partial name="_VersionFormPartial" model="Model" />
+        <div class="flex items-center justify-end gap-2.5">
+            <a class="kt-btn kt-btn-outline" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="@documentKey">取消</a>
+            <button type="submit" class="kt-btn kt-btn-primary">儲存變更</button>
+        </div>
+    </form>
+</div>
+
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

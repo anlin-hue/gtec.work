@@ -1,0 +1,113 @@
+@using GTec.Procurix.Web.Areas.Product.Controllers
+@using GTec.Procurix.Web.Areas.Product.Models
+@model ProductSkuDesktopViewModel
+@{
+    var title = Model.IsSku ? Model.Sku?.SkuName : Model.Product.ProductName;
+    var sections = Model.IsSku
+        ? new[] { ("basic", "基本資料"), ("unit", "單位與規格"), ("photos", "照片管理"), ("vendors", "供應商管理"), ("sku-state", "狀態管理／進階管理"), ("actions", "執行") }
+        : new[] { ("basic", "基本資料"), ("unit", "分類與單位"), ("attributes", "規格屬性"), ("media", "物料照片"), ("skus", "品項管理"), ("product-status", "狀態管理"), ("actions", "執行") };
+    var statusPermission = Model.IsSku ? "Product.Skus.Status" : "Product.Products.Status";
+    var active = Model.Sku?.IsActive ?? Model.Product.IsActive;
+}
+<div class="container-fixed min-w-0 max-w-full" id="desktop-product-edit" data-sku="@(Model.IsSku ? "true" : "false")">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><div class="flex flex-wrap items-center gap-2.5"><h1 class="text-xl font-medium leading-none text-mono">@title</h1>@if (Model.IsSku) { <span id="master-title-status" class="kt-badge kt-badge-outline @(active ? "kt-badge-success" : "kt-badge-destructive")">@(active ? "啟用" : "停用")</span> }</div>@if (Model.IsSku) { <p class="text-sm text-secondary-foreground break-words">@Model.Sku!.SkuCode</p> }</div></div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav class="flex items-center gap-1" aria-label="@(Model.IsSku ? "品項規格資訊" : "物料資訊")"><a href="@Context.Request.Path@Context.Request.QueryString" aria-current="page" class="px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium">@(Model.IsSku ? "品項規格資訊" : "物料資訊")</a></nav>
+        <div class="flex flex-wrap items-center justify-end ms-auto gap-2.5" data-gtec-page-tools="true">
+            @if (Model.IsSku && (Model.Can("Product.Skus.Transfer") || Model.Can(ProductsController.SkuDeletePermission)))
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">品項管理<i class="ki-filled ki-down" aria-hidden="true"></i></button>
+                        <div class="kt-menu-dropdown kt-menu-default w-[200px]" data-kt-menu-dismiss="true">
+                            @if (Model.Can("Product.Skus.Transfer"))
+                            {
+                                <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left" data-open-transfer><span class="kt-menu-icon"><i class="ki-filled ki-switch" aria-hidden="true"></i></span><span class="kt-menu-title">移轉至其他物料</span></button></div>
+                            }
+                            @if (Model.Can(ProductsController.SkuDeletePermission))
+                            {
+                                @if (Model.Can("Product.Skus.Transfer")) { <div class="kt-menu-separator" role="separator"></div> }
+                                <div class="kt-menu-item"><a asp-action="DeleteSku" asp-route-id="@Model.Id" class="kt-menu-link text-destructive"><span class="kt-menu-icon text-destructive"><i class="ki-filled ki-trash text-destructive" aria-hidden="true"></i></span><span class="kt-menu-title text-destructive">刪除品項</span></a></div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="頁面工具"><a href="@Model.ReturnUrl" class="kt-btn kt-btn-icon" data-product-detail-return aria-label="返回物料明細" title="返回物料明細" data-kt-tooltip="#edit-return-detail-hint" data-kt-tooltip-placement="bottom" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body"><i class="ki-filled ki-arrow-left" aria-hidden="true"></i><span id="edit-return-detail-hint" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">返回物料明細</span></a></div>
+            @if (!Model.IsSku && Model.Can(ProductsController.DeletePermission))
+            {
+                <a asp-action="Delete" asp-route-id="@Model.Id" class="kt-btn kt-btn-destructive">
+                    <i class="ki-filled ki-trash" aria-hidden="true"></i>
+                    刪除物料
+                </a>
+            }
+        </div>
+    </div>
+    <div class="flex items-start gap-5 lg:gap-7.5 min-w-0">
+        <aside class="gtec-page-sidebar hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="gtec-page-sidebar__sticky sticky top-[calc(var(--header-height,80px)+1rem)]" data-gtec-page-sidebar-sticky="true">
+                <nav class="flex flex-col gap-1" data-kt-scrollspy="true" data-kt-scrollspy-target="body" data-kt-scrollspy-offset="110px">
+                    @foreach (var entry in sections) { <a href="#master-@entry.Item1" data-kt-scrollspy-anchor="true" class="rounded-lg px-4 py-3 text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary">@entry.Item2</a> }
+                </nav>
+            </div>
+        </aside>
+        <div class="w-0 min-w-0 flex-1">
+            <form id="desktop-master-form" method="post" action="/Product/Products/@(Model.IsSku ? "EditSku" : "Edit")/@Model.Id" class="flex flex-col gap-5 lg:gap-7.5" novalidate>
+                @Html.AntiForgeryToken()
+                <input name="NamingConfirmation" type="hidden" />
+                @if (!Model.IsSku)
+                {
+                    <input type="hidden" data-original-product-name value="@Model.Product.ProductName" />
+                }
+                <input asp-for="Id" type="hidden" /><input asp-for="SourceSkuId" type="hidden" /><input asp-for="ReturnUrl" type="hidden" /><input name="ExpectedUpdatedAt" type="hidden" value="@(Model.ExpectedUpdatedAt?.ToString("O"))" />
+                <section id="master-basic" class="kt-card scroll-mt-28"><div class="kt-card-header"><h3 class="kt-card-title">基本資料</h3></div><div class="kt-card-content p-7 grid gap-5">
+                    <partial name="_DesktopMasterBasicFields" model="Model" />
+                </div></section>
+                <div class="kt-card"><div class="kt-card-header"><h3 class="kt-card-title">@(Model.IsSku ? "單位與規格" : "分類與單位")</h3></div><div class="kt-card-content p-7 grid gap-5"><section id="master-unit" class="grid gap-5 scroll-mt-28">
+                    <partial name="_DesktopMasterUnitFields" model="Model" />
+                    </section>
+                    @if (Model.IsSku) {
+                        <section id="master-attributes" class="grid gap-5 scroll-mt-28"><partial name="_DesktopAttributes" model="Model" />
+                        </section>
+                    }
+                </div></div>
+                @if (!Model.IsSku) {
+                    <section id="master-attributes" class="kt-card scroll-mt-28"><div class="kt-card-header"><h3 class="kt-card-title">規格屬性</h3></div><div class="kt-card-content p-7"><partial name="_DesktopAttributes" model="Model" />
+                    </div></section>
+                    <partial name="_ProductMediaEditor" model="Model.Product" />
+                    <section id="master-skus" class="kt-card scroll-mt-28 min-w-0 max-w-full"><div class="kt-card-header"><h3 class="kt-card-title">品項管理</h3><a asp-action="CreateSku" asp-route-productId="@Model.Id" class="kt-btn kt-btn-outline">新增品項</a></div><div class="kt-card-table min-w-0 max-w-full"><div class="kt-scrollable-x-auto w-full max-w-full"><table class="kt-table"><thead><tr><th class="whitespace-nowrap">品項</th><th class="whitespace-nowrap">帳面庫存</th><th class="whitespace-nowrap">預設</th><th class="whitespace-nowrap">狀態</th><th class="whitespace-nowrap">操作</th></tr></thead><tbody>
+                        @foreach (var child in Model.Skus) { <tr><td><div class="text-xs text-secondary-foreground">@child.SkuCode</div><div class="text-foreground">@child.SkuName @if (child.Id == Model.SourceSkuId) { <span class="kt-badge kt-badge-xs kt-badge-outline">目前品項</span> }</div><div class="text-xs text-secondary-foreground mt-1">@Model.SpecSummary.GetValueOrDefault(child.Id)</div></td><td>@Model.Stock.GetValueOrDefault(child.Id).ToString("F2")</td><td>@(child.IsDefault ? "是" : "否")</td><td>@(child.IsActive ? "啟用" : "停用")</td><td><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-overflow="true"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[170px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a asp-action="SkuDetails" asp-route-skuId="@child.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye" aria-hidden="true"></i></span><span class="kt-menu-title">查看</span></a></div>@if (Model.Can("Product.Skus.Edit")) { <div class="kt-menu-item"><a asp-action="EditSku" asp-route-skuId="@child.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit" aria-hidden="true"></i></span><span class="kt-menu-title">編輯</span></a></div> }@if (Model.Can("Product.Skus.Status")) { <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left" data-immediate-url="/Product/Products/SkuDefault/@child.Id"><span class="kt-menu-icon"><i class="ki-filled ki-star" aria-hidden="true"></i></span><span class="kt-menu-title">設為預設品項</span></button></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left" data-immediate-url="/Product/Products/SkuStatus/@child.Id" data-active="@(!child.IsActive ? "true" : "false")"><span class="kt-menu-icon"><i class="ki-filled ki-toggle-on" aria-hidden="true"></i></span><span class="kt-menu-title">@(child.IsActive ? "停用" : "啟用")</span></button></div> }</div></div></div></td></tr> }
+                    </tbody></table></div></div></section>
+                    <section id="master-product-status" class="kt-card scroll-mt-28">
+                        <div class="kt-card-header"><h3 class="kt-card-title">狀態管理</h3></div>
+                        <div class="kt-card-content p-7">@if (Model.Can(statusPermission)) { <label class="kt-label justify-start gap-3" tabindex="0" data-switch-tooltip data-kt-tooltip="#product-status-tip" data-kt-tooltip-placement="top" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body"><span>狀態管理</span><input type="checkbox" class="kt-switch" checked="@active" data-product-status-switch data-current-active="@(active ? "true" : "false")" data-status-url="/Product/Products/ProductStatus/@Model.Id" /><span id="product-status-tip" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">@(active ? "目前為啟用；狀態變更立即生效，仍須通過既有檢查。" : "目前為停用；啟用仍須通過既有完整性檢查。")</span></label> } else { <p>@(active ? "啟用" : "停用")</p> }</div>
+                    </section>
+                } else {
+                    <partial name="_DesktopPhotoVendor" model="Model" />
+                }
+                @if (!Model.IsSku)
+                {
+                    <section id="master-actions" aria-label="執行" data-gtec-page-form-actions="true" class="scroll-mt-28 flex items-center justify-end gap-2.5"><button class="kt-btn kt-btn-primary" type="submit" data-master-save>儲存</button><a class="kt-btn kt-btn-outline" href="@Model.ReturnUrl">取消</a></section>
+                }
+            </form>
+            @if (Model.IsSku)
+            {
+                <section id="master-sku-state" class="kt-card scroll-mt-28 mt-5">
+                    <div class="kt-card-header"><h3 class="kt-card-title">狀態管理／進階管理</h3></div>
+                            <div class="kt-card-content p-5 flex flex-wrap gap-3">
+                                <label class="kt-label justify-start gap-3"><span>狀態管理</span><span class="inline-flex shrink-0" tabindex="0" data-switch-tooltip data-kt-tooltip="#sku-status-tip" data-kt-tooltip-placement="top" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body"><input type="checkbox" class="kt-switch" checked="@active" disabled="@(!Model.Can("Product.Skus.Status"))" data-sku-switch="status" data-current-active="@(active ? "true" : "false")" data-status-url="/Product/Products/SkuStatus/@Model.Id" /><span id="sku-status-tip" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">@(active ? "目前為啟用；狀態變更立即生效，仍須通過既有檢查。" : "目前為停用；啟用仍須通過既有完整性檢查。")</span></span></label>
+                                <label class="kt-label justify-start gap-3"><span>設為預設品項</span><span class="inline-flex shrink-0" tabindex="0" data-switch-tooltip data-kt-tooltip="#sku-default-tip" data-kt-tooltip-placement="top" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body"><input type="checkbox" class="kt-switch" checked="@(Model.Sku?.IsDefault == true)" disabled="@(Model.Sku?.IsDefault == true || !Model.Can("Product.Skus.Status"))" data-sku-switch="default" data-current-active="@(Model.Sku?.IsDefault == true ? "true" : "false")" data-status-url="/Product/Products/SkuDefault/@Model.Id" /><span id="sku-default-tip" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">@(Model.Sku?.IsDefault == true ? "目前為預設品項；如需變更，請先將其他品項設為預設。" : "設為此物料的預設品項；操作立即生效。")</span></span></label>
+                            </div>
+                </section>
+                <section id="master-actions" aria-label="執行" data-gtec-page-form-actions="true" class="scroll-mt-28 mt-5 flex items-center justify-end gap-2.5"><button class="kt-btn kt-btn-primary" type="submit" form="desktop-master-form" data-master-save>儲存</button><a class="kt-btn kt-btn-outline" href="@Model.ReturnUrl">取消</a></section>
+            }
+        </div>
+    </div>
+    @{ ViewData["SkuMasterPicker"] = Model.IsSku; }
+    <partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />
+    <partial name="_DesktopModals" model="Model" />
+    @if (!Model.IsSku)
+    {
+        <partial name="_ProductRenameModal" />
+    }
+</div>

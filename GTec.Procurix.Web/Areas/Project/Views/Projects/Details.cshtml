@@ -1,0 +1,190 @@
+﻿@* Areas/Project/Views/Projects/Details.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectEditDto
+@using GTec.Application.Project.Dtos
+
+@functions {
+    private static string TextOrDash(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value) ? value : "-";
+    }
+}
+
+@{
+    ViewData["ActiveTab"] = "PROJECT_DETAILS";
+    ViewData["ReadOnly"] = true;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var detailNavigatorModel = ViewBag.ProjectDetail as ProjectDto;
+
+    var projectNo = !string.IsNullOrWhiteSpace(Model.ProjectNo)
+        ? Model.ProjectNo
+        : "-";
+
+    var projectName = !string.IsNullOrWhiteSpace(Model.ProjectNameCN)
+        ? Model.ProjectNameCN
+        : "專案中文名稱";
+
+    var projectYear = !string.IsNullOrWhiteSpace(Model.Year)
+        ? Model.Year
+        : "-";
+
+    var projectLocation = !string.IsNullOrWhiteSpace(Model.City)
+        ? Model.City
+        : (!string.IsNullOrWhiteSpace(Model.Address) ? Model.Address : "-");
+
+    var projectStatusName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.ProjectStatusName)
+        ? detailNavigatorModel.ProjectStatusName
+        : "專案狀態";
+
+    var projectTypeName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.ProjectTypeName)
+        ? detailNavigatorModel.ProjectTypeName
+        : "Project Detail";
+
+    var projectStageCode = detailNavigatorModel?.ProjectStageCode ?? Model.ProjectStageCode ?? "EXECUTING";
+    var normalizedProjectStageCode = projectStageCode.Trim().ToUpperInvariant();
+    var isBidDetails = normalizedProjectStageCode == "BIDDING" || normalizedProjectStageCode == "SUBMITTED" || normalizedProjectStageCode == "AWARDED" || normalizedProjectStageCode == "LOST" || normalizedProjectStageCode == "CANCELLED" || normalizedProjectStageCode == "CONVERTED";
+    ViewData["Title"] = isBidDetails ? "備標明細" : "專案明細";
+    ViewData["ProjectFormMode"] = isBidDetails ? "Bid" : "Formal";
+    var projectStageName = !string.IsNullOrWhiteSpace(detailNavigatorModel?.ProjectStageName)
+        ? detailNavigatorModel!.ProjectStageName
+        : "執行中";
+    var projectStageBadgeClass = projectStageCode == "BIDDING" || projectStageCode == "SUBMITTED"
+        ? "kt-badge-warning"
+        : (projectStageCode == "LOST" || projectStageCode == "CANCELLED" ? "kt-badge-destructive" : "kt-badge-success");
+    var bidStatusLogs = (ViewBag.BidStatusLogs as IReadOnlyList<ProjectStatusLogDto>) ?? Array.Empty<ProjectStatusLogDto>();
+    var latestBidLog = bidStatusLogs.FirstOrDefault();
+    var quotationStatusCode = (ViewData["BidQuotationAuthorizationStatusCode"]?.ToString() ?? "DRAFT").Trim().ToUpperInvariant();
+    var quotationStatusName = quotationStatusCode switch
+    {
+        "SUBMITTED" => "已送簽",
+        "APPROVED" => "已核准",
+        "RETURNED" => "已退回",
+        "VOID" => "已作廢",
+        _ => "草稿"
+    };
+    var bidCostAnalysisStatusCode = (ViewData["BidCostAnalysisStatusCode"]?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+    var bidOpeningReportStatusCode = (ViewData["BidOpeningReportStatusCode"]?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+    var bidClosingNoticeStatusCode = (ViewData["BidClosingNoticeStatusCode"]?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+    var isQuotationApproved = quotationStatusCode == "APPROVED";
+    var isCostAnalysisApproved = bidCostAnalysisStatusCode == "APPROVED";
+    var isSubmittedOrAfter = normalizedProjectStageCode is "SUBMITTED" or "AWARDED" or "LOST" or "CANCELLED" or "CONVERTED";
+    var isClosingApproved = bidOpeningReportStatusCode == "APPROVED" || bidClosingNoticeStatusCode == "APPROVED";
+    var isConverted = normalizedProjectStageCode == "CONVERTED";
+    var isAwarded = normalizedProjectStageCode == "AWARDED";
+}
+
+<div class="min-w-0 max-w-full">
+    @if (detailNavigatorModel != null)
+    {
+        <partial name="~/Areas/Project/Views/Shared/_ProjectHeader.cshtml" model="detailNavigatorModel" />
+        <partial name="_ProjectDetailNavigator" model="detailNavigatorModel" />
+    }
+
+    @* 備標 SOP：直接比照請採購 Details 的 SOP Card。不得放入 Page Tab dropdown / Page Sidebar。 *@
+    @if (isBidDetails)
+    {
+        <section id="bid-sop" class="kt-card mb-5 lg:mb-7.5">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                <div class="kt-card-heading"><h3 class="kt-card-title">備標作業 SOP</h3></div>
+                <span class="text-xs text-secondary-foreground">報價授權至備標結案／轉正式專案的標準流程</span>
+            </div>
+            <div class="kt-card-content px-7 py-6">
+                <div class="flex flex-wrap items-center gap-2 text-sm">
+                    @{
+                        var sopSteps = new[] { "報價授權單", "工程投標成本分析表（選用）", "標記已投標", "開標結果／備標結案", isAwarded || isConverted ? "轉正式專案" : "備標結案", "專案授權單" };
+                        var sopDone = new[] { isQuotationApproved, isCostAnalysisApproved, isSubmittedOrAfter, isClosingApproved, isConverted, false };
+                        var sopCurrent = new[]
+                        {
+                            !isQuotationApproved,
+                            false,
+                            isQuotationApproved && !isSubmittedOrAfter,
+                            isSubmittedOrAfter && !isClosingApproved,
+                            isClosingApproved && isAwarded && !isConverted,
+                            isConverted
+                        };
+                    }
+                    @for (var i = 0; i < sopSteps.Length; i++)
+                    {
+                        <span class="kt-badge gtec-icon-badge @(sopDone[i] ? "kt-badge-success" : sopCurrent[i] ? "kt-badge-primary" : "kt-badge-outline")">@(i + 1). @sopSteps[i]</span>
+                        @if (i < sopSteps.Length - 1)
+                        {
+                            <i class="ki-filled ki-right text-muted-foreground"></i>
+                        }
+                    }
+                </div>
+                <div class="mt-4 text-xs leading-5 text-secondary-foreground">報價授權單以備標主檔為資料來源；工程投標成本分析表為選用，可在備標期間依需要建立，不作為送簽或投標 Gate。報價授權單核准後即可標記已投標。已投標後先選擇建立「開標報告」或「備標結案通知書」，兩者皆走草稿、紙本送簽、退回／核准流程；開標報告得標核准後自動轉正式專案並建立專案授權單草稿，備標結案通知書核准後直接結案。</div>
+            </div>
+        </section>
+    }
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <div class="kt-alert kt-alert-info" role="alert">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-information-2"></i>
+            </div>
+            <div class="kt-alert-title">
+                @(isBidDetails ? "備標主檔本身就是報價授權單資料來源；請依「備標作業 SOP」依序完成成本分析、投標與開標結案流程。" : "本頁為專案主檔明細。專案總覽 Dashboard、進度、合約與財務摘要請由上方 Page Navigation 進入。")
+            </div>
+        </div>
+
+
+
+        <div class="w-full min-w-0 max-w-full">
+            <partial name="_ProjectFormPartial" model="Model" />
+        </div>
+    </div>
+</div>
+
+@if (isBidDetails)
+{
+    <div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+         data-kt-drawer="true"
+         data-kt-drawer-container="body"
+         id="bid_status_history_drawer"
+         style="width: min(560px, 100vw); min-width: min(560px, 100vw); max-width: 100vw;">
+        <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-5 py-4 border-b border-b-border shrink-0">
+            <div>
+                <div>備標流程歷程</div>
+                <div class="text-xs text-secondary-foreground font-normal mt-1">@projectNo · @projectName</div>
+            </div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉">
+                <i class="ki-filled ki-cross"></i>
+            </button>
+        </div>
+        <div class="kt-drawer-content grow overflow-y-auto px-5 py-5">
+            @if (bidStatusLogs.Count == 0)
+            {
+                <div class="text-sm text-secondary-foreground">尚無流程歷程。</div>
+            }
+            else
+            {
+                <div class="grid gap-4">
+                    @foreach (var log in bidStatusLogs)
+                    {
+                        <div class="border-s-2 border-primary/30 ps-4 py-1">
+                            <div class="flex items-start justify-between gap-3">
+                                <div class="font-medium text-sm">@TextOrDash(log.StepName)</div>
+                                <div class="text-xs text-secondary-foreground whitespace-nowrap">@log.ChangedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</div>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2 mt-2 text-xs">
+                                @if (!string.IsNullOrWhiteSpace(log.OldStatus) || !string.IsNullOrWhiteSpace(log.NewStatus))
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-secondary">@TextOrDash(log.OldStatus) → @TextOrDash(log.NewStatus)</span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(log.Action))
+                                {
+                                    <span class="text-secondary-foreground">@log.Action</span>
+                                }
+                            </div>
+                            <div class="text-xs text-secondary-foreground mt-2">操作人：@TextOrDash(log.ChangedByName)</div>
+                            @if (!string.IsNullOrWhiteSpace(log.Remark))
+                            {
+                                <div class="text-sm mt-2 whitespace-pre-line">@log.Remark</div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+}

@@ -1,0 +1,231 @@
+﻿@* Areas/Project/Views/Projects/ConvertBidToFormalProject.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectBidConversionEditDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+
+@functions {
+    private static string OptionText(IEnumerable<SelectListItem> options, long? value)
+    {
+        if (!value.HasValue)
+        {
+            return string.Empty;
+        }
+
+        return options.FirstOrDefault(x => x.Value == value.Value.ToString())?.Text ?? value.Value.ToString();
+    }
+}
+
+@{
+    ViewData["Title"] = "備標轉正式專案";
+    ViewData["ActiveTab"] = "PROJECTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var projectStatusOptions = ViewBag.ProjectStatusOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var vendorOptions = ViewBag.VendorOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var employeeOptions = ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var ownerName = OptionText(vendorOptions, Model.OwnerID);
+    var ordererName = OptionText(vendorOptions, Model.OrdererID);
+    var projectManagerName = OptionText(employeeOptions, Model.ProjectManagerID);
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">備標轉正式專案</h1>
+        <div class="text-sm font-normal text-secondary-foreground">
+            建立新的正式專案，原備標專案與備標資料會完整保留。
+        </div>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <a asp-area="Project"
+           asp-controller="Projects"
+           asp-action="Details"
+           asp-route-id="@Model.BidProjectId"
+           class="kt-btn kt-btn-outline">
+            <i class="ki-filled ki-left"></i>
+            返回備標專案
+        </a>
+    </div>
+</div>
+
+<form asp-area="Project"
+      asp-controller="Projects"
+      asp-action="ConvertBidToFormalProject"
+      asp-route-id="@Model.BidProjectId"
+      method="post"
+      class="space-y-6"
+      data-kt-project-convert-form="true">
+    @Html.AntiForgeryToken()
+    <input asp-for="BidProjectId" type="hidden" />
+    <input asp-for="BidProjectNo" type="hidden" />
+    <input asp-for="BidProjectNameCN" type="hidden" />
+    <input asp-for="OwnerID" type="hidden" />
+    <input asp-for="OrdererID" type="hidden" />
+    <input asp-for="ProjectManagerID" type="hidden" />
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="xl:col-span-1">
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h3 class="kt-card-title">來源備標專案</h3>
+                        <div class="kt-card-description">此資料不會被覆蓋。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content flex flex-col gap-4">
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="text-xs text-muted-foreground">備標專案編號</div>
+                        <div class="text-sm font-medium text-mono mt-1">@Model.BidProjectNo</div>
+                    </div>
+                    <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                        <div class="text-xs text-muted-foreground">備標專案名稱</div>
+                        <div class="text-sm font-medium text-mono mt-1 break-words">@Model.BidProjectNameCN</div>
+                    </div>
+                    <div class="kt-alert kt-alert-info" role="alert">
+                        <div class="kt-alert-icon">
+                            <i class="ki-filled ki-information-2"></i>
+                        </div>
+                        <div class="kt-alert-title">
+                            送出後會新增一筆正式專案，並建立備標轉正式紀錄；原備標專案會標記為已轉正式。
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="xl:col-span-2">
+            <div class="kt-card">
+                <div class="kt-card-header">
+                    <div class="kt-card-heading">
+                        <h3 class="kt-card-title">正式專案資料</h3>
+                        <div class="kt-card-description">正式專案建立後，可再進入正式專案明細補齊合約、預算、財務與進度資料。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="FormalProjectNo" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="FormalProjectNo" class="kt-input w-full" placeholder="例如 26D001" readonly />
+                                <div class="text-xs text-secondary-foreground mt-1">正式專案沿用備標專案相同流水號，只將 B 改為 D，例如 26B001 → 26D001。</div>
+                            </div>
+                            <span asp-validation-for="FormalProjectNo" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="FormalProjectNameCN" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input asp-for="FormalProjectNameCN" class="kt-input w-full" placeholder="請輸入正式專案中文名稱" />
+                            </div>
+                            <span asp-validation-for="FormalProjectNameCN" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ProjectStatusID" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <select asp-for="ProjectStatusID" asp-items="projectStatusOptions" class="kt-select w-full"></select>
+                            </div>
+                            <span asp-validation-for="ProjectStatusID" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="OwnerID" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input class="kt-input w-full" value="@ownerName" readonly />
+                            </div>
+                            <span asp-validation-for="OwnerID" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="OrdererID" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input class="kt-input w-full" value="@ordererName" readonly />
+                            </div>
+                            <span asp-validation-for="OrdererID" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ProjectManagerID" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <input class="kt-input w-full" value="@projectManagerName" readonly />
+                            </div>
+                            <span asp-validation-for="ProjectManagerID" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex items-start flex-wrap lg:flex-nowrap gap-2.5">
+                            <label asp-for="CarryCoreMembers" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <label class="kt-label">
+                                    <input asp-for="CarryCoreMembers" class="kt-checkbox" />
+                                    <span class="kt-label-text">帶入備標專案的工地主任、專案助理與專案工程師</span>
+                                </label>
+                                <div class="text-xs text-muted-foreground mt-2">
+                                    未勾選時，正式專案只會帶入專案經理；正式專案成員清單可於正式專案建立後另行維護。此選項不會複製備標案的其他 ProjectMember 明細資料。
+                                </div>
+                            </div>
+                            <span asp-validation-for="CarryCoreMembers" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ContractStartDate" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-outline ki-calendar"></i>
+                                    <input asp-for="ContractStartDate"
+                                           type="text"
+                                           value="@(Model.ContractStartDate?.ToString("yyyy-MM-dd") ?? string.Empty)"
+                                           class="grow bg-transparent border-0 outline-none p-0"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-format="yyyy-MM-dd"
+                                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-allow-input="false"
+                                           placeholder="YYYY-MM-DD"
+                                           autocomplete="off"
+                                           readonly />
+                                </div>
+                            </div>
+                            <span asp-validation-for="ContractStartDate" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+
+                        <div class="kt-alert kt-alert-info" role="alert">
+                            <div class="kt-alert-icon">
+                                <i class="ki-filled ki-information-2"></i>
+                            </div>
+                            <div class="kt-alert-title">
+                                轉正式不再寫入專案主檔合約金額。請在正式專案建立後至「合約」新增實際合約，Overview / Dashboard 會由共用金額統計服務即時統計收入端合約金額與預算毛利率。
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ConversionNote" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full">
+                                <textarea asp-for="ConversionNote" class="kt-textarea w-full min-h-24" placeholder="可填寫得標後轉正式的備註、合約建立注意事項或資料來源說明。"></textarea>
+                            </div>
+                            <span asp-validation-for="ConversionNote" class="kt-form-message basis-full lg:ms-56"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex justify-end gap-3 mt-6">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            <i class="ki-filled ki-abstract-26"></i>
+            建立正式專案
+        </button>
+        <a asp-area="Project"
+           asp-controller="Projects"
+           asp-action="Details"
+           asp-route-id="@Model.BidProjectId"
+           class="kt-btn kt-btn-outline">
+            取消
+        </a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+}

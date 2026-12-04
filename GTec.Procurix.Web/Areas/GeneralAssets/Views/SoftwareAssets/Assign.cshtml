@@ -1,0 +1,58 @@
+﻿@model SoftwareAssignmentEditDto
+@{
+    ViewData["Title"] = "新增軟體授權使用分配";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var asset = ViewBag.SoftwareAsset as SoftwareAssetDetailsDto;
+    var deviceOptions = ViewBag.DeviceOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var employeeOptions = ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var locationOptions = ViewBag.LocationOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var projectOptions = ViewBag.ProjectOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    string SelectedText(IEnumerable<SelectListItem> items, int? value) => value.HasValue ? items.FirstOrDefault(x => x.Value == value.Value.ToString())?.Text ?? string.Empty : string.Empty;
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">新增使用分配</h1>
+            <div class="text-sm font-normal text-secondary-foreground">@(asset?.AssetName ?? "軟體資產")｜目前使用 @(asset?.Assignments.Count(x => x.IsActive) ?? 0) / @(asset?.SeatCount ?? 0) 席</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">使用分配</span></span></div></div></div>
+        <div class="flex items-center justify-end grow lg:grow-0 shrink-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0" data-gtec-page-tools="true">
+            <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Details" asp-route-id="@Model.SoftwareLicenseId" asp-route-key="general_asset_04" title="返回軟體資產明細" aria-label="返回軟體資產明細" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    <form id="software_assignment_form" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Assign" asp-route-id="@Model.SoftwareLicenseId" method="post" class="flex flex-col gap-5 lg:gap-7.5 min-w-0">
+        @Html.AntiForgeryToken()
+        <input asp-for="SoftwareLicenseId" type="hidden" />
+        <div asp-validation-summary="ModelOnly" class="text-sm text-danger mb-5"></div>
+
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">分配資料</h3><div class="kt-card-description">電腦資產、使用人或所在地點至少選擇一項；專案編號可留空。</div></div></div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="DeviceAssetId" class="kt-form-label">電腦資產</label><select asp-for="DeviceAssetId" asp-items="deviceOptions" class="kt-select w-full" data-kt-select="true"></select><span asp-validation-for="DeviceAssetId" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AssignedEmployeeId" class="kt-form-label">使用人</label><input asp-for="AssignedEmployeeId" type="hidden" /><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-filled ki-user"></i><input type="text" id="AssignedEmployeeId_PickerText" class="grow cursor-pointer" value="@SelectedText(employeeOptions, Model.AssignedEmployeeId)" placeholder="請選擇使用人" readonly data-asset-picker-open="true" data-picker-type="Employee" data-picker-title="選取使用人" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" data-picker-url="@Url.Action("EmployeeLookup", "Assets", new { area = "GeneralAssets" })" /><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" aria-label="清除使用人"><i class="ki-filled ki-cross"></i></button></div><span asp-validation-for="AssignedEmployeeId" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AssetLocationId" class="kt-form-label">所在地點</label><select asp-for="AssetLocationId" asp-items="locationOptions" class="kt-select w-full" data-kt-select="true"></select><span asp-validation-for="AssetLocationId" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProjectId" class="kt-form-label">專案編號</label><input asp-for="ProjectId" type="hidden" /><div class="kt-form-control grow w-full"><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-filled ki-briefcase"></i><input type="text" id="ProjectId_PickerText" class="grow cursor-pointer" value="@SelectedText(projectOptions, Model.ProjectId)" placeholder="可留空，請選擇專案編號" readonly data-asset-picker-open="true" data-picker-type="Project" data-picker-title="選取專案編號" data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" data-picker-url="@Url.Action("ProjectLookup", "Assets", new { area = "GeneralAssets" })" /><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" aria-label="清除專案"><i class="ki-filled ki-cross"></i></button></div></div><div class="text-xs text-secondary-foreground">專案編號允許留空；選取後會關聯既有專案主檔。</div><span asp-validation-for="ProjectId" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AssignedAt" class="kt-form-label">分配日期 <span class="text-danger">*</span></label><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="AssignedAt" type="text" value="@Model.AssignedAt.ToString("yyyy-MM-dd")" class="grow" readonly data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" /></div><span asp-validation-for="AssignedAt" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remarks" class="kt-form-label">備註</label><textarea asp-for="Remarks" class="kt-textarea w-full min-h-[120px]" placeholder="例如：安裝於指定電腦，或由特定帳號使用"></textarea><span asp-validation-for="Remarks" class="text-xs text-danger"></span></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+            <button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-check"></i>儲存分配</button>
+            <a class="kt-btn kt-btn-outline" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Details" asp-route-id="@Model.SoftwareLicenseId" asp-route-key="general_asset_04">取消</a>
+        </div>
+    </form>
+    <partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

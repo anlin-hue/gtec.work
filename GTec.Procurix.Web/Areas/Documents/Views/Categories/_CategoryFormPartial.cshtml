@@ -1,0 +1,162 @@
+@model InternalDocumentCategoryEditDto
+@{
+    var parentCategories = ViewBag.ParentCategories as IReadOnlyList<InternalDocumentCategoryOptionDto> ?? Array.Empty<InternalDocumentCategoryOptionDto>();
+}
+
+<style>
+    .internal-category-form-partial {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-category-form-partial #internal_category_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .internal-category-form-partial #internal_category_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .internal-category-form-partial #internal_category_form_content {
+        min-width: 0;
+        max-width: 100%;
+    }
+</style>
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input type="hidden" asp-for="Id" />
+
+<div class="internal-category-form-partial flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="internal_category_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="internal_category_form_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 mb-1 text-sm font-semibold text-mono">文件分類</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-category-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>分類資料
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="internal_category_form_content" class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <div id="internal-category-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">分類資料</h3>
+                    <div class="kt-card-description">維護公司文件分類類型、代碼、階層與顯示排序。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DocumentType" class="kt-form-label required">文件類型</label>
+                    <div class="kt-form-control w-full">
+                        <select asp-for="DocumentType" class="kt-select w-full" id="internal_category_document_type">
+                            @foreach (var type in InternalDocumentConstants.DocumentTypes)
+                            {
+                                <option value="@type">@InternalDocumentDisplay.Type(type, SharedText)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="DocumentType" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ParentCategoryId" class="kt-form-label">上層分類</label>
+                    <div class="kt-form-control w-full">
+                        <select asp-for="ParentCategoryId" class="kt-select w-full" id="internal_category_parent_select">
+                            <option value="">根分類</option>
+                            @foreach (var parent in parentCategories)
+                            {
+                                <option value="@parent.Id" data-document-type="@parent.DocumentType">@parent.DisplayName</option>
+                            }
+                        </select>
+                        <span asp-validation-for="ParentCategoryId" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CategoryCode" class="kt-form-label required">分類代碼</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="CategoryCode" class="kt-input w-full" autocomplete="off" maxlength="50" placeholder="例如 HR、ADM、IT" />
+                        <span asp-validation-for="CategoryCode" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CategoryName" class="kt-form-label required">分類名稱</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="CategoryName" class="kt-input w-full" autocomplete="off" maxlength="200" placeholder="例如 人事制度" />
+                        <span asp-validation-for="CategoryName" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CategoryLevel" class="kt-form-label">分類階層</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="CategoryLevel" class="kt-input w-full" type="number" min="1" max="9" step="1" />
+                        <span asp-validation-for="CategoryLevel" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="SortOrder" class="kt-form-label">排序</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="SortOrder" class="kt-input w-full" type="number" min="0" max="999999" step="1" />
+                        <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Description" class="kt-form-label">說明</label>
+                    <div class="kt-form-control w-full">
+                        <textarea asp-for="Description" class="kt-textarea w-full" rows="4" maxlength="1000" placeholder="輸入分類用途或備註"></textarea>
+                        <span asp-validation-for="Description" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="IsActive" class="kt-form-label">啟用狀態</label>
+                    <div class="kt-form-control flex items-center gap-2.5">
+                        <input asp-for="IsActive" class="kt-checkbox" />
+                        <span class="text-sm text-secondary-foreground">啟用此公司文件分類</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        function initParentFilter() {
+            const typeSelect = document.getElementById('internal_category_document_type');
+            const parentSelect = document.getElementById('internal_category_parent_select');
+            if (!typeSelect || !parentSelect) return;
+            function apply() {
+                const type = typeSelect.value;
+                let selectedVisible = !parentSelect.value;
+                Array.from(parentSelect.options).forEach(function (option, index) {
+                    if (index === 0) return;
+                    const visible = option.dataset.documentType === type;
+                    option.hidden = !visible;
+                    option.disabled = !visible;
+                    if (visible && option.selected) selectedVisible = true;
+                });
+                if (!selectedVisible) parentSelect.value = '';
+            }
+            apply();
+            typeSelect.addEventListener('change', apply);
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initParentFilter); else initParentFilter();
+    })();
+</script>

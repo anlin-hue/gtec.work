@@ -1,0 +1,208 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@using GTec.Application.Localization
+@using System.Text.Json
+@using System.Globalization
+@inject ILocalizationLookupService ItemLabels
+@model ItemDetailPage
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = InventoryText["Stock.ItemDetail"].Value;
+    var item = Model.Item;
+    var statuses = (await ItemLabels.CodeListsAsync(new[] { "INV_INVENTORY_STATUS" }, Context.RequestAborted)).ToDictionary(x => x.Code, x => x.Name);
+    var texts = new Dictionary<string,string>();
+    foreach (var key in new[] { "Empty", "Error", "Search", "Sort", "PageSize", "Previous", "Next", "FooterCount", "Loading" }) { texts[key] = InventoryText["Stock." + key].Value; }
+    var boot = new { item.Id, Model.Gallery.WarehouseId, texts, statuses };
+    var fields = new[] { ("物料名稱", item.ProductName), ("SKU Code", item.SkuCode), ("品項名稱／規格", item.SkuName),
+        ("單位", item.Unit), ("分類", item.Category), ("品牌", item.Brand), ("型號", item.ModelNumber), ("物料代碼", item.ProductCode) };
+}
+<div class="container-fixed min-w-0 max-w-full" id="item-detail">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@InventoryText["Stock.ItemDetail"]</h1>
+            <div class="flex flex-wrap items-center gap-2">
+                <strong class="break-words">@item.ProductName</strong><span>@item.SkuCode</span>
+                <span class="kt-badge kt-badge-sm kt-badge-outline @(item.IsActive ? "kt-badge-success" : "kt-badge-destructive")">@InventoryText[item.IsActive ? "R05.Active" : "R05.Inactive"]</span>
+            </div>
+            <p class="break-words text-sm text-secondary-foreground">@item.SkuName</p>
+        </div>
+    </div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav class="flex items-center gap-1" aria-label="@InventoryText["Stock.ItemDetail"]">
+            <a href="@Context.Request.Path@Context.Request.QueryString" aria-current="page" class="px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium">@InventoryText["R05.ItemInfo"]</a>
+        </nav>
+        <div class="flex items-center justify-end shrink-0 ms-auto gap-2.5" data-gtec-page-tools="true">
+            <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="@InventoryText["R05.ReturnList"]"><a class="kt-btn kt-btn-icon" href="@Model.ReturnUrl" data-gtec-page-list="true" aria-label="@InventoryText["R05.ReturnList"]" title="@InventoryText["R05.ReturnList"]"><i class="ki-filled ki-abstract-14" aria-hidden="true"></i></a></div>
+        </div>
+    </div>
+    <div class="flex gap-5 lg:gap-7.5 min-w-0">
+        <aside class="gtec-page-sidebar hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+            <div class="gtec-page-sidebar__sticky" data-gtec-page-sidebar-sticky="true">
+                <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">@InventoryText["Stock.ItemDetail"]</div>
+                <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                    @foreach (var (anchor, label) in new[] { ("item-spec", "品項資訊"), ("item-warehouses", "庫存資料"), ("item-transaction", "交易紀錄") })
+                    {
+                        <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(anchor == "item-spec" ? "active" : "") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                           data-kt-scrollspy-anchor="true" href="#@anchor">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                            @label
+                        </a>
+                    }
+                </div>
+            </div>
+        </aside>
+        <div class="flex flex-col gap-5 min-w-0 flex-1" id="item-content">
+            <section id="item-spec" class="kt-card min-w-0 gtec-page-section">
+                <header class="kt-card-header"><h2 class="kt-card-title">品項資訊</h2></header>
+                <div class="kt-card-content kt-form grid gap-5 p-5">
+                    @foreach (var (label, value) in fields)
+                    {
+                        var picker = label is "分類" or "品牌" or "單位";
+                        <label class="kt-form-item flex flex-col gap-2.5">
+                            <span class="kt-form-label">@label</span>
+                            @if (picker)
+                            {
+                                <span class="kt-input w-full"><i class="ki-filled ki-cube-2" aria-hidden="true"></i><input class="grow min-w-0" value="@(value ?? "—")" readonly /></span>
+                            }
+                            else
+                            {
+                                <input class="kt-input w-full" value="@(value ?? "—")" readonly />
+                            }
+                        </label>
+                    }
+                    @foreach (var attribute in item.Attributes)
+                    {
+                        <label class="kt-form-item flex flex-col gap-2.5">
+                            <span class="kt-form-label">@(attribute.Name)</span>
+                            @if (attribute.BooleanValue.HasValue)
+                            {
+                                <input type="checkbox" role="switch" class="kt-switch" checked="@(attribute.BooleanValue.Value)" aria-readonly="true" disabled />
+                            }
+                            else
+                            {
+                                <input class="kt-input w-full" value="@($"{attribute.Value} {attribute.Unit}".Trim())" readonly />
+                            }
+                        </label>
+                    }
+                </div>
+            </section>
+            @foreach (var panelKey in new[] { "stock", "transaction" })
+            {
+                var stock = panelKey == "stock";
+                <section data-item-panel="@panelKey" id="@(stock ? "item-warehouses" : "item-transaction")" class="kt-card kt-card-grid min-w-0 gtec-page-section">
+                    @if (stock)
+                    {
+                        <div class="kt-card-header flex-wrap gap-3">
+                            <h2 class="kt-card-title">庫存資料</h2>
+                            <div class="kt-card-toolbar">
+                                <form asp-action="Item" asp-route-id="@item.Id" method="get" data-item-warehouse-form>
+                                    <input type="hidden" name="returnUrl" value="@Model.ReturnUrl" />
+                                    <select class="kt-select" name="warehouseId" aria-label="倉庫範圍">
+                                        <option value="">全部可查閱倉庫</option>
+                                        @foreach (var warehouse in Model.Warehouses)
+                                        {
+                                            <option value="@warehouse.Id" selected="@(warehouse.Id == Model.Gallery.WarehouseId)">@warehouse.Name</option>
+                                        }
+                                    </select>
+                                </form>
+                            </div>
+                        </div>
+                        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-5 p-5">
+                            <div><dt class="text-sm text-secondary-foreground">帳面庫存總量</dt><dd data-item-ledger>@(item.Quantity?.ToString("0.####", CultureInfo.CurrentCulture)) @item.Unit</dd></div>
+                            <div><dt class="text-sm text-secondary-foreground">可用庫存</dt><dd data-item-available>@(item.AvailableQuantity?.ToString("0.####", CultureInfo.CurrentCulture)) @item.Unit</dd></div>
+                        </dl>
+                    }
+                    else
+                    {
+                        <form data-item-filter="@panelKey" class="kt-accordion min-w-0" data-kt-accordion="true" method="get">
+                            <div class="kt-card-header gtec-datatable-card-header py-5 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                                <h2 class="kt-card-title">@InventoryText["R05.Transactions"]</h2>
+                                <label class="kt-input gtec-item-search ms-auto"><i class="ki-filled ki-magnifier" aria-hidden="true"></i><input type="search" name="Q" maxlength="200" aria-label="@InventoryText["Stock.Search"]" placeholder="@InventoryText["R05.Reference"]" /></label>
+                                <button type="button" id="item-advanced-toggle-@panelKey" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon shrink-0" data-kt-accordion-toggle="true" data-kt-tooltip="#item-advanced-tooltip-@panelKey" data-kt-tooltip-placement="bottom-start" aria-controls="item-advanced-@panelKey" aria-label="@InventoryText["Stock.AdvancedSearch"]"><i class="ki-filled ki-filter-search" aria-hidden="true"></i></button>
+                                <span id="item-advanced-tooltip-@panelKey" class="kt-tooltip">@InventoryText["Stock.AdvancedSearch"]</span>
+                                <div id="item-advanced-@panelKey" class="kt-accordion-content hidden basis-full w-full" aria-labelledby="item-advanced-toggle-@panelKey">
+                                    <div class="kt-accordion-wrapper">
+                                        <div class="border-t border-border pt-5 mt-5 grid gap-5">
+                                            <div class="flex items-center gap-2 text-sm text-secondary-foreground"><i class="ki-filled ki-filter-search" aria-hidden="true"></i><span>@InventoryText["Stock.AdvancedSearch"]</span></div>
+                                            <div class="gtec-item-filter-grid">
+                                                @foreach (var field in new[] { "LocationId", "BinId" }) {
+                                                    var options = field == "LocationId" ? Model.Options.Locations : Model.Options.Bins;
+                                                    var label = field == "LocationId" ? InventoryText["R05.Location"].Value : InventoryText["R05.Bin"].Value;
+                                                    <div class="flex flex-col gap-2.5 min-w-0">
+                                                        <label class="kt-form-label" for="item-@panelKey-@field">@label</label>
+                                                        <select id="item-@panelKey-@field" class="kt-select w-full" name="@field"><option value="">@InventoryText["Stock.All"]</option>@foreach (var option in options) { <option value="@option.Id" data-warehouse="@option.WarehouseId">@option.Code / @option.Name</option> }</select>
+                                                    </div>
+                                                }
+                                                <div class="flex flex-col gap-2.5 min-w-0">
+                                                    <label class="kt-form-label" for="item-@panelKey-type">@InventoryText["R05.TransactionType"]</label>
+                                                    <select id="item-@panelKey-type" class="kt-select w-full" name="Type"><option value="">@InventoryText["Stock.All"]</option>@foreach (var type in Model.Options.TransactionTypes) { <option value="@type">@type</option> }</select>
+                                                </div>
+                                                <div class="flex flex-col gap-2.5 min-w-0"><label class="kt-form-label" for="item-@panelKey-from">@InventoryText["R05.FromDate"]</label><input id="item-@panelKey-from" type="date" name="From" class="kt-input w-full" /></div>
+                                                <div class="flex flex-col gap-2.5 min-w-0"><label class="kt-form-label" for="item-@panelKey-to">@InventoryText["R05.ToDate"]</label><input id="item-@panelKey-to" type="date" name="To" class="kt-input w-full" /></div>
+                                                <div class="flex flex-col gap-2.5 min-w-0">
+                                                    <label class="kt-form-label" for="item-@panelKey-sort">@InventoryText["Stock.Sort"]</label>
+                                                    <select id="item-@panelKey-sort" class="kt-select w-full" name="Sort">
+                                                        @foreach (var sort in new[] { "Date", "DateAsc", "Type", "Quantity", "QuantityDesc" }) {
+                                                            var label = sort == "Date" ? InventoryText["Stock.Date"].Value : sort == "Type" ? InventoryText["R05.TransactionType"].Value : InventoryText[(sort.EndsWith("Desc") || sort.EndsWith("Asc") ? "R05." : "Stock.") + sort].Value;
+                                                            <option value="@sort">@label</option>
+                                                        }
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="flex flex-wrap justify-end gap-2.5">
+                                                <button class="kt-btn kt-btn-outline" type="button" data-item-clear="@panelKey">清除條件</button>
+                                                <button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-filter-search" aria-hidden="true"></i>套用搜尋</button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </form>
+                    }
+                    <div class="kt-alert kt-alert-danger mx-7 my-3" data-item-error hidden role="alert">@InventoryText["Stock.Error"]<button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-item-retry>@InventoryText["Stock.Retry"]</button></div>
+                    <div class="kt-card-table gtec-datatable-scope min-w-0 max-w-full overflow-hidden"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto">
+                        <table class="kt-table kt-table-border min-w-[900px]" data-kt-datatable-table="true"><thead><tr>
+                            @foreach (var column in stock ? new[] { "Warehouse", "Location", "Bin", "Lot", "Status", "Quantity", "Unit", "Updated" } : new[] { "Date", "Source", "Type", "Warehouse", "Location", "Bin", "Quantity", "Unit", "Reference", "CreatedBy" }) {
+                                <th class="whitespace-nowrap @(column == (stock ? "Warehouse" : "Date") ? "gtec-datatable-sticky-start" : column == "CreatedBy" ? "gtec-datatable-sticky-end" : "")">@(column == "Lot" ? "批次代碼" : column == "Source" ? "來源" : column == "Date" ? InventoryText["R05.TransactionDate"].Value : column == "Location" ? InventoryText["R05.Location"].Value : column == "Status" ? InventoryText["R05.InventoryStatus"].Value : column == "Type" ? InventoryText["R05.TransactionType"].Value : column == "Updated" ? InventoryText["R05.LastChanged"].Value : InventoryText[(column is "Reference" or "CreatedBy" or "Bin" ? "R05." : "Stock.") + column].Value)</th>
+                            }
+                        </tr></thead><tbody></tbody></table>
+                    </div></div>
+                    <div class="kt-card-footer justify-center md:justify-between flex-wrap gap-5 text-sm text-secondary-foreground">
+                        <label class="flex items-center gap-2">@InventoryText["Stock.PageSize"]<select class="kt-select w-20" data-item-size>@foreach (var size in new[] { 20, 50, 100 }) { <option value="@size">@size</option> }</select></label>
+                        <span data-item-count></span><div class="kt-datatable-pagination" data-item-pagination></div>
+                    </div>
+                    @if (stock)
+                    {
+                        <div class="kt-card-content p-5">
+                            <h3 class="font-medium mb-3">庫存照片</h3>
+                            @if (Model.Gallery.Groups.Count == 0) { <p class="text-sm text-secondary-foreground">尚無照片</p> }
+                            @foreach (var group in Model.Gallery.Groups)
+                            {
+                                var warehouseId = group.Warehouse.Id;
+                                var canManage = Model.Gallery.CanUpload;
+                                var photos = group.Photos.OrderBy(photo => photo.SortOrder).ThenBy(photo => photo.Id).Select(photo => new GalleryPhoto(photo.Id,
+                                    Url.Action("WarehousePhoto", "Materials", new { area = "Pwa", warehouseId, skuId = item.Id, photoId = photo.Id })!,
+                                    "預覽庫存照片", photo.IsPrimary)).ToArray();
+                                var gallery = new PhotoGalleryView($"warehouse-gallery-{warehouseId}", photos,
+                                    canManage ? Url.Action("Upload", "Materials", new { area = "Pwa", id = item.Id }) : null,
+                                    canManage ? Url.Action("ChangePhoto", "Materials", new { area = "Pwa", id = item.Id }) : null,
+                                    warehouseId);
+                                <section class="mt-3">
+                                    <h4 class="mb-2 font-medium">@group.Warehouse.Name</h4>
+                                    <partial name="~/Views/Shared/_ManagedPhotoGallery.cshtml" model="gallery" />
+                                </section>
+                            }
+                        </div>
+                    }
+                </section>
+            }
+        </div>
+    </div>
+</div>
+<partial name="~/Views/Shared/_PhotoGalleryDialogs.cshtml" />
+@section Styles { <link rel="stylesheet" href="~/css/photo-gallery.css" asp-append-version="true" /> <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true" /> <link rel="stylesheet" href="~/css/stock-item-detail.css" asp-append-version="true" /> }
+@section Scripts {
+    <script src="~/js/photo-gallery.js" asp-append-version="true"></script>
+    <script type="application/json" id="item-boot">@Html.Raw(JsonSerializer.Serialize(new { model = boot }, new JsonSerializerOptions(JsonSerializerDefaults.Web)))</script>
+    <script src="~/js/inventory/stock-item-detail.js" asp-append-version="true"></script>
+}

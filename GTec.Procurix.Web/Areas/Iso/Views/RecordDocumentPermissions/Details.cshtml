@@ -1,0 +1,81 @@
+﻿@model IsoRecordDocumentPermissionDto
+@{
+    ViewData["Title"] = "記錄文件權限明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string TargetTypeText(string value) => value switch { "User" => "使用者", "Role" => "角色", "Department" => "部門", _ => value };
+    var updatedText = Model.UpdatedAt.HasValue ? $" / {Model.UpdatedAt:yyyy/MM/dd HH:mm}" : string.Empty;
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">記錄文件權限明細</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">ISO 記錄管理 / 權限設定 / 明細</div>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocumentPermissions" asp-action="Index" asp-route-recordDocumentId="@Model.RecordDocumentId" asp-route-key="iso_record_02" style="order: 99;"><i class="ki-filled ki-abstract-14"></i>返回權限清單</a>
+        <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordDocumentPermissions" asp-action="Edit" asp-route-id="@Model.Id" asp-route-key="iso_record_02"><i class="ki-filled ki-pencil"></i>編輯</a>
+    </div>
+</div>
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+        <div class="sticky top-[calc(var(--header-height,80px)+1rem)] max-h-[calc(100vh-var(--header-height,80px)-2rem)] overflow-y-auto kt-scrollable-y-auto w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 mb-1 text-sm font-semibold text-mono">權限設定</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#permission-basic-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>授權資料</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#permission-items-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>權限項目</a>
+            </div>
+        </div>
+    </aside>
+    <div class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <div id="permission-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">授權資料</h3></div>
+                <div>
+                    @if (Model.IsActive)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">啟用</span>
+                    }
+                    else
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">停用</span>
+                    }
+                </div>
+            </div>
+            <div class="kt-card-content py-6 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">記錄文件</label>
+                    <input type="text" class="kt-input w-full" value="@Model.RecordNo" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">記錄標題</label>
+                    <input type="text" class="kt-input w-full" value="@Model.RecordTitle" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">授權對象類型</label>
+                    <input type="text" class="kt-input w-full" value="@TargetTypeText(Model.PermissionTargetType)" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">授權對象</label>
+                    <input type="text" class="kt-input w-full" value="@Model.PermissionTargetName" readonly="readonly" />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">建立 / 更新</label>
+                    <input type="text" class="kt-input w-full" value='@($"{Model.CreatedAt:yyyy/MM/dd HH:mm}{updatedText}")' readonly="readonly" />
+                </div>
+            </div>
+        </div>
+        <div id="permission-items-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">權限項目</h3></div></div>
+            <div class="kt-card-content py-6">
+                <div class="flex flex-wrap gap-2">
+                    @if (Model.CanView) { <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">可查看</span> }
+                    @if (Model.CanDownload) { <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-info kt-badge-outline">可下載</span> }
+                    @if (Model.CanEdit) { <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning kt-badge-outline">可編輯</span> }
+                    @if (Model.CanVoid) { <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline">可作廢</span> }
+                    @if (Model.CanManagePermission) { <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary kt-badge-outline">可管理權限</span> }
+                    @if (!Model.CanView && !Model.CanDownload && !Model.CanEdit && !Model.CanVoid && !Model.CanManagePermission) { <span class="text-secondary-foreground">未設定權限項目</span> }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

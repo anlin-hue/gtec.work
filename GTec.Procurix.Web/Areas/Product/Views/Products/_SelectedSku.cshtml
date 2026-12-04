@@ -1,0 +1,65 @@
+@using GTec.Procurix.Web.Areas.Product.Models
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@model MaterialCatalogDetailViewModel
+@{
+    var product = Model.Product;
+    var sku = Model.SelectedSku;
+    var canCreateSku = (await AuthorizationService.AuthorizeAsync(User, "Product.Products.Edit")).Succeeded;
+    string DetailUrl(int? skuId) =>
+        Url.Action("Details", new { id = product.Id, skuId, returnUrl = Model.ListUrl })!;
+}
+<section id="sku" class="kt-card min-w-0 mt-7.5" aria-labelledby="catalog-sku-title"
+         data-catalog-selection data-catalog-product-url="@DetailUrl(null)">
+    <div class="kt-card-header">
+        <h2 id="catalog-sku-title" class="kt-card-title">規格品項</h2>
+        @if (canCreateSku)
+        {
+            <div class="kt-card-toolbar">
+                <a class="kt-btn kt-btn-primary"
+                   asp-area="Product" asp-controller="Products" asp-action="CreateSku" asp-route-productId="@product.Id">
+                    <i class="ki-filled ki-plus" aria-hidden="true"></i>
+                    新增規格品項
+                </a>
+            </div>
+        }
+    </div>
+    @if (product.Skus.Count == 0)
+    {
+        <div class="kt-card-content px-5 py-4">
+            <p class="text-sm text-secondary-foreground">品項數量：0 · 預設品項：—</p>
+        </div>
+    }
+    else
+    {
+        <ul class="divide-y divide-border" aria-label="所屬品項">
+            @foreach (var choice in product.Skus.OrderByDescending(x => x.IsDefault).ThenBy(x => x.SkuCode))
+            {
+                var selected = sku?.Id == choice.Id;
+                <li class="min-w-0 px-5 py-3 @(selected ? "bg-muted" : null)">
+                    <label class="flex items-start gap-3 cursor-pointer" data-catalog-sku-label>
+                        <input class="kt-checkbox shrink-0" type="checkbox" checked="@selected"
+                               data-catalog-sku="@choice.Id" data-catalog-sku-url="@DetailUrl(choice.Id)" />
+                        <span class="min-w-0 flex flex-wrap items-center gap-2">
+                            <span class="font-medium">@choice.SkuCode</span>
+                            @if (!string.IsNullOrWhiteSpace(choice.SkuName))
+                            {
+                                <span>@choice.SkuName</span>
+                            }
+                            @if (!choice.IsActive)
+                            {
+                                <span class="kt-badge kt-badge-outline kt-badge-destructive">停用</span>
+                            }
+                        </span>
+                    </label>
+                    @if (selected)
+                    {
+                        <div class="mt-3">
+                            <partial name="_SkuReadPhotoGallery" model="(choice, Model.SkuPhotos, product.IsActive)" />
+                        </div>
+                    }
+                </li>
+            }
+        </ul>
+    }
+</section>

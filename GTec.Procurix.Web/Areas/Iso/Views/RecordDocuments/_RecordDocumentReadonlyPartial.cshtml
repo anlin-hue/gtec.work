@@ -1,0 +1,190 @@
+@model IsoRecordDocumentDto
+
+@{
+    string ReferenceTypeText(string value) => value switch
+    {
+        "Project" => "專案",
+        "Department" => "部門",
+        "Employee" => "員工",
+        "HR" => "員工",
+        "Purchase" => "採購",
+        "Contract" => "合約",
+        "General" => "一般",
+        "Other" => "其他",
+        _ => value
+    };
+
+    string AccessLevelText(string value) => value switch
+    {
+        "Public" => "全公司",
+        "Department" => "歸屬部門",
+        "Project" => "歸屬專案",
+        "Restricted" => "限個別授權",
+        "Private" => "僅建立者 / 管理員",
+        _ => value
+    };
+
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Archived" => "已歸檔",
+        "Returned" => "退回",
+        "Voided" => "作廢",
+        "Expired" => "保存到期",
+        _ => value
+    };
+
+    string StatusClass(string value) => value switch
+    {
+        "Archived" => "kt-badge-success",
+        "Draft" => "kt-badge-outline",
+        "Returned" => "kt-badge-warning",
+        "Voided" => "kt-badge-destructive",
+        "Expired" => "kt-badge-secondary",
+        _ => "kt-badge-outline"
+    };
+
+    var sourceVersion = (Model.SourceVersionNo ?? "-") + (Model.SourcePublishDate.HasValue ? $" / {Model.SourcePublishDate:yyyy/MM/dd}" : string.Empty);
+    var projectText = string.IsNullOrWhiteSpace(Model.ProjectNo) ? "-" : $"{Model.ProjectNo} {Model.ProjectName}";
+    var employeeText = string.IsNullOrWhiteSpace(Model.EmployeeNo) ? "-" : $"{Model.EmployeeNo} {Model.EmployeeName}";
+    var createdUpdated = Model.CreatedAt.ToString("yyyy/MM/dd HH:mm") + (Model.UpdatedAt.HasValue ? $" / {Model.UpdatedAt:yyyy/MM/dd HH:mm}" : string.Empty);
+}
+
+<div id="record-basic-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">基本資料</h3>
+            <p class="kt-card-description">ISO 記錄文件主檔基本資料。</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(Model.Status)">@StatusText(Model.Status)</span>
+            @if (Model.IsConfidential)
+            {
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline">機密</span>
+            }
+            @if (!Model.IsActive)
+            {
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">停用</span>
+            }
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 p-7">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">記錄編號</label>
+                <input type="text" class="kt-input w-full" value="@Model.RecordNo" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">記錄標題</label>
+                <input type="text" class="kt-input w-full" value="@Model.RecordTitle" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">來源標準表單</label>
+                <input type="text" class="kt-input w-full" value="@Model.FormCode @Model.FormName" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">來源表單版本</label>
+                <input type="text" class="kt-input w-full" value="@sourceVersion" readonly="readonly" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="record-owner-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">歸屬與關聯</h3>
+            <p class="kt-card-description">檢視記錄文件歸屬部門、專案、員工與關聯資訊。</p>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 p-7">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">歸屬部門</label>
+                <input type="text" class="kt-input w-full" value="@Model.OwnerDepartmentCode @Model.OwnerDepartmentName" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">歸屬專案</label>
+                <input type="text" class="kt-input w-full" value="@projectText" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">歸屬員工</label>
+                <input type="text" class="kt-input w-full" value="@employeeText" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">關聯類型 / 編號</label>
+                <input type="text" class="kt-input w-full" value="@ReferenceTypeText(Model.ReferenceType) / @Model.ReferenceNo" readonly="readonly" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="record-retention-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">記錄與保存設定</h3>
+            <p class="kt-card-description">檢視記錄日期、版本資訊與保存期限。</p>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 p-7">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">記錄日期 / 序號</label>
+                <input type="text" class="kt-input w-full" value='@Model.RecordDate.ToString("yyyy/MM/dd") / @Model.SequenceNo.ToString("000")' readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">目前版本</label>
+                <input type="text" class="kt-input w-full" value='@(Model.CurrentVersionNo ?? "-")' readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">版本數</label>
+                <input type="text" class="kt-input w-full" value="@Model.VersionCount" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">保存年限</label>
+                <input type="text" class="kt-input w-full" value='@(Model.RetentionYears.HasValue ? $"{Model.RetentionYears} 年" : "-")' readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">保存到期日</label>
+                <input type="text" class="kt-input w-full" value='@(Model.RetentionUntil?.ToString("yyyy/MM/dd") ?? "-")' readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">建立 / 更新</label>
+                <input type="text" class="kt-input w-full" value="@createdUpdated" readonly="readonly" />
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="record-access-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">存取與狀態</h3>
+            <p class="kt-card-description">檢視存取層級、機密狀態、啟用狀態與備註。</p>
+        </div>
+    </div>
+    <div class="kt-card-content grid gap-5 p-7">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">存取層級</label>
+                <input type="text" class="kt-input w-full" value="@AccessLevelText(Model.AccessLevel)" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">狀態</label>
+                <input type="text" class="kt-input w-full" value="@StatusText(Model.Status)" readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">機密文件</label>
+                <input type="text" class="kt-input w-full" value='@(Model.IsConfidential ? "機密" : "一般")' readonly="readonly" />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">啟用狀態</label>
+                <input type="text" class="kt-input w-full" value='@(Model.IsActive ? "啟用" : "停用")' readonly="readonly" />
+            </div>
+        </div>
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label class="kt-form-label">備註</label>
+            <textarea class="kt-textarea w-full" rows="4" readonly="readonly">@(string.IsNullOrWhiteSpace(Model.Remark) ? "-" : Model.Remark)</textarea>
+        </div>
+    </div>
+</div>

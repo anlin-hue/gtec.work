@@ -1,0 +1,182 @@
+@inject Microsoft.Extensions.Localization.IStringLocalizer<GTec.Procurix.Web.SharedResource> RuntimeText
+@model GTec.Procurix.Web.Areas.Admin.Models.AiProviderListViewModel
+@{
+    ViewData["Title"] = "AI Provider 管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var success = TempData["AiProviderSuccess"]?.ToString();
+    var error = TempData["AiProviderError"]?.ToString();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">AI Provider 管理</h1>
+        <div class="text-sm font-normal text-secondary-foreground">管理 DeepSeek、OpenAI / ChatGPT、Gemini 的模型、API Endpoint、能力、優先順序與 Token 單價。API Key 僅由 Secret / Environment / appsettings 提供，不寫入資料庫。</div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(success)) { <div class="kt-alert kt-alert-success mb-5"><i class="ki-filled ki-check-circle"></i><span>@success</span></div> }
+@if (!string.IsNullOrWhiteSpace(error)) { <div class="kt-alert kt-alert-danger mb-5"><i class="ki-filled ki-information-2"></i><span>@error</span></div> }
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-7.5">
+    <div class="grid min-w-0"><div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto"><div class="kt-menu gap-3" data-kt-menu="true">
+        <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary active"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="AiProviders" asp-action="Index" asp-route-key="system_config_09"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">AI Provider 管理</span></a></div>
+        <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="AiUsageLogs" asp-action="Index" asp-route-key="system_config_07"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground">AI 使用紀錄</span></a></div>
+    </div></div></div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+@foreach (var p in Model.Providers)
+{
+    <form method="post" asp-area="Admin" asp-controller="AiProviders" asp-action="Update" class="kt-card">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="Code" value="@p.Code" />
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title flex items-center gap-2">@p.Name @if (p.IsDefault) { <span class="kt-badge kt-badge-primary kt-badge-outline">預設</span> }</h3>
+                <div class="kt-card-description mt-1">@p.Code · API Key：<span class="@(p.IsApiKeyConfigured ? "text-success" : "text-danger")">@(p.IsApiKeyConfigured ? "已設定" : "未設定")</span>（@p.ApiKeySettingPath）</div>
+            </div>
+            <div class="flex items-center gap-2 ms-auto">
+                <button type="button" class="kt-btn kt-btn-outline" data-ai-provider-test="@p.Code"><i class="ki-filled ki-flask"></i>測試</button>
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存設定</button>
+            </div>
+        </div>
+        <div class="kt-card-content grid gap-5 py-5">
+            <div class="kt-alert @(p.RuntimeAvailable ? "kt-alert-success" : "kt-alert-warning")">
+                <span>@RuntimeText["Ai.Runtime.Diagnostics"] · DB: @RuntimeText["Ai.Runtime.ConfigPresent"] · @RuntimeText["Ai.Runtime.KeySource"]: @p.ApiKeySource · @RuntimeText[p.UnavailableReason]</span>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div class="flex flex-col gap-2.5">
+                    <label class="kt-form-label">Model</label>
+                    <div class="flex items-center gap-2">
+                        <select class="kt-select w-full min-w-0" name="Model" data-ai-provider-model-select="@p.Code" required>
+                            <option value="@p.Model" selected>@p.Model</option>
+                        </select>
+                        <button type="button" class="kt-btn kt-btn-outline kt-btn-icon shrink-0" data-ai-provider-models="@p.Code" title="重新取得模型" aria-label="重新取得模型">
+                            <i class="ki-filled ki-arrows-circle"></i>
+                        </button>
+                    </div>
+                    <div class="text-xs text-secondary-foreground" data-ai-provider-model-status="@p.Code">按右側重新整理按鈕可向 Provider 取得目前可用模型；選取後需按「儲存設定」才會套用。</div>
+                </div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">API Base URL</label><input class="kt-input" name="BaseUrl" value="@p.BaseUrl" required /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">優先順序</label><input class="kt-input" type="number" min="0" max="9999" name="Priority" value="@p.Priority" /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">Timeout（秒）</label><input class="kt-input" type="number" min="5" max="300" name="TimeoutSeconds" value="@p.TimeoutSeconds" /></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">Input / 1M Tokens (USD)</label><input class="kt-input" type="number" step="0.000001" min="0" name="InputCostPerMillionUsd" value="@(p.InputCostPerMillionUsd?.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="未設定" /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">Cached Input / 1M Tokens (USD)</label><input class="kt-input" type="number" step="0.000001" min="0" name="CachedInputCostPerMillionUsd" value="@(p.CachedInputCostPerMillionUsd?.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="未設定" /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">Output / 1M Tokens (USD)</label><input class="kt-input" type="number" step="0.000001" min="0" name="OutputCostPerMillionUsd" value="@(p.OutputCostPerMillionUsd?.ToString(System.Globalization.CultureInfo.InvariantCulture))" placeholder="未設定" /></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="Enabled" value="true" @(p.Enabled ? "checked" : null) /><span class="text-sm">啟用 Provider</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="IsDefault" value="true" @(p.IsDefault ? "checked" : null) /><span class="text-sm">設為預設</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsWebSearch" value="true" @(p.SupportsWebSearch ? "checked" : null) /><span class="text-sm">支援 Web Search</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsStructuredOutput" value="true" @(p.SupportsStructuredOutput ? "checked" : null) /><span class="text-sm">支援 Structured Output</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsVision" value="true" @(p.SupportsVision ? "checked" : null) /><span class="text-sm">支援多照片判讀（須確認所選模型支援影像）</span></label>
+            </div>
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea class="kt-textarea" rows="2" name="Remark">@p.Remark</textarea></div>
+        </div>
+    </form>
+}
+</div>
+
+<form id="ai_provider_test_form" method="post" asp-area="Admin" asp-controller="AiProviders" asp-action="Test" class="hidden">@Html.AntiForgeryToken()<input type="hidden" name="code" id="ai_provider_test_code" /></form>
+<form id="ai_provider_models_form" method="post" asp-area="Admin" asp-controller="AiProviders" asp-action="Models" class="hidden">@Html.AntiForgeryToken()<input type="hidden" name="code" id="ai_provider_models_code" /><input type="hidden" name="baseUrl" id="ai_provider_models_base_url" /></form>
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" data-kt-modal-backdrop-static="true" data-kt-modal-keyboard="false" id="ai_provider_loading_modal">
+    <div class="kt-modal-content max-w-[520px] top-6 flex flex-col overflow-hidden" style="width:min(520px,calc(100vw - 32px));max-width:520px;max-height:calc(100dvh - 48px);">
+        <div class="kt-modal-header"><div><h3 class="kt-modal-title" id="ai_provider_loading_title">AI Provider 測試</h3><div class="text-sm text-secondary-foreground mt-1" id="ai_provider_loading_description">正在呼叫 Provider API 並計算 Token / 費用。</div></div></div>
+        <div class="kt-modal-body px-5 py-6"><div class="flex items-start gap-4"><span class="size-7 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin"></span><div class="grow grid gap-4"><div><div class="text-sm text-secondary-foreground">目前工作</div><div class="font-medium mt-1" id="ai_provider_loading_stage">建立低成本 API 測試要求</div></div><div class="flex items-center justify-between rounded-lg border border-border px-4 py-3"><span class="text-sm text-secondary-foreground">已耗用時間</span><span class="font-medium text-mono" id="ai_provider_elapsed">00:00:00</span></div></div></div></div>
+    </div>
+</div>
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" id="ai_provider_result_modal">
+    <div class="kt-modal-content max-w-[620px] top-6 flex flex-col overflow-hidden" style="width:min(620px,calc(100vw - 32px));max-width:620px;max-height:calc(100dvh - 48px);">
+        <div class="kt-modal-header"><div><h3 class="kt-modal-title">AI Provider 測試結果</h3><div class="text-sm text-secondary-foreground mt-1" id="ai_provider_result_summary"></div></div><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim" data-kt-modal-dismiss="true"><i class="ki-filled ki-cross"></i></button></div>
+        <div class="kt-modal-body px-5 py-5 grow overflow-y-auto"><div id="ai_provider_result_body" class="grid gap-3 text-sm"></div></div>
+        <div class="kt-modal-footer justify-end"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">關閉</button></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('ai_provider_test_form');
+    const codeInput = document.getElementById('ai_provider_test_code');
+    const modelsForm = document.getElementById('ai_provider_models_form');
+    const modelsCodeInput = document.getElementById('ai_provider_models_code');
+    const modelsBaseUrlInput = document.getElementById('ai_provider_models_base_url');
+    const loadingEl = document.getElementById('ai_provider_loading_modal');
+    const resultEl = document.getElementById('ai_provider_result_modal');
+    const loadingModal = loadingEl && window.KTModal ? (window.KTModal.getInstance?.(loadingEl) || new KTModal(loadingEl)) : null;
+    const resultModal = resultEl && window.KTModal ? (window.KTModal.getInstance?.(resultEl) || new KTModal(resultEl)) : null;
+    const elapsedEl = document.getElementById('ai_provider_elapsed');
+    const stageEl = document.getElementById('ai_provider_loading_stage');
+    const loadingTitleEl = document.getElementById('ai_provider_loading_title');
+    const loadingDescriptionEl = document.getElementById('ai_provider_loading_description');
+    const summaryEl = document.getElementById('ai_provider_result_summary');
+    const bodyEl = document.getElementById('ai_provider_result_body');
+    let timer = null;
+    const esc = value => String(value ?? '').replace(/[&<>'"]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[ch]));
+    const fmtElapsed = ms => { const s=Math.max(0,Math.floor(ms/1000)); return [Math.floor(s/3600),Math.floor((s%3600)/60),s%60].map(v=>String(v).padStart(2,'0')).join(':'); };
+    const money = v => v === null || v === undefined ? '-' : `US$ ${Number(v).toFixed(8).replace(/0+$/,'').replace(/\.$/,'')}`;
+    const row = (label,value,mono=false) => `<div class="flex items-start justify-between gap-5 rounded-lg border border-border px-4 py-3"><span class="text-secondary-foreground">${esc(label)}</span><span class="text-right ${mono?'font-mono':''}">${esc(value ?? '-')}</span></div>`;
+    async function runTest(code) {
+        codeInput.value = code; const started = Date.now(); if (elapsedEl) elapsedEl.textContent='00:00:00'; if(stageEl) stageEl.textContent='呼叫 AI Provider API';
+        if (loadingTitleEl) loadingTitleEl.textContent='AI Provider 測試'; if (loadingDescriptionEl) loadingDescriptionEl.textContent='正在呼叫 Provider API 並計算 Token / 費用。';
+        timer = window.setInterval(()=>{ if(elapsedEl) elapsedEl.textContent=fmtElapsed(Date.now()-started); },1000); loadingModal?.show();
+        try {
+            const response = await fetch(form.action, { method:'POST', body:new FormData(form), headers:{'X-Requested-With':'XMLHttpRequest'} });
+            let data={}; try { data=await response.json(); } catch {}
+            loadingModal?.hide(); window.clearInterval(timer); timer=null;
+            const ok = response.ok && data.ok;
+            summaryEl.textContent = ok ? `${data.provider} API 測試成功` : `${data.provider || code} API 測試失敗`;
+            bodyEl.innerHTML = ok ? [
+                row('Provider',data.provider),row('Model',data.model,true),row('HTTP Status',data.httpStatus,true),row('Response',data.response),
+                row('Input Tokens',data.inputTokens,true),row('Cached Input Tokens',data.cachedInputTokens,true),row('Output Tokens',data.outputTokens,true),row('Total Tokens',data.totalTokens,true),
+                row('本次估算費用 (USD)',money(data.estimatedCostUsd),true),row('本次估算費用 (TWD)',data.estimatedCostTwd===null||data.estimatedCostTwd===undefined?'-':`NT$ ${Number(data.estimatedCostTwd).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')}`,true),row('USD/TWD 匯率',data.exchangeRateUsdTwd ?? '-',true),row('執行時間',`${(Number(data.durationMs||0)/1000).toFixed(2)} 秒`,true),row('測試時間',data.testedAt,true),row('費用說明',data.pricingNote)
+            ].join('') : [row('Provider',data.provider || code),row('Model',data.model || '-'),row('狀態','失敗'),row('錯誤訊息',data.message || `HTTP ${response.status}`),row('執行時間',`${(Number(data.durationMs||Date.now()-started)/1000).toFixed(2)} 秒`,true)].join('');
+            resultModal?.show();
+        } catch (err) {
+            loadingModal?.hide(); if(timer) window.clearInterval(timer); timer=null; summaryEl.textContent=`${code} API 測試失敗`; bodyEl.innerHTML=row('錯誤訊息',err?.message || '網路要求失敗'); resultModal?.show();
+        }
+    }
+    async function loadModels(code, button) {
+        const cardForm = button.closest('form.kt-card');
+        const baseUrl = cardForm?.querySelector('input[name="BaseUrl"]')?.value || '';
+        const modelSelect = cardForm?.querySelector(`[data-ai-provider-model-select="${code}"]`);
+        const status = cardForm?.querySelector(`[data-ai-provider-model-status="${code}"]`);
+        modelsCodeInput.value = code; modelsBaseUrlInput.value = baseUrl;
+        const started = Date.now(); if (elapsedEl) elapsedEl.textContent='00:00:00';
+        if (loadingTitleEl) loadingTitleEl.textContent='取得 AI Model';
+        if (loadingDescriptionEl) loadingDescriptionEl.textContent='正在向 Provider 取得目前可使用的模型清單。';
+        if (stageEl) stageEl.textContent='取得 Provider Model List';
+        timer = window.setInterval(()=>{ if(elapsedEl) elapsedEl.textContent=fmtElapsed(Date.now()-started); },1000); loadingModal?.show();
+        try {
+            const response = await fetch(modelsForm.action, { method:'POST', body:new FormData(modelsForm), headers:{'X-Requested-With':'XMLHttpRequest'} });
+            let data={}; try { data=await response.json(); } catch {}
+            loadingModal?.hide(); if(timer) window.clearInterval(timer); timer=null;
+            if (!response.ok || !data.ok) throw new Error(data.message || `HTTP ${response.status}`);
+            const current = modelSelect?.value || '';
+            const models = Array.isArray(data.models) ? data.models : [];
+            if (modelSelect) {
+                const values = new Set();
+                if (current) values.add(current);
+                models.forEach(x => { if (x) values.add(String(x)); });
+                modelSelect.innerHTML = Array.from(values).map(x => `<option value="${esc(x)}"${x === current ? ' selected' : ''}>${esc(x)}</option>`).join('');
+                modelSelect.value = current || (models[0] ? String(models[0]) : '');
+            }
+            if (status) status.textContent = `已取得並篩選 ${models.length} 個主要模型；目前設定「${current || '-'}」不會自動變更，請選取後再按「儲存設定」。`;
+            modelSelect?.focus();
+        } catch (err) {
+            loadingModal?.hide(); if(timer) window.clearInterval(timer); timer=null;
+            if (status) status.textContent = `取得模型失敗：${err?.message || '無法取得模型清單'}`;
+            summaryEl.textContent = `${code} 取得模型失敗`;
+            bodyEl.innerHTML = row('錯誤訊息',err?.message || '無法取得模型清單');
+            resultModal?.show();
+        }
+    }
+    document.querySelectorAll('[data-ai-provider-test]').forEach(btn => btn.addEventListener('click',()=>runTest(btn.dataset.aiProviderTest)));
+    document.querySelectorAll('[data-ai-provider-models]').forEach(btn => btn.addEventListener('click',()=>loadModels(btn.dataset.aiProviderModels, btn)));
+});
+</script>
+}

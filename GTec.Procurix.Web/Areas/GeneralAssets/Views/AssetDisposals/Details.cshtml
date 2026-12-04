@@ -1,0 +1,64 @@
+﻿@model AssetDisposalDetailsDto
+@{
+    ViewData["Title"] = "報廢申請明細";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var key = ViewBag.AssetMenuKey?.ToString() ?? "general_asset_01";
+    var assetController = ViewBag.AssetControllerName?.ToString() ?? "Assets";
+    string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    string DateTimeText(DateTime? value) => value?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-";
+    string Money(decimal? value) => value.HasValue ? value.Value.ToString("N0") : "-";
+    string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    string BadgeClass(string statusCode) => statusCode switch
+    {
+        AssetDisposalStatusCodes.Requested => "kt-badge-warning",
+        AssetDisposalStatusCodes.Completed => "kt-badge-destructive",
+        AssetDisposalStatusCodes.Cancelled => "kt-badge-outline",
+        _ => "kt-badge-outline"
+    };
+}
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">報廢申請明細</h1><div class="text-sm font-normal text-secondary-foreground">報廢申請 #@Model.Id / @Model.AssetName</div></div>
+    </div>
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">報廢明細</span></span></div></div></div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+            @if (Model.StatusCode == AssetDisposalStatusCodes.Requested)
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-destructive" asp-action="Confirm" asp-route-id="@Model.Id" asp-route-key="@key"><i class="ki-filled ki-trash"></i>確認報廢</a>
+                <div class="kt-menu" data-kt-menu="true" style="order: 99;"><div class="kt-menu-item" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon" aria-label="更多操作"><i class="ki-filled ki-abstract-14"></i></button><div class="kt-menu-dropdown kt-menu-default w-full max-w-[220px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link text-destructive" asp-action="Cancel" asp-route-id="@Model.Id" asp-route-key="@key"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">取消報廢申請</span></a></div></div></div></div>
+            }
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="@assetController" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="@key" asp-fragment="asset-detail-disposal-card" title="返回資產明細" aria-label="返回資產明細" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-5 lg:gap-7.5 items-start">
+        <div class="grid gap-5 lg:gap-7.5 min-w-0">
+            <section class="kt-card"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">申請資訊</h3><div class="kt-card-description">報廢原因、處理方式與金額資料。</div></div><span class="kt-badge kt-badge-sm gtec-icon-badge @BadgeClass(Model.StatusCode)">@Model.StatusName</span></div><div class="kt-card-content p-7 grid gap-5">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5"><div><div class="text-xs text-secondary-foreground">申請日期</div><div class="mt-1">@DateText(Model.RequestedDate)</div></div><div><div class="text-xs text-secondary-foreground">目前資產狀態</div><div class="mt-1">@Model.AssetStatusName</div></div><div><div class="text-xs text-secondary-foreground">報廢日期</div><div class="mt-1">@DateText(Model.DisposalDate)</div></div></div>
+                <div><div class="text-xs text-secondary-foreground">報廢原因</div><div class="mt-1 whitespace-pre-line">@Model.DisposalReason</div></div>
+                <div><div class="text-xs text-secondary-foreground">處理方式</div><div class="mt-1 whitespace-pre-line">@Model.DisposalMethod</div></div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5"><div><div class="text-xs text-secondary-foreground">帳面殘值</div><div class="mt-1">@Money(Model.ResidualValue)</div></div><div><div class="text-xs text-secondary-foreground">出售／回收金額</div><div class="mt-1">@Money(Model.SaleAmount)</div></div><div><div class="text-xs text-secondary-foreground">回收／處理廠商</div><div class="mt-1">@Text(Model.VendorName)</div></div></div>
+                @if (!string.IsNullOrWhiteSpace(Model.Remarks)){<div><div class="text-xs text-secondary-foreground">備註</div><div class="mt-1 whitespace-pre-line">@Model.Remarks</div></div>}
+            </div></section>
+
+            <section class="kt-card"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">流程結果</h3><div class="kt-card-description">確認、取消與關聯資產異動。</div></div></div><div class="kt-card-content p-7 grid gap-5">
+                @if (Model.StatusCode == AssetDisposalStatusCodes.Requested)
+                {
+                    <div class="kt-alert kt-alert-warning" role="alert"><i class="ki-filled ki-information-2"></i><div><div class="font-semibold">待確認報廢</div><div class="mt-1">確認前資產狀態不變；確認後會依目前狀態建立待汰換及報廢異動。</div></div></div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.ConfirmationRemarks)){<div><div class="text-xs text-secondary-foreground">確認備註</div><div class="mt-1 whitespace-pre-line">@Model.ConfirmationRemarks</div></div>}
+                @if (!string.IsNullOrWhiteSpace(Model.CancelReason)){<div><div class="text-xs text-secondary-foreground">取消原因</div><div class="mt-1 whitespace-pre-line">@Model.CancelReason</div></div>}
+                <div class="text-xs text-secondary-foreground">關聯異動：待汰換 #@(Model.RetireMovementId?.ToString() ?? "-") / 報廢 #@(Model.DisposeMovementId?.ToString() ?? "-")</div>
+            </div></section>
+        </div>
+
+        <section class="kt-card h-fit"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading"><h3 class="kt-card-title">操作稽核</h3></div></div><div class="kt-card-content p-7 grid gap-5">
+            <div><div class="text-xs text-secondary-foreground">建立申請</div><div class="mt-1">@(Model.CreatedByName ?? Model.CreatedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.CreatedAt)</div></div>
+            <div><div class="text-xs text-secondary-foreground">確認報廢</div><div class="mt-1">@(Model.ConfirmedByName ?? Model.ConfirmedBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.ConfirmedAt)</div></div>
+            <div><div class="text-xs text-secondary-foreground">取消申請</div><div class="mt-1">@(Model.CancelledByName ?? Model.CancelledBy?.ToString() ?? "-")</div><div class="text-xs text-secondary-foreground mt-1">@DateTimeText(Model.CancelledAt)</div></div>
+        </div></section>
+    </div>
+</div>

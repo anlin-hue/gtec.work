@@ -1,0 +1,94 @@
+@functions {
+    private static string CategoryIcon(string? code, string? name)
+    {
+        var key = $"{code} {name}".ToUpperInvariant();
+
+        if (key.Contains("SOP"))
+            return "ki-clipboard";
+        if (key.Contains("REGULATION") || key.Contains("人事") || key.Contains("制度") || key.Contains("規章"))
+            return "ki-people";
+        if (key.Contains("PRESENTATION") || key.Contains("簡報") || key.Contains("COMPANY"))
+            return "ki-note-2";
+        if (key.Contains("FORM") || key.Contains("表單"))
+            return "ki-notepad-edit";
+        if (key.Contains("FINANCE") || key.Contains("財務") || key.Contains("會計"))
+            return "ki-dollar";
+        if (key.Contains("IT") || key.Contains("資訊") || key.Contains("系統"))
+            return "ki-devices";
+        if (key.Contains("ADMIN") || key.Contains("行政") || key.Contains("總務"))
+            return "ki-briefcase";
+        if (key.Contains("GENERAL") || key.Contains("一般"))
+            return "ki-document";
+
+        return "ki-files";
+    }
+}
+
+@model GTec.Procurix.Web.Areas.Pwa.Models.PwaCompanyDocumentsOverviewViewModel
+@{
+    ViewData["Title"] = SharedText["Documents.Center"].Value;
+    Layout = "_PwaLayout";
+}
+
+<div class="flex flex-col gap-2 pb-7.5">
+    <h1 class="text-xl font-medium leading-none text-mono">@SharedText["Documents.Center"]</h1>
+    <p class="text-sm text-secondary-foreground">查看公司文件統計與各分類入口。</p>
+</div>
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <section class="kt-card">
+        <div class="kt-card-header px-5 py-5 sm:px-7">
+            <div class="flex flex-col gap-1">
+                <h2 class="kt-card-title text-base font-semibold text-mono">文件摘要</h2>
+                <p class="text-sm text-secondary-foreground">目前已發布公司文件與分類統計。</p>
+            </div>
+        </div>
+        <div class="kt-card-content px-5 py-5 sm:px-7 sm:py-6">
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                <div class="rounded-xl border border-border p-4">
+                    <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Published</div>
+                    <div class="mt-2 text-2xl font-semibold text-mono">@Model.TotalPublishedDocuments</div>
+                    <div class="mt-1 text-sm text-secondary-foreground">已發布文件</div>
+                </div>
+                <div class="rounded-xl border border-border p-4">
+                    <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Root Categories</div>
+                    <div class="mt-2 text-2xl font-semibold text-mono">@Model.RootCategoryCount</div>
+                    <div class="mt-1 text-sm text-secondary-foreground">主要分類</div>
+                </div>
+                <div class="rounded-xl border border-border p-4 col-span-2 sm:col-span-1">
+                    <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Categories</div>
+                    <div class="mt-2 text-2xl font-semibold text-mono">@Model.TotalCategoryCount</div>
+                    <div class="mt-1 text-sm text-secondary-foreground">全部分類</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="kt-card">
+        <div class="kt-card-header px-5 py-5 sm:px-7">
+            <div class="flex flex-col gap-1">
+                <h2 class="kt-card-title text-base font-semibold text-mono">快速入口</h2>
+                <p class="text-sm text-secondary-foreground">選擇分類後直接查詢該類已發布文件。</p>
+            </div>
+        </div>
+        <div class="kt-card-content px-5 py-5 sm:px-7 sm:py-6">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                @foreach (var item in Model.Roots)
+                {
+                    var categoryIcon = CategoryIcon(item.Root.CategoryCode, item.Root.CategoryName);
+                    <a class="group flex min-w-0 items-center gap-4 rounded-xl border border-border p-4 transition-colors hover:border-primary/40 hover:bg-accent/50"
+                       asp-area="Pwa" asp-controller="CompanyDocuments" asp-action="Index" asp-route-rootCategoryId="@item.Root.Id">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                            <i class="ki-filled @categoryIcon text-xl"></i>
+                        </span>
+                        <span class="min-w-0 grow">
+                            <span class="block truncate text-base font-semibold text-mono group-hover:text-primary">@InternalDocumentDisplay.Root(item.Root, SharedText)</span>
+                            <span class="mt-1 block text-sm text-secondary-foreground">@item.PublishedDocumentCount 筆文件 · @item.CategoryCount 個分類</span>
+                        </span>
+                        <i class="ki-filled ki-right shrink-0 text-muted-foreground group-hover:text-primary"></i>
+                    </a>
+                }
+            </div>
+        </div>
+    </section>
+</div>

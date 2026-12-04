@@ -1,0 +1,194 @@
+﻿@model GTec.Procurix.Web.Areas.Pwa.Models.PwaIsoCenterViewModel
+@{
+    ViewData["Title"] = "ISO 文件搜尋";
+    Layout = "_PwaLayout";
+}
+
+<div class="flex flex-col gap-5 lg:gap-7.5" data-pwa-iso-center data-initial-tab="@Model.InitialTab">
+    <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0 grow flex flex-col justify-center gap-2">
+            <div class="flex items-center justify-between gap-3">
+                <h1 class="min-w-0 text-xl font-medium leading-none text-mono">ISO 文件搜尋</h1>
+                <span class="kt-badge kt-badge-xs kt-badge-outline shrink-0 whitespace-nowrap" data-iso-total-count>0 筆</span>
+            </div>
+            <p class="text-sm text-secondary-foreground">查詢 ISO 文件、表單及歸檔紀錄。</p>
+        </div>
+    </div>
+
+    <div data-iso-overview-host></div>
+
+    <section class="flex flex-col gap-4" data-iso-list-controls>
+        <form method="get" class="flex w-full flex-col gap-3" data-iso-search-form>
+            <select class="kt-select w-full" data-iso-type aria-label="文件類型">
+                @if (Model.CanViewLibrary)
+                {
+                    <option value="documents">ISO 文件</option>
+                    <option value="forms">ISO 表單</option>
+                }
+                @if (Model.CanViewRecords)
+                {
+                    <option value="records">ISO 紀錄</option>
+                }
+            </select>
+
+            <label class="kt-input w-full">
+                <i class="ki-filled ki-magnifier text-secondary-foreground"></i>
+                <input type="search" data-iso-keyword placeholder="輸入文件編號、名稱或關鍵字" autocomplete="off" />
+            </label>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <button type="button" class="kt-btn kt-btn-outline" data-iso-clear hidden>清除</button>
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-magnifier"></i>搜尋</button>
+            </div>
+        </form>
+    </section>
+
+    <div class="min-w-0 max-w-full" data-iso-list-card>
+        <template data-iso-overview-template>
+            <div class="flex flex-col gap-5">
+                @if (Model.CanViewLibrary)
+                {
+                    <section class="kt-card min-w-0">
+                        <div class="kt-card-header px-5 py-4 sm:px-6">
+                            <div class="kt-card-heading">
+                                <h3 class="kt-card-title">ISO 文件摘要</h3>
+                                <span class="kt-card-description">目前 ISO 文件與表單統計</span>
+                            </div>
+                        </div>
+                        <div class="kt-card-content grid grid-cols-2 gap-3 px-5 pb-5 sm:px-6 lg:grid-cols-4">
+                            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                <p class="text-xs uppercase tracking-wide text-muted-foreground">Total Documents</p>
+                                <p class="mt-1 text-xl font-semibold text-foreground">@Model.Summary.TotalDocuments</p>
+                                <p class="mt-1 text-xs text-muted-foreground">ISO 文件總數</p>
+                            </div>
+                            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                <p class="text-xs uppercase tracking-wide text-muted-foreground">Standard Documents</p>
+                                <p class="mt-1 text-xl font-semibold text-foreground">@Model.Summary.StandardDocumentCount</p>
+                                <p class="mt-1 text-xs text-muted-foreground">標準文件</p>
+                            </div>
+                            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                <p class="text-xs uppercase tracking-wide text-muted-foreground">Standard Forms</p>
+                                <p class="mt-1 text-xl font-semibold text-foreground">@Model.Summary.FormCount</p>
+                                <p class="mt-1 text-xs text-muted-foreground">標準表單</p>
+                            </div>
+                            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                <p class="text-xs uppercase tracking-wide text-muted-foreground">Published</p>
+                                <p class="mt-1 text-xl font-semibold text-foreground">@Model.Summary.PublishedCount</p>
+                                <p class="mt-1 text-xs text-muted-foreground">已發布</p>
+                            </div>
+                        </div>
+                    </section>
+
+                    @if (Model.CanManageIsoDocuments)
+                    {
+                        <section class="kt-card min-w-0">
+                            <div class="kt-card-header px-5 py-4 sm:px-6">
+                                <div class="kt-card-heading">
+                                    <h3 class="kt-card-title">文件狀態</h3>
+                                    <span class="kt-card-description">目前 ISO 文件與表單狀態統計</span>
+                                </div>
+                            </div>
+                            <div class="kt-card-content grid grid-cols-2 gap-3 px-5 pb-5 sm:px-6 lg:grid-cols-4">
+                                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Draft</p>
+                                    <p class="mt-1 text-lg font-semibold text-foreground">@Model.Summary.DraftCount</p>
+                                    <p class="text-xs text-secondary-foreground">草稿</p>
+                                </div>
+                                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Reviewing</p>
+                                    <p class="mt-1 text-lg font-semibold text-foreground">@Model.Summary.ReviewingCount</p>
+                                    <p class="text-xs text-secondary-foreground">審核中</p>
+                                </div>
+                                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Disabled</p>
+                                    <p class="mt-1 text-lg font-semibold text-foreground">@Model.Summary.DisabledCount</p>
+                                    <p class="text-xs text-secondary-foreground">已停用</p>
+                                </div>
+                                <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                                    <p class="text-xs uppercase tracking-wide text-muted-foreground">Obsolete</p>
+                                    <p class="mt-1 text-lg font-semibold text-foreground">@Model.Summary.ObsoleteCount</p>
+                                    <p class="text-xs text-secondary-foreground">已廢止</p>
+                                </div>
+                            </div>
+                        </section>
+                    }
+                }
+
+                <div class="grid grid-cols-1 gap-5">
+                    @if (Model.CanViewLibrary && Model.CanManageIsoDocuments)
+                    {
+                        <section class="kt-card min-w-0">
+                            <div class="kt-card-header px-5 py-4 sm:px-6">
+                                <div class="kt-card-heading">
+                                    <h3 class="kt-card-title">審查提醒</h3>
+                                    <span class="kt-card-description">依下次審查日期統計</span>
+                                </div>
+                            </div>
+                            <div class="kt-card-content grid gap-3 px-5 pb-5 sm:px-6">
+                                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                                    <span class="text-sm text-secondary-foreground">需定期審查</span>
+                                    <span class="text-lg font-semibold text-mono">@Model.Summary.NeedReviewCount</span>
+                                </div>
+                                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                                    <span class="text-sm text-secondary-foreground">30 天內到期</span>
+                                    <span class="text-lg font-semibold text-mono">@Model.Summary.ReviewDueSoonCount</span>
+                                </div>
+                                <div class="flex items-center justify-between rounded-lg border border-border px-4 py-3">
+                                    <span class="text-sm text-secondary-foreground">已逾期</span>
+                                    <span class="text-lg font-semibold text-mono">@Model.Summary.ReviewOverdueCount</span>
+                                </div>
+                            </div>
+                        </section>
+                    }
+
+                    <section class="kt-card min-w-0">
+                        <div class="kt-card-header px-5 py-4 sm:px-6">
+                            <div class="kt-card-heading">
+                                <h3 class="kt-card-title">快速入口</h3>
+                                <span class="kt-card-description">選擇要查詢的 ISO 文件類型</span>
+                            </div>
+                        </div>
+                        <div class="kt-card-content grid gap-3 px-5 pb-5 sm:px-6">
+                            @if (Model.CanViewLibrary)
+                            {
+                                <button type="button" class="flex items-center gap-3 rounded-lg border border-border p-4 text-left hover:border-primary hover:bg-primary/5" data-iso-overview-target="documents">
+                                    <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><i class="ki-filled ki-document text-xl"></i></span>
+                                    <span class="min-w-0 grow"><span class="block font-medium text-mono">ISO 文件</span><span class="block text-sm text-secondary-foreground">查詢現行政策、程序及作業標準</span></span>
+                                    <i class="ki-filled ki-right text-secondary-foreground"></i>
+                                </button>
+                                <button type="button" class="flex items-center gap-3 rounded-lg border border-border p-4 text-left hover:border-primary hover:bg-primary/5" data-iso-overview-target="forms">
+                                    <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-success/10 text-success"><i class="ki-filled ki-note-2 text-xl"></i></span>
+                                    <span class="min-w-0 grow"><span class="block font-medium text-mono">ISO 表單</span><span class="block text-sm text-secondary-foreground">取得最新空白表單</span></span>
+                                    <i class="ki-filled ki-right text-secondary-foreground"></i>
+                                </button>
+                            }
+                            @if (Model.CanViewRecords)
+                            {
+                                <button type="button" class="flex items-center gap-3 rounded-lg border border-border p-4 text-left hover:border-primary hover:bg-primary/5" data-iso-overview-target="records">
+                                    <span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-warning/10 text-warning"><i class="ki-filled ki-folder text-xl"></i></span>
+                                    <span class="min-w-0 grow"><span class="block font-medium text-mono">ISO 紀錄</span><span class="block text-sm text-secondary-foreground">查詢已歸檔紀錄與佐證文件</span></span>
+                                    <i class="ki-filled ki-right text-secondary-foreground"></i>
+                                </button>
+                            }
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </template>
+
+        <div id="pwa-iso-items" class="flex flex-col gap-4" data-iso-results></div>
+
+        <div class="flex flex-col items-center gap-3 py-4" data-iso-footer hidden>
+            <div class="text-sm text-secondary-foreground" data-iso-count></div>
+            <div class="flex items-center gap-2 text-sm text-secondary-foreground" data-iso-loading hidden>
+                <span class="kt-spinner kt-spinner-sm"></span>
+                載入中
+            </div>
+            <div class="text-sm text-secondary-foreground" data-iso-complete hidden>已顯示全部資料</div>
+            <div class="h-1 w-full" data-iso-sentinel aria-hidden="true"></div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pwa-iso-center.js" asp-append-version="true"></script>
+}

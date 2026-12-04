@@ -1,0 +1,94 @@
+﻿@model GTec.Procurix.Web.Areas.Admin.Models.SearchSourceListViewModel
+@{
+    ViewData["Title"] = "搜尋來源管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var success = TempData["SearchSourceSuccess"]?.ToString();
+    var error = TempData["SearchSourceError"]?.ToString();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">搜尋來源管理</h1>
+        <div class="text-sm font-normal text-secondary-foreground">管理 Vendor Discovery 可使用的 Web Search、政府資料、產業公協會與未來跨國搜尋來源。598 僅建立來源設定層，實際 Multi-Provider 執行於後續版本接入。</div>
+    </div>
+    <div class="flex items-center gap-2 ms-auto"><button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#search_source_create_modal"><i class="ki-filled ki-plus"></i>新增來源</button></div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(success)) { <div class="kt-alert kt-alert-success mb-5"><i class="ki-filled ki-check-circle"></i><span>@success</span></div> }
+@if (!string.IsNullOrWhiteSpace(error)) { <div class="kt-alert kt-alert-danger mb-5"><i class="ki-filled ki-information-2"></i><span>@error</span></div> }
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-7.5">
+    <div class="grid min-w-0"><div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto"><div class="kt-menu gap-3" data-kt-menu="true">
+        <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary active"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="SearchSources" asp-action="Index" asp-route-key="system_config_10"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">搜尋來源管理</span></a></div>
+        <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="AiProviders" asp-action="Index" asp-route-key="system_config_09"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground">AI Provider 管理</span></a></div>
+    </div></div></div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+@foreach (var s in Model.Sources)
+{
+    <form method="post" asp-area="Admin" asp-controller="SearchSources" asp-action="Update" class="kt-card">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="Code" value="@s.Code" />
+        <div class="kt-card-header flex-wrap gap-3">
+            <div class="min-w-0">
+                <h3 class="kt-card-title flex items-center gap-2 flex-wrap">@s.Name <span class="kt-badge kt-badge-outline">@s.Code</span> @if (s.Enabled) { <span class="kt-badge kt-badge-success kt-badge-outline">啟用</span> }</h3>
+                <div class="kt-card-description mt-1">@s.CountryCode · @s.SourceType · @s.Industries</div>
+            </div>
+            <div class="flex items-center gap-2 ms-auto"><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存設定</button></div>
+        </div>
+        <div class="kt-card-content grid gap-5 py-5">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">來源名稱</label><input class="kt-input" name="Name" value="@s.Name" required /></div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">國家／地區</label><input class="kt-input" name="CountryCode" value="@s.CountryCode" required /></div>
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">來源類型</label><select class="kt-select" name="SourceType"><option selected>@s.SourceType</option><option>WebSearch</option><option>Government</option><option>Association</option><option>YellowPages</option><option>BusinessDirectory</option><option>Other</option></select></div>
+                </div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">主要產業／範圍</label><input class="kt-input" name="Industries" value="@s.Industries" /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">優先順序</label><input class="kt-input" type="number" min="0" max="9999" name="Priority" value="@s.Priority" /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">搜尋／查詢網址</label><input class="kt-input" name="SearchUrl" value="@s.SearchUrl" placeholder="https://..." /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">Adapter</label><input class="kt-input" name="Adapter" value="@s.Adapter" placeholder="例如 TpcaProvider" /></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="Enabled" value="true" @(s.Enabled ? "checked" : null) /><span class="text-sm">啟用來源</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="PublicAccess" value="true" @(s.PublicAccess ? "checked" : null) /><span class="text-sm">公開查詢</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsKeywordSearch" value="true" @(s.SupportsKeywordSearch ? "checked" : null) /><span class="text-sm">Keyword Search</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsCompanyLookup" value="true" @(s.SupportsCompanyLookup ? "checked" : null) /><span class="text-sm">Company Lookup</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsProductSearch" value="true" @(s.SupportsProductSearch ? "checked" : null) /><span class="text-sm">Product Search</span></label>
+                <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsCategorySearch" value="true" @(s.SupportsCategorySearch ? "checked" : null) /><span class="text-sm">Category Search</span></label>
+            </div>
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea class="kt-textarea" rows="2" name="Remark">@s.Remark</textarea></div>
+        </div>
+    </form>
+}
+</div>
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" id="search_source_create_modal">
+    <div class="kt-modal-content max-w-[620px] top-6 flex flex-col overflow-hidden" style="width:min(620px,calc(100vw - 32px));max-width:620px;max-height:calc(100dvh - 48px);">
+        <form method="post" asp-area="Admin" asp-controller="SearchSources" asp-action="Create" class="contents">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-header"><div><h3 class="kt-modal-title">新增搜尋來源</h3><div class="text-sm text-secondary-foreground mt-1">建立台灣或海外 Search Source；建立後可在管理頁調整完整能力設定。</div></div><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim" data-kt-modal-dismiss="true"><i class="ki-filled ki-cross"></i></button></div>
+            <div class="kt-modal-body px-5 py-5 grow overflow-y-auto grid gap-5">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">Source Code</label><input class="kt-input" name="Code" placeholder="例如 JP_YELLOWPAGES" required /></div>
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">來源名稱</label><input class="kt-input" name="Name" placeholder="例如 日本黃頁" required /></div>
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">國家／地區</label><input class="kt-input" name="CountryCode" value="TW" required /></div>
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">來源類型</label><select class="kt-select" name="SourceType"><option>YellowPages</option><option>Association</option><option>Government</option><option>BusinessDirectory</option><option>WebSearch</option><option>Other</option></select></div>
+                    <div class="flex flex-col gap-2.5 md:col-span-2"><label class="kt-form-label">主要產業／範圍</label><input class="kt-input" name="Industries" placeholder="例如 電子、機械、全產業" /></div>
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">優先順序</label><input class="kt-input" type="number" min="0" max="9999" name="Priority" value="100" /></div>
+                    <div class="flex flex-col gap-2.5"><label class="kt-form-label">Adapter</label><input class="kt-input" name="Adapter" placeholder="例如 JapanYellowPagesProvider" /></div>
+                    <div class="flex flex-col gap-2.5 md:col-span-2"><label class="kt-form-label">搜尋／查詢網址</label><input class="kt-input" name="SearchUrl" placeholder="https://..." /></div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="Enabled" value="true" checked /><span class="text-sm">啟用來源</span></label>
+                    <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="PublicAccess" value="true" checked /><span class="text-sm">公開查詢</span></label>
+                    <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsKeywordSearch" value="true" checked /><span class="text-sm">Keyword Search</span></label>
+                    <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsCompanyLookup" value="true" checked /><span class="text-sm">Company Lookup</span></label>
+                    <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsProductSearch" value="true" checked /><span class="text-sm">Product Search</span></label>
+                    <label class="flex items-center gap-3 rounded-lg border border-border px-4 py-3"><input type="checkbox" class="kt-checkbox" name="SupportsCategorySearch" value="true" checked /><span class="text-sm">Category Search</span></label>
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>建立來源</button></div>
+        </form>
+    </div>
+</div>

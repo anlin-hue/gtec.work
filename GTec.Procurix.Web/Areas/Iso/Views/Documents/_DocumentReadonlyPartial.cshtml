@@ -1,0 +1,412 @@
+@model IsoDocumentDto
+@{
+    string TypeText(string value) => value switch
+    {
+        "Manual" => "管理手冊",
+        "Procedure" => "流程文件",
+        "Standard" => "作業標準",
+        "External" => "外來文件",
+        _ => value
+    };
+
+    string StatusText(string value) => value switch
+    {
+        "Draft" => "草稿",
+        "Reviewing" => "審核中",
+        "Approved" => "已核准",
+        "Published" => "已發布",
+        "Disabled" => "已停用",
+        "Obsolete" => "已廢止",
+        _ => value
+    };
+
+    string StatusClass(string value) => value switch
+    {
+        "Published" => "kt-badge-success",
+        "Approved" => "kt-badge-info",
+        "Reviewing" => "kt-badge-warning",
+        "Disabled" => "kt-badge-secondary",
+        "Obsolete" => "kt-badge-destructive",
+        _ => "kt-badge-outline"
+    };
+
+    string BoolText(bool value, string trueText = "是", string falseText = "否") => value ? trueText : falseText;
+    string TextOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    var categoryText = string.IsNullOrWhiteSpace(Model.CategoryCode) && string.IsNullOrWhiteSpace(Model.CategoryName)
+        ? "-"
+        : $"{Model.CategoryCode} {Model.CategoryName}".Trim();
+
+    var ownerDepartmentText = string.IsNullOrWhiteSpace(Model.OwnerDepartmentName)
+        ? "-"
+        : $"{Model.OwnerDepartmentCode} {Model.OwnerDepartmentName}".Trim();
+
+    var currentPublishDateText = Model.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-";
+    var currentEffectiveDateText = Model.CurrentEffectiveDate?.ToString("yyyy/MM/dd") ?? "-";
+    var lastReviewDateText = Model.LastReviewDate?.ToString("yyyy/MM/dd") ?? "-";
+    var nextReviewDateText = Model.NextReviewDate?.ToString("yyyy/MM/dd") ?? "-";
+    var reviewCycleText = Model.ReviewCycleMonths.HasValue ? $"{Model.ReviewCycleMonths} 個月" : "-";
+    var activeText = BoolText(Model.IsActive, "啟用", "停用");
+    var downloadableText = BoolText(Model.IsDownloadable, "可下載", "不可下載");
+    var controlledText = BoolText(Model.IsControlled, "受控文件", "非受控");
+    var needReviewText = BoolText(Model.NeedReview, "需審查", "免審查");
+}
+
+<style>
+    .iso-document-readonly-partial {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+        .iso-document-readonly-partial #iso_document_readonly_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .iso-document-readonly-partial #iso_document_readonly_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            width: 230px;
+            flex-shrink: 0;
+            align-self: flex-start;
+        }
+
+        .iso-document-readonly-partial #iso_document_readonly_content {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .iso-document-readonly-partial [id^="iso-document-"] {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+
+
+    .iso-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .iso-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+
+</style>
+
+<div id="iso_document_readonly_partial_content" class="iso-document-readonly-partial flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="iso_document_readonly_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="iso_document_readonly_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                    標準文件
+                </div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#iso-document-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    文件基本資料
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#iso-document-version">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    版本與保管資訊
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#iso-document-related-forms">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    關聯表單
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#iso-document-control">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    管制設定
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="iso_document_readonly_content" class="flex flex-col grow gap-5 lg:gap-7.5">
+        <div id="iso-document-basic" class="kt-card">
+            <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">文件基本資料</h3>
+                    <div class="kt-card-description">ISO 標準文件主檔基本資訊。</div>
+                </div>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(Model.Status)">@StatusText(Model.Status)</span>
+            </div>
+            <div class="kt-card-content flex flex-col gap-5 py-6">
+                <div class="grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">文件代碼</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@Model.DocumentCode" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">文件類型</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@TypeText(Model.DocumentType)" readonly="readonly" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">文件名稱</label>
+                    <div class="kt-form-control w-full">
+                        <input type="text" class="kt-input w-full" value="@Model.DocumentName" readonly="readonly" />
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">英文名稱</label>
+                    <div class="kt-form-control w-full">
+                        <input type="text" class="kt-input w-full" value="@TextOrDash(Model.DocumentNameEn)" readonly="readonly" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">文件分類</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@categoryText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">文件階層</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="第 @Model.DocumentLevel 階" readonly="readonly" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">流程代碼</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@TextOrDash(Model.ProcessCode)" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">表單序號</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@TextOrDash(Model.FormNo)" readonly="readonly" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="iso-document-version" class="kt-card">
+            <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">版本與保管資訊</h3>
+                    <div class="kt-card-description">目前版本、發布日期、保管單位與審查設定。</div>
+                </div>
+            </div>
+            <div class="kt-card-content flex flex-col gap-5 py-6">
+                <div class="grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">目前版本</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@TextOrDash(Model.CurrentVersionNo)" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">目前檔案</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@TextOrDash(Model.CurrentFileName)" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">發布日期</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@currentPublishDateText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">生效日期</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@currentEffectiveDateText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">版本數</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@Model.VersionCount" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">保管部門</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@ownerDepartmentText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">文件負責人</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@TextOrDash(Model.OwnerEmployeeName)" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">審查週期</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@reviewCycleText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">上次審查日期</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@lastReviewDateText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">下次審查日期</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@nextReviewDateText" readonly="readonly" />
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="iso-document-related-forms" class="kt-card">
+            <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">關聯表單</h3>
+                    <div class="kt-card-description">此辦法／文件直接關聯的公司標準表單。</div>
+                </div>
+                <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="Forms" asp-action="Create" asp-route-parentDocumentId="@Model.Id" asp-route-key="iso_03">
+                    <i class="ki-filled ki-plus"></i>
+                    新增關聯表單
+                </a>
+            </div>
+            <div class="kt-card-content p-0">
+                @if (!Model.RelatedForms.Any())
+                {
+                    <div class="px-7 py-8 text-sm text-secondary-foreground">目前沒有關聯的標準表單。</div>
+                }
+                else
+                {
+                    <div class="kt-scrollable-x-auto">
+                        <table class="kt-table kt-table-border">
+                            <thead>
+                                <tr>
+                                    <th>表單代碼</th>
+                                    <th>表單名稱</th>
+                                    <th class="whitespace-nowrap">版本</th>
+                                    <th class="whitespace-nowrap">狀態</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var form in Model.RelatedForms)
+                                {
+                                    <tr>
+                                        <td class="whitespace-nowrap">
+                                            <a class="font-medium text-mono hover:text-primary" asp-area="Iso" asp-controller="Forms" asp-action="Details" asp-route-id="@form.Id" asp-route-key="iso_03">@form.DocumentCode</a>
+                                        </td>
+                                        <td>
+                                            <a class="font-medium text-foreground hover:text-primary" asp-area="Iso" asp-controller="Forms" asp-action="Details" asp-route-id="@form.Id" asp-route-key="iso_03">@form.DocumentName</a>
+                                        </td>
+                                        <td class="whitespace-nowrap">@(string.IsNullOrWhiteSpace(form.CurrentVersionNo) ? "-" : form.CurrentVersionNo)</td>
+                                        <td class="whitespace-nowrap">@StatusText(form.Status)</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div id="iso-document-control" class="kt-card">
+            <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">管制設定</h3>
+                    <div class="kt-card-description">標準文件啟用、下載、受控與審查狀態。</div>
+                </div>
+            </div>
+            <div class="kt-card-content flex flex-col gap-5 py-6">
+                <div class="grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">文件狀態</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@StatusText(Model.Status)" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">啟用狀態</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@activeText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">允許下載</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@downloadableText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">受控文件</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@controlledText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">定期審查</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@needReviewText" readonly="readonly" />
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">排序</label>
+                        <div class="kt-form-control w-full">
+                            <input type="text" class="kt-input w-full" value="@Model.SortOrder" readonly="readonly" />
+                        </div>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">備註說明</label>
+                    <div class="kt-form-control w-full">
+                        <textarea class="kt-textarea w-full" rows="4" readonly="readonly">@TextOrDash(Model.Description)</textarea>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

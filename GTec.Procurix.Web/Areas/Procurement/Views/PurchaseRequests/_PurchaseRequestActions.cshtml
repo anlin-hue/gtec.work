@@ -1,0 +1,56 @@
+﻿@using GTec.Application.Procurement.PR
+@using GTec.Application.Procurement.PR.Dtos
+@model PurchaseRequestDto
+@{
+    var canEdit = ViewBag.CanEdit is bool canEditValue && canEditValue;
+    var canConfirmPaperApproval = ViewBag.CanConfirmPaperApproval is bool canConfirmValue && canConfirmValue;
+    var canReturnPaperApproval = ViewBag.CanReturnPaperApproval is bool canReturnValue && canReturnValue;
+    var canDelete = ViewBag.CanDelete is bool canDeleteValue && canDeleteValue;
+    var canAcceptProcurement = ViewBag.CanAcceptProcurement is bool canAcceptValue && canAcceptValue;
+    var isDraft = PurchaseRequestStatusCodes.IsDraft(Model.Status);
+    var isSubmitted = PurchaseRequestStatusCodes.IsSubmitted(Model.Status);
+    var isApproved = PurchaseRequestStatusCodes.IsApproved(Model.Status);
+    var isStarted = PurchaseRequestStatusCodes.IsProcurementStarted(Model.Status);
+    var isReturned = PurchaseRequestStatusCodes.IsReturned(Model.Status);
+    var isOwnerEditable = isDraft || isReturned;
+    var hasActions = (isOwnerEditable && canEdit) || canDelete || (isSubmitted && (canConfirmPaperApproval || canReturnPaperApproval)) || (isApproved && canAcceptProcurement);
+}
+@if (hasActions)
+{
+<div class="kt-menu" data-kt-menu="true">
+    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+            <i class="ki-filled ki-setting-2"></i>請購操作<i class="ki-filled ki-down text-xs"></i>
+        </button>
+        <div class="kt-menu-dropdown kt-menu-default py-2 min-w-[220px]" data-kt-menu-dismiss="true">
+            @if (isOwnerEditable && canEdit)
+            {
+                <div class="kt-menu-item"><a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Edit" asp-route-id="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">@(isReturned ? "修改退回單" : "編輯草稿")</span></a></div>
+                <div class="kt-menu-item"><button type="submit" form="purchase-request-submit-form" class="kt-menu-link w-full text-left"><span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span><span class="kt-menu-title">@(isReturned ? "重新送出紙本簽核" : "送出紙本簽核")</span></button></div>
+            }
+            @if (isSubmitted && (canConfirmPaperApproval || canReturnPaperApproval))
+            {
+                <div class="kt-menu-separator"></div>
+                @if (canConfirmPaperApproval)
+                {
+                    <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left" data-kt-modal-toggle="#purchase-request-confirm-paper-modal"><span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span><span class="kt-menu-title">確認紙本簽核完成</span></button></div>
+                }
+                @if (canReturnPaperApproval)
+                {
+                    <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left text-destructive" data-kt-modal-toggle="#purchase-request-return-modal"><span class="kt-menu-icon"><i class="ki-filled ki-arrow-left"></i></span><span class="kt-menu-title">退回申請人</span></button></div>
+                }
+            }
+            @if (isApproved && canAcceptProcurement)
+            {
+                <div class="kt-menu-separator"></div>
+                <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left" data-kt-modal-toggle="#purchase-request-accept-procurement-modal"><span class="kt-menu-icon"><i class="ki-filled ki-delivery"></i></span><span class="kt-menu-title">接手採購</span></button></div>
+            }
+            @if (canDelete)
+            {
+                <div class="kt-menu-separator"></div>
+                <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left text-destructive" data-kt-modal-toggle="#purchase-request-delete-modal"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除請採購單</span></button></div>
+            }
+        </div>
+    </div>
+</div>
+}

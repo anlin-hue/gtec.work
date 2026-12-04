@@ -1,0 +1,52 @@
+@model FormalReceiveDocument
+@{
+    var batch = Model.Batch;
+    var fields = new (string Label, string? Value)[]
+    {
+        ("單據編號", batch.BatchCode), ("入庫日期", batch.OpeningDate.ToString("yyyy-MM-dd")),
+        ("狀態", InventoryDisplay.Batch(batch.Status)), ("倉庫", Model.Warehouse),
+        ("入庫來源", InventoryDisplay.Type(batch.BatchType)), ("備註", batch.Remarks),
+        ("過帳人", batch.PostedBy), ("過帳時間 (UTC)", batch.PostedAt?.ToString("yyyy-MM-dd HH:mm:ss")),
+        ("品項筆數", Model.Rows.Count.ToString())
+    };
+}
+<section class="kt-card min-w-0" data-single-receive-readonly>
+    <div class="kt-card-header"><h2 class="kt-card-title">單據資訊</h2></div>
+    <div class="kt-card-content p-5 grid gap-4 sm:grid-cols-2">
+        @foreach (var (label, value) in fields)
+        {
+            <label class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                <span class="kt-form-label">@label</span>
+                @if (label == "備註")
+                {
+                    <textarea rows="2" class="kt-textarea w-full" readonly>@(value ?? "—")</textarea>
+                }
+                else
+                {
+                    <input class="kt-input w-full" value="@(value ?? "—")" readonly />
+                }
+            </label>
+        }
+    </div>
+</section>
+@foreach (var row in Model.Rows)
+{
+    var line = new (string Label, string? Value)[]
+    {
+        ("品項代碼", row.ItemCode), ("品名", row.ItemName), ("規格", row.Specification),
+        ("數量", row.Quantity.ToString("0.####")), ("基本單位", row.Unit),
+        ("儲位", row.Location), ("箱號", row.Bin ?? InventoryText["Receive.Loose"].Value)
+    };
+    <section class="kt-card min-w-0">
+        <div class="kt-card-header"><h2 class="kt-card-title">入庫品項</h2></div>
+        <div class="kt-card-content p-5 grid gap-4 sm:grid-cols-2">
+            @foreach (var (label, value) in line)
+            {
+                <label class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                    <span class="kt-form-label">@label</span>
+                    <input class="kt-input w-full" value="@(value ?? "—")" readonly />
+                </label>
+            }
+        </div>
+    </section>
+}

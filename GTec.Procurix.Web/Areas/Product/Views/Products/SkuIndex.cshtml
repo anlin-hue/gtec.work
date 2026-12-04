@@ -1,0 +1,153 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@using GTec.Domain.Entities
+@inject IAuthorizationService AuthorizationService
+@model IReadOnlyList<ProductSku>
+@{
+    ViewData["Title"] = "品項清單";
+    ViewData["SkuMasterPicker"] = true;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var product = (GTec.Domain.Entities.Product)ViewBag.Product;
+    var canCreate = (await AuthorizationService.AuthorizeAsync(User, "Product.Products.Edit")).Succeeded;
+    var canEdit = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Skus.Edit")).Succeeded;
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">品項清單</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@product.ProductCode · @product.ProductName</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Areas/Product/Views/Shared/_ProductNavigator.cshtml")
+
+<div class="kt-card min-w-0 max-w-full" style="width:100%;max-width:100%;min-width:0;">
+    <div class="kt-card-header px-7 py-6 flex-wrap gap-3">
+        <div class="kt-card-heading min-w-0">
+            <h3 class="kt-card-title">規格主檔維護</h3>
+            <div class="kt-card-description">集中查看與維護本物料全部品項。</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+            <a asp-action="Details" asp-route-id="@product.Id" asp-fragment="sku" class="kt-btn kt-btn-outline">返回物料明細</a>
+            @if (canCreate)
+            {
+                <button type="button" class="kt-btn kt-btn-primary" data-sku-create-pick data-asset-picker-open="true"
+                        data-picker-page-index="true" data-picker-type="Product" data-picker-title="選取所屬物料"
+                        data-picker-field-id="sku-create-product" data-picker-field-name="sku-create-product-name"
+                        data-picker-url="@Url.Action("SkuCreateMasterPicker", new { kind = "Product" })"
+                        data-create-url="@Url.Action("CreateSku", new { productId = 0 })">新增品項</button>
+                <input id="sku-create-product" type="hidden" /><input id="sku-create-product-name" type="hidden" />
+            }
+        </div>
+    </div>
+
+    <div class="kt-card-content p-0 min-w-0 max-w-full">
+        <div class="kt-card-table gtec-datatable-scope min-w-0 max-w-full" style="width:100%;max-width:100%;min-width:0;">
+        <div class="kt-scrollable-x-auto gtec-datatable-scroll relative w-full max-w-full" style="width:100%;max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-x:contain;">
+            <table class="kt-table kt-table-border table-fixed min-w-[1240px]" style="min-width:1240px;">
+                <colgroup>
+                    <col style="width:220px;min-width:220px;max-width:220px" />
+                    <col style="width:260px;min-width:260px" />
+                    <col style="width:160px;min-width:160px" />
+                    <col style="width:130px;min-width:130px" />
+                    <col style="width:130px;min-width:130px" />
+                    <col style="width:130px;min-width:130px" />
+                    <col style="width:110px;min-width:110px" />
+                    <col style="width:80px;min-width:80px;max-width:80px" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="sticky start-0 z-10 bg-background">品項代碼</th>
+                        <th>品項名稱</th>
+                        <th>條碼</th>
+                        <th>基本單位</th>
+                        <th>採購單位</th>
+                        <th>銷售單位</th>
+                        <th>狀態</th>
+                        <th class="sticky end-0 z-10 bg-background text-center">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Any())
+                    {
+                        <tr><td colspan="8" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in Model)
+                        {
+                            <tr>
+                                <td class="sticky start-0 z-10 bg-background font-medium">
+                                    <div class="flex min-w-0 items-center gap-2 whitespace-nowrap">
+                                        <a asp-action="SkuDetails" asp-route-skuId="@item.Id" class="min-w-0 truncate text-primary hover:underline" title="@item.SkuCode">@item.SkuCode</a>
+                                        @if (item.IsDefault)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary shrink-0">預設</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td><div class="truncate" title="@item.SkuName">@item.SkuName</div></td>
+                                <td class="whitespace-nowrap">@(item.Barcode ?? "-")</td>
+                                <td class="whitespace-nowrap"><span data-gtec-unit="@item.BaseUnit.UnitName">@item.BaseUnit.UnitName</span></td>
+                                <td class="whitespace-nowrap"><span data-gtec-unit="@(item.PurchaseUnit?.UnitName ?? item.BaseUnit.UnitName)">@(item.PurchaseUnit?.UnitName ?? item.BaseUnit.UnitName)</span></td>
+                                <td class="whitespace-nowrap"><span data-gtec-unit="@(item.SalesUnit?.UnitName ?? item.BaseUnit.UnitName)">@(item.SalesUnit?.UnitName ?? item.BaseUnit.UnitName)</span></td>
+                                <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsActive ? "kt-badge-success" : "kt-badge-destructive") kt-badge-outline">@(item.IsActive ? "啟用" : "停用")</span></td>
+                                <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap" style="width:70px;min-width:70px;max-width:70px;">
+                                    <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                        <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-action="SkuDetails" asp-route-skuId="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看明細</span></a></div>
+                                                @if (canEdit)
+                                                {
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="EditSku" asp-route-skuId="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯品項</span></a></div>
+                                                    @if (!item.IsDefault && item.IsActive)
+                                                    {
+                                                        <div class="kt-menu-item"><form asp-action="SetDefaultSku" asp-route-skuId="@item.Id" method="post">@Html.AntiForgeryToken()<button class="kt-menu-link w-full" type="submit"><span class="kt-menu-icon"><i class="ki-filled ki-star"></i></span><span class="kt-menu-title">設為預設</span></button></form></div>
+                                                    }
+                                                    <div class="kt-menu-item"><form asp-action="ToggleSkuActive" asp-route-skuId="@item.Id" method="post">@Html.AntiForgeryToken()<button class="kt-menu-link w-full" type="submit"><span class="kt-menu-icon"><i class="ki-filled ki-toggle-on"></i></span><span class="kt-menu-title">@(item.IsActive ? "停用" : "啟用")</span></button></form></div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+        </div>
+    </div>
+</div>
+
+@if (ViewBag.DeletedSkus is IReadOnlyList<DeletedSkuRow> deletedSkus)
+{
+    <section class="kt-card mt-5 min-w-0" id="deleted-skus">
+        <div class="kt-card-header"><h2 class="kt-card-title">已刪除品項</h2></div>
+        @if (deletedSkus.Count == 0)
+        {
+            <p class="p-5 text-secondary-foreground">沒有已刪除的品項。</p>
+        }
+        else
+        {
+            <div class="kt-card-table overflow-x-auto">
+                <table class="kt-table kt-table-border">
+                    <thead><tr><th>品項代碼</th><th>品項名稱</th><th>原啟用狀態</th><th>刪除時間（UTC）</th><th>刪除人員</th><th>操作</th></tr></thead>
+                    <tbody>
+                    @foreach (var row in deletedSkus)
+                    {
+                        <tr><td>@row.Code</td><td>@row.Name</td><td>@(row.IsActive ? "啟用" : "停用")</td>
+                            <td>@row.DeletedAt?.ToString("yyyy/MM/dd HH:mm")</td><td>@(row.DeletedBy ?? "—")</td>
+                            <td><a asp-action="RestoreSku" asp-route-id="@row.Id" class="kt-btn kt-btn-outline">查看與復原</a></td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </section>
+}
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />
+
+@section Scripts {
+    <script src="~/js/product/sku-create.js" asp-append-version="true"></script>
+}

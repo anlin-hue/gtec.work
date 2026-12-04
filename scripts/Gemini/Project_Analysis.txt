@@ -1,0 +1,524 @@
+﻿Target Directory: C:\dev\repos\wave0707\Test.Procurix
+
+=== 1. Solution Projects ===
+--- Solution: GTec.Procurix.slnx ---
+撠?
+--
+GTec.Application\GTec.Application.csproj
+GTec.Domain\GTec.Domain.csproj
+GTec.Infrastructure\GTec.Infrastructure.csproj
+GTec.Procurix.Mobile\GTec.Procurix.Mobile.csproj
+GTec.Procurix.Web\GTec.Procurix.Web.csproj
+
+=== 2. Project Files (.csproj) ===
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\GTec.Application\GTec.Application.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="Persistence\**" />
+    <EmbeddedResource Remove="Persistence\**" />
+    <None Remove="Persistence\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GTec.Domain\GTec.Domain.csproj" />
+  </ItemGroup>
+
+</Project>
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\GTec.Domain\GTec.Domain.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.12" />
+	</ItemGroup>
+
+
+	<!-- 
+	  *** 修正點：移除 FrameworkReference ***
+	  
+	  類別庫 (Class Library) 不應該引用完整的 Web 框架 (Microsoft.AspNetCore.App)。
+	  NETSDK 錯誤就是因此而起。我們將其移除。
+	-->
+	<!-- 
+	<ItemGroup>
+		<FrameworkReference Include="Microsoft.AspNetCore.App" />
+	</ItemGroup>
+	-->
+
+</Project>
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\GTec.Infrastructure.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<Nullable>enable</Nullable>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<PackageReference Include="ClosedXML" Version="0.105.1" />
+		<PackageReference Include="Google.Cloud.Storage.V1" Version="4.15.0" />
+		<PackageReference Include="Google.Apis.Admin.Directory.directory_v1" Version="1.*" />
+		<PackageReference Include="Google.Apis.Auth" Version="1.*" />
+		<!-- 步驟 1: 加回 Identity 套件，因為 DbContext 將繼承 IdentityDbContext -->
+		<PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.12" />
+		<PackageReference Include="Microsoft.AspNetCore.DataProtection" Version="10.0.12" />
+		<PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" Version="10.0.12" />
+		<PackageReference Include="MetadataExtractor" Version="2.9.3" />
+		<PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.12" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.12" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.12">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.12" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- 必須要有對 GTec.Application 的引用 -->
+		<ProjectReference Include="..\GTec.Application\GTec.Application.csproj" />
+		<ProjectReference Include="..\GTec.Domain\GTec.Domain.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<EmbeddedResource Include="Sql/646_InventoryMasterDataReceiptSource_Production.sql" LogicalName="GTec.Infrastructure.Sql.646_InventoryMasterDataReceiptSource_Production.sql" />
+	</ItemGroup>
+
+	<ItemGroup>
+        <EmbeddedResource Include="Sql/648_GlobalLocalizationFramework_Production.sql" LogicalName="GTec.Infrastructure.Sql.648_GlobalLocalizationFramework_Production.sql" />
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="Sql/650_SopSupportDocuments_Production.sql" LogicalName="GTec.Infrastructure.Sql.650_SopSupportDocuments_Production.sql" />
+    </ItemGroup>
+    <ItemGroup>
+        <EmbeddedResource Include="Sql/653_CaptureCore_Production.sql" LogicalName="GTec.Infrastructure.Sql.653_CaptureCore_Production.sql" />
+    </ItemGroup>
+</Project>
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\GTec.Procurix.Mobile.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFrameworks>net10.0-android;net10.0-ios</TargetFrameworks>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>GTec.Procurix.Mobile</RootNamespace>
+    <UseMaui>true</UseMaui>
+    <SingleProject>true</SingleProject>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <ApplicationTitle>GTec Hub Mobile</ApplicationTitle>
+    <ApplicationId>com.gtecsi.hub.mobile</ApplicationId>
+    <ApplicationDisplayVersion>1.0.1</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'ios'">15.0</SupportedOSPlatformVersion>
+    <SupportedOSPlatformVersion Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">26.0</SupportedOSPlatformVersion>
+  </PropertyGroup>
+
+  <!-- 明確宣告各平台 Project Head 為可執行應用程式，避免 Visual Studio 將多目標 MAUI 專案誤判為 Class Library。 -->
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-android'">
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-ios'">
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <!-- Android Release：內部安裝使用 APK；Google Play 使用 AAB。 -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and $([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <AndroidPackageFormats>apk;aab</AndroidPackageFormats>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.20" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <MauiImage Include="Resources\Images\**\*" />
+  </ItemGroup>
+
+  <!-- Android launcher icon：使用 Adaptive Icon（白底 + GTec Logo / Play badge 前景）；iOS icon 暫不變更。 -->
+  <ItemGroup Condition="$([MSBuild]::GetTargetPlatformIdentifier('$(TargetFramework)')) == 'android'">
+    <MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\gtec_hub_mobile_android.svg" ForegroundScale="0.50" />
+  </ItemGroup>
+</Project>
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\GTec.Procurix.Web.csproj ---
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<!-- 啟用 Razor Tag Helpers 支援 -->
+		<AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+		<UserSecretsId>3b14ad4b-3173-4eba-8e62-15e90e6a3ee5</UserSecretsId>
+		<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+		<!-- 438: ensure runtime NuGet dependencies such as SharpCompress are copied beside the web executable for local/publish runs. -->
+		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+	</PropertyGroup>
+
+	<!-- 移除 Sources 目錄的 ItemGroup -->
+	<ItemGroup>
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Identity UI 支援 -->
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.12" />
+		<PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.12" />
+
+		<PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.12" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.12">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.12">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
+		<PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.12" />
+		<PackageReference Include="HtmlSanitizer" Version="9.1.973" />
+		<PackageReference Include="WebPush" Version="1.0.13" />
+		<PackageReference Include="SharpCompress" Version="0.50.4">
+			<PrivateAssets>none</PrivateAssets>
+		</PackageReference>
+		<PackageReference Include="QuestPDF" Version="2026.9.0" />
+
+		<!-- 
+            移除 Microsoft.VisualStudio.Web.CodeGeneration.Design 
+            原因：目前 9.0.0 版本與 .NET 10 SDK 的 Roslyn 分析器有依賴衝突 (NU1608)。
+            此套件僅用於 Scaffolding，移除不影響專案執行。
+        -->
+	</ItemGroup>
+
+	<!--
+		操作文件 Markdown 必須同時進入本機輸出與 publish 輸出。
+		先移除 SDK 預設的 None 項目，再以 Content 明確納入，避免 Linux / Cloud Run 發佈時遺漏。
+	-->
+	<ItemGroup>
+		<None Remove="OperationManuals/**/*.md" />
+		<Content Include="OperationManuals/**/*.md">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>Always</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="..\VERSION" Link="VERSION">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>Always</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\GTec.Application\GTec.Application.csproj" />
+		<ProjectReference Include="..\GTec.Domain\GTec.Domain.csproj" />
+		<ProjectReference Include="..\GTec.Infrastructure\GTec.Infrastructure.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Folder Include="Areas\Admin\Controllers\" />
+		<Folder Include="Areas\Admin\Models\" />
+		<Folder Include="Areas\Admin\Views\" />
+		<Folder Include="Areas\Identity\Data\" />
+		<Folder Include="Areas\Inventory\Controllers\" />
+		<Folder Include="Areas\Inventory\Models\" />
+		<Folder Include="Areas\Inventory\Views\" />
+		<Folder Include="Areas\Masters\Controllers\" />
+		<Folder Include="Areas\Masters\Models\" />
+		<Folder Include="Areas\Masters\Views\" />
+		<Folder Include="Areas\Procurement\Controllers\" />
+		<Folder Include="Areas\Procurement\Models\" />
+		<Folder Include="Areas\Procurement\Views\" />
+		<Folder Include="Areas\Project\Controllers\" />
+		<Folder Include="Areas\Project\Models\" />
+		<Folder Include="Areas\Project\Views\Projects\" />
+	</ItemGroup>
+
+	<!-- 438: fail at build time instead of at Agent PREPARE_FILES runtime when SharpCompress was not copied. -->
+	<Target Name="VerifySharpCompressRuntimeAssembly" AfterTargets="Build">
+		<Error Condition="!Exists('$(TargetDir)SharpCompress.dll')"
+			   Text="SharpCompress.dll was not copied to the runtime output. Run a clean restore/build before starting GTec.Procurix.Web." />
+	</Target>
+
+</Project>
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\Tests\Inventory637\Inventory637.Checks.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../GTec.Infrastructure/GTec.Infrastructure.csproj" />
+<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.12" />
+<PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="170.191.0" /></ItemGroup>
+</Project>
+
+--- File: C:\dev\repos\wave0707\Test.Procurix\Tests\Inventory638\Inventory638.Checks.csproj ---
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+<ItemGroup><ProjectReference Include="../../GTec.Infrastructure/GTec.Infrastructure.csproj" />
+<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.12" />
+</ItemGroup>
+</Project>
+
+=== 3. Directory Structure (Depth <= 3) ===
+C:\dev\repos\wave0707\Test.Procurix\.config
+C:\dev\repos\wave0707\Test.Procurix\CHANGELOG
+C:\dev\repos\wave0707\Test.Procurix\Documentation
+C:\dev\repos\wave0707\Test.Procurix\Documentation\PdfPreview
+C:\dev\repos\wave0707\Test.Procurix\Documentation\SQL
+C:\dev\repos\wave0707\Test.Procurix\Documentation\SQL\VendorDiscovery
+C:\dev\repos\wave0707\Test.Procurix\Documentation\Standards
+C:\dev\repos\wave0707\Test.Procurix\Documentation\TestFixtures
+C:\dev\repos\wave0707\Test.Procurix\Documentation\TestFixtures\AgentApiLab
+C:\dev\repos\wave0707\Test.Procurix\Documentation\Warehouse
+C:\dev\repos\wave0707\Test.Procurix\Documentation\Warehouse\638_ValidationLogs
+C:\dev\repos\wave0707\Test.Procurix\Documentation\Warehouse\LegacyPlanning
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\AgentTools
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\AI
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Common
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Common\Authorization
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Common\Interfaces
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Common\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Common\Validation
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Documents
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Documents\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\GeneralAssets
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\GeneralAssets\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Inventory\Capture
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Inventory\Lookup
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Iso
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Iso\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Localization
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Masters
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Masters\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Persistence
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Procurement
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Procurement\PR
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Procurement\PR\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Project
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Project\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Pwa
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Settings
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Storage
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Storage\Dtos
+C:\dev\repos\wave0707\Test.Procurix\GTec.Application\Storage\Interfaces
+C:\dev\repos\wave0707\Test.Procurix\GTec.Domain
+C:\dev\repos\wave0707\Test.Procurix\GTec.Domain\Authorization
+C:\dev\repos\wave0707\Test.Procurix\GTec.Domain\Entities
+C:\dev\repos\wave0707\Test.Procurix\GTec.Domain\Identity
+C:\dev\repos\wave0707\Test.Procurix\GTec.Domain\Inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Migrations
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Persistence
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Persistence\Configurations
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\AgentTools
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\AI
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Common
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Documents
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\GeneralAssets
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Inventory\Capture
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Iso
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Localization
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Mail
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Masters
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Procurement
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Procurement\PR
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Project
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Pwa
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Services\Storage
+C:\dev\repos\wave0707\Test.Procurix\GTec.Infrastructure\Sql
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Pages
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Platforms
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Platforms\Android
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Platforms\Android\Resources
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Platforms\iOS
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Resources
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Resources\AppIcon
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Resources\Images
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Mobile\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\App_Data
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\App_Data\LocalStorage
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\App_Data\LocalStorage\gtec-platform-test
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Admin
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Admin\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Admin\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Admin\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\AgentTools
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\AgentTools\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\AgentTools\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\AgentTools\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\AgentTools\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Correspondence
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Correspondence\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Correspondence\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Documents
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Documents\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Documents\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Documents\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Documents\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\ElectronicForms
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\ElectronicForms\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\ElectronicForms\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\ElectronicForms\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\GeneralAssets
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\GeneralAssets\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\GeneralAssets\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\GeneralAssets\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\GeneralAssets\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Identity
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Identity\Pages
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Inventory\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Inventory\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Inventory\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Inventory\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Iso
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Iso\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Iso\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Masters
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Masters\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Masters\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Masters\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\OperationManuals
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\OperationManuals\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\OperationManuals\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\OperationManuals\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\OperationManuals\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Portal
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Portal\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Portal\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Portal\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Procurement
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Procurement\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Procurement\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Procurement\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Product
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Product\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Product\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Product\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Project
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Project\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Project\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Project\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Pwa
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Pwa\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Pwa\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Pwa\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Areas\Pwa\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Authorization
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Common
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Common\Security
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Controllers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Controllers\Api
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Documentation
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Infrastructure
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Infrastructure\DocumentDashboards
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Infrastructure\Mvc
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Infrastructure\Numbering
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Infrastructure\Pdf
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Infrastructure\Tutorial
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Inventory\Lookup
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Localization
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models\DocumentDashboards
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models\Documents
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models\Error
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models\Home
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models\Reports
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Models\Storage
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\OperationManuals
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\OperationManuals\assets
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\OperationManuals\basic
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\OperationManuals\documents
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\OperationManuals\iso
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\OperationManuals\projects
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Properties
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Resources
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Resources\Inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Services
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\TagHelpers
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\Account
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\Admin
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\Error
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\ExternalAttachmentShare
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\Home
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\PdfViewer
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\Shared
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\Views\StockLookup
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\assets
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\assets\css
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\assets\js
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\assets\media
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\assets\vendors
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\content
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\css
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\images
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\images\avatars
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\images\illustrations
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\images\operation-manuals
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\images\platforms
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\images\Slider
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\js
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\js\documents
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\js\inventory
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\media
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\media\avatars
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\media\brand
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\media\reports
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\pwa
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\pwa\css
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\pwa\icons
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\pwa\js
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\pwa\media
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\pwa\opening-capture
+C:\dev\repos\wave0707\Test.Procurix\GTec.Procurix.Web\wwwroot\templates
+C:\dev\repos\wave0707\Test.Procurix\scripts
+C:\dev\repos\wave0707\Test.Procurix\scripts\Backup
+C:\dev\repos\wave0707\Test.Procurix\scripts\Gemini
+C:\dev\repos\wave0707\Test.Procurix\scripts\PlayKey
+C:\dev\repos\wave0707\Test.Procurix\Tests
+C:\dev\repos\wave0707\Test.Procurix\Tests\Inventory637
+C:\dev\repos\wave0707\Test.Procurix\Tests\Inventory638
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\account
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\authentication
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\dashboards
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\network
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\plugins
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\public-profile
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\security
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\store-client
+C:\dev\repos\wave0707\Test.Procurix\ThemeReference\metronic-9.5.0\demo1\user-table

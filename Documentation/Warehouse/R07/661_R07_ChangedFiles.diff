@@ -1,0 +1,221 @@
+--- R06/GTec.Infrastructure/Services/Inventory/OpeningExcelImportService.cs
++++ R07/GTec.Infrastructure/Services/Inventory/OpeningExcelImportService.cs
+@@ -1,3 +1,5 @@
++using System.Diagnostics;
++using Microsoft.Extensions.Logging;
+ using System.Data;
+ using System.Globalization;
+ using System.IO.Compression;
+@@ -12,7 +14,7 @@
+ 
+ namespace GTec.Infrastructure.Services.Inventory;
+ 
+-public sealed class OpeningExcelImportService(ApplicationDbContext db,IInventoryFoundationService core,IMaterialMatchingService matching,IInventoryStorageMessages messages,GTec.Application.Storage.Interfaces.IFileStorageAppService files):IOpeningExcelImportService
++public sealed class OpeningExcelImportService(ApplicationDbContext db,IInventoryFoundationService core,IMaterialMatchingService matching,IInventoryStorageMessages messages,GTec.Application.Storage.Interfaces.IFileStorageAppService files,ILogger<OpeningExcelImportService> logger):IOpeningExcelImportService
+ {
+     // 661 collection uses the existing Capture Session/Import/File/Draft tables.
+     private static readonly string[] CollectionHeaders=["資材分類","品名","品牌","型號規格","工程用語","材質","單位","數量","LocationCode","BinCode","包裝","備註"];
+@@ -31,6 +33,7 @@
+     }
+     public ExcelCollectionData ParseCollection(Stream file)
+     {
++        var parseClock=Stopwatch.StartNew();
+         var data=new ExcelCollectionData();
+         try
+         {
+@@ -38,6 +41,7 @@
+                 if(archive.Entries.Count>5000||archive.Entries.Sum(x=>x.Length)>64L*1024*1024)
+                     throw new InvalidDataException("Excel 解壓內容過大，請拆分檔案。");
+             file.Position=0;using var book=new XLWorkbook(file);
++            LogCollectionStage(parseClock,"WorkbookOpened");
+             if(!book.TryGetWorksheet("匯入資料",out var sheet))throw new InvalidDataException("缺少「匯入資料」工作表。");
+             var used=sheet.RangeUsed(XLCellsUsedOptions.Contents);
+             if(used is null)throw new InvalidDataException("Excel 沒有 Header。");
+@@ -49,6 +53,7 @@
+             var nonempty=headers.Where(x=>x.Length>0).ToArray();
+             if(nonempty.Distinct(StringComparer.Ordinal).Count()!=nonempty.Length)throw new InvalidDataException("Header 重複，請使用不重複的欄位名稱。");
+             if(new[]{"品名","單位","數量"}.Any(x=>!headers.Contains(x,StringComparer.Ordinal)))throw new InvalidDataException("必要 Header 缺失：必須有品名、單位、數量。");
++            LogCollectionStage(parseClock,"HeaderParsed");
+             for(var r=2;r<=lastRow;r++)
+             {
+                 var cells=Enumerable.Range(1,lastCol).Select(c=>Text(sheet.Cell(r,c))).ToArray();
+@@ -66,6 +71,7 @@
+                 }
+                 data.Rows.Add(row);
+             }
++            LogCollectionStage(parseClock,"RowsParsed");
+         }
+         catch(Exception ex) when(ex is not OperationCanceledException && ex is not OutOfMemoryException)
+         {
+@@ -80,13 +86,17 @@
+     }
+     public async Task<int> CollectAsync(string fileName,Stream file,string actor,CancellationToken ct=default)
+     {
++        var collectClock=Stopwatch.StartNew();
+         fileName=Path.GetFileName(fileName.Replace('\\','/'));
+         if(!string.Equals(Path.GetExtension(fileName),".xlsx",StringComparison.OrdinalIgnoreCase)||fileName.Length>200)throw new ArgumentException("請選擇 .xlsx，檔名不可超過 200 字元。");
+         using var buffer=new MemoryStream();var block=new byte[81920];int read;
+         while((read=await file.ReadAsync(block,ct))>0){if(buffer.Length+read>MaximumBytes)throw new ArgumentException("Excel 不可超過 10 MB。");await buffer.WriteAsync(block.AsMemory(0,read),ct);}
+         if(buffer.Length==0)throw new ArgumentException("檔案為空。");buffer.Position=0;
++        LogCollectionStage(collectClock,"FileBuffered");
+         var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffer)).ToLowerInvariant();buffer.Position=0;
++        LogCollectionStage(collectClock,"Sha256Completed");
+         var data=ParseCollection(buffer);
++        LogCollectionStage(collectClock,"ParseCompleted");
+         var prior=await (from f in db.CaptureImportFiles.AsNoTracking() join b in db.CaptureImportBatches.AsNoTracking() on f.BatchId equals b.Id
+             where f.FileHash==hash && b.SourceType=="Excel" orderby b.UploadedAt descending
+             select new {b.Id,f.OriginalFilename,b.UploadedAt,b.UploadedBy,b.Status}).ToListAsync(ct);
+@@ -98,6 +108,7 @@
+             var categories=await db.ProductCategories.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.CategoryCode,x.CategoryName}).ToListAsync(ct);
+             var locations=await db.WarehouseLocations.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.Id,x.LocationCode}).ToListAsync(ct);
+             var bins=await db.WarehouseBins.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.BinCode,x.CurrentWarehouseLocationId}).ToListAsync(ct);
++            LogCollectionStage(collectClock,"LookupPreloadCompleted");
+             foreach(var row in data.Rows.Where(x=>x.ValidationStatus!="Error"))
+             {
+                 string Value(string k)=>row.Raw[k].Trim();
+@@ -114,6 +125,7 @@
+                 if(row.Issues.Count>0)row.ValidationStatus="Warning";
+             }
+         }
++        LogCollectionStage(collectClock,"ValidationCompleted");
+         var now=DateTime.UtcNow;
+         var session=new InventoryCaptureSession{SessionCode=$"CAP-{now:yyyyMMdd}-{Guid.NewGuid():N}",Name=fileName,SourceType="Excel",StatusCode="Collecting",PrimaryLocationSourceType="None",ResponsibleUserId=actor,NextCaptureOrder=1,CreatedBy=actor,CreatedAt=now,UpdatedBy=actor,UpdatedAt=now};
+         var import=new CaptureImportBatch{SourceType="Excel",Status=data.FileErrors.Count>0?"Failed":"Uploaded",UploadedBy=actor,UploadedAt=now,FileCount=1,PageCount=0,UpdatedBy=actor,UpdatedAt=now};
+@@ -122,7 +134,9 @@
+         try
+         {
+             db.InventoryCaptureSessions.Add(session);await db.SaveChangesAsync(ct);
++            LogCollectionStage(collectClock,"SessionInsertCompleted");
+             import.SessionId=session.Id;db.CaptureImportBatches.Add(import);await db.SaveChangesAsync(ct);
++            LogCollectionStage(collectClock,"ImportBatchCompleted");
+             buffer.Position=0;
+             uploaded=await files.UploadAsync(new(){Content=buffer,OriginalFileName=fileName,ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",FileSizeBytes=buffer.Length,Prefix="inventory/excel-collection",ModuleCode="INVENTORY",ReferenceType="CAPTURE_EXCEL",ReferenceId=session.Id.ToString(CultureInfo.InvariantCulture),FileCategory="documents",SourceType="IMPORT",AccessScope="PRIVATE",UserId=actor,ReportCompensationFailure=true},ct);
+             var master=await db.FileMasters.SingleAsync(x=>x.Id==uploaded.FileMasterId,ct);master.Checksum=hash;
+@@ -138,10 +152,14 @@
+                 db.InventoryCaptureDrafts.Add(draft);staged.Add((row,draft));
+             }
+             await db.SaveChangesAsync(ct);
++            LogCollectionStage(collectClock,"ImportFileCompleted");
++            LogCollectionStage(collectClock,"DraftInsertCompleted");
+             foreach(var pair in staged){pair.Row.DraftId=pair.Draft.Id;pair.Draft.SourceDataJson=JsonSerializer.Serialize(pair.Row);}
+             import.DraftCount=data.Accepted;import.DataJson=JsonSerializer.Serialize(data);
+             if(data.FileErrors.Count>0){import.ErrorCode=data.FileErrors[0].Code;import.ErrorMessage=data.FileErrors[0].Message;}
+-            await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);return import.Id;
++            await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);
++            LogCollectionStage(collectClock,"TransactionCommitted");
++            return import.Id;
+         }
+         catch
+         {
+@@ -150,6 +168,10 @@
+             throw;
+         }
+     }
++    private void LogCollectionStage(Stopwatch clock,string stage)
++        => logger.LogInformation("ExcelCollection Stage={Stage} ElapsedMs={ElapsedMs} ActivityId={ActivityId}",
++            stage,clock.Elapsed.TotalMilliseconds,Activity.Current?.TraceId.ToString());
++
+     public async Task<ExcelCollectionSession> CollectionAsync(int id,CancellationToken ct=default)
+     {
+         var row=await (from b in db.CaptureImportBatches.AsNoTracking() join f in db.CaptureImportFiles.AsNoTracking() on b.Id equals f.BatchId
+--- R06/GTec.Infrastructure/Services/Storage/FileStorageAppService.cs
++++ R07/GTec.Infrastructure/Services/Storage/FileStorageAppService.cs
+@@ -110,6 +110,7 @@
+             var storedFileName = $"{Guid.NewGuid():N}{extension}";
+             var objectName = $"{normalizedPrefix}{DateTime.UtcNow:yyyy/MM/dd}/{storedFileName}";
+             var uploaded = false;
++            var collectionClock = request.ReferenceType == "CAPTURE_EXCEL" ? System.Diagnostics.Stopwatch.StartNew() : null;
+ 
+             try
+             {
+@@ -120,6 +121,9 @@
+                     cancellationToken);
+ 
+                 uploaded = true;
++                if (collectionClock != null)
++                    _logger.LogInformation("ExcelCollection Stage=SourceFileSaved ElapsedMs={ElapsedMs} ActivityId={ActivityId}",
++                        collectionClock.Elapsed.TotalMilliseconds, System.Diagnostics.Activity.Current?.TraceId.ToString());
+ 
+                 var fileMaster = new FileMaster
+                 {
+@@ -159,6 +163,9 @@
+ 
+                 _dbContext.FileMasters.Add(fileMaster);
+                 await _dbContext.SaveChangesAsync(cancellationToken);
++                if (collectionClock != null)
++                    _logger.LogInformation("ExcelCollection Stage=FileMasterCompleted ElapsedMs={ElapsedMs} ActivityId={ActivityId}",
++                        collectionClock.Elapsed.TotalMilliseconds, System.Diagnostics.Activity.Current?.TraceId.ToString());
+ 
+                 return new FileUploadResultDto
+                 {
+--- R06/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs
++++ R07/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs
+@@ -18,6 +18,16 @@
+     [HttpPost,ValidateAntiForgeryToken,RequestSizeLimit(11*1024*1024),RequestFormLimits(MultipartBodyLengthLimit=11*1024*1024)]
+     public async Task<IActionResult> Collect(IFormFile? file,CancellationToken ct)
+     {
++        var requestClock=System.Diagnostics.Stopwatch.StartNew();
++        var traceId=HttpContext.TraceIdentifier;
++        var activityId=System.Diagnostics.Activity.Current?.TraceId.ToString();
++        logger.LogInformation("ExcelCollection Stage=RequestReceived ElapsedMs=0 TraceId={TraceId} ActivityId={ActivityId}",traceId,activityId);
++        Response.OnCompleted(()=>
++        {
++            logger.LogInformation("ExcelCollection Stage=ResponseReturned ElapsedMs={ElapsedMs} TraceId={TraceId} ActivityId={ActivityId}",
++                requestClock.Elapsed.TotalMilliseconds,traceId,activityId);
++            return Task.CompletedTask;
++        });
+         if(Request.Form.Files.Count!=1)ModelState.AddModelError("file","一次只允許上傳一個 .xlsx 檔案。");
+         else if(file is null||file.Length==0)ModelState.AddModelError("file","請選擇 .xlsx 檔案。");
+         else if(file.Length>10*1024*1024||!string.Equals(Path.GetExtension(file.FileName),".xlsx",StringComparison.OrdinalIgnoreCase))ModelState.AddModelError("file","只支援單一 .xlsx，最大 10 MB。");
+--- R06/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/Index.cshtml
++++ R07/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/Index.cshtml
+@@ -1,5 +1,5 @@
+ @model GTec.Application.Inventory.ExcelCollectionPage
+-@{ViewData["Title"]="Excel 資料收集";Layout="~/Views/Shared/_Layout.cshtml";var keyword=(string?)ViewBag.Keyword;
++@{ViewData["Title"]="Excel 資料收集";ViewData["ConstrainPageWidth"]=true;Layout="~/Views/Shared/_Layout.cshtml";var keyword=(string?)ViewBag.Keyword;
+ var extra=Context.Request.Query.Where(x=>!new[]{"keyword","page","size"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase)).ToArray();
+ string PageUrl(int page){var q=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);q["page"]=page.ToString();q["size"]=Model.Size.ToString();return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Index")??"",q)+"#excel-session-list";}
+ var pages=Math.Max(1,(int)Math.Ceiling(Model.Total/(double)Model.Size));}
+--- R06/GTec.Procurix.Web/Views/Shared/_Layout.cshtml
++++ R07/GTec.Procurix.Web/Views/Shared/_Layout.cshtml
+@@ -695,16 +695,17 @@
+ 
+     @{
+         var pageSidebarDrawerId = ViewData["PageSidebarDrawerId"]?.ToString();
++        var constrainPageWidth = ViewData["ConstrainPageWidth"] is true;
+     }
+ 
+     <!-- Page -->
+     <!-- Main -->
+-    <div class="flex grow">
++    <div class="flex grow@(constrainPageWidth ? " min-w-0" : "")">
+         <!-- Sidebar -->
+         @await Html.PartialAsync("_Sidebar")
+         <!-- End of Sidebar -->
+         <!-- Wrapper -->
+-        <div class="kt-wrapper flex grow flex-col">
++        <div class="kt-wrapper flex grow flex-col@(constrainPageWidth ? " min-w-0" : "")">
+             <!-- Header -->
+             <header class="kt-header fixed top-0 z-[40] start-0 end-0 flex items-stretch shrink-0 bg-background" data-kt-sticky="true" data-kt-sticky-class="border-b border-border" data-kt-sticky-name="header" id="header">
+                 <!-- Container -->
+--- R06/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
++++ R07/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
+@@ -220,7 +220,17 @@
+                     if (errors.length > 1) { form.querySelector('[data-excel-summary-content]').textContent = errors.join('；'); form.querySelector('[data-excel-validation-summary]').hidden = false; }
+                 }
+                 else if (!response.ok) { toast(technicalMessage(data)); }
+-                else { window.location.assign(form.dataset.excelIndexUrl + '#excel-session-list'); return; }
++                else {
++                    const target = new URL(form.dataset.excelIndexUrl + '#excel-session-list', window.location.href);
++                    if (target.pathname === window.location.pathname && target.search === window.location.search) {
++                        // A fragment-only navigation does not refresh the Session list or reset the busy form.
++                        window.location.hash = target.hash;
++                        window.location.reload();
++                    } else {
++                        window.location.assign(target.href);
++                    }
++                    return;
++                }
+             } catch (_) { toast('上傳失敗，請確認連線後重試。'); }
+             busy = false; submit.disabled = !input.files.length || !/\.xlsx$/i.test(input.files[0].name) || input.files[0].size === 0 || input.files[0].size > 10 * 1024 * 1024; input.disabled = false; remove.disabled = false; replace.disabled = false; drop.classList.remove('dz-processing'); status.textContent = '待重試';
+         });

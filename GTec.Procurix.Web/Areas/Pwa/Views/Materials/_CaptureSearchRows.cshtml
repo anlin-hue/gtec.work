@@ -1,0 +1,33 @@
+@using GTec.Application.Inventory.Lookup
+@using GTec.Procurix.Web.Areas.Pwa.Models
+@model (string Type, int? WarehouseId, StockPage<PwaCaptureSearchRow> Choices)
+<template data-capture-page data-has-more="@Model.Choices.HasMore.ToString().ToLowerInvariant()">
+    @foreach (var row in Model.Choices.Items)
+    {
+        var photoUrl = row.PhotoId is not long photoId ? null : Model.Type switch
+        {
+            "product" => Url.Action("Media", "Products", new { area = "Product", mediaId = photoId }),
+            "sku" => Url.Action("Photo", new { skuId = row.Id, photoId }),
+            _ => Url.Action("WarehousePhoto", new { warehouseId = Model.WarehouseId, skuId = row.Id, photoId })
+        };
+        <li class="min-w-0">
+            <a class="flex min-w-0 items-center gap-3 py-3 hover:text-primary" asp-route="PwaCapturePhotoManagement"
+               asp-route-type="@Model.Type" asp-route-productId="@row.ProductId" asp-route-warehouseId="@Model.WarehouseId"
+               asp-route-skuId="@(Model.Type == "product" ? null : (int?)row.Id)" data-select-photo-object="@row.Id">
+                <span class="pwa-search-thumbnail relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
+                    <i class="ki-filled ki-picture text-xl" aria-hidden="true"></i>
+                    @if (photoUrl != null) { <img src="@photoUrl" alt="" loading="lazy" /> }
+                </span>
+                <span class="grid min-w-0 flex-1 gap-1 break-words">
+                    <span class="text-base font-medium text-mono">@row.Name</span>
+                    <span class="text-sm text-secondary-foreground">@row.Code</span>
+                    @if (!string.IsNullOrWhiteSpace(row.Specification))
+                    {
+                        <span class="text-xs text-secondary-foreground">@row.Specification</span>
+                    }
+                </span>
+                <i class="ki-filled ki-right shrink-0" aria-hidden="true"></i>
+            </a>
+        </li>
+    }
+</template>

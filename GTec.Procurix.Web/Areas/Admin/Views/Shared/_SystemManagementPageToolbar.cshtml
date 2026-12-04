@@ -1,0 +1,98 @@
+﻿@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+    bool Is(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase);
+    bool IsAction(string action) => string.Equals(currentAction, action, StringComparison.OrdinalIgnoreCase);
+
+    var tabTitle = currentController switch
+    {
+        "Users" => "使用者管理",
+        "Roles" => "角色管理",
+        "Permissions" => "權限管理",
+        "SystemSettings" => "系統參數設定",
+        "ErrorLogs" => "錯誤紀錄",
+        "AiUsageLogs" => "AI 使用紀錄",
+        "TemporaryStorage" => "暫存檔管理",
+        "Notifications" => "通知",
+        _ => "系統管理"
+    };
+
+    var routeKey = currentController switch
+    {
+        "Users" => "system_config_01",
+        "Roles" => "system_config_02",
+        "Permissions" => "system_config_03",
+        "SystemSettings" => "system_config_04",
+        "ErrorLogs" => "system_config_06",
+        "AiUsageLogs" => "system_config_07",
+        "TemporaryStorage" => "system_config_08",
+        "Notifications" => string.Empty,
+        _ => "system_config_01"
+    };
+}
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-7.5">
+    <div class="grid min-w-0">
+        <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary active">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="@currentController" asp-action="Index" asp-route-key="@routeKey">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@tabTitle</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-end grow lg:grow-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0">
+        @if (Is("Users"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Admin" asp-controller="Users" asp-action="Create" asp-route-key="system_config_01"><i class="ki-filled ki-plus"></i>新增本機使用者</a>
+        }
+        @if (Is("Roles"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Admin" asp-controller="Roles" asp-action="Create" asp-route-key="system_config_02"><i class="ki-filled ki-plus"></i>新增角色</a>
+        }
+        @if (Is("Permissions"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Admin" asp-controller="Permissions" asp-action="Create" asp-route-key="system_config_03"><i class="ki-filled ki-plus"></i>新增權限</a>
+        }
+        @if (Is("TemporaryStorage") && IsAction("Index"))
+        {
+            <div class="kt-toggle-group shrink-0">
+                <a asp-area="Admin"
+                   asp-controller="TemporaryStorage"
+                   asp-action="Index"
+                   asp-route-key="system_config_08"
+                   class="kt-btn kt-btn-icon"
+                   aria-label="重新整理"
+                   data-kt-tooltip="#temporary_storage_refresh_tooltip"
+                   data-kt-tooltip-placement="bottom-start">
+                    <i class="ki-filled ki-arrows-circle"></i>
+                </a>
+                <button type="button"
+                        class="kt-btn kt-btn-icon"
+                        data-kt-modal-toggle="#temporary-storage-clear-expired-modal"
+                        aria-label="清除已逾期"
+                        data-kt-tooltip="#temporary_storage_clear_expired_tooltip"
+                        data-kt-tooltip-placement="bottom-start">
+                    <i class="ki-filled ki-trash"></i>
+                </button>
+            </div>
+
+            <div id="temporary_storage_refresh_tooltip" class="kt-tooltip">重新整理</div>
+            <div id="temporary_storage_clear_expired_tooltip" class="kt-tooltip">清除已逾期</div>
+        }
+        @if (Is("Notifications"))
+        {
+            @if (IsAction("Index"))
+            {
+                <a class="kt-btn kt-btn-primary" asp-area="Admin" asp-controller="Notifications" asp-action="Create"><i class="ki-filled ki-plus"></i>新增通知</a>
+            }
+            else
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Admin" asp-controller="Notifications" asp-action="Index" title="返回清單" aria-label="返回清單"><i class="ki-filled ki-abstract-14"></i></a>
+            }
+        }
+    </div>
+</div>

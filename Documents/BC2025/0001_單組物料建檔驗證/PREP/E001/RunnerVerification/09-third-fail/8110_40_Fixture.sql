@@ -1,0 +1,1 @@
+SELECT COUNT_BIG(*) FROM dbo.PrepItems WHERE BatchId='8110';

@@ -1,0 +1,383 @@
+@model GTec.Procurix.Web.Models.Home.HomeIndexViewModel
+@{
+    ViewData["Title"] = "GTec Hub";
+    Layout = "_PwaLayout";
+
+    var heroSlides = Model.HeroSlides.Any()
+        ? Model.HeroSlides
+        : new List<GTec.Procurix.Web.Models.Home.HomeHeroSlideViewModel> { GTec.Procurix.Web.Models.Home.HomeHeroSlideViewModel.DefaultSecurityNotice() };
+
+    string ResolveHomeImagePath(string? path, string fallbackPath)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return fallbackPath;
+        }
+
+        var trimmedPath = path.Trim();
+        if (trimmedPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmedPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmedPath;
+        }
+
+        if (trimmedPath.StartsWith("~/", StringComparison.OrdinalIgnoreCase) || trimmedPath.StartsWith("/", StringComparison.OrdinalIgnoreCase))
+        {
+            return Url.Content(trimmedPath);
+        }
+
+        return Url.Content("~/" + trimmedPath.TrimStart('/'));
+    }
+}
+
+<style>
+    .gtec-home-announcement-top-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .gtec-home-announcement-points {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem 2rem;
+        width: 100%;
+    }
+
+    .gtec-home-announcement-image {
+        display: block;
+        width: 100%;
+        height: 11rem;
+        object-fit: contain;
+    }
+
+    .gtec-home-announcement-image-dark {
+        display: none;
+    }
+
+    html.dark .gtec-home-announcement-image-light.gtec-home-announcement-image-has-dark {
+        display: none;
+    }
+
+    html.dark .gtec-home-announcement-image-dark {
+        display: block;
+    }
+
+    .gtec-home-announcement-nav-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2.5rem;
+        min-width: 2.5rem;
+        height: 2.5rem;
+        padding: 0;
+        border-radius: 9999px;
+        opacity: 0.18;
+        transition: opacity 180ms ease, background-color 180ms ease, border-color 180ms ease;
+    }
+
+    [data-home-announcement-slider="true"]:hover .gtec-home-announcement-nav-button,
+    [data-home-announcement-slider="true"]:focus-within .gtec-home-announcement-nav-button,
+    .gtec-home-announcement-nav-button:hover,
+    .gtec-home-announcement-nav-button:focus-visible {
+        opacity: 1;
+    }
+
+    @@media (hover: none), (pointer: coarse) {
+        .gtec-home-announcement-nav-button {
+            opacity: 0.65;
+        }
+    }
+
+    @@media (min-width: 768px) {
+        .gtec-home-announcement-top-row {
+            grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr);
+        }
+
+        .gtec-home-announcement-points {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">
+                GTec Hub
+            </h1>
+            <span class="kt-badge kt-badge-xs kt-badge-primary kt-badge-outline font-semibold">@Model.SystemVersion</span>
+        </div>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            企業內部入口與重點資訊總覽
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 gap-5 lg:gap-7.5">
+    <div>
+        <div class="flex flex-col gap-5 lg:gap-7.5">
+            <div class="kt-card relative overflow-hidden" data-home-announcement-slider="true" data-home-announcement-interval="7000" aria-roledescription="carousel" aria-label="首頁重點公告">
+                <div class="kt-card-content px-12 md:px-14 py-7.5">
+                    @for (var announcementIndex = 0; announcementIndex < heroSlides.Count; announcementIndex++)
+                    {
+                        var announcement = heroSlides[announcementIndex];
+                        var announcementFallbackImagePath = Url.Content($"~/images/Slider/{(announcementIndex % 9) + 1}.svg");
+                        var announcementImagePath = ResolveHomeImagePath(announcement.ImagePath, announcementFallbackImagePath);
+                        var announcementImageDarkPath = string.IsNullOrWhiteSpace(announcement.ImageDarkPath) ? null : ResolveHomeImagePath(announcement.ImageDarkPath, announcementFallbackImagePath);
+                        var announcementPoints = announcement.Points;
+                        var leftAnnouncementPoints = announcementPoints.Take(2);
+                        var rightAnnouncementPoints = announcementPoints.Skip(2).Take(2);
+                        <div class='@(announcementIndex == 0 ? string.Empty : "hidden")'
+                             data-home-announcement-slide="@announcementIndex"
+                             role="group"
+                             aria-roledescription="slide"
+                             aria-label="第 @(announcementIndex + 1) 則，共 @heroSlides.Count 則">
+                            <div class="flex flex-col gap-5 p-2.5">
+                                <div class="gtec-home-announcement-top-row items-center gap-6 md:gap-10">
+                                    <div class="flex flex-col items-start gap-3 min-w-0">
+                                        <div class="flex flex-col gap-0">
+                                            <div class="m-0 p-0 leading-none">
+                                                <span class="badge badge-sm badge-outline badge-primary font-semibold tracking-wide">
+                                                    @announcement.SmallTitle
+                                                </span>
+                                            </div>
+                                            <h2 class="mt-0 text-2xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">
+                                                @announcement.MainTitle
+                                            </h2>
+                                        </div>
+                                        <p class="text-sm font-normal text-secondary-foreground leading-5.5">
+                                            @announcement.BodyText
+                                        </p>
+                                    </div>
+                                    <div class="flex items-center justify-center min-w-0">
+                                        <img alt="@announcement.MainTitle"
+                                             class="gtec-home-announcement-image gtec-home-announcement-image-light @(announcementImageDarkPath is null ? string.Empty : "gtec-home-announcement-image-has-dark")"
+                                             src="@announcementImagePath"
+                                             onerror="this.onerror=null;this.src='@announcementFallbackImagePath';" />
+                                        @if (announcementImageDarkPath is not null)
+                                        {
+                                            <img alt="@announcement.MainTitle"
+                                                 class="gtec-home-announcement-image gtec-home-announcement-image-dark"
+                                                 src="@announcementImageDarkPath"
+                                                 onerror="this.onerror=null;this.src='@announcementImagePath';" />
+                                        }
+                                    </div>
+                                </div>
+                                <div class="gtec-home-announcement-points">
+                                    <div class="flex flex-col gap-2 min-w-0">
+                                        @foreach (var point in leftAnnouncementPoints)
+                                        {
+                                            <div class="flex items-start gap-1.5 min-w-0">
+                                                <i class="ki-filled ki-check-circle text-base text-green-500 shrink-0 mt-0.5"></i>
+                                                <span class="text-sm text-mono leading-5 whitespace-normal break-words min-w-0">
+                                                    @point
+                                                </span>
+                                            </div>
+                                        }
+                                    </div>
+                                    <div class="flex flex-col gap-2 min-w-0">
+                                        @foreach (var point in rightAnnouncementPoints)
+                                        {
+                                            <div class="flex items-start gap-1.5 min-w-0">
+                                                <i class="ki-filled ki-check-circle text-base text-green-500 shrink-0 mt-0.5"></i>
+                                                <span class="text-sm text-mono leading-5 whitespace-normal break-words min-w-0">
+                                                    @point
+                                                </span>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(announcement.LinkText))
+                            {
+                                <div class="flex justify-center pt-5">
+                                    @if (announcement.Id.HasValue)
+                                    {
+                                        <a class="kt-link kt-link-underlined kt-link-dashed" asp-area="Pwa" asp-controller="Home" asp-action="Announcement" asp-route-id="@announcement.Id.Value">
+                                            @announcement.LinkText
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a class="kt-link kt-link-underlined kt-link-dashed" href="javascript:void(0);">
+                                            @announcement.LinkText
+                                        </a>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    @if (heroSlides.Count > 1)
+                    {
+                        <button type="button"
+                                class="kt-btn kt-btn-outline gtec-home-announcement-nav-button absolute start-3 top-1/2 -translate-y-1/2 z-10 bg-background/90"
+                                data-home-announcement-previous="true"
+                                aria-label="上一則公告">
+                            <i class="ki-filled ki-left"></i>
+                        </button>
+                        <button type="button"
+                                class="kt-btn kt-btn-outline gtec-home-announcement-nav-button absolute end-3 top-1/2 -translate-y-1/2 z-10 bg-background/90"
+                                data-home-announcement-next="true"
+                                aria-label="下一則公告">
+                            <i class="ki-filled ki-right"></i>
+                        </button>
+                    }
+                </div>
+            </div>
+            <div class="kt-card min-w-full">
+                <div class="kt-card-header">
+                    <div class="flex flex-col gap-1">
+                        <h3 class="kt-card-title">最新公告</h3>
+                    </div>
+                    <a class="kt-btn kt-btn-outline kt-btn-icon size-8"
+                       asp-area="Pwa" asp-controller="Home" asp-action="Announcements"
+                       title="查看全部公告" aria-label="查看全部公告">
+                        <i class="ki-filled ki-right text-base"></i>
+                    </a>
+                </div>
+                <div class="flex flex-col">
+                    @if (!Model.LatestAnnouncements.Any())
+                    {
+                        <div class="px-7 py-10 text-center text-secondary-foreground">目前沒有最新公告。</div>
+                    }
+                    else
+                    {
+                        <partial name="_AnnouncementListItems" model="Model.LatestAnnouncements" />
+                    }
+                </div>
+            </div>
+
+            <section class="kt-card">
+                <div class="kt-card-header">
+                    <h2 class="kt-card-title">訊息與通知</h2>
+                    <a class="kt-btn kt-btn-outline kt-btn-icon size-8" href="/Pwa/Notifications" aria-label="查看通知"><i class="ki-filled ki-right"></i></a>
+                </div>
+                <div class="kt-card-content p-5 text-sm text-secondary-foreground" data-pwa-home-notification-summary role="status">查看 Intranet 訊息與通知</div>
+            </section>
+
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pwa-announcement-share.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            const slider = document.querySelector('[data-home-announcement-slider="true"]');
+            if (!slider) {
+                return;
+            }
+
+            const slides = Array.from(slider.querySelectorAll('[data-home-announcement-slide]'));
+            const previousButton = slider.querySelector('[data-home-announcement-previous="true"]');
+            const nextButton = slider.querySelector('[data-home-announcement-next="true"]');
+            if (slides.length <= 1) {
+                return;
+            }
+
+            const interval = Number(slider.getAttribute('data-home-announcement-interval')) || 7000;
+            const dragThreshold = 50;
+            const interactiveSelector = 'a, button, input, select, textarea, [role="button"], [data-kt-menu-toggle]';
+            let currentIndex = 0;
+            let timerId = null;
+            let startX = 0;
+            let currentX = 0;
+            let isDragging = false;
+            let hasDragged = false;
+
+            const showSlide = (nextIndex) => {
+                currentIndex = (nextIndex + slides.length) % slides.length;
+
+                slides.forEach((slide, index) => {
+                    slide.classList.toggle('hidden', index !== currentIndex);
+                    slide.setAttribute('aria-hidden', index === currentIndex ? 'false' : 'true');
+                });
+            };
+
+            const stop = () => {
+                if (timerId) {
+                    window.clearInterval(timerId);
+                    timerId = null;
+                }
+            };
+
+            const start = () => {
+                stop();
+                timerId = window.setInterval(() => showSlide(currentIndex + 1), interval);
+            };
+
+            const selectSlide = (nextIndex) => {
+                showSlide(nextIndex);
+                start();
+            };
+
+            previousButton?.addEventListener('click', () => selectSlide(currentIndex - 1));
+            nextButton?.addEventListener('click', () => selectSlide(currentIndex + 1));
+
+            slider.addEventListener('mouseenter', stop);
+            slider.addEventListener('mouseleave', start);
+            slider.addEventListener('focusin', stop);
+            slider.addEventListener('focusout', (event) => {
+                if (!slider.contains(event.relatedTarget)) {
+                    start();
+                }
+            });
+
+            const finishDrag = () => {
+                if (!isDragging) {
+                    return;
+                }
+
+                const dragDistance = currentX - startX;
+                isDragging = false;
+
+                if (Math.abs(dragDistance) >= dragThreshold) {
+                    hasDragged = true;
+                    showSlide(dragDistance < 0 ? currentIndex + 1 : currentIndex - 1);
+                }
+
+                start();
+            };
+
+            slider.addEventListener('pointerdown', (event) => {
+                if (event.button !== undefined && event.button !== 0) {
+                    return;
+                }
+
+                if (event.target.closest(interactiveSelector)) {
+                    return;
+                }
+
+                isDragging = true;
+                hasDragged = false;
+                startX = event.clientX;
+                currentX = startX;
+                stop();
+                slider.setPointerCapture?.(event.pointerId);
+            });
+
+            slider.addEventListener('pointermove', (event) => {
+                if (!isDragging) {
+                    return;
+                }
+
+                currentX = event.clientX;
+            });
+
+            slider.addEventListener('pointerup', finishDrag);
+            slider.addEventListener('pointercancel', finishDrag);
+            slider.addEventListener('lostpointercapture', finishDrag);
+
+            slider.addEventListener('click', (event) => {
+                if (!hasDragged) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+                hasDragged = false;
+            }, true);
+
+            start();
+        })();
+    </script>
+}

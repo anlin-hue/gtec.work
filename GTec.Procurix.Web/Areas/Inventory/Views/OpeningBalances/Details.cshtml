@@ -1,0 +1,227 @@
+@model GTec.Application.Inventory.OpeningBatchDetail
+@using GTec.Application.Inventory
+@{ViewData["Title"]="批次入庫明細";ViewData["OpeningPage"]="Details";ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft" && Model.CanEdit;var bulk=editable || Model.CanConfirm && b.Status is ("Draft" or "Reviewing");ViewData["OpeningPagedPicker"]=bulk;
+    var selectedItemId = ViewData["OpeningSelectedItemId"] as int?;
+    ViewData["BatchRelatedPage"] = new GTec.Procurix.Web.Areas.Inventory.Models.BatchRelatedPage("batch", b.Id, selectedItemId);
+    var extraQuery=Context.Request.Query.Where(x=>!new[]{"id","pageSize","pageIndex"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase) && (selectedItemId.HasValue || !x.Key.Equals("itemId",StringComparison.OrdinalIgnoreCase))).ToArray();
+    var historical=b.Status is ("Posted" or "Reversed" or "Cancelled");
+    var blocksRelease=Model.BlockingCount>0 && !historical;
+    var filters=new (string? Key,string Label)[]{(null,"全部明細"),("errors",$"阻擋 ({Model.BlockingCount})"),("pending","待確認")};
+    string PageUrl(int page)
+    {
+        var values=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
+        if(!selectedItemId.HasValue) values.Remove("itemId");
+        values["id"]=b.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        values["pageIndex"]=page.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        values["pageSize"]=Model.Items.PageSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Details")??"",values)+"#inventory-detail-card";
+    }
+}
+<div class="container-fixed min-w-0 max-w-full">
+<div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><span class="kt-badge @OpeningPresentation.Badge(b.Status)">@InventoryDisplay.Batch(b.Status)</span></div>
+<partial name="_Toolbar"/>
+@if(b.Status=="Posted"){
+<div class="kt-alert kt-alert-light kt-alert-success mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-check-circle text-success"></i></span><div class="kt-alert-content"><div class="kt-alert-description">此批次已於 @OpeningPresentation.Time(b.PostedAt) 完成正式入庫。</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
+}else if(b.Status is "Draft" or "Reviewing" or "ReadyToPost"){
+<div class="kt-alert kt-alert-light kt-alert-primary mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">此批次尚未正式入庫。@(b.Status=="Draft"?"可繼續修改基本資料與明細。":"請依目前狀態完成既有審核流程。")</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
+}else{
+<div class="kt-alert kt-alert-light kt-alert-warning mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">此批次目前為 @InventoryDisplay.Batch(b.Status)，依既有規則限制資料操作。</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
+}
+@if(Model.BlockingCount>0 || Model.PendingReviewCount>0 || Model.WarningCount>0 || Model.Items.TotalCount==0)
+{
+    <div class="kt-alert kt-alert-light @(blocksRelease?"kt-alert-destructive":"kt-alert-warning") mb-5"
+         data-opening-light-alert="true" data-opening-blocking="@(blocksRelease?"true":"false")" role="@(blocksRelease?"alert":"status")">
+        <span class="kt-alert-icon"><i class="ki-filled @(blocksRelease?"ki-cross-circle text-destructive":"ki-information-2 text-warning")"></i></span>
+        <div class="kt-alert-content"><div class="kt-alert-description">
+            <div class="font-semibold">@(historical?"歷史檢查紀錄":blocksRelease?"有明細阻擋放行":"明細檢查提醒")</div>
+            <div>明細共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆；阻擋 @Model.BlockingCount ／ 警告 @Model.WarningCount ／ 待人工確認 @Model.PendingReviewCount。</div>
+            @if(blocksRelease){<div>請依明細的檢查原因處理。</div>}
+        </div></div>
+        @if(!blocksRelease){<button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button>}
+    </div>
+}
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full mt-5"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+<section id="inventory-basic-card" class="kt-card gtec-page-section">
+    <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次摘要</h3></div>
+    <dl class="kt-card-content p-7 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm font-normal">
+        <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">批次編號</dt><dd class="break-all">@b.BatchCode</dd></div>
+        <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">批次名稱</dt><dd class="break-all">@b.BatchName</dd></div>
+        <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">入庫來源</dt><dd>@InventoryDisplay.Type(b.BatchType)</dd></div>
+        <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">倉庫</dt><dd>@Model.Warehouse</dd></div>
+        <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">入庫日期</dt><dd>@b.OpeningDate.ToString("yyyy/MM/dd")</dd></div>
+        <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">建立人／時間</dt><dd>@Model.CreatedBy · @OpeningPresentation.Time(b.CreatedAt)</dd></div>
+        @if(b.PostedAt.HasValue)
+        {
+            <div><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">放行人／時間</dt><dd>@Model.PostedBy · @OpeningPresentation.Time(b.PostedAt)</dd></div>
+        }
+        <div class="md:col-span-2"><dt class="font-semibold text-foreground border-b border-border pb-1 mb-1">備註</dt><dd class="opening-batch-remarks">@b.Remarks</dd></div>
+    </dl>
+</section>
+<partial name="_SourceDocuments" model="Model"/>
+<div id="inventory-detail-card" class="kt-card min-w-0 max-w-full gtec-page-section">
+    <div class="kt-card-header flex-wrap gap-2 py-7 px-7">
+        <h3 class="kt-card-title">入庫明細 · @Model.Items.TotalCount 筆</h3>
+        <div class="kt-card-toolbar flex flex-wrap items-center justify-end gap-2">
+            @if(bulk)
+            {
+                <button type="button" class="kt-btn kt-btn-primary kt-btn-sm" data-kt-modal-toggle="#opening-bulk-modal">批次草稿操作</button>
+            }
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 8px">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon kt-btn-sm" aria-label="篩選入庫明細"><i class="ki-filled ki-filter-search" aria-hidden="true"></i></button>
+                    <div class="kt-menu-dropdown kt-menu-default min-w-40" data-kt-menu-dismiss="true">
+                        @foreach(var filter in filters)
+                        {
+                            <div class="kt-menu-item @(Model.ItemFilter==filter.Key?"active":null)">
+                                <a asp-action="Details" asp-route-id="@b.Id" asp-route-itemFilter="@filter.Key" asp-route-itemId="@selectedItemId" asp-fragment="inventory-detail-card"
+                                   aria-current="@(Model.ItemFilter==filter.Key?"true":null)" class="kt-menu-link justify-start text-left whitespace-nowrap">
+                                    <span class="kt-menu-title">@filter.Label</span>
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+<div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed align-middle" style="min-width:2680px" data-kt-datatable-table="true"><colgroup>@if(bulk){<col style="width:64px"/>}<col style="width:240px"/><col style="width:220px"/><col style="width:240px"/><col style="width:280px"/><col style="width:240px"/><col style="width:180px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:80px"/><col style="width:110px"/><col style="width:320px"/><col style="width:72px"/></colgroup><thead><tr>@if(bulk){<th scope="col">選取</th>}<th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">SKU</th><th class="whitespace-nowrap text-left">品名</th><th class="whitespace-nowrap text-left">規格</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.Location"]</th><th class="whitespace-nowrap text-left">Lot</th><th class="whitespace-nowrap text-left">Serial</th><th class="whitespace-nowrap text-right">可用</th><th class="whitespace-nowrap text-right">待驗</th><th class="whitespace-nowrap text-right">損壞</th><th class="whitespace-nowrap text-right">報廢</th><th class="whitespace-nowrap text-right">Qty</th><th class="whitespace-nowrap text-left">Unit</th><th class="whitespace-nowrap text-right">Cost</th><th class="whitespace-nowrap text-left">狀態 / 檢查</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">@SharedText["Common.Actions"]</th></tr></thead><tbody>
+@if(Model.Items.TotalCount==0){<tr><td colspan="@(bulk?16:15)" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
+@foreach(var row in Model.Items.Items){var i=row.Item;<tr>
+@if(bulk){<td>@if(i.Status is "Draft" or "PendingReview" || editable && i.Status=="Confirmed"){<input class="kt-checkbox" type="checkbox" form="opening-bulk-form" name="selectedRows" aria-label="選取明細 @i.Id" value="@i.Id:@Convert.ToBase64String(i.RowVersion)"/>}</td>}
+<td class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@(row.Sku??"未指定")
+    @if (!string.IsNullOrWhiteSpace(i.SourceDescription))
+    {
+        <div class="opening-item-remark text-xs text-secondary-foreground" data-opening-item-remark>
+            <div id="opening-remark-@i.Id" class="opening-item-remark__text" data-collapsed>@i.SourceDescription</div>
+            <button type="button" class="text-primary cursor-pointer" aria-controls="opening-remark-@i.Id" aria-expanded="false" hidden>展開</button>
+        </div>
+    }
+</td><td class="whitespace-normal break-words">@row.Product</td><td class="whitespace-normal break-words">@row.Specification</td><td class="whitespace-nowrap">@(row.Location??"未指定") / @(row.Bin??InventoryText["Bin.Loose"].Value)</td><td class="whitespace-nowrap">@(row.Lot??"入庫時自動建立")</td><td class="whitespace-nowrap">@i.SerialNumber</td><td class="text-right whitespace-nowrap">@i.AvailableQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.PendingInspectionQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.DamagedQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.ScrapQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.CountedQuantity.ToString("0.####")</td><td class="whitespace-nowrap">@row.Unit</td><td class="text-right whitespace-nowrap">@(i.UnitCost?.ToString("0.####")??"未知")</td><td class="whitespace-normal break-words"><span class="kt-badge kt-badge-outline @OpeningPresentation.Badge(i.ValidationStatus)">@InventoryDisplay.Item(i.Status) / @InventoryDisplay.Validation(i.ValidationStatus)</span><div class="text-xs text-secondary-foreground whitespace-normal">@i.ValidationMessage</div></td><td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-overflow="true" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-max min-w-48" data-kt-menu-dismiss="true">@if(Model.CanConfirm && (b.Status is "Draft" or "Reviewing") && (i.Status is "Draft" or "PendingReview")){<div class="kt-menu-item"><button class="kt-menu-link justify-start text-left whitespace-nowrap" type="submit" form="opening-confirm-item-@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span><span class="kt-menu-title">逐筆確認</span></button></div>}<div class="kt-menu-item"><a asp-controller="MaterialReview" asp-action="Review" asp-route-kind="Draft" asp-route-id="@i.Id" asp-route-batchPage="@Model.Items.PageIndex" asp-route-batchPageSize="@Model.Items.PageSize" asp-route-batchFilter="@Model.ItemFilter" class="kt-menu-link justify-start text-left whitespace-nowrap"><span class="kt-menu-icon"><i class="ki-filled ki-magnifier"></i></span><span class="kt-menu-title">物料判斷／清理紀錄</span></a></div>@if(editable && (i.Status is "Draft" or "PendingReview" or "Confirmed")) {<div class="kt-menu-item"><a class="kt-menu-link justify-start text-left whitespace-nowrap" asp-action="Item" asp-route-batchId="@b.Id" asp-route-id="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯明細</span></a></div>}@if(Model.CanDelete && b.Status=="Draft" && i.Status is ("Draft" or "PendingReview" or "Confirmed")){<div class="kt-menu-item"><button type="button" class="kt-menu-link justify-start text-left whitespace-nowrap text-destructive opening-delete-item" data-kt-modal-toggle="#opening-delete-item-modal" data-item-id="@i.Id" data-item-version="@Convert.ToBase64String(i.RowVersion)"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除草稿明細</span></button></div>}
+@if(Model.CanConfirm && b.Status is ("Draft" or "Reviewing") && i.Status is ("Draft" or "PendingReview" or "Confirmed" or "Excluded"))
+{
+    <div class="kt-menu-item">
+        <button type="button" class="kt-menu-link justify-start text-left whitespace-nowrap" data-kt-modal-toggle="#opening-disposition-modal"
+                data-opening-disposition="@(i.Status=="Excluded"?"false":"true")" data-item-id="@i.Id" data-item-version="@Convert.ToBase64String(i.RowVersion)">
+            <span class="kt-menu-icon"><i class="ki-filled @(i.Status=="Excluded"?"ki-arrow-left":"ki-cross-circle")"></i></span>
+            <span class="kt-menu-title">@(i.Status=="Excluded"?"恢復此明細":"排除這筆來源明細")</span>
+        </button>
+    </div>
+}
+<div class="kt-menu-item"><a class="kt-menu-link justify-start text-left whitespace-nowrap" asp-action="Trace" asp-route-itemId="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-time" aria-hidden="true"></i></span><span class="kt-menu-title">查看明細／來源追溯</span></a></div></div></div></div>
+</td></tr>}
+</tbody></table></div>
+@if(Model.Items.TotalCount>0){<form method="get" action="@(Url.Action("Details")+"#inventory-detail-card")" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="id" value="@b.Id" type="hidden"/><div class="flex items-center gap-2">顯示<select name="pageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.Items.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.Items.TotalCount 筆，顯示 @((Model.Items.PageIndex-1)*Model.Items.PageSize+1) - @(Math.Min(Model.Items.PageIndex*Model.Items.PageSize,Model.Items.TotalCount)) 筆</span><div class="kt-datatable-pagination"><a class="kt-datatable-pagination-button @(Model.Items.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" href="@PageUrl((Model.Items.PageIndex-1))">←</a>@for(var number=Math.Max(1,Model.Items.PageIndex-2);number<=Math.Min(Model.Items.TotalPages,Model.Items.PageIndex+2);number++){<a class="kt-datatable-pagination-button @(number==Model.Items.PageIndex?"active":"")" href="@PageUrl(number)">@number</a>}<a class="kt-datatable-pagination-button @(Model.Items.PageIndex>=Model.Items.TotalPages?"disabled pointer-events-none opacity-50":"")" href="@PageUrl((Model.Items.PageIndex+1))">→</a></div></div></form>}
+</div>
+
+<section id="inventory-release-card" class="kt-card gtec-page-section">
+    <div class="kt-card-header flex-wrap gap-2 py-7 px-7">
+        <h3 class="kt-card-title">檢查與正式放行</h3>
+        <div class="kt-card-toolbar flex flex-wrap items-center justify-end gap-2">
+            @if(b.Status is "Posted" or "Reversed")
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 8px">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon kt-btn-sm" aria-label="正式放行操作"><i class="ki-filled ki-dots-vertical" aria-hidden="true"></i></button>
+                        <div class="kt-menu-dropdown kt-menu-default min-w-40" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item"><a asp-controller="FormalReceive" asp-action="Pdf" asp-route-id="@b.Id" class="kt-menu-link justify-start text-left whitespace-nowrap"><span class="kt-menu-title">正式收據</span></a></div>
+                            <div class="kt-menu-item"><a href="/Inventory/StockLookup" class="kt-menu-link justify-start text-left whitespace-nowrap"><span class="kt-menu-title">查詢庫存</span></a></div>
+                            @if(b.Status=="Posted" && Model.CanPost)
+                            {
+                                <div class="kt-menu-item"><button type="button" class="kt-menu-link justify-start text-left whitespace-nowrap" data-kt-modal-toggle="#opening-reverse-modal"><span class="kt-menu-title">沖銷入庫</span></button></div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            <partial name="_BatchActions" model="Model"/>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 grid gap-3 text-sm font-normal">
+        <dl class="flex flex-wrap gap-3">
+            <div class="flex gap-2"><dt class="text-secondary-foreground">納入</dt><dd>@Model.IncludedCount 筆</dd></div>
+            <div class="flex gap-2"><dt class="text-secondary-foreground">排除</dt><dd>@Model.ExcludedCount 筆</dd></div>
+            <div class="flex gap-2 min-w-0"><dt class="text-secondary-foreground shrink-0">數量</dt><dd class="break-words">@Model.QuantitySummary</dd></div>
+        </dl>
+        <dl class="flex flex-wrap gap-3">
+            <div class="flex gap-2"><dt class="text-secondary-foreground">阻擋</dt><dd>@Model.BlockingCount 筆</dd></div>
+            <div class="flex gap-2"><dt class="text-secondary-foreground">警告</dt><dd>@Model.WarningCount 筆</dd></div>
+            <div class="flex gap-2"><dt class="text-secondary-foreground">待人工核對</dt><dd>@Model.PendingReviewCount 筆</dd></div>
+        </dl>
+        @if((b.Status is "Posted" or "Reversed") && Model.AuditHistory.Count>0)
+        {
+            <ul class="grid gap-2">
+                @foreach(var audit in Model.AuditHistory)
+                {
+                    <li>@(audit.Action=="Inventory.OpeningPosted"?"正式放行":"沖銷") · @audit.Actor · @OpeningPresentation.Time(audit.OccurredAt) @audit.Summary</li>
+                }
+            </ul>
+        }
+    </div>
+</section>
+</div></div></div>
+@foreach(var cmd in new[]{"Check","Review","Prepare","Reopen"}){<form id='@("opening-"+cmd.ToLowerInvariant()+"-form")' asp-action="Action" method="post">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="@cmd" type="hidden"/></form>}
+@if(b.Status is "Draft" or "Reviewing")
+{
+    foreach(var row in Model.Items.Items.Where(x=>x.Item.Status is "Draft" or "PendingReview"))
+    {
+        <form id="opening-confirm-item-@row.Item.Id" asp-action="Action" method="post">
+            @Html.AntiForgeryToken()
+            <input name="id" value="@b.Id" type="hidden" />
+            <input name="command" value="ConfirmItem" type="hidden" />
+            <input name="itemId" value="@row.Item.Id" type="hidden" />
+            <input name="version" value="@Convert.ToBase64String(row.Item.RowVersion)" type="hidden" />
+        </form>
+    }
+}
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-post-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="Post" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">正式入庫確認</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-post-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>入庫日期：@b.OpeningDate.ToString("yyyy/MM/dd")</div><div>明細：@Model.IncludedCount 筆</div><div>數量：@Model.QuantitySummary</div>@if(Model.Placements.Count>0){<ul class="grid gap-1 max-h-40 overflow-auto">@foreach(var placement in Model.Placements){<li>@placement.Location · @(placement.Bin??"不放箱子") · @placement.DraftCount 筆</li>}</ul>}<a class="text-primary" href="#inventory-source-card" data-kt-modal-dismiss="#opening-post-modal">核對來源與明細位置</a><p>正式入庫後不可直接修改或刪除明細；將寫入不可變庫存流水及正式餘額。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-post-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-primary">確認正式入庫</button></div></form></div>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-cancel-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="Cancel" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">取消批次入庫</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-cancel-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>取消後不再允許編輯或正式入庫，保留原入庫來源。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-cancel-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-outline">確認取消批次</button></div></form></div>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-delete-batch-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="DeleteBatch" type="hidden"/><input name="version" value="@Model.DeleteVersion" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">刪除草稿批次</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-delete-batch-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>批次名稱：@b.BatchName</div><div>狀態：@InventoryDisplay.Batch(b.Status)</div><div>入庫來源：@InventoryDisplay.Type(b.BatchType)</div><div>建立人：@Model.CreatedBy</div><div>建立時間：@OpeningPresentation.Time(b.CreatedAt)</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>此操作移除未放行批次、草稿及專屬來源檔案，並保留稽核。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-trash"></i>確認刪除草稿</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-delete-batch-modal">@SharedText["Common.Cancel"]</button></div></form></div>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-delete-item-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="DeleteItem" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" id="delete-item-version"/><input name="itemId" id="delete-item-id" type="hidden"/><div class="kt-modal-header"><h3 class="kt-modal-title">刪除草稿明細</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-delete-item-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>批次名稱：@b.BatchName</div><div>狀態：@InventoryDisplay.Batch(b.Status)</div><div>入庫來源：@InventoryDisplay.Type(b.BatchType)</div><div>建立人：@Model.CreatedBy</div><div>建立時間：@OpeningPresentation.Time(b.CreatedAt)</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>只允許刪除未入庫且沒有附件／分析來源的入庫明細。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-trash"></i>確認刪除明細</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-delete-item-modal">@SharedText["Common.Cancel"]</button></div></form></div>
+@if(editable){<partial name="_ExcelUpload" model="Model"/>}
+@if(b.Status=="Posted" && Model.CanPost)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" id="opening-reverse-modal">
+        <form asp-action="Reverse" method="post" class="kt-modal-content mx-auto">
+            <input name="id" value="@b.Id" type="hidden"/>
+            <div class="kt-modal-header"><h3 class="kt-modal-title">確認沖銷入庫</h3></div>
+            <div class="kt-modal-body grid gap-2">
+                <label class="kt-form-label" for="opening-reverse-reason">沖銷原因</label>
+                <textarea class="kt-textarea" id="opening-reverse-reason" name="reason" maxlength="1000" required></textarea>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2">
+                <button class="kt-btn kt-btn-destructive" type="submit">確認沖銷</button>
+                <button class="kt-btn kt-btn-outline" type="button" data-kt-modal-dismiss="#opening-reverse-modal">取消</button>
+            </div>
+        </form>
+    </div>
+}
+@if(Model.CanConfirm && b.Status is ("Draft" or "Reviewing"))
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" id="opening-disposition-modal">
+        <form asp-action="DraftDisposition" method="post" class="kt-modal-content mx-auto">
+            <input name="id" value="@b.Id" type="hidden"/>
+            <input name="itemId" type="hidden"/>
+            <input name="version" type="hidden"/>
+            <input name="exclude" type="hidden"/>
+            <div class="kt-modal-header"><h3 class="kt-modal-title">調整明細納入狀態</h3></div>
+            <div class="kt-modal-body grid gap-2">
+                <p>排除的明細保留來源與原因，不會計入正式庫存。</p>
+                <label class="kt-form-label" for="opening-disposition-reason">原因</label>
+                <textarea class="kt-textarea" name="reason" id="opening-disposition-reason" maxlength="500" required></textarea>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2">
+                <button class="kt-btn kt-btn-primary" type="submit">確認</button>
+                <button class="kt-btn kt-btn-outline" type="button" data-kt-modal-dismiss="#opening-disposition-modal">取消</button>
+            </div>
+        </form>
+    </div>
+}
+@if(bulk){<partial name="_BatchDraftActions" model="Model"/><partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml"/>}
+@section Scripts {<script src="~/js/inventory/opening-batch-remarks.js" asp-append-version="true"></script><script src="~/js/inventory/opening-batch-details.js" asp-append-version="true"></script><script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script><script src="~/js/inventory/opening-placement.js" asp-append-version="true"></script><script>document.querySelectorAll('.opening-delete-item').forEach(button=>button.addEventListener('click',()=>{document.getElementById('delete-item-id').value=button.dataset.itemId;document.getElementById('delete-item-version').value=button.dataset.itemVersion;}));window.addEventListener('load',()=>{if(new URLSearchParams(window.location.search).get('confirmDelete')==='true'){document.querySelector('[data-kt-modal-toggle="#opening-delete-batch-modal"]')?.click();}});</script>}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/inventory/opening-batch-details.css" asp-append-version="true" />
+}

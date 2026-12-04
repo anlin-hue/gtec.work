@@ -1,0 +1,1016 @@
+﻿@* Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectDto
+@using GTec.Application.Project
+
+@{
+    var activeTab = ViewData["ActiveTab"]?.ToString() ?? "PROJECTS";
+    var projectPermissions = await ProjectPagePermissionService.GetAsync(User, Model.Id);
+    var canDeleteProject = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Projects.Delete")).Succeeded;
+    var canManageProgressTemplates = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Projects.Edit")).Succeeded;
+    var canViewProjectModuleLab = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: ProjectPermissionCodes.ViewProjectDetails)).Succeeded;
+
+    bool IsProjectMutationAllowed(string controller, string action)
+    {
+        var normalizedController = controller?.Trim() ?? string.Empty;
+        var normalizedAction = action?.Trim() ?? string.Empty;
+
+        return normalizedController switch
+        {
+            "Projects" when normalizedAction == "Edit" => projectPermissions.CanEditProject,
+            "Projects" when normalizedAction is "SubmitBid" or "StartExecution" => projectPermissions.CanChangeProjectStatus,
+            "Projects" when normalizedAction == "ConvertBidToFormalProject" => projectPermissions.CanConvertBidToFormal,
+            "ProjectMembers" when normalizedAction is "Create" or "Edit" or "Delete" => projectPermissions.CanManageMembers,
+            "ProjectProgresses" when normalizedAction is "Create" or "Edit" or "Delete" or "ApplyTemplate" => projectPermissions.CanManageProgress,
+            "ProjectContracts" when normalizedAction is "Create" or "Edit" or "Delete" => projectPermissions.CanManageContracts,
+            "ProjectContractChanges" when normalizedAction is "Create" or "Edit" or "Delete" => projectPermissions.CanManageContractChanges,
+            "ProjectContractValuations" when normalizedAction is "Create" or "Edit" or "Delete" => projectPermissions.CanManageContractValuations,
+            "ProjectContractBillings" when normalizedAction is "Create" or "Edit" or "Delete" => projectPermissions.CanManageContractBillings,
+            "ProjectContractFiles" when normalizedAction is "Create" or "Delete" => projectPermissions.CanManageContractFiles,
+            "ProjectBudgets" when normalizedAction is "Create" or "Edit" or "Delete" or "CreateItem" or "EditItem" or "DeleteItem" or "Submit" or "Cancel" or "Clone" => projectPermissions.CanManageBudgets,
+            "ProjectBudgets" when normalizedAction is "Approve" or "Lock" or "SetCurrent" => projectPermissions.CanApproveBudgets,
+            "ProjectPhotos" when normalizedAction is "Create" or "CreateAlbum" or "Edit" or "EditAlbum" or "Delete" or "DeleteAlbum" or "SetCover" or "SetProjectCover" => projectPermissions.CanManagePhotos,
+            "ProjectDocuments" when normalizedAction is "Create" or "Delete" => projectPermissions.CanManageDocuments,
+            "ProjectReports" when normalizedAction.StartsWith("Export", StringComparison.OrdinalIgnoreCase) => projectPermissions.CanExportReports,
+            _ => true
+        };
+    }
+    var projectStageCode = (Model.ProjectStageCode ?? "EXECUTING").Trim().ToUpperInvariant();
+    var isBidStage = projectStageCode == "BIDDING" || projectStageCode == "SUBMITTED" || projectStageCode == "AWARDED" || projectStageCode == "LOST" || projectStageCode == "CANCELLED" || projectStageCode == "CONVERTED";
+    var isProjectGroupActive = activeTab == "PROJECT_OVERVIEW" || activeTab == "PROJECT_DETAILS" || activeTab == "PROJECTS" || activeTab == "PROJECT_MEMBERS" || activeTab == "PROJECT_WORKFLOW_FORMS" || (!isBidStage && activeTab == "PROJECT_PROGRESS");
+    var isProjectExecutionGroupActive = !isBidStage && (activeTab == "PROJECT_DETAILS" || activeTab == "PROJECT_MEMBERS" || activeTab == "PROJECT_WORKFLOW_FORMS" || activeTab == "PROJECT_PROGRESS" || activeTab == "PROJECT_BUDGET");
+    var isProjectRelatedGroupActive = !isBidStage && (activeTab == "PROJECT_CONTRACTS" || activeTab == "PROJECT_FINANCE" || activeTab == "PROJECT_REPORTS" || activeTab == "PROJECT_MODULE_LAB");
+    var isContractGroupActive = !isBidStage && activeTab == "PROJECT_CONTRACTS";
+    var isDocumentGroupActive = activeTab == "PROJECT_DOCUMENTS" || activeTab == "PROJECT_PHOTOS";
+    var isFinanceGroupActive = !isBidStage && (activeTab == "PROJECT_FINANCE" || activeTab == "PROJECT_BUDGET");
+    var isReportGroupActive = activeTab == "PROJECT_REPORTS" || activeTab == "PROJECT_MODULE_LAB";
+
+    var customPrimaryActionText = ViewData["ProjectDetailNavigatorPrimaryActionText"]?.ToString() ?? string.Empty;
+    var customPrimaryActionIcon = ViewData["ProjectDetailNavigatorPrimaryActionIcon"]?.ToString() ?? "ki-plus";
+    var customPrimaryActionArea = ViewData["ProjectDetailNavigatorPrimaryActionArea"]?.ToString() ?? "Project";
+    var customPrimaryActionController = ViewData["ProjectDetailNavigatorPrimaryActionController"]?.ToString() ?? string.Empty;
+    var customPrimaryActionAction = ViewData["ProjectDetailNavigatorPrimaryActionAction"]?.ToString() ?? string.Empty;
+    var customPrimaryActionContractTypeCode = ViewData["ProjectDetailNavigatorPrimaryActionContractTypeCode"]?.ToString() ?? string.Empty;
+    var customPrimaryActionReturnUrl = ViewData["ProjectDetailNavigatorPrimaryActionReturnUrl"]?.ToString() ?? string.Empty;
+    var customPrimaryActionGroupName = ViewData["ProjectDetailNavigatorPrimaryActionGroupName"]?.ToString() ?? string.Empty;
+    var customPrimaryActionAlbumId = ViewData["ProjectDetailNavigatorPrimaryActionAlbumId"]?.ToString() ?? string.Empty;
+    var hasCustomPrimaryAction = !string.IsNullOrWhiteSpace(customPrimaryActionText)
+        && !string.IsNullOrWhiteSpace(customPrimaryActionController)
+        && !string.IsNullOrWhiteSpace(customPrimaryActionAction)
+        && IsProjectMutationAllowed(customPrimaryActionController, customPrimaryActionAction);
+
+    var customSecondaryActionText = ViewData["ProjectDetailNavigatorSecondaryActionText"]?.ToString() ?? string.Empty;
+    var customSecondaryActionIcon = ViewData["ProjectDetailNavigatorSecondaryActionIcon"]?.ToString() ?? string.Empty;
+    var customSecondaryActionArea = ViewData["ProjectDetailNavigatorSecondaryActionArea"]?.ToString() ?? "Project";
+    var customSecondaryActionController = ViewData["ProjectDetailNavigatorSecondaryActionController"]?.ToString() ?? string.Empty;
+    var customSecondaryActionAction = ViewData["ProjectDetailNavigatorSecondaryActionAction"]?.ToString() ?? string.Empty;
+    var customSecondaryActionRouteId = ViewData["ProjectDetailNavigatorSecondaryActionRouteId"]?.ToString() ?? string.Empty;
+    var customSecondaryActionReturnUrl = ViewData["ProjectDetailNavigatorSecondaryActionReturnUrl"]?.ToString() ?? string.Empty;
+    var customSecondaryActionGroupName = ViewData["ProjectDetailNavigatorSecondaryActionGroupName"]?.ToString() ?? string.Empty;
+    var customSecondaryActionAlbumId = ViewData["ProjectDetailNavigatorSecondaryActionAlbumId"]?.ToString() ?? string.Empty;
+    var projectPhotoDetailActionId = ViewData["ProjectPhotoDetailActionId"]?.ToString() ?? string.Empty;
+    var showProjectPhotoDetailIconActions = activeTab == "PROJECT_PHOTOS" && !string.IsNullOrWhiteSpace(projectPhotoDetailActionId);
+    var projectPhotoAlbumActionId = ViewData["ProjectPhotoAlbumActionId"]?.ToString() ?? string.Empty;
+    var showProjectPhotoAlbumActions = activeTab == "PROJECT_PHOTOS"
+        && !string.IsNullOrWhiteSpace(projectPhotoAlbumActionId)
+        && projectPermissions.CanManagePhotos;
+    var customSecondaryActionSuppressProjectId = string.Equals(ViewData["ProjectDetailNavigatorSecondaryActionSuppressProjectId"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var hasCustomSecondaryAction = !string.IsNullOrWhiteSpace(customSecondaryActionText)
+        && !string.IsNullOrWhiteSpace(customSecondaryActionController)
+        && !string.IsNullOrWhiteSpace(customSecondaryActionAction);
+
+    var customPrimaryActionRouteValues = new System.Collections.Generic.Dictionary<string, string>
+    {
+        ["projectId"] = Model.Id.ToString()
+    };
+    if (!string.IsNullOrWhiteSpace(customPrimaryActionContractTypeCode))
+    {
+        customPrimaryActionRouteValues["contractTypeCode"] = customPrimaryActionContractTypeCode;
+    }
+    if (!string.IsNullOrWhiteSpace(customPrimaryActionReturnUrl))
+    {
+        customPrimaryActionRouteValues["returnUrl"] = customPrimaryActionReturnUrl;
+    }
+    if (!string.IsNullOrWhiteSpace(customPrimaryActionGroupName))
+    {
+        customPrimaryActionRouteValues["groupName"] = customPrimaryActionGroupName;
+    }
+    if (!string.IsNullOrWhiteSpace(customPrimaryActionAlbumId))
+    {
+        customPrimaryActionRouteValues["albumId"] = customPrimaryActionAlbumId;
+    }
+
+    var customSecondaryActionRouteValues = new System.Collections.Generic.Dictionary<string, string>();
+    if (!string.IsNullOrWhiteSpace(customSecondaryActionRouteId))
+    {
+        customSecondaryActionRouteValues["id"] = customSecondaryActionRouteId;
+    }
+    else if (!customSecondaryActionSuppressProjectId)
+    {
+        customSecondaryActionRouteValues["projectId"] = Model.Id.ToString();
+    }
+    if (!string.IsNullOrWhiteSpace(customSecondaryActionReturnUrl))
+    {
+        customSecondaryActionRouteValues["returnUrl"] = customSecondaryActionReturnUrl;
+    }
+    if (!string.IsNullOrWhiteSpace(customSecondaryActionGroupName))
+    {
+        customSecondaryActionRouteValues["groupName"] = customSecondaryActionGroupName;
+    }
+    if (!string.IsNullOrWhiteSpace(customSecondaryActionAlbumId))
+    {
+        customSecondaryActionRouteValues["albumId"] = customSecondaryActionAlbumId;
+    }
+
+    var overviewQuickActionActiveClass = activeTab == "PROJECT_OVERVIEW" ? "active" : string.Empty;
+    var defaultPrimaryActionName = activeTab == "PROJECT_DETAILS" ? "Edit" : "Details";
+    var defaultPrimaryActionText = activeTab == "PROJECT_DETAILS" ? (isBidStage ? "備標編輯" : "專案編輯") : (isBidStage ? "備標明細" : "專案明細");
+    var defaultPrimaryActionIcon = activeTab == "PROJECT_DETAILS" ? "ki-pencil" : "ki-profile-circle";
+    var showProjectMainActionDropdown = activeTab == "PROJECT_DETAILS" || activeTab == "PROJECT_OVERVIEW";
+    var bidConversion = ViewBag.ProjectBidConversion as ProjectBidConversionDto;
+    var isCurrentBidProjectConversion = bidConversion != null && bidConversion.BidProjectId == Model.Id;
+    var isCurrentFormalProjectFromBid = bidConversion != null && bidConversion.FormalProjectId == Model.Id;
+    var relatedConversionProjectId = 0;
+    var relatedConversionProjectNo = string.Empty;
+    var relatedConversionProjectLabel = string.Empty;
+
+    if (bidConversion != null && isCurrentBidProjectConversion)
+    {
+        relatedConversionProjectId = bidConversion.FormalProjectId;
+        relatedConversionProjectNo = bidConversion.FormalProjectNo;
+        relatedConversionProjectLabel = "查看正式專案";
+    }
+    else if (bidConversion != null && isCurrentFormalProjectFromBid)
+    {
+        relatedConversionProjectId = bidConversion.BidProjectId;
+        relatedConversionProjectNo = bidConversion.BidProjectNo;
+        relatedConversionProjectLabel = "查看來源備標案";
+    }
+    var bidQuotationAuthorizationStatusCode = (ViewData["BidQuotationAuthorizationStatusCode"]?.ToString() ?? Model.QuotationAuthorizationStatusCode ?? "DRAFT").ToUpperInvariant();
+    var bidCostAnalysisFormId = ViewData["BidCostAnalysisFormId"]?.ToString() ?? string.Empty;
+    var bidCostAnalysisStatusCode = (ViewData["BidCostAnalysisStatusCode"]?.ToString() ?? string.Empty).ToUpperInvariant();
+    var bidOpeningReportFormId = ViewData["BidOpeningReportFormId"]?.ToString() ?? string.Empty;
+    var bidOpeningReportStatusCode = (ViewData["BidOpeningReportStatusCode"]?.ToString() ?? string.Empty).ToUpperInvariant();
+    var bidClosingNoticeFormId = ViewData["BidClosingNoticeFormId"]?.ToString() ?? string.Empty;
+    var bidClosingNoticeStatusCode = (ViewData["BidClosingNoticeStatusCode"]?.ToString() ?? string.Empty).ToUpperInvariant();
+    var isQuotationAuthorizationApproved = bidQuotationAuthorizationStatusCode == "APPROVED";
+    var canEditBidMaster = !isBidStage || projectStageCode == "BIDDING";
+    var canDeleteBidMaster = !isBidStage || bidQuotationAuthorizationStatusCode == "DRAFT";
+    var isBidCostAnalysisApproved = bidCostAnalysisStatusCode == "APPROVED";
+    var isBidClosingApproved = bidOpeningReportStatusCode == "APPROVED" || bidClosingNoticeStatusCode == "APPROVED";
+    var bidQuotationAuthorizationStatusName = bidQuotationAuthorizationStatusCode switch { "SUBMITTED" => "已送簽", "APPROVED" => "已核准", "RETURNED" => "已退回", "VOID" => "已作廢", _ => "草稿" };
+    var bidCostAnalysisStatusName = string.IsNullOrWhiteSpace(bidCostAnalysisStatusCode) ? "未建立" : ProjectWorkflowFormStatuses.GetName(bidCostAnalysisStatusCode);
+    var bidClosingReportStatusName = !string.IsNullOrWhiteSpace(bidOpeningReportStatusCode) ? ProjectWorkflowFormStatuses.GetName(bidOpeningReportStatusCode) : (!string.IsNullOrWhiteSpace(bidClosingNoticeStatusCode) ? ProjectWorkflowFormStatuses.GetName(bidClosingNoticeStatusCode) : "未建立");
+    var isBidSubmittedOrAfter = projectStageCode is "SUBMITTED" or "AWARDED" or "LOST" or "CANCELLED" or "CONVERTED";
+    var isBidAwardedOrConverted = projectStageCode is "AWARDED" or "CONVERTED";
+    var canOpenBidCostAnalysis = (!isQuotationAuthorizationApproved && projectStageCode == "BIDDING") || !string.IsNullOrWhiteSpace(bidCostAnalysisFormId);
+    var isLocalOrDevelopmentEnvironment = string.Equals(ViewData["IsLocalOrDevelopmentEnvironment"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var hasQuotationAuthorizationApprovalDocument = string.Equals(ViewData["HasQuotationAuthorizationApprovalDocument"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var canOpenBidClosingReport = projectStageCode == "SUBMITTED" || !string.IsNullOrWhiteSpace(bidOpeningReportFormId) || !string.IsNullOrWhiteSpace(bidClosingNoticeFormId);
+    var canSubmitBidAction = projectStageCode == "BIDDING" && projectPermissions.CanChangeProjectStatus && isQuotationAuthorizationApproved;
+    var relatedConversionProjectPermissions = relatedConversionProjectId > 0
+        ? await ProjectPagePermissionService.GetAsync(User, relatedConversionProjectId)
+        : null;
+    var canOpenRelatedConversionProjectAction = relatedConversionProjectPermissions?.CanViewProjectDetails == true;
+    var canStartExecutionAction = projectStageCode == "CONTRACTED" && projectPermissions.CanChangeProjectStatus;
+    var showProjectProgressTemplateActions = !isBidStage && activeTab == "PROJECT_PROGRESS" && projectPermissions.CanManageProgress;
+    var showProjectMembersReturnAction = activeTab == "PROJECT_MEMBERS";
+    var showProjectDocumentsReturnAction = activeTab == "PROJECT_DOCUMENTS";
+    var projectDocumentsReturnActionText = ViewData["ProjectDocumentsReturnActionText"]?.ToString() ?? "返回專案";
+    var projectDocumentsReturnActionIcon = ViewData["ProjectDocumentsReturnActionIcon"]?.ToString() ?? "ki-arrow-left";
+    var projectDocumentsReturnActionController = ViewData["ProjectDocumentsReturnActionController"]?.ToString() ?? "Projects";
+    var projectDocumentsReturnActionAction = ViewData["ProjectDocumentsReturnActionAction"]?.ToString() ?? "Details";
+    var projectDocumentsReturnActionUseProjectId = string.Equals(ViewData["ProjectDocumentsReturnActionUseProjectId"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var hideDefaultPrimaryAction = string.Equals(ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var hideProjectQuickActions = string.Equals(ViewData["ProjectDetailNavigatorHideProjectQuickActions"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var showWorkflowFormPageTools = string.Equals(ViewData["WorkflowFormPageTools"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormId = ViewData["WorkflowFormId"]?.ToString() ?? string.Empty;
+    var workflowFormTypeCode = ViewData["WorkflowFormTypeCode"]?.ToString() ?? string.Empty;
+    var workflowFormTypeName = ViewData["WorkflowFormTypeName"]?.ToString() ?? "流程表單";
+    var workflowFormStatusCode = (ViewData["WorkflowFormStatusCode"]?.ToString() ?? string.Empty).ToUpperInvariant();
+    var workflowFormCanEdit = string.Equals(ViewData["WorkflowFormCanEdit"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormCanSubmit = string.Equals(ViewData["WorkflowFormCanSubmit"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormCanDelete = string.Equals(ViewData["WorkflowFormCanDelete"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormCanVoid = string.Equals(ViewData["WorkflowFormCanVoid"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormCanUploadApprovalDocument = string.Equals(ViewData["WorkflowFormCanUploadApprovalDocument"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormCanApprove = string.Equals(ViewData["WorkflowFormCanApprove"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var workflowFormCanReturn = string.Equals(ViewData["WorkflowFormCanReturn"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var projectBudgetDetailActionId = ViewData["ProjectBudgetDetailActionId"]?.ToString() ?? string.Empty;
+    var showProjectBudgetDetailActions = activeTab == "PROJECT_BUDGET"
+        && !string.IsNullOrWhiteSpace(projectBudgetDetailActionId)
+        && (projectPermissions.CanManageBudgets || projectPermissions.CanApproveBudgets);
+    var projectBudgetDetailCanEdit = string.Equals(ViewData["ProjectBudgetDetailCanEdit"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var projectBudgetDetailStatusCode = ViewData["ProjectBudgetDetailStatusCode"]?.ToString() ?? string.Empty;
+    var projectBudgetDetailIsOfficial = string.Equals(ViewData["ProjectBudgetDetailIsOfficial"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var projectBudgetDetailIsCurrent = string.Equals(ViewData["ProjectBudgetDetailIsCurrent"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+}
+
+
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 min-w-0 max-w-full">
+    <div class="flex items-stretch min-w-0 max-w-full" id="projectMegaMenuContainer_@Model.Id">
+        <div class="flex items-stretch [--kt-reparent-mode:prepend] [--kt-reparent-target:body] lg:[--kt-reparent-target:#projectMegaMenuContainer_@Model.Id] lg:[--kt-reparent-mode:prepend]" data-kt-reparent="true">
+            <div class="kt-menu flex-col lg:flex-row gap-5 lg:gap-7.5 min-w-max" data-kt-menu="true" id="project_mega_menu_@Model.Id">
+
+                @if (isBidStage)
+                {
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(isProjectGroupActive ? "active" : "")"
+                         data-kt-menu-item-toggle="dropdown"
+                         data-kt-menu-item-trigger="click|lg:hover"
+                         data-kt-menu-item-placement="bottom-start"
+                         data-kt-menu-item-placement-rtl="bottom-end"
+                         data-kt-menu-item-offset="0, 10px">
+                        <div class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">備標資訊</span>
+                            <span class="kt-menu-arrow"><i class="ki-filled ki-down text-xs"></i></span>
+                        </div>
+                        <div class="kt-menu-dropdown kt-menu-default py-2 min-w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Overview" asp-route-id="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-element-11"></i></span><span class="kt-menu-title">總覽 Dashboard</span></a></div>
+                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-profile-circle"></i></span><span class="kt-menu-title">備標明細</span></a></div>
+                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-users"></i></span><span class="kt-menu-title">備標成員</span></a></div>
+                        </div>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(isDocumentGroupActive ? "active" : "")"
+                         data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:hover" data-kt-menu-item-placement="bottom-start" data-kt-menu-item-placement-rtl="bottom-end" data-kt-menu-item-offset="0, 10px">
+                        <div class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">備標文件</span><span class="kt-menu-arrow"><i class="ki-filled ki-down text-xs"></i></span></div>
+                        <div class="kt-menu-dropdown kt-menu-default py-2 min-w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">文件清冊</span></a></div>
+                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectPhotos" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-folder"></i></span><span class="kt-menu-title">備標照片輯</span></a></div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "PROJECT_OVERVIEW" ? "active" : "")">
+                        <a asp-area="Project" asp-controller="Projects" asp-action="Overview" asp-route-id="@Model.Id" class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2">
+                            <span class="kt-menu-title text-nowrap font-medium text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">總覽</span>
+                        </a>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(isProjectExecutionGroupActive ? "active" : "")"
+                         data-kt-menu-item-placement="bottom-start"
+                         data-kt-menu-item-placement-rtl="bottom-end"
+                         data-kt-menu-item-toggle="accordion|lg:dropdown"
+                         data-kt-menu-item-trigger="click|lg:hover">
+                        <div class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2 text-sm text-secondary-foreground font-medium kt-menu-link-hover:text-primary kt-menu-item-show:text-primary">
+                            <span class="kt-menu-title text-nowrap">專案執行</span>
+                            <span class="kt-menu-arrow flex lg:hidden">
+                                <span class="kt-menu-item-show:hidden text-muted-foreground"><i class="ki-filled ki-plus text-xs"></i></span>
+                                <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-xs"></i></span>
+                            </span>
+                        </div>
+                        <div class="kt-menu-dropdown w-full gap-0 lg:max-w-[900px]">
+                            <div class="pt-4 pb-2 lg:p-7.5">
+                                <div class="grid lg:grid-cols-3 gap-5 lg:gap-10">
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">專案資料</h3>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-profile-circle"></i></span><span class="kt-menu-title grow-0">專案明細</span></a></div>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-users"></i></span><span class="kt-menu-title grow-0">專案成員</span></a></div>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="PROJECT_AUTHORIZATION" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-note-2"></i></span><span class="kt-menu-title grow-0">專案授權單</span></a></div>
+                                    </div>
+
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">計畫與進度</h3>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectProgresses" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-chart-line-up"></i></span><span class="kt-menu-title grow-0">專案進度</span></a></div>
+                                        @if (projectPermissions.CanViewBudgetCosts || projectPermissions.CanManageBudgets || projectPermissions.CanApproveBudgets)
+                                        {
+                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectBudgets" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-chart-pie-3"></i></span><span class="kt-menu-title grow-0">專案預算</span></a></div>
+                                        }
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-calendar-tick"></i></span><span class="kt-menu-title grow-0">專案計畫 / 預定工作時程</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待開發</span></span></div></div>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-abstract-26"></i></span><span class="kt-menu-title grow-0">專案分包計畫</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待開發</span></span></div></div>
+                                    </div>
+
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">工程執行</h3>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-notepad"></i></span><span class="kt-menu-title grow-0">工程日報</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待開發</span></span></div></div>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title grow-0">送審管制</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待開發</span></span></div></div>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-shield-tick"></i></span><span class="kt-menu-title grow-0">品質查驗 / 缺失改善</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待開發</span></span></div></div>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-arrows-circle"></i></span><span class="kt-menu-title grow-0">工程變更 / 驗收結案</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待開發</span></span></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(isProjectRelatedGroupActive ? "active" : "")"
+                         data-kt-menu-item-placement="bottom-start"
+                         data-kt-menu-item-placement-rtl="bottom-end"
+                         data-kt-menu-item-toggle="accordion|lg:dropdown"
+                         data-kt-menu-item-trigger="click|lg:hover">
+                        <div class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2 text-sm text-secondary-foreground font-medium kt-menu-link-hover:text-primary kt-menu-item-show:text-primary">
+                            <span class="kt-menu-title text-nowrap">專案關聯</span>
+                            <span class="kt-menu-arrow flex lg:hidden"><span class="kt-menu-item-show:hidden text-muted-foreground"><i class="ki-filled ki-plus text-xs"></i></span><span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-xs"></i></span></span>
+                        </div>
+                        <div class="kt-menu-dropdown w-full gap-0 lg:max-w-[900px]">
+                            <div class="pt-4 pb-2 lg:p-7.5">
+                                <div class="grid lg:grid-cols-4 gap-5 lg:gap-8">
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">請採購流程</h3>
+                                        <div class="kt-menu-item"><a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-note"></i></span><span class="kt-menu-title grow-0">本專案請購單</span></a></div>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-shop"></i></span><span class="kt-menu-title grow-0">採購案件 / 採購單</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm kt-badge-outline">由請購單進入</span></span></div></div>
+                                    </div>
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">合約流程</h3>
+                                        @if (projectPermissions.CanViewContracts)
+                                        {
+                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectContracts" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title grow-0">本專案合約</span></a></div>
+                                            @if (projectPermissions.CanViewBillingPayments)
+                                            {
+                                                <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectContracts" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-bill"></i></span><span class="kt-menu-title grow-0">上包請款 / 計價</span></a></div>
+                                                <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectContracts" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-two-credit-cart"></i></span><span class="kt-menu-title grow-0">下包估驗 / 計價</span></a></div>
+                                            }
+                                        }
+                                    </div>
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">財務查詢</h3>
+                                        @if (projectPermissions.CanViewAnyFinancialData)
+                                        {
+                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectFinances" asp-action="Details" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-dollar"></i></span><span class="kt-menu-title grow-0">本專案財務摘要</span></a></div>
+                                        }
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-chart-line-up"></i></span><span class="kt-menu-title grow-0">跨流程成本 / 收支</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">彙整查詢</span></span></div></div>
+                                    </div>
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">報表與測試</h3>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectReports" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-exit-up"></i></span><span class="kt-menu-title grow-0">專案報表</span></a></div>
+                                        @if (canViewProjectModuleLab)
+                                        {
+                                            <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectModuleLab" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-beaker"></i></span><span class="kt-menu-title grow-0">全模組測試 Lab</span></a></div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(isDocumentGroupActive ? "active" : "")"
+                         data-kt-menu-item-placement="bottom-start"
+                         data-kt-menu-item-placement-rtl="bottom-end"
+                         data-kt-menu-item-toggle="accordion|lg:dropdown"
+                         data-kt-menu-item-trigger="click|lg:hover">
+                        <div class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2 text-sm text-secondary-foreground font-medium kt-menu-link-hover:text-primary kt-menu-item-show:text-primary">
+                            <span class="kt-menu-title text-nowrap">專案文件</span>
+                            <span class="kt-menu-arrow flex lg:hidden"><span class="kt-menu-item-show:hidden text-muted-foreground"><i class="ki-filled ki-plus text-xs"></i></span><span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-xs"></i></span></span>
+                        </div>
+                        <div class="kt-menu-dropdown w-full gap-0 lg:max-w-[600px]">
+                            <div class="pt-4 pb-2 lg:p-7.5">
+                                <div class="grid lg:grid-cols-2 gap-5 lg:gap-8">
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">專案文件</h3>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title grow-0">文件清冊</span></a></div>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Index" asp-route-projectId="@Model.Id" asp-route-activeSection="ISO_RECORD_DOCUMENTS" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-archive"></i></span><span class="kt-menu-title grow-0">專案 ISO 紀錄文件</span></a></div>
+                                        <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectPhotos" asp-action="Index" asp-route-projectId="@Model.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-folder"></i></span><span class="kt-menu-title grow-0">專案照片輯</span></a></div>
+                                    </div>
+                                    <div class="kt-menu kt-menu-default kt-menu-fit flex-col">
+                                        <h3 class="text-sm text-foreground font-semibold leading-none ps-2.5 mb-2 lg:mb-5">外來 / 完工文件</h3>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title grow-0">合約 / 開工 / 檢驗文件</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待擴充</span></span></div></div>
+                                        <div class="kt-menu-item"><div class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-verify"></i></span><span class="kt-menu-title grow-0">完工證明 / 驗收報告</span><span class="kt-menu-badge"><span class="kt-badge kt-badge-sm">待擴充</span></span></div></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-end grow lg:grow-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0 shrink-0">
+        @if (showProjectDocumentsReturnAction)
+        {
+            <a asp-area="Project"
+               asp-controller="@projectDocumentsReturnActionController"
+               asp-action="@projectDocumentsReturnActionAction"
+               asp-route-id="@(projectDocumentsReturnActionUseProjectId ? null : Model.Id)"
+               asp-route-projectId="@(projectDocumentsReturnActionUseProjectId ? Model.Id : null)"
+               class="kt-btn kt-btn-outline">
+                <i class="ki-filled @projectDocumentsReturnActionIcon"></i>
+                @projectDocumentsReturnActionText
+            </a>
+        }
+
+        @if (hasCustomSecondaryAction)
+        {
+            <a asp-area="@customSecondaryActionArea"
+               asp-controller="@customSecondaryActionController"
+               asp-action="@customSecondaryActionAction"
+               asp-all-route-data="@customSecondaryActionRouteValues"
+               class="kt-btn kt-btn-outline">
+                @if (!string.IsNullOrWhiteSpace(customSecondaryActionIcon))
+                {
+                    <i class="ki-filled @customSecondaryActionIcon"></i>
+                }
+                @customSecondaryActionText
+            </a>
+        }
+
+        @if (showWorkflowFormPageTools && !string.IsNullOrWhiteSpace(workflowFormId))
+        {
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-document"></i>
+                        @workflowFormTypeName 操作
+                        <i class="ki-filled ki-down"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-[240px]" data-kt-menu-dismiss="true">
+                        @if (workflowFormCanEdit)
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="@workflowFormTypeCode" class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                    <span class="kt-menu-title">編輯</span>
+                                </a>
+                            </div>
+                        }
+                        <div class="kt-menu-item">
+                            <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Print" asp-route-id="@workflowFormId" asp-route-projectId="@Model.Id" class="kt-menu-link">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span>
+                                <span class="kt-menu-title">列印@workflowFormTypeName</span>
+                            </a>
+                        </div>
+                        @if (workflowFormCanApprove || workflowFormCanReturn)
+                        {
+                            <div class="kt-menu-separator"></div>
+                            @if (workflowFormCanReturn)
+                            {
+                                <div class="kt-menu-item">
+                                    <a href="#paper-approval-section" class="kt-menu-link">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-arrow-left"></i></span>
+                                        <span class="kt-menu-title">退回</span>
+                                    </a>
+                                </div>
+                            }
+                            @if (workflowFormCanApprove)
+                            {
+                                <div class="kt-menu-item">
+                                    <a href="#paper-approval-section" class="kt-menu-link">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span>
+                                        <span class="kt-menu-title">核准</span>
+                                    </a>
+                                </div>
+                            }
+                        }
+                        @if (workflowFormCanSubmit || workflowFormCanDelete || workflowFormCanVoid)
+                        {
+                            <div class="kt-menu-separator"></div>
+                        }
+                        @if (workflowFormCanSubmit)
+                        {
+                            <div class="kt-menu-item">
+                                <form asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Submit" method="post" class="w-full">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@workflowFormId" />
+                                    <input type="hidden" name="projectId" value="@Model.Id" />
+                                    <button type="submit" class="kt-menu-link w-full text-start">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span>
+                                        <span class="kt-menu-title">送紙本簽核</span>
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                        @if (workflowFormCanVoid)
+                        {
+                            <div class="kt-menu-item">
+                                <form asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Void" method="post" class="w-full">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@workflowFormId" />
+                                    <input type="hidden" name="projectId" value="@Model.Id" />
+                                    <button type="submit" class="kt-menu-link w-full text-start text-destructive">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span>
+                                        <span class="kt-menu-title">作廢</span>
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                        @if (workflowFormCanDelete)
+                        {
+                            <div class="kt-menu-item">
+                                <form asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Delete" method="post" class="w-full">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@workflowFormId" />
+                                    <input type="hidden" name="projectId" value="@Model.Id" />
+                                    <button type="submit" class="kt-menu-link w-full text-start text-destructive">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                        <span class="kt-menu-title">刪除草稿</span>
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        else if (showProjectProgressTemplateActions)
+        {
+            <a asp-area="Project"
+               asp-controller="Projects"
+               asp-action="Details"
+               asp-route-id="@Model.Id"
+               class="kt-btn kt-btn-outline">
+                <i class="ki-filled ki-arrow-left"></i>
+                返回專案
+            </a>
+
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-setting-2"></i>
+                        進度作業
+                        <i class="ki-filled ki-down"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-[230px]" data-kt-menu-dismiss="true">
+                        @if (activeTab != "PROJECT_DETAILS")
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="Projects"
+                                   asp-action="Details"
+                                   asp-route-id="@Model.Id"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-profile-circle"></i></span>
+                                    <span class="kt-menu-title">專案明細</span>
+                                </a>
+                            </div>
+                        }
+
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectProgresses"
+                               asp-action="Create"
+                               asp-route-projectId="@Model.Id"
+                               class="kt-menu-link">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                <span class="kt-menu-title">新增進度</span>
+                            </a>
+                        </div>
+                        @if (canManageProgressTemplates)
+                        {
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="ProjectProgressTemplates"
+                                   asp-action="Index"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-setting-2"></i></span>
+                                    <span class="kt-menu-title">管理範本</span>
+                                </a>
+                            </div>
+                        }
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectProgresses"
+                               asp-action="ApplyTemplate"
+                               asp-route-projectId="@Model.Id"
+                               class="kt-menu-link">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span>
+                                <span class="kt-menu-title">套用範本</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (showProjectPhotoAlbumActions)
+        {
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-plus"></i>
+                        照片輯作業
+                        <i class="ki-filled ki-down"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-[210px]" data-kt-menu-dismiss="true">
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectPhotos"
+                               asp-action="Create"
+                               asp-route-projectId="@Model.Id"
+                               asp-route-albumId="@projectPhotoAlbumActionId"
+                               class="kt-menu-link">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                <span class="kt-menu-title">新增照片</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectPhotos"
+                               asp-action="Index"
+                               asp-route-projectId="@Model.Id"
+                               asp-route-albumId="@projectPhotoAlbumActionId"
+                               class="kt-menu-link">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-picture"></i></span>
+                                <span class="kt-menu-title">進入照片輯</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-separator"></div>
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectPhotos"
+                               asp-action="EditAlbum"
+                               asp-route-id="@projectPhotoAlbumActionId"
+                               class="kt-menu-link">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span>
+                                <span class="kt-menu-title">編輯照片輯</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectPhotos"
+                               asp-action="DeleteAlbum"
+                               asp-route-id="@projectPhotoAlbumActionId"
+                               class="kt-menu-link text-destructive">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                <span class="kt-menu-title">停用照片輯</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (hasCustomPrimaryAction)
+        {
+            @if (showProjectMembersReturnAction)
+            {
+                <a asp-area="Project"
+                   asp-controller="Projects"
+                   asp-action="Details"
+                   asp-route-id="@Model.Id"
+                   class="kt-btn kt-btn-outline">
+                    <i class="ki-filled ki-arrow-left"></i>
+                    返回專案
+                </a>
+            }
+
+            <a asp-area="@customPrimaryActionArea"
+               asp-controller="@customPrimaryActionController"
+               asp-action="@customPrimaryActionAction"
+               asp-all-route-data="@customPrimaryActionRouteValues"
+               class="kt-btn kt-btn-primary">
+                <i class="ki-filled @customPrimaryActionIcon"></i>
+                @customPrimaryActionText
+            </a>
+        }
+        else if (!hideDefaultPrimaryAction
+            && showProjectMainActionDropdown
+            && (projectPermissions.CanEditProject
+                || projectPermissions.CanChangeProjectStatus
+                || projectPermissions.CanConvertBidToFormal
+                || canOpenRelatedConversionProjectAction
+                || canDeleteProject))
+        {
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-setting-2"></i>
+                        @(isBidStage ? "備標操作" : "專案作業")
+                        <i class="ki-filled ki-down"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-[230px]" data-kt-menu-dismiss="true">
+                        @if (projectPermissions.CanEditProject && canEditBidMaster)
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="Projects"
+                                   asp-action="Edit"
+                                   asp-route-id="@Model.Id"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                    <span class="kt-menu-title">@(isBidStage ? "備標編輯" : "專案編輯")</span>
+                                </a>
+                            </div>
+                        }
+
+                        @if (isBidStage)
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="QuotationAuthorizations" asp-route-projectId="@Model.Id" class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-price-tag"></i></span>
+                                    <span class="kt-menu-title">報價授權單版本</span>
+                                </a>
+                            </div>
+
+                            @if (canOpenBidCostAnalysis)
+                            {
+                                <div class="kt-menu-item">
+                                    <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="BID_COST_ANALYSIS" class="kt-menu-link">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-chart-line-up"></i></span>
+                                        <span class="kt-menu-title">@(string.IsNullOrWhiteSpace(bidCostAnalysisFormId) ? "建立工程投標成本分析表" : "工程投標成本分析表")</span>
+                                    </a>
+                                </div>
+                            }
+
+                            @if (canOpenBidClosingReport)
+                            {
+                                @if (!string.IsNullOrWhiteSpace(bidOpeningReportFormId))
+                                {
+                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="BID_OPENING_REPORT" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-note-2"></i></span><span class="kt-menu-title">開標報告</span></a></div>
+                                }
+                                else if (!string.IsNullOrWhiteSpace(bidClosingNoticeFormId))
+                                {
+                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="BID_CLOSING_NOTICE" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-note-2"></i></span><span class="kt-menu-title">備標結案通知書</span></a></div>
+                                }
+                                else
+                                {
+                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="BID_OPENING_REPORT" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-chart"></i></span><span class="kt-menu-title">建立開標報告</span></a></div>
+                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="Form" asp-route-projectId="@Model.Id" asp-route-formTypeCode="BID_CLOSING_NOTICE" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">建立備標結案通知書</span></a></div>
+                                }
+                            }
+
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item">
+                                <button type="button" class="kt-menu-link w-full text-start" data-kt-drawer-toggle="#bid_status_history_drawer">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-time"></i></span>
+                                    <span class="kt-menu-title">查看歷程</span>
+                                </button>
+                            </div>
+                        }
+
+                        @if (canSubmitBidAction || canOpenRelatedConversionProjectAction || canStartExecutionAction)
+                        {
+                            <div class="kt-menu-separator"></div>
+                        }
+
+                        @if (canSubmitBidAction)
+                        {
+                            <div class="kt-menu-item">
+                                <form asp-area="Project" asp-controller="Projects" asp-action="SubmitBid" asp-route-id="@Model.Id" method="post" class="w-full">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="kt-menu-link w-full text-start">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-lock-3"></i></span>
+                                        <span class="kt-menu-title">標記已投標</span>
+                                    </button>
+                                </form>
+                            </div>
+                        }
+
+                        @if (canOpenRelatedConversionProjectAction)
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="Projects"
+                                   asp-action="Overview"
+                                   asp-route-id="@relatedConversionProjectId"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-arrow-right"></i></span>
+                                    <span class="kt-menu-title">@relatedConversionProjectLabel</span>
+                                    <span class="kt-menu-badge text-xs text-secondary-foreground">@relatedConversionProjectNo</span>
+                                </a>
+                            </div>
+                        }
+
+                        @if (canStartExecutionAction)
+                        {
+                            <div class="kt-menu-item">
+                                <form asp-area="Project" asp-controller="Projects" asp-action="StartExecution" asp-route-id="@Model.Id" method="post" class="w-full">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="kt-menu-link w-full text-start">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-rocket"></i></span>
+                                        <span class="kt-menu-title">轉為執行中</span>
+                                    </button>
+                                </form>
+                            </div>
+                        }
+
+                        @if (canDeleteProject && canDeleteBidMaster)
+                        {
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="Projects"
+                                   asp-action="Delete"
+                                   asp-route-id="@Model.Id"
+                                   class="kt-menu-link text-destructive">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                    <span class="kt-menu-title">@(isBidStage ? "刪除備標" : "刪除專案")</span>
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+        else if (!hideDefaultPrimaryAction && (defaultPrimaryActionName != "Edit" || projectPermissions.CanEditProject))
+        {
+            <a asp-area="Project"
+               asp-controller="Projects"
+               asp-action="@defaultPrimaryActionName"
+               asp-route-id="@Model.Id"
+               class="kt-btn kt-btn-primary">
+                <i class="ki-filled @defaultPrimaryActionIcon"></i>
+                @defaultPrimaryActionText
+            </a>
+        }
+
+        @if (showProjectBudgetDetailActions)
+        {
+            <a asp-area="Project"
+               asp-controller="ProjectBudgets"
+               asp-action="Index"
+               asp-route-projectId="@Model.Id"
+               class="kt-btn kt-btn-outline" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                <i class="ki-filled ki-abstract-14"></i>
+                返回預算清單
+            </a>
+
+
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                        預算作業
+                        <i class="ki-filled ki-down"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-[190px]" data-kt-menu-dismiss="true">
+                        @if (projectBudgetDetailCanEdit && projectPermissions.CanManageBudgets)
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="ProjectBudgets"
+                                   asp-action="CreateItem"
+                                   asp-route-projectBudgetId="@projectBudgetDetailActionId"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                    <span class="kt-menu-title">新增預算項目</span>
+                                </a>
+                            </div>
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="ProjectBudgets"
+                                   asp-action="Edit"
+                                   asp-route-id="@projectBudgetDetailActionId"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                    <span class="kt-menu-title">編輯預算主檔</span>
+                                </a>
+                            </div>
+                            <div class="kt-menu-separator"></div>
+                        }
+                        @if (projectBudgetDetailStatusCode == "DRAFT" && projectPermissions.CanManageBudgets)
+                        {
+                            <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Submit" asp-route-id="@projectBudgetDetailActionId" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="projectId" value="@Model.Id" />
+                                <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-send"></i></span><span class="kt-menu-title">送審</span></button>
+                            </form>
+                        }
+                        @if (projectBudgetDetailStatusCode == "SUBMITTED" && projectPermissions.CanApproveBudgets)
+                        {
+                            <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Approve" asp-route-id="@projectBudgetDetailActionId" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="projectId" value="@Model.Id" />
+                                <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span><span class="kt-menu-title">核准</span></button>
+                            </form>
+                        }
+                        @if (projectBudgetDetailStatusCode == "APPROVED" && projectPermissions.CanApproveBudgets)
+                        {
+                            <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Lock" asp-route-id="@projectBudgetDetailActionId" method="post" onsubmit="return confirm('鎖定後不可直接編輯，確定鎖定？');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="projectId" value="@Model.Id" />
+                                <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-lock"></i></span><span class="kt-menu-title">鎖定</span></button>
+                            </form>
+                        }
+                        @if (projectBudgetDetailIsOfficial && !projectBudgetDetailIsCurrent && projectPermissions.CanApproveBudgets)
+                        {
+                            <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="SetCurrent" asp-route-id="@projectBudgetDetailActionId" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="projectId" value="@Model.Id" />
+                                <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-flag"></i></span><span class="kt-menu-title">設定目前版本</span></button>
+                            </form>
+                        }
+                        @if (projectPermissions.CanManageBudgets)
+                        {
+                            <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Clone" asp-route-id="@projectBudgetDetailActionId" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="projectId" value="@Model.Id" />
+                                <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span><span class="kt-menu-title">複製新版</span></button>
+                            </form>
+                        }
+                        @if ((projectBudgetDetailStatusCode == "DRAFT" || projectBudgetDetailStatusCode == "SUBMITTED" || projectBudgetDetailStatusCode == "APPROVED") && projectPermissions.CanManageBudgets)
+                        {
+                            <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Cancel" asp-route-id="@projectBudgetDetailActionId" method="post" onsubmit="return confirm('確定取消此預算版本？');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="projectId" value="@Model.Id" />
+                                <button type="submit" class="kt-menu-link w-full text-start text-destructive"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">取消版本</span></button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+
+        @if (showProjectPhotoDetailIconActions)
+        {
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-notepad-edit"></i>
+                        照片作業
+                        <i class="ki-filled ki-down"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                        @if (projectPermissions.CanManagePhotos)
+                        {
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="ProjectPhotos"
+                                   asp-action="Edit"
+                                   asp-route-id="@projectPhotoDetailActionId"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span>
+                                    <span class="kt-menu-title">照片明細編輯</span>
+                                </a>
+                            </div>
+                            <form asp-area="Project"
+                                  asp-controller="ProjectPhotos"
+                                  asp-action="SetProjectCover"
+                                  asp-route-projectId="@Model.Id"
+                                  asp-route-id="@projectPhotoDetailActionId"
+                                  method="post"
+                                  class="kt-menu-item">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="kt-menu-link w-full text-start">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-picture"></i></span>
+                                    <span class="kt-menu-title">設定為專案封面</span>
+                                </button>
+                            </form>
+                            <form asp-area="Project"
+                                  asp-controller="ProjectPhotos"
+                                  asp-action="SetCover"
+                                  asp-route-projectId="@Model.Id"
+                                  asp-route-id="@projectPhotoDetailActionId"
+                                  method="post"
+                                  class="kt-menu-item">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="kt-menu-link w-full text-start">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-folder-up"></i></span>
+                                    <span class="kt-menu-title">設定為照片輯封面</span>
+                                </button>
+                            </form>
+                        }
+                        <div class="kt-menu-item">
+                            <a asp-area="Project"
+                               asp-controller="ProjectPhotos"
+                               asp-action="Download"
+                               asp-route-id="@projectPhotoDetailActionId"
+                               class="kt-menu-link" data-gtec-download="true">
+                                <span class="kt-menu-icon"><i class="ki-filled ki-exit-down"></i></span>
+                                <span class="kt-menu-title">下載原圖</span>
+                            </a>
+                        </div>
+                        @if (projectPermissions.CanManagePhotos)
+                        {
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item">
+                                <a asp-area="Project"
+                                   asp-controller="ProjectPhotos"
+                                   asp-action="Delete"
+                                   asp-route-projectId="@Model.Id"
+                                   asp-route-id="@projectPhotoDetailActionId"
+                                   class="kt-menu-link text-destructive">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                    <span class="kt-menu-title">停用照片</span>
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (!hideProjectQuickActions)
+        {
+        <div class="kt-toggle-group shrink-0">
+            <a asp-area="Project"
+               asp-controller="Projects"
+               asp-action="Overview"
+               asp-route-id="@Model.Id"
+               class="kt-btn kt-btn-icon @overviewQuickActionActiveClass kt-btn-secondary"
+               aria-label="專案總覽"
+               data-kt-tooltip="#project_detail_overview_tooltip"
+               data-kt-tooltip-placement="bottom-start" style="order: 98;">
+                <i class="ki-filled ki-status"></i>
+            </a>
+            <a asp-area="Project"
+               asp-controller="Projects"
+               asp-action="Index"
+               asp-route-key="@(isBidStage ? "project_sop_01" : null)"
+               asp-route-ProjectStageCode="@(isBidStage ? "BIDDING" : null)"
+               class="kt-btn kt-btn-icon"
+               aria-label="@(isBidStage ? "備標清單" : "專案清單")"
+               data-kt-tooltip="#project_detail_list_tooltip"
+               data-kt-tooltip-placement="bottom-start" style="order: 99;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        </div>
+        }
+
+
+        <div id="project_detail_overview_tooltip" class="kt-tooltip">
+            專案總覽
+        </div>
+        <div id="project_detail_list_tooltip" class="kt-tooltip">
+            @(isBidStage ? "備標清單" : "專案清單")
+        </div>
+    </div>
+</div>

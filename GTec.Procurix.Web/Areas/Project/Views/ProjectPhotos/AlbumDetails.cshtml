@@ -1,0 +1,288 @@
+@model GTec.Application.Project.Dtos.ProjectPhotoIndexDto
+@using GTec.Application.Project.Dtos
+@{
+    ViewData["Title"] = "照片輯明細";
+    ViewData["ActiveTab"] = "PROJECT_PHOTOS";
+    ViewData["ProjectHeaderModuleName"] = "Project Photos";
+    ViewData["ProjectDetailNavigatorPrimaryActionText"] = "新增照片";
+    ViewData["ProjectDetailNavigatorPrimaryActionIcon"] = "ki-plus";
+    ViewData["ProjectDetailNavigatorPrimaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorPrimaryActionAction"] = "Create";
+    ViewData["ProjectDetailNavigatorPrimaryActionAlbumId"] = Model.SelectedAlbumId?.ToString();
+    ViewData["ProjectPhotoAlbumActionId"] = Model.SelectedAlbumId?.ToString();
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = "返回照片輯清單";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-abstract-14";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Index";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var album = Model.SelectedAlbum;
+    var photos = (Model.Photos ?? Array.Empty<ProjectPhotoListItemDto>()).ToList();
+    var cover = album?.CoverProjectPhotoId.HasValue == true
+        ? photos.FirstOrDefault(x => x.Id == album.CoverProjectPhotoId.Value)
+        : photos.FirstOrDefault(x => x.IsCover) ?? photos.FirstOrDefault();
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string FormatFileSize(long bytes)
+    {
+        if (bytes <= 0)
+        {
+            return "0 B";
+        }
+
+        string[] units = { "B", "KB", "MB", "GB", "TB" };
+        var size = (double)bytes;
+        var unitIndex = 0;
+
+        while (size >= 1024 && unitIndex < units.Length - 1)
+        {
+            size /= 1024;
+            unitIndex++;
+        }
+
+        return $"{size:0.#} {units[unitIndex]}";
+    }
+}
+
+<style>
+    .project-photo-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-photo-card-header-padded .kt-card-heading {
+        min-width: 0;
+    }
+
+    .project-photo-album-details-page {
+        align-items: flex-start;
+        min-width: 0;
+    }
+
+    .project-photo-album-details-page #project_photo_album_details_menu_column {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        align-self: flex-start;
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+
+    .project-photo-album-details-page #project_photo_album_details_inner_menu {
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-right: .25rem;
+    }
+
+    .project-photo-album-details-page #project_photo_album_details_content {
+        min-width: 0;
+    }
+
+    .project-photo-album-details-page [id^="album-details-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+@if (project != null)
+{
+    <partial name="_ProjectPhotoProjectHeader" model="project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+}
+
+
+
+@if (album == null)
+{
+    <div class="kt-card">
+        <div class="kt-card-content p-7 text-muted-foreground">找不到指定的照片輯。</div>
+    </div>
+}
+else
+{
+    <div class="project-photo-album-details-page flex grow gap-5 lg:gap-7.5 items-start min-w-0 max-w-full">
+        <div id="project_photo_album_details_menu_column" class="hidden lg:block">
+            <div id="project_photo_album_details_inner_menu">
+                <div class="kt-card mb-5 overflow-hidden">
+                    <div class="kt-card-content p-2.5">
+                        <div class="kt-card flex items-center justify-center relative bg-accent/50 w-full h-[160px] shadow-none overflow-hidden">
+                            @if (cover != null)
+                            {
+                                <img src="@Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = cover.Id })"
+                                     alt="@album.AlbumName"
+                                     class="w-full h-full object-cover shrink-0"
+                                     loading="lazy"
+                                     onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                                <div class="hidden w-full h-full items-center justify-center text-muted-foreground">
+                                    <i class="ki-filled ki-picture text-4xl"></i>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex w-full h-full items-center justify-center text-muted-foreground">
+                                    <i class="ki-filled ki-picture text-4xl"></i>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col grow min-h-0 relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">照片輯明細</div>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#album-details-basic">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        基本資訊
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#album-details-stats">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        統計資訊
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#album-details-photos">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        最近照片
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="project_photo_album_details_content" class="flex flex-col gap-5 lg:gap-7.5 grow min-w-0">
+            <div class="kt-card w-full min-w-0 overflow-hidden" id="album-details-basic">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">照片輯明細</h3>
+                        <div class="kt-card-description">@Model.ProjectNo｜@Model.ProjectNameCN</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">照片輯名稱</label>
+                        <div class="kt-input bg-muted/30">@album.AlbumName</div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">照片輯說明</label>
+                        <div class="kt-textarea min-h-[96px] bg-muted/30 whitespace-pre-wrap">@TextOrDash(album.Description)</div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">封面照片</label>
+                        <div class="kt-input bg-muted/30">@(cover?.Title ?? "自動使用第一張照片")</div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">啟用狀態</label>
+                        <div class="kt-input bg-muted/30">@(album.IsActive ? "啟用" : "停用")</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-5" id="album-details-stats">
+                <div class="kt-card">
+                    <div class="kt-card-content p-7 flex items-center justify-between gap-4">
+                        <div class="flex flex-col gap-1">
+                            <span class="text-sm text-muted-foreground">照片數量</span>
+                            <span class="text-2xl font-semibold text-mono">@album.PhotoCount</span>
+                        </div>
+                        <i class="ki-filled ki-picture text-3xl text-muted-foreground"></i>
+                    </div>
+                </div>
+                <div class="kt-card">
+                    <div class="kt-card-content p-7 flex items-center justify-between gap-4">
+                        <div class="flex flex-col gap-1">
+                            <span class="text-sm text-muted-foreground">總容量</span>
+                            <span class="text-2xl font-semibold text-mono">@FormatFileSize(album.TotalBytes)</span>
+                        </div>
+                        <i class="ki-filled ki-folder text-3xl text-muted-foreground"></i>
+                    </div>
+                </div>
+                <div class="kt-card">
+                    <div class="kt-card-content p-7 flex items-center justify-between gap-4">
+                        <div class="flex flex-col gap-1">
+                            <span class="text-sm text-muted-foreground">最近照片</span>
+                            <span class="text-2xl font-semibold text-mono">@DateText(album.LatestTakenAt ?? album.LatestCreatedAt)</span>
+                        </div>
+                        <i class="ki-filled ki-calendar text-3xl text-muted-foreground"></i>
+                    </div>
+                </div>
+                <div class="kt-card">
+                    <div class="kt-card-content p-7 flex items-center justify-between gap-4">
+                        <div class="flex flex-col gap-1 min-w-0">
+                            <span class="text-sm text-muted-foreground">地點</span>
+                            <span class="text-2xl font-semibold text-mono truncate">@TextOrDash(album.LocationSummary)</span>
+                        </div>
+                        <i class="ki-filled ki-geolocation text-3xl text-muted-foreground"></i>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card w-full min-w-0 overflow-hidden" id="album-details-photos">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">最近照片</h3>
+                        <div class="kt-card-description">顯示此照片輯最近上傳或排序較前的照片。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 min-w-0">
+                    @if (!photos.Any())
+                    {
+                        <div class="flex flex-col items-center justify-center text-center py-14 gap-3 text-muted-foreground">
+                            <i class="ki-filled ki-picture text-4xl"></i>
+                            <div class="text-sm font-medium text-foreground">此照片輯目前沒有照片</div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="grid sm:grid-cols-2 xl:grid-cols-4 gap-5">
+                            @foreach (var photo in photos.Take(8))
+                            {
+                                <a asp-area="Project" asp-controller="ProjectPhotos" asp-action="Details" asp-route-id="@photo.Id" class="kt-card hover:border-primary/40 transition-colors overflow-hidden">
+                                    <div class="kt-card-content flex flex-col justify-between p-2.5 gap-4">
+                                        <div class="mb-2.5">
+                                            <div class="kt-card flex items-center justify-center relative bg-accent/50 w-full h-[160px] mb-4 shadow-none overflow-hidden">
+                                                @if (photo.IsProjectCover)
+                                                {
+                                                    <span class="kt-badge kt-badge-primary kt-badge-sm gtec-icon-badge absolute top-2 end-2 z-10">專案封面</span>
+                                                }
+                                                else if (photo.IsCover)
+                                                {
+                                                    <span class="kt-badge kt-badge-outline kt-badge-sm gtec-icon-badge absolute top-2 end-2 z-10">照片輯封面</span>
+                                                }
+                                                <img src="@Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = photo.Id })"
+                                                     alt="@photo.Title"
+                                                     class="w-full h-full object-cover shrink-0"
+                                                     loading="lazy"
+                                                     onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                                                <div class="hidden w-full h-full items-center justify-center text-muted-foreground">
+                                                    <i class="ki-filled ki-picture text-4xl"></i>
+                                                </div>
+                                            </div>
+                                            <span class="hover:text-primary text-sm font-medium text-mono px-2.5 leading-5.5 block truncate">@photo.Title</span>
+                                            <div class="text-xs text-secondary-foreground px-2.5 truncate">@photo.OriginalFileName</div>
+                                        </div>
+                                        <div class="flex items-center flex-wrap justify-between gap-5 px-2.5 pb-1">
+                                            <span class="kt-badge kt-badge-outline kt-badge-sm gtec-icon-badge rounded-full gap-1">
+                                                <i class="ki-filled ki-calendar text-xs"></i>
+                                                @DateText(photo.TakenAt)
+                                            </span>
+                                            <span class="text-xs text-secondary-foreground">@TextOrDash(photo.LocationName)</span>
+                                        </div>
+                                    </div>
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
