@@ -1,0 +1,296 @@
+﻿@model SoftwareAssetEditDto
+@using System.Globalization
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+
+@functions {
+    private string Invalid(string fieldName)
+    {
+        return ViewData.ModelState.TryGetValue(fieldName, out var entry)
+            && entry.ValidationState == ModelValidationState.Invalid ? "true" : "false";
+    }
+
+    private static string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+
+    private string SelectedText(string fieldName, IEnumerable<SelectListItem>? items, int? value)
+    {
+        if (Context.Request.HasFormContentType)
+        {
+            var postedText = Context.Request.Form[fieldName + "_PickerText"].ToString();
+            if (!string.IsNullOrWhiteSpace(postedText))
+            {
+                return postedText;
+            }
+        }
+
+        if (!value.HasValue) return string.Empty;
+        return items?.FirstOrDefault(x => string.Equals(x.Value, value.Value.ToString(), StringComparison.OrdinalIgnoreCase))?.Text ?? string.Empty;
+    }
+}
+
+@{
+    var companyOptions = ViewBag.CompanyOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var projectOptions = ViewBag.ProjectOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var vendorOptions = ViewBag.VendorOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var deviceOptions = ViewBag.DeviceOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var employeeOptions = ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var locationOptions = ViewBag.LocationOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var licenseTypeOptions = ViewBag.LicenseTypeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var projectText = SelectedText(nameof(Model.ProjectId), projectOptions, Model.ProjectId);
+    var vendorText = SelectedText(nameof(Model.VendorId), vendorOptions, Model.VendorId);
+    var deviceText = SelectedText(nameof(Model.DeviceAssetId), deviceOptions, Model.DeviceAssetId);
+    var employeeText = SelectedText(nameof(Model.AssignedEmployeeId), employeeOptions, Model.AssignedEmployeeId);
+    var licenseStatusOptions = (ViewBag.LicenseStatusOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>()).ToList();
+    if (!Model.AssetId.HasValue)
+    {
+        licenseStatusOptions = licenseStatusOptions
+            .Where(x => !string.Equals(x.Value, SoftwareLicenseStatusCodes.Assigned, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+}
+
+<input asp-for="AssetId" type="hidden" />
+<div asp-validation-summary="ModelOnly" class="text-sm text-danger mb-5"></div>
+
+<div id="software_asset_form_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">軟體資產表單</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-basic-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>基本資料</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-license-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>授權資料</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-purchase-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>採購資料</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-assignment-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>使用分配</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#software-note-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>備註與狀態</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex-1 min-w-0 flex flex-col gap-5 lg:gap-7.5">
+        <section id="software-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">基本資料</h3>
+                    <div class="kt-card-description">軟體產品、品牌、所屬公司及專案。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssetName" class="kt-form-label">軟體名稱 <span class="text-danger">*</span></label>
+                        <input asp-for="AssetName" class="kt-input w-full" placeholder="例如：Office Home & Business 2024" />
+                        <span asp-validation-for="AssetName" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Brand" class="kt-form-label">廠牌</label>
+                        <input asp-for="Brand" class="kt-input w-full" placeholder="例如：Microsoft、Autodesk" />
+                        <span asp-validation-for="Brand" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Model" class="kt-form-label">型號／版本</label>
+                        <input asp-for="Model" class="kt-input w-full" placeholder="例如：OFFICE HB 2024、AUTOCAD LT 2026" />
+                        <span asp-validation-for="Model" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="CompanyId" class="kt-form-label">所屬公司 <span class="text-danger">*</span></label>
+                        <select asp-for="CompanyId" asp-items="companyOptions" class="kt-select w-full" data-kt-select="true"></select>
+                        <span asp-validation-for="CompanyId" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ProjectId" class="kt-form-label">專案編號</label>
+                        <input asp-for="ProjectId" type="hidden" aria-invalid="@Invalid(nameof(Model.ProjectId))" />
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full" aria-invalid="@Invalid(nameof(Model.ProjectId))">
+                                <i class="ki-filled ki-briefcase"></i>
+                                <input type="text"
+                                       id="ProjectId_PickerText"
+                                       name="ProjectId_PickerText"
+                                       class="grow cursor-pointer"
+                                       value="@projectText"
+                                       placeholder="可留空，請選擇專案編號"
+                                       readonly
+                                       data-asset-picker-open="true"
+                                       data-picker-type="Project"
+                                       data-picker-title="選取專案編號"
+                                       data-picker-field-id="ProjectId"
+                                       data-picker-field-name="ProjectId_PickerText"
+                                       data-picker-url="@Url.Action("ProjectLookup", "Assets", new { area = "GeneralAssets" })" />
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                        data-asset-picker-clear="true"
+                                        data-picker-field-id="ProjectId"
+                                        data-picker-field-name="ProjectId_PickerText"
+                                        aria-label="清除專案">
+                                    <i class="ki-filled ki-cross"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="text-xs text-secondary-foreground">專案編號允許留空；選取後會關聯既有專案主檔。</div>
+                        <span asp-validation-for="ProjectId" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="software-license-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">授權資料</h3>
+                    <div class="kt-card-description">軟體序號會加密保存；管理員 Email 用於記錄授權歸屬的雲端帳號。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LicenseTypeCode" class="kt-form-label">授權類型 <span class="text-danger">*</span></label>
+                        <select asp-for="LicenseTypeCode" asp-items="licenseTypeOptions" class="kt-select w-full" data-kt-select="true"></select>
+                        <span asp-validation-for="LicenseTypeCode" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LicenseKey" class="kt-form-label">軟體序號</label>
+                        <input asp-for="LicenseKey" type="text" autocomplete="off" class="kt-input w-full font-mono" placeholder="輸入完整軟體序號" />
+                        @if (Model.HasStoredLicenseKey)
+                        {
+                            <div class="text-xs text-secondary-foreground">目前已保存完整序號；可直接修改，留空則保留原序號。</div>
+                        }
+                        else
+                        {
+                            <div class="text-xs text-secondary-foreground">沒有產品金鑰的訂閱授權可留空。</div>
+                        }
+                        <span asp-validation-for="LicenseKey" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AdministratorEmail" class="kt-form-label">管理員 Email</label>
+                        <input asp-for="AdministratorEmail" type="email" class="kt-input w-full" placeholder="授權歸屬的 Microsoft／Autodesk 雲端帳號" />
+                        <div class="text-xs text-secondary-foreground">此欄僅記錄可登入雲端後台管理授權的帳號，不代表實際使用人。</div>
+                        <span asp-validation-for="AdministratorEmail" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LicenseReferenceNo" class="kt-form-label">授權／合約編號</label>
+                        <input asp-for="LicenseReferenceNo" class="kt-input w-full" placeholder="例如：Autodesk 合約編號" />
+                        <span asp-validation-for="LicenseReferenceNo" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SeatCount" class="kt-form-label">授權席次 <span class="text-danger">*</span></label>
+                        <input asp-for="SeatCount" type="number" min="1" class="kt-input w-full" />
+                        <span asp-validation-for="SeatCount" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LicenseStartDate" class="kt-form-label">授權開始日</label>
+                        <div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="LicenseStartDate" type="text" value="@DateValue(Model.LicenseStartDate)" class="grow" readonly data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" aria-invalid="@Invalid(nameof(Model.LicenseStartDate))" /></div>
+                        <span asp-validation-for="LicenseStartDate" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LicenseEndDate" class="kt-form-label">授權到期日</label>
+                        <div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="LicenseEndDate" type="text" value="@DateValue(Model.LicenseEndDate)" class="grow" readonly data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" aria-invalid="@Invalid(nameof(Model.LicenseEndDate))" /></div>
+                        <span asp-validation-for="LicenseEndDate" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item border border-border rounded-lg p-4">
+                        <div class="flex items-start justify-start gap-3">
+                            <input asp-for="AutoRenew" type="checkbox" class="kt-switch mt-0.5 shrink-0" />
+                            <div class="flex flex-col items-start gap-1 text-left">
+                                <label asp-for="AutoRenew" class="kt-form-label mb-0 cursor-pointer">自動續約</label>
+                                <span class="text-xs text-secondary-foreground">標記此授權是否設定自動續約。</span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LicenseStatusCode" class="kt-form-label">授權狀態 <span class="text-danger">*</span></label>
+                        <select asp-for="LicenseStatusCode" asp-items="licenseStatusOptions" class="kt-select w-full" data-kt-select="true"></select>
+                        <span asp-validation-for="LicenseStatusCode" class="text-xs text-danger"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="software-purchase-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">採購資料</h3><div class="kt-card-description">購買廠商、單據編號與購買日期。</div></div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="VendorId" class="kt-form-label">購買廠商</label>
+                        <input asp-for="VendorId" type="hidden" />
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10">
+                                <i class="ki-filled ki-shop"></i>
+                                <input type="text" id="VendorId_PickerText" name="VendorId_PickerText" class="grow cursor-pointer" value="@vendorText" placeholder="請選擇購買廠商" readonly data-asset-picker-open="true" data-picker-type="Vendor" data-picker-title="選取購買廠商" data-picker-field-id="VendorId" data-picker-field-name="VendorId_PickerText" data-picker-url="@Url.Action("VendorLookup", "Assets", new { area = "GeneralAssets" })" />
+                                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="VendorId" data-picker-field-name="VendorId_PickerText" aria-label="清除購買廠商"><i class="ki-filled ki-cross"></i></button>
+                            </div>
+                        </div>
+                        <span asp-validation-for="VendorId" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PurchaseRequestNo" class="kt-form-label">請採購單編號</label><input asp-for="PurchaseRequestNo" class="kt-input w-full" /><span asp-validation-for="PurchaseRequestNo" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="InvoiceNo" class="kt-form-label">發票號碼</label><input asp-for="InvoiceNo" class="kt-input w-full" /><span asp-validation-for="InvoiceNo" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PurchaseDate" class="kt-form-label">購買日期</label><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-outline ki-calendar"></i><input asp-for="PurchaseDate" type="text" value="@DateValue(Model.PurchaseDate)" class="grow" readonly data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" aria-invalid="@Invalid(nameof(Model.PurchaseDate))" /></div><span asp-validation-for="PurchaseDate" class="text-xs text-danger"></span></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="software-assignment-card" class="kt-card scroll-mt-28 min-w-0 overflow-hidden">
+            <div class="kt-card-header py-7 px-7 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">使用分配</h3>
+                    <div class="kt-card-description">電腦名稱與使用者皆使用 Picker，可個別留空；若全部留空則不建立目前分配。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 min-w-0">
+                <div class="kt-form grid grid-cols-1 gap-5 min-w-0">
+                    <div class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                        <label asp-for="DeviceAssetId" class="kt-form-label">電腦名稱</label>
+                        <input asp-for="DeviceAssetId" type="hidden" />
+                        <div class="kt-input w-full min-w-0 flex items-center gap-2">
+                            <i class="ki-filled ki-monitor"></i>
+                            <input type="text" id="DeviceAssetId_PickerText" name="DeviceAssetId_PickerText" class="grow min-w-0 cursor-pointer" value="@deviceText" placeholder="可留空，請選擇電腦名稱" readonly data-asset-picker-open="true" data-picker-type="Device" data-picker-title="選取電腦名稱" data-picker-field-id="DeviceAssetId" data-picker-field-name="DeviceAssetId_PickerText" data-picker-url="@Url.Action("DeviceLookup", "SoftwareAssets", new { area = "GeneralAssets" })" />
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="DeviceAssetId" data-picker-field-name="DeviceAssetId_PickerText" aria-label="清除電腦名稱"><i class="ki-filled ki-cross"></i></button>
+                        </div>
+                        <span asp-validation-for="DeviceAssetId" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5 min-w-0">
+                        <label asp-for="AssignedEmployeeId" class="kt-form-label">使用者</label>
+                        <input asp-for="AssignedEmployeeId" type="hidden" />
+                        <div class="kt-input w-full min-w-0 flex items-center gap-2">
+                            <i class="ki-filled ki-user"></i>
+                            <input type="text" id="AssignedEmployeeId_PickerText" name="AssignedEmployeeId_PickerText" class="grow min-w-0 cursor-pointer" value="@employeeText" placeholder="可留空，請選擇使用者" readonly data-asset-picker-open="true" data-picker-type="Employee" data-picker-title="選取使用者" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" data-picker-url="@Url.Action("EmployeeLookup", "Assets", new { area = "GeneralAssets" })" />
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" aria-label="清除使用者"><i class="ki-filled ki-cross"></i></button>
+                        </div>
+                        <span asp-validation-for="AssignedEmployeeId" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssetLocationId" class="kt-form-label">所在地點</label>
+                        <select asp-for="AssetLocationId" asp-items="locationOptions" class="kt-select w-full" data-kt-select="true"></select>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssignedAt" class="kt-form-label">分配日期</label>
+                        <div class="kt-input w-full flex items-center gap-2"><i class="ki-outline ki-calendar"></i><input asp-for="AssignedAt" type="text" value="@DateValue(Model.AssignedAt)" class="grow min-w-0" readonly data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" autocomplete="off" /></div>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AssignmentRemarks" class="kt-form-label">分配備註</label>
+                        <textarea asp-for="AssignmentRemarks" class="kt-textarea w-full min-h-[100px]" placeholder="可留空"></textarea>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="software-note-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">備註與狀態</h3><div class="kt-card-description">分開記錄資產備註與授權備註。</div></div></div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="AssetRemarks" class="kt-form-label">資產備註</label><textarea asp-for="AssetRemarks" class="kt-textarea w-full min-h-[120px]"></textarea><span asp-validation-for="AssetRemarks" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="LicenseRemarks" class="kt-form-label">授權備註</label><textarea asp-for="LicenseRemarks" class="kt-textarea w-full min-h-[120px]"></textarea><span asp-validation-for="LicenseRemarks" class="text-xs text-danger"></span></div>
+                    <div class="kt-form-item border border-border rounded-lg p-4">
+                        <div class="flex items-start justify-start gap-3">
+                            <input asp-for="IsActive" type="checkbox" class="kt-switch mt-0.5 shrink-0" />
+                            <div class="flex flex-col items-start gap-1 text-left">
+                                <label asp-for="IsActive" class="kt-form-label mb-0 cursor-pointer">啟用狀態</label>
+                                <span class="text-xs text-secondary-foreground">停用後不會出現在預設清單。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />

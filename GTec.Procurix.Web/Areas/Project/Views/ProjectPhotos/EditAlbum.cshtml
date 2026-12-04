@@ -1,0 +1,354 @@
+﻿@model GTec.Application.Project.Dtos.ProjectPhotoAlbumEditDto
+@using GTec.Application.Project.Dtos
+@{
+    var isCreate = Model.Id <= 0;
+    ViewData["Title"] = isCreate ? "新增照片輯" : "編輯照片輯";
+    ViewData["ActiveTab"] = "PROJECT_PHOTOS";
+    ViewData["ProjectHeaderModuleName"] = "Project Photos";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = "返回專案照片清單";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-abstract-14";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Index";
+    if (!isCreate)
+    {
+        ViewData["ProjectPhotoAlbumActionId"] = Model.Id.ToString();
+    }
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var coverPhotos = ViewBag.AlbumCoverPhotos as IReadOnlyList<ProjectPhotoListItemDto> ?? new List<ProjectPhotoListItemDto>();
+    var selectedCover = coverPhotos.FirstOrDefault(x => Model.CoverProjectPhotoId.HasValue && x.Id == Model.CoverProjectPhotoId.Value);
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+}
+
+<style>
+    .project-photo-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-photo-card-header-padded .kt-card-heading {
+        min-width: 0;
+    }
+
+    .project-photo-album-page {
+        align-items: flex-start;
+        min-width: 0;
+    }
+
+    .project-photo-album-page #project_photo_album_menu_column {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        align-self: flex-start;
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow: hidden;
+        flex-shrink: 0;
+    }
+
+    .project-photo-album-page #project_photo_album_inner_menu {
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding-right: .25rem;
+    }
+
+    .project-photo-album-page #project_photo_album_content {
+        min-width: 0;
+    }
+
+    .project-photo-album-page [id^="album-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+@if (project != null)
+{
+    <partial name="_ProjectPhotoProjectHeader" model="project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+}
+
+<form asp-action='@(isCreate ? "CreateAlbum" : "EditAlbum")' asp-route-id="@Model.Id" method="post" class="flex flex-col gap-5 lg:gap-7.5 min-w-0">
+    @Html.AntiForgeryToken()
+    <input asp-for="Id" type="hidden" />
+    <input asp-for="ProjectId" type="hidden" />
+    <input asp-for="ProjectNo" type="hidden" />
+    <input asp-for="ProjectNameCN" type="hidden" />
+
+    <div class="project-photo-album-page flex grow gap-5 lg:gap-7.5 items-start min-w-0 max-w-full">
+        <div id="project_photo_album_menu_column" class="hidden lg:block">
+            <div id="project_photo_album_inner_menu">
+                <div class="kt-card mb-5 overflow-hidden">
+                    <div class="kt-card-content p-2.5">
+                        <div class="kt-card flex items-center justify-center relative bg-accent/50 w-full h-[160px] shadow-none overflow-hidden">
+                            @if (!isCreate && Model.CoverProjectPhotoId.HasValue)
+                            {
+                                <img src="@Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = Model.CoverProjectPhotoId.Value })"
+                                     alt="@Model.AlbumName"
+                                     class="w-full h-full object-cover shrink-0"
+                                     loading="lazy"
+                                     onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                                <div class="hidden w-full h-full items-center justify-center text-muted-foreground">
+                                    <i class="ki-filled ki-picture text-4xl"></i>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex w-full h-full items-center justify-center text-muted-foreground">
+                                    <i class="ki-filled ki-picture text-4xl"></i>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col grow min-h-0 relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                        @(isCreate ? "新增照片輯" : "編輯照片輯")
+                    </div>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#album-basic-info">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        基本資訊
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#album-cover-info">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        封面與狀態
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="project_photo_album_content" class="flex flex-col gap-5 lg:gap-7.5 grow min-w-0">
+            <div class="kt-card w-full min-w-0 overflow-hidden" id="album-basic-info">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">@(isCreate ? "新增照片輯" : "編輯照片輯")</h3>
+                        <div class="kt-card-description">@Model.ProjectNo｜@Model.ProjectNameCN</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AlbumName" class="kt-form-label"></label>
+                        <input asp-for="AlbumName" class="kt-input w-full flex items-center gap-2 h-10" placeholder="例如：工區 A - 施工中" />
+                        <span asp-validation-for="AlbumName" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Description" class="kt-form-label"></label>
+                        <textarea asp-for="Description" class="kt-textarea w-full" rows="4" placeholder="輸入照片輯說明"></textarea>
+                        <span asp-validation-for="Description" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SortOrder" class="kt-form-label"></label>
+                        <input asp-for="SortOrder" class="kt-input w-full flex items-center gap-2 h-10" type="number" />
+                        <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card w-full min-w-0 overflow-hidden" id="album-cover-info">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">封面與狀態</h3>
+                        <div class="kt-card-description">選擇照片輯封面，或維持自動使用第一張照片。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="CoverProjectPhotoId" class="kt-form-label"></label>
+                        <input asp-for="CoverProjectPhotoId" type="hidden" data-album-cover-id />
+                        <div class="flex flex-col sm:flex-row gap-2.5 min-w-0">
+                            <div class="kt-input grow bg-muted/30 min-w-0" data-album-cover-display>
+                                @(selectedCover != null ? $"{selectedCover.Title}｜{selectedCover.OriginalFileName}" : "自動使用第一張照片")
+                            </div>
+                            @if (!isCreate)
+                            {
+                                <button type="button" class="kt-btn kt-btn-outline shrink-0" data-kt-drawer-toggle="#project_photo_album_cover_drawer">
+                                    <i class="ki-filled ki-picture"></i>
+                                    選擇封面
+                                </button>
+                            }
+                        </div>
+                        <span class="text-xs text-muted-foreground">封面照片只能從目前照片輯內選擇。若不指定，系統會使用照片輯第一張有效照片。</span>
+                        <span asp-validation-for="CoverProjectPhotoId" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">啟用狀態</label>
+                        <label class="kt-label">
+                            <input asp-for="IsActive" class="kt-checkbox" type="checkbox" />
+                            <span class="kt-checkbox-label">啟用此照片輯</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-2.5">
+                <button type="submit" class="kt-btn kt-btn-primary">@(isCreate ? "建立照片輯" : "儲存")</button>
+                <a asp-area="Project" asp-controller="ProjectPhotos" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline">取消</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+
+@if (!isCreate)
+{
+    <div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden" data-kt-drawer="true" data-kt-drawer-name="project_photo_album_cover_drawer" id="project_photo_album_cover_drawer" style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+            <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+                <span>選擇照片輯封面</span>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉">
+                    <i class="ki-filled ki-cross"></i>
+                </button>
+            </div>
+
+            <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                <label class="kt-input w-full flex items-center gap-2 h-10">
+                    <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                    <input type="text" class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0" placeholder="輸入關鍵字搜尋" data-album-cover-search />
+                </label>
+                <div class="text-xs text-secondary-foreground" data-album-cover-pending>尚未暫選資料</div>
+            </div>
+
+            <div class="kt-scrollable-y-auto grow min-h-0 overflow-y-auto overscroll-contain px-4 py-4">
+                <div class="flex flex-col gap-2.5" data-album-cover-list>
+                    <button type="button"
+                            class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30 text-start"
+                            data-album-cover-option
+                            data-cover-id=""
+                            data-cover-text="自動使用第一張照片"
+                            data-cover-preview=""
+                            data-cover-search="自動 使用 第一張 照片">
+                        <div class="px-4 py-2.5 flex items-center gap-3">
+                            <div class="kt-card size-16 shrink-0 flex items-center justify-center bg-accent/50 shadow-none overflow-hidden">
+                                <i class="ki-filled ki-picture text-2xl text-muted-foreground"></i>
+                            </div>
+                            <div class="flex flex-col gap-1 min-w-0">
+                                <span class="text-sm font-medium text-mono">自動使用第一張照片</span>
+                                <span class="text-xs text-muted-foreground">不指定封面時，系統會依照片排序自動選擇。</span>
+                            </div>
+                        </div>
+                    </button>
+
+                    @foreach (var photo in coverPhotos)
+                    {
+                        var optionText = $"{photo.Title}｜{photo.OriginalFileName}";
+                        var previewUrl = Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = photo.Id }) ?? string.Empty;
+                        var searchText = string.Join(" ", new[] { photo.Title, photo.OriginalFileName, photo.LocationName, photo.PhotoCategoryName, photo.Description }.Where(x => !string.IsNullOrWhiteSpace(x))).ToLowerInvariant();
+                        var selectedClass = Model.CoverProjectPhotoId.HasValue && Model.CoverProjectPhotoId.Value == photo.Id ? "border-primary bg-primary/5" : "border-border";
+
+                        <button type="button"
+                                class="w-full shrink-0 rounded-md border @selectedClass hover:border-primary/50 hover:bg-muted/30 text-start"
+                                data-album-cover-option
+                                data-cover-id="@photo.Id"
+                                data-cover-text="@optionText"
+                                data-cover-preview="@previewUrl"
+                                data-cover-search="@searchText">
+                            <div class="px-4 py-2.5 flex items-center gap-3">
+                                <div class="kt-card size-16 shrink-0 flex items-center justify-center bg-accent/50 shadow-none overflow-hidden">
+                                    <img src="@previewUrl"
+                                         alt="@photo.Title"
+                                         class="w-full h-full object-cover"
+                                         loading="lazy"
+                                         onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                                    <div class="hidden w-full h-full items-center justify-center text-muted-foreground">
+                                        <i class="ki-filled ki-picture text-xl"></i>
+                                    </div>
+                                </div>
+                                <div class="flex flex-col gap-1 min-w-0">
+                                    <span class="text-sm font-medium text-mono truncate">@photo.Title</span>
+                                    <span class="text-xs text-secondary-foreground truncate">@photo.OriginalFileName</span>
+                                    <span class="text-xs text-muted-foreground truncate">@TextOrDash(photo.LocationName)｜@DateText(photo.TakenAt)</span>
+                                </div>
+                            </div>
+                        </button>
+                    }
+                </div>
+            </div>
+
+            <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button>
+                <button type="button" class="kt-btn kt-btn-primary" data-album-cover-confirm data-kt-drawer-dismiss="true">確定</button>
+            </div>
+    </div>
+}
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (() => {
+            const hiddenInput = document.querySelector('[data-album-cover-id]');
+            const display = document.querySelector('[data-album-cover-display]');
+            const previewImage = document.querySelector('#project_photo_album_inner_menu img');
+            const searchInput = document.querySelector('[data-album-cover-search]');
+            const options = Array.from(document.querySelectorAll('[data-album-cover-option]'));
+            const confirmButton = document.querySelector('[data-album-cover-confirm]');
+            const pendingStatus = document.querySelector('[data-album-cover-pending]');
+            let pendingId = hiddenInput?.value || '';
+            let pendingText = display?.textContent?.trim() || '自動使用第一張照片';
+            let pendingPreview = '';
+
+            const markSelected = () => {
+                options.forEach((option) => {
+                    const isSelected = (option.getAttribute('data-cover-id') || '') === pendingId;
+                    option.classList.toggle('border-primary', isSelected);
+                    option.classList.toggle('bg-primary/5', isSelected);
+                });
+            };
+
+            options.forEach((option) => {
+                option.addEventListener('click', () => {
+                    pendingId = option.getAttribute('data-cover-id') || '';
+                    pendingText = option.getAttribute('data-cover-text') || '自動使用第一張照片';
+                    pendingPreview = option.getAttribute('data-cover-preview') || '';
+                    markSelected();
+                    if (pendingStatus) {
+                        pendingStatus.textContent = pendingText ? `已暫選：${pendingText}` : '尚未暫選資料';
+                    }
+                });
+            });
+
+            confirmButton?.addEventListener('click', () => {
+                if (hiddenInput) {
+                    hiddenInput.value = pendingId;
+                }
+                if (display) {
+                    display.textContent = pendingText;
+                }
+                if (previewImage && pendingPreview) {
+                    previewImage.src = pendingPreview;
+                    previewImage.classList.remove('hidden');
+                }
+            });
+
+            searchInput?.addEventListener('input', () => {
+                const keyword = searchInput.value.trim().toLowerCase();
+                options.forEach((option) => {
+                    const source = option.getAttribute('data-cover-search') || '';
+                    option.classList.toggle('hidden', keyword.length > 0 && !source.includes(keyword));
+                });
+            });
+
+            markSelected();
+            if (pendingStatus) {
+                pendingStatus.textContent = pendingText ? `已暫選：${pendingText}` : '尚未暫選資料';
+            }
+        })();
+    </script>
+}

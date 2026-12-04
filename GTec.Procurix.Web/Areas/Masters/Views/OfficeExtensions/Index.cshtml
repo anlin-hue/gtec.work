@@ -1,0 +1,209 @@
+﻿@using GTec.Application.Common.Models
+@using GTec.Procurix.Web.Areas.Masters.Models
+@model PagedResult<OfficeExtensionListItemViewModel>
+@{
+    ViewData["Title"] = "分機表管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var filter = ViewBag.Filter as OfficeExtensionListFilterViewModel ?? new OfficeExtensionListFilterViewModel();
+    var offices = ViewBag.OfficeOptions as IEnumerable<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem> ?? Array.Empty<Microsoft.AspNetCore.Mvc.Rendering.SelectListItem>();
+    var hasAdvancedFilter = filter.OfficeId.HasValue || filter.IsActive.HasValue;
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var currentPage = Math.Max(Model.PageIndex, 1);
+    var totalPages = Math.Max(Model.TotalPages, 1);
+    var startItem = Model.TotalCount == 0 ? 0 : ((currentPage - 1) * Model.PageSize) + 1;
+    var endItem = Model.TotalCount == 0 ? 0 : Math.Min(currentPage * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, currentPage - 2);
+    var pageWindowEnd = Math.Min(totalPages, currentPage + 2);
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">分機表管理</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">主檔管理 / 分機表管理</div>
+        </div>
+    </div>
+
+    <partial name="~/Areas/Masters/Views/Shared/_MasterDataPageToolbar.cshtml" />
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0 max-w-full overflow-hidden">
+        <div class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : "")" data-kt-accordion-item="true">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">分機清單</h3>
+                        <div class="kt-card-description">查詢各辦公室分機、員工、部門、職稱與座位配置。</div>
+                    </div>
+
+                    <form method="get" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Index" class="flex items-center ms-auto">
+                        <input type="hidden" name="key" value="master_data_07" />
+                        <input type="hidden" name="OfficeId" value="@filter.OfficeId" />
+                        <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                        <input type="hidden" name="PageIndex" value="1" />
+                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                        <label class="kt-input w-[360px] max-w-full">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text" name="Keyword" value="@filter.Keyword" placeholder="全文檢索" onchange="this.form.submit()" />
+                        </label>
+                    </form>
+
+                    <button type="button"
+                            id="office_extension_advanced_search_toggle"
+                            class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                            data-kt-accordion-toggle="true"
+                            data-kt-tooltip="#office_extension_advanced_search_tooltip"
+                            data-kt-tooltip-placement="bottom-start"
+                            aria-controls="office_extension_advanced_search_content"
+                            aria-label="進階搜尋">
+                        <i class="ki-filled ki-filter-search"></i>
+                    </button>
+                    <div id="office_extension_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                    <div id="office_extension_advanced_search_content"
+                         class="kt-accordion-content @(hasAdvancedFilter ? "" : "hidden") basis-full w-full"
+                         aria-labelledby="office_extension_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper">
+                            <div class="border-t border-border pt-5 mt-5">
+                                <form method="get" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Index" class="grid gap-5">
+                                    <input type="hidden" name="key" value="master_data_07" />
+                                    <input type="hidden" name="Keyword" value="@filter.Keyword" />
+                                    <input type="hidden" name="PageIndex" value="1" />
+                                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">辦公室</label>
+                                            <select name="OfficeId" class="kt-select w-full">
+                                                <option value="">全部辦公室</option>
+                                                @foreach (var office in offices)
+                                                {
+                                                    if (office.Value == filter.OfficeId?.ToString())
+                                                    {
+                                                        <option value="@office.Value" selected>@office.Text</option>
+                                                    }
+                                                    else
+                                                    {
+                                                        <option value="@office.Value">@office.Text</option>
+                                                    }
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">狀態</label>
+                                            <select name="IsActive" class="kt-select w-full">
+                                                <option value="">全部狀態</option>
+                                                @if (filter.IsActive == true) { <option value="true" selected>啟用</option> } else { <option value="true">啟用</option> }
+                                                @if (filter.IsActive == false) { <option value="false" selected>停用</option> } else { <option value="false">停用</option> }
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-2.5">
+                                        <a class="kt-btn kt-btn-outline" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Index" asp-route-key="master_data_07" asp-route-PageSize="@Model.PageSize">清除條件</a>
+                                        <button type="submit" class="kt-btn kt-btn-primary">套用搜尋</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-table gtec-datatable-scope min-w-0">
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                    <table class="kt-table text-sm min-w-[1180px]">
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start w-[220px] min-w-[220px]">辦公室</th>
+                                <th class="w-[110px] min-w-[110px]">分機</th>
+                                <th class="w-[220px] min-w-[220px]">姓名 / 名稱</th>
+                                <th class="w-[200px] min-w-[200px]">部門</th>
+                                <th class="w-[180px] min-w-[180px]">職稱</th>
+                                <th class="w-[150px] min-w-[150px]">座位</th>
+                                <th class="w-[100px] min-w-[100px]">狀態</th>
+                                <th class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center w-[72px] min-w-[72px]">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @if (Model.Items.Count == 0)
+                        {
+                            <tr><td colspan="8" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.Items)
+                            {
+                                var displayName = item.EmployeeName ?? item.DisplayName ?? "—";
+                                var seat = item.SeatLabel ?? (item.SeatRow.HasValue && item.SeatColumn.HasValue ? $"R{item.SeatRow} C{item.SeatColumn}" : "—");
+                                <tr>
+                                    <td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start whitespace-nowrap font-medium">@item.OfficeCode｜@item.OfficeName</td>
+                                    <td class="font-semibold whitespace-nowrap">#@item.ExtensionNo</td>
+                                    <td>@displayName</td>
+                                    <td>@(item.DepartmentName ?? "—")</td>
+                                    <td>@(item.JobTitle ?? "—")</td>
+                                    <td>@seat</td>
+                                    <td>
+                                        <span class="kt-badge kt-badge-xs kt-badge-outline rounded-full @(item.IsActive ? "kt-badge-success" : "kt-badge-destructive")">@(item.IsActive ? "啟用" : "停用")</span>
+                                    </td>
+                                    <td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell text-center whitespace-nowrap">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id" asp-route-key="master_data_07"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看明細</span></a></div>
+                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="master_data_07"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                    @if (item.IsActive)
+                                                    {
+                                                        <div class="kt-menu-separator"></div>
+                                                        <div class="kt-menu-item"><a class="kt-menu-link text-destructive" asp-action="Delete" asp-route-id="@item.Id" asp-route-key="master_data_07"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">停用</span></a></div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            @if (Model.TotalCount > 0)
+            {
+                <form method="get" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <input type="hidden" name="key" value="master_data_07" />
+                    <input type="hidden" name="Keyword" value="@filter.Keyword" />
+                    <input type="hidden" name="OfficeId" value="@filter.OfficeId" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <div class="flex items-center gap-2 order-2 md:order-1">
+                        顯示
+                        <select name="PageSize" class="kt-select w-20" onchange="this.form.submit()">
+                            @foreach (var size in pageSizeOptions)
+                            {
+                                if (Model.PageSize == size) { <option value="@size" selected>@size</option> }
+                                else { <option value="@size">@size</option> }
+                            }
+                        </select>
+                        筆 / 頁
+                    </div>
+                    <div class="flex items-center gap-4 order-1 md:order-2">
+                        <span>共 @Model.TotalCount 筆，顯示 @startItem - @endItem 筆</span>
+                        <div class="kt-datatable-pagination">
+                            <a class="kt-datatable-pagination-button @(currentPage <= 1 ? "disabled pointer-events-none opacity-50" : "")"
+                               asp-action="Index" asp-route-key="master_data_07" asp-route-Keyword="@filter.Keyword" asp-route-OfficeId="@filter.OfficeId" asp-route-IsActive="@filter.IsActive" asp-route-PageIndex="@(Math.Max(1, currentPage - 1))" asp-route-PageSize="@Model.PageSize">←</a>
+                            @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                            {
+                                <a class="kt-datatable-pagination-button @(pageNumber == currentPage ? "active" : "")"
+                                   asp-action="Index" asp-route-key="master_data_07" asp-route-Keyword="@filter.Keyword" asp-route-OfficeId="@filter.OfficeId" asp-route-IsActive="@filter.IsActive" asp-route-PageIndex="@pageNumber" asp-route-PageSize="@Model.PageSize">@pageNumber</a>
+                            }
+                            <a class="kt-datatable-pagination-button @(currentPage >= totalPages ? "disabled pointer-events-none opacity-50" : "")"
+                               asp-action="Index" asp-route-key="master_data_07" asp-route-Keyword="@filter.Keyword" asp-route-OfficeId="@filter.OfficeId" asp-route-IsActive="@filter.IsActive" asp-route-PageIndex="@(Math.Min(totalPages, currentPage + 1))" asp-route-PageSize="@Model.PageSize">→</a>
+                        </div>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+</div>

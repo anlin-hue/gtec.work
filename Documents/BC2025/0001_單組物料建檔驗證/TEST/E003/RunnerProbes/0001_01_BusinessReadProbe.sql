@@ -1,0 +1,1 @@
+SELECT COUNT_BIG(*) FROM prd.Product WHERE ProductName=N'PVC OL單放口接頭';

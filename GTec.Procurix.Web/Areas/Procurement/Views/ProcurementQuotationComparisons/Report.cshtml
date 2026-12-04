@@ -1,0 +1,164 @@
+﻿@using System
+@using System.Linq
+@using System.Globalization
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model ProcurementQuotationComparisonViewModel
+@{
+    Layout = null;
+    var autoPrint = ViewData["AutoPrint"] as bool? == true;
+    var printTimestamp = ViewData["PrintTimestamp"] is DateTimeOffset ts ? ts : DateTimeOffset.Now;
+    var requestNo = ViewData["RequestNo"]?.ToString() ?? string.Empty;
+    var requestDate = ViewData["RequestDate"] is DateTime rd ? rd : DateTime.MinValue;
+    var requiredDate = ViewData["RequiredDate"] is DateTime rq ? rq : (DateTime?)null;
+    var deliveryLocation = ViewData["DeliveryLocation"]?.ToString() ?? string.Empty;
+    var accountingText = ViewData["AccountingText"]?.ToString() ?? string.Empty;
+    var projectText = ViewData["ProjectText"]?.ToString() ?? string.Empty;
+    var departmentText = ViewData["DepartmentText"]?.ToString() ?? string.Empty;
+    var requesterName = ViewData["RequesterName"]?.ToString() ?? string.Empty;
+    var requestNote = ViewData["RequestNote"]?.ToString() ?? string.Empty;
+    string Money(decimal? v) => v.HasValue ? v.Value.ToString("N0", CultureInfo.InvariantCulture) : "-";
+    string UnitPrice(decimal? v)
+    {
+        if (!v.HasValue) return "-";
+        var value = v.Value;
+        return value == decimal.Truncate(value)
+            ? value.ToString("N0", CultureInfo.InvariantCulture)
+            : value.ToString("N2", CultureInfo.InvariantCulture).TrimEnd('0').TrimEnd('.');
+    }
+    string Qty(decimal? v) => v.HasValue ? v.Value.ToString("#,0.####", CultureInfo.InvariantCulture) : "-";
+    string DateText(DateTime? v) => v?.ToString("yyyy/MM/dd") ?? "-";
+}
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>採購比價／採購建議核定單－@Model.PurchaseRequestNo</title>
+<style>
+@@page { size:A4 landscape; margin:9mm; }
+* { box-sizing:border-box; }
+body { margin:0; background:#eef0f3; color:#111; font-family:"Microsoft JhengHei","Noto Sans TC",Arial,sans-serif; font-size:9pt; }
+.toolbar { width:279mm; margin:10px auto; display:flex; justify-content:flex-end; gap:8px; }
+.toolbar a,.toolbar button { border:1px solid #999; background:#fff; border-radius:4px; padding:7px 12px; cursor:pointer; color:#222; text-decoration:none; }
+.sheet { width:279mm; min-height:192mm; margin:0 auto 12px; background:#fff; padding:8mm; box-shadow:0 1px 5px rgba(0,0,0,.12); }
+.header { display:flex; align-items:flex-start; justify-content:space-between; gap:12mm; border-bottom:2px solid #111; padding-bottom:4mm; }
+.brand { display:flex; align-items:center; gap:5mm; }
+.logo { width:43mm; }
+h1 { margin:0; font-size:20pt; letter-spacing:.08em; }
+.subtitle { margin-top:1.5mm; color:#555; font-size:9pt; }
+.docno { text-align:right; line-height:1.7; white-space:nowrap; }
+.info { display:grid; grid-template-columns:repeat(4,1fr); border:1px solid #333; border-bottom:0; margin-top:5mm; }
+.info .cell { min-height:11mm; border-right:1px solid #333; border-bottom:1px solid #333; padding:2mm 2.5mm; }
+.info .cell:nth-child(4n) { border-right:0; }
+.info .span2 { grid-column:span 2; }
+.label { color:#555; font-size:8pt; margin-bottom:1mm; }
+.value { font-weight:600; }
+.section-title { margin:5mm 0 2mm; font-size:11pt; font-weight:700; }
+table { width:100%; border-collapse:collapse; table-layout:fixed; }
+th,td { border:1px solid #333; padding:1.6mm 1.8mm; vertical-align:top; overflow-wrap:anywhere; }
+th { background:#f2f2f2; text-align:center; font-weight:700; }
+.num { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.center { text-align:center; }
+.low { font-weight:700; }
+.selected { background:#f7f7f7; font-weight:700; }
+.summary { display:grid; grid-template-columns:1fr 1fr; gap:4mm; margin-top:4mm; }
+.box { border:1px solid #333; min-height:25mm; padding:3mm; }
+.box-title { font-weight:700; margin-bottom:2mm; }
+.approval { margin-top:5mm; }
+.approval td { height:24mm; width:25%; }
+.sign-title { font-size:8pt; color:#555; margin-bottom:11mm; }
+.footer { display:flex; justify-content:space-between; gap:8mm; margin-top:4mm; font-size:8pt; color:#555; }
+.status { border:1px solid #333; padding:.8mm 2mm; font-weight:700; }
+@@media print {
+  body { background:#fff; }
+  .toolbar { display:none!important; }
+  .sheet { width:auto; min-height:auto; margin:0; padding:0; box-shadow:none; }
+  thead { display:table-header-group; }
+  tr { break-inside:avoid; page-break-inside:avoid; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <button type="button" onclick="window.print()">列印／另存 PDF</button>
+    <a href="/Procurement/QuotationComparisons/@Model.InquiryId">返回比價／採購建議</a>
+</div>
+<div class="sheet">
+    <div class="header">
+        <div class="brand">
+            <img class="logo" src="/media/brand/gtec-logo-full.svg" alt="吉大工程股份有限公司" />
+            <div><h1>採購比價／採購建議核定單</h1><div class="subtitle">Procurement Comparison & Recommendation Approval</div></div>
+        </div>
+        <div class="docno">
+            <div>請採購單：<strong>@Model.PurchaseRequestNo</strong></div>
+            <div>詢價單號：<strong>@Model.InquiryNo</strong>（第 @Model.RoundNo 輪）</div>
+            <div>請購單號：<strong>@requestNo</strong></div>
+            <div><span class="status">@Model.RecommendationStatusDisplayName</span></div>
+        </div>
+    </div>
+
+    <div class="info">
+        <div class="cell"><div class="label">請購日期</div><div class="value">@(requestDate == DateTime.MinValue ? "-" : requestDate.ToString("yyyy/MM/dd"))</div></div>
+        <div class="cell"><div class="label">需求日期</div><div class="value">@DateText(requiredDate)</div></div>
+        <div class="cell"><div class="label">請購人</div><div class="value">@requesterName</div></div>
+        <div class="cell"><div class="label">請購單位</div><div class="value">@(string.IsNullOrWhiteSpace(departmentText) ? "-" : departmentText)</div></div>
+        <div class="cell span2"><div class="label">專案</div><div class="value">@(string.IsNullOrWhiteSpace(projectText) ? "非專案／未指定" : projectText)</div></div>
+        <div class="cell"><div class="label">費用歸屬</div><div class="value">@(string.IsNullOrWhiteSpace(accountingText) ? "-" : accountingText)</div></div>
+        <div class="cell"><div class="label">交貨地點</div><div class="value">@(string.IsNullOrWhiteSpace(deliveryLocation) ? "-" : deliveryLocation)</div></div>
+    </div>
+
+    <div class="section-title">一、供應商報價總覽</div>
+    <table>
+        <thead><tr><th style="width:5%">序</th><th style="width:20%">供應商</th><th style="width:11%">未稅小計</th><th style="width:10%">折讓</th><th style="width:9%">運費</th><th style="width:9%">稅額</th><th style="width:12%">含稅總額</th><th style="width:12%">交期</th><th style="width:12%">付款／保固</th></tr></thead>
+        <tbody>
+        @for (var i=0; i<Model.Vendors.Count; i++) {
+            var v = Model.Vendors[i];
+            <tr>
+                <td class="center">@(i+1)</td><td>@v.VendorName<br/><small>@v.QuotationNo</small></td>
+                <td class="num">@Money(v.SubtotalAmount)</td><td class="num">@Money(v.DiscountAmount)</td><td class="num">@Money(v.FreightAmount)</td><td class="num">@Money(v.TaxAmount)</td>
+                <td class="num @(v.IsLowestTotal ? "low" : "")">@Money(v.TotalAmount) @Model.CurrencyCode@if(v.IsLowestTotal){<div>最低價</div>}</td>
+                <td>@(v.ExpectedDeliveryDate.HasValue ? DateText(v.ExpectedDeliveryDate) : v.LeadTimeDays.HasValue ? $"{v.LeadTimeDays} 天" : "-")</td>
+                <td>@(string.IsNullOrWhiteSpace(v.PaymentTerm) ? "-" : v.PaymentTerm)<br/>@(string.IsNullOrWhiteSpace(v.WarrantyTerm) ? "-" : v.WarrantyTerm)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+
+    <div class="section-title">二、分項比價與核定建議</div>
+    <table>
+        <thead><tr><th style="width:4%">項次</th><th style="width:20%">品名／規格</th><th style="width:7%">數量</th><th style="width:22%">各家報價（單價）</th><th style="width:15%">建議供應商</th><th style="width:10%">核定單價</th><th style="width:10%">核定金額</th><th style="width:12%">選商原因</th></tr></thead>
+        <tbody>
+        @foreach (var item in Model.Items) {
+            var awardedCells = item.Quotations.Where(x => x.AwardQuantity > 0m).ToList();
+            <tr>
+                <td class="center">@item.LineNo</td>
+                <td><strong>@item.Description</strong>@if(!string.IsNullOrWhiteSpace(item.Spec)){<div>@item.Spec</div>}</td>
+                <td class="num">@Qty(item.RequiredQuantity) @item.Unit</td>
+                <td>@foreach(var q in item.Quotations.Where(x => x.IsSubmitted)){ var qv=Model.Vendors.FirstOrDefault(x=>x.InquiryVendorId==q.InquiryVendorId); <div class="@(q.AwardQuantity > 0m ? "selected" : "")">@(qv?.VendorName ?? "-")：@UnitPrice(q.UnitPrice)@if(q.IsLowestPrice){<span>（最低）</span>}@if(q.AwardQuantity > 0m){<span>｜採購 @Qty(q.AwardQuantity) @item.Unit</span>}</div>}</td>
+                <td class="selected">@if(awardedCells.Count == 0){<span>未選定</span>}else{foreach(var q in awardedCells){var qv=Model.Vendors.FirstOrDefault(x=>x.InquiryVendorId==q.InquiryVendorId);<div>@(qv?.VendorName ?? "-")：@Qty(q.AwardQuantity) @item.Unit</div>}}</td>
+                <td class="num selected">@if(awardedCells.Count == 0){<span>-</span>}else{foreach(var q in awardedCells){<div>@UnitPrice(q.UnitPrice)</div>}}</td>
+                <td class="num selected">@Money(awardedCells.Sum(x => x.AwardAmount))</td>
+                <td>@(string.IsNullOrWhiteSpace(item.ItemReason) ? "-" : item.ItemReason)</td>
+            </tr>
+        }
+        <tr><td colspan="6" class="num"><strong>建議未稅總額</strong></td><td class="num"><strong>@Model.RecommendedSubtotalAmount.ToString("N0") @Model.CurrencyCode</strong></td><td></td></tr>
+        </tbody>
+    </table>
+
+    <div class="summary">
+        <div class="box"><div class="box-title">三、整體選商原因</div><div>@(string.IsNullOrWhiteSpace(Model.SelectionReason) ? "-" : Model.SelectionReason)</div></div>
+        <div class="box"><div class="box-title">四、採購人員意見</div><div>@(string.IsNullOrWhiteSpace(Model.ProcurementComment) ? "-" : Model.ProcurementComment)</div></div>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(requestNote)) { <div class="box" style="margin-top:4mm;min-height:14mm"><div class="box-title">原請購備註</div><div>@requestNote</div></div> }
+
+    <div class="section-title">五、紙本核准</div>
+    <table class="approval"><tr><td><div class="sign-title">採購承辦</div></td><td><div class="sign-title">部門主管</div></td><td><div class="sign-title">權責主管</div></td><td><div class="sign-title">核准</div></td></tr></table>
+
+    <div class="footer">
+        <div>標準流程：請購 → 紙本核准 → 採購接手 → 詢價 → 報價 → 比價 → 選商／採購建議 → 紙本核准 → 採購核定 → PO／合約 → 到貨驗收 → 結案</div>
+        <div>列印：@printTimestamp.ToString("yyyy/MM/dd HH:mm:ss")</div>
+    </div>
+</div>
+@if (autoPrint) { <script>window.addEventListener('load', function(){ window.print(); });</script> }
+</body>
+</html>

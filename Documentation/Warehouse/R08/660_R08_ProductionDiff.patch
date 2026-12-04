@@ -1,0 +1,89 @@
+--- R07/GTec.Application/Inventory/IInventoryOpeningQueryService.cs
++++ R08/GTec.Application/Inventory/IInventoryOpeningQueryService.cs
+@@ -46,6 +46,10 @@
+     public PagedResult<OpeningItemRow> Items {get;set;}=new();
+     public string QuantitySummary {get;set;}="";
+     public int IncludedCount {get;set;}
++    public int ExcludedCount {get;set;}
++    public int BlockingCount {get;set;}
++    public int WarningCount {get;set;}
++    public int PendingReviewCount {get;set;}
+     public int LedgerCount {get;set;}
+     public int BalanceCount {get;set;}
+ }
+--- R07/GTec.Infrastructure/Services/Inventory/InventoryOpeningQueryService.cs
++++ R08/GTec.Infrastructure/Services/Inventory/InventoryOpeningQueryService.cs
+@@ -39,7 +39,16 @@
+     {
+         var batch=await db.OpeningBalanceBatches.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id,ct);if(batch is null)return null;
+         pageSize=new[]{10,20,50,100}.Contains(pageSize)?pageSize:20;pageIndex=Math.Max(1,pageIndex);
+-        var count=await db.OpeningBalanceItems.CountAsync(x=>x.OpeningBalanceBatchId==id,ct);pageIndex=Math.Min(pageIndex,Math.Max(1,(int)Math.Ceiling(count/(double)pageSize)));
++        // Read persisted validation for the entire batch, independently of the current page.
++        // Never round-trip per-item validation reports through Cookie TempData.
++        var summary=await db.OpeningBalanceItems.AsNoTracking().Where(x=>x.OpeningBalanceBatchId==id)
++            .GroupBy(x=>x.OpeningBalanceBatchId).Select(g=>new {
++                Total=g.Count(),Excluded=g.Count(x=>x.Status=="Excluded"),
++                Blocking=g.Count(x=>x.Status!="Excluded" && x.ValidationStatus=="Blocking"),
++                Warning=g.Count(x=>x.Status!="Excluded" && x.ValidationStatus=="Warning"),
++                PendingReview=g.Count(x=>x.Status!="Excluded" && x.Status=="PendingReview")
++            }).SingleOrDefaultAsync(ct);
++        var count=summary?.Total??0;pageIndex=Math.Min(pageIndex,Math.Max(1,(int)Math.Ceiling(count/(double)pageSize)));
+         var items=await (from i in db.OpeningBalanceItems.AsNoTracking() where i.OpeningBalanceBatchId==id
+             join s in db.ProductSkus on i.ProductSkuId equals s.Id into skus from s in skus.DefaultIfEmpty()
+             join p in db.Products on s.ProductId equals p.Id into products from p in products.DefaultIfEmpty()
+@@ -54,7 +63,8 @@
+         return new() {Batch=batch,Warehouse=warehouse,CreatedBy=await db.Users.Where(x=>x.Id==batch.CreatedBy).Select(x=>x.UserName).FirstOrDefaultAsync(ct)??batch.CreatedBy,
+             PostedBy=await db.Users.Where(x=>x.Id==batch.PostedBy).Select(x=>x.UserName).FirstOrDefaultAsync(ct)??batch.PostedBy,
+             Items=new() {Items=items,TotalCount=count,PageIndex=pageIndex,PageSize=pageSize},QuantitySummary=totals.GetValueOrDefault(id,"0"),
+-            IncludedCount=await db.OpeningBalanceItems.CountAsync(x=>x.OpeningBalanceBatchId==id && x.Status!="Excluded",ct),
++            IncludedCount=count-(summary?.Excluded??0),ExcludedCount=summary?.Excluded??0,
++            BlockingCount=summary?.Blocking??0,WarningCount=summary?.Warning??0,PendingReviewCount=summary?.PendingReview??0,
+             LedgerCount=await db.InventoryTransactions.CountAsync(x=>x.OpeningBalanceBatchId==id && x.TransactionType=="OpeningBalance",ct),
+             BalanceCount=await db.InventoryBalances.CountAsync(x=>postedLots.Contains(x.InventoryLotId),ct)};
+     }
+--- R07/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
++++ R08/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
+@@ -40,6 +40,9 @@
+     }
+     [HttpGet]public async Task<IActionResult> Details(int id,int pageIndex=1,int pageSize=20,CancellationToken ct=default)
+     {
++        // Discard legacy report payloads on requests small enough to reach MVC.
++        // A request already rejected with HTTP 431 requires browser cookie cleanup once.
++        TempData.Remove("OpeningValidation");
+         var row=await query.DetailAsync(id,pageIndex,pageSize,ct);return row is null?NotFound():View(row);
+     }
+     [HttpGet]public async Task<IActionResult> Edit(int? id,CancellationToken ct)
+@@ -117,11 +120,14 @@
+             switch(command)
+             {
+                 case "Check":
++                    TempData.Remove("OpeningValidation");
+                     var report=await service.CheckBatchAsync(id,UserId,ct);
+                     TempData["OpeningSuccess"]=report.IsValid?"檢查完成：可確認入庫，成本未知僅為警告。":"檢查完成：有阻擋項目，請依明細訊息修正。";
+                     if(report.IsValid && await db.OpeningBalanceItems.AnyAsync(x=>x.OpeningBalanceBatchId==id && x.Status=="PendingReview",ct))
+                         TempData["OpeningSuccess"]="檢查完成：無阻擋驗證，但仍有待人工確認明細；請逐筆核對後確認。成本未知僅為警告。";
+-                    TempData["OpeningValidation"]=System.Text.Json.JsonSerializer.Serialize(report);break;
++                    // Only the short message crosses the redirect. DetailAsync reads persisted
++                    // batch counts and paged ValidationMessage values from the database.
++                    break;
+                 case "Review":await service.SetBatchStatusAsync(id,"Reviewing",UserId,ct);TempData["OpeningSuccess"]="批次已進入審核中，尚未正式入庫。";break;
+                 case "ConfirmItem":
+                     if(!itemId.HasValue || !await db.OpeningBalanceItems.AnyAsync(x=>x.Id==itemId && x.OpeningBalanceBatchId==id,ct))return NotFound();
+--- R07/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Details.cshtml
++++ R08/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Details.cshtml
+@@ -1,8 +1,13 @@
+ @model GTec.Application.Inventory.OpeningBatchDetail
+ @using GTec.Application.Inventory
+-@{ViewData["Title"]=InventoryText["Inventory.BatchDetails"].Value;ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft";OpeningValidationReport? report=null;if(TempData["OpeningValidation"] is string json){report=System.Text.Json.JsonSerializer.Deserialize<OpeningValidationReport>(json);}}
++@{ViewData["Title"]=InventoryText["Inventory.BatchDetails"].Value;ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft";}
+ <div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@b.BatchCode · @b.BatchName</h1><div class="text-sm text-secondary-foreground">@SharedText["Menu.Inventory"] / @InventoryText["Inventory.BatchReceipt"]</div></div><partial name="_Toolbar"/>
+-@if(report is not null && !report.IsValid){<div class="kt-alert kt-alert-warning mb-5" role="alert">@foreach(var row in report.Items.Where(x=>x.Status=="Blocking")){<div>明細 @row.ItemId：@row.Message</div>}@if(report.Items.Count==0){<div>批次沒有明細。</div>}</div>}
++<div class="kt-alert @(Model.BlockingCount>0 || Model.PendingReviewCount>0 || Model.Items.TotalCount==0?"kt-alert-warning":"kt-alert-info") mb-5" role="status">
++    <div>目前明細狀態：共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆。</div>
++    <div>阻擋（Blocking）：@Model.BlockingCount ／ 警告（Warning）：@Model.WarningCount ／ 待人工確認（PendingReview）：@Model.PendingReviewCount。</div>
++    @if(Model.Items.TotalCount==0){<div>批次沒有明細。</div>}
++    @if(Model.BlockingCount>0 || Model.PendingReviewCount>0){<div>尚有阻擋或待人工確認項目；請查看下方各頁明細的「狀態 / 檢查」與原因。</div>}
++</div>
+ <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+ <div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次 Header</h3></div><div class="kt-card-content p-7 grid grid-cols-1 md:grid-cols-2 gap-5">
+ <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Batch No</label><input class="kt-input" value='@b.BatchCode' readonly/></div>

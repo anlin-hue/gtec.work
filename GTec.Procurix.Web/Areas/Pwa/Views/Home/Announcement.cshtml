@@ -1,0 +1,481 @@
+﻿@* PWA 唯讀公告內容頁；版面源自 Portal/HomeAnnouncements/Details.cshtml *@
+@model GTec.Procurix.Web.Areas.Portal.Models.HomeAnnouncementDetailsViewModel
+
+@{
+    ViewData["Title"] = "公告內容";
+    Layout = "_PwaLayout";
+
+    var smallTitle = string.IsNullOrWhiteSpace(Model.Subtitle) ? Model.CategoryName : Model.Subtitle;
+    var mainTitle = Model.Title;
+    var bodyText = Model.Content;
+    var publishDateText = Model.PublishedAt?.ToLocalTime().ToString("yyyy/MM/dd") ?? "-";
+
+    var badgeText = string.IsNullOrWhiteSpace(Model.BadgeText) ? null : Model.BadgeText.Trim();
+    var badgeClass = string.IsNullOrWhiteSpace(Model.BadgeClass)
+        ? "kt-badge-secondary kt-badge-outline"
+        : Model.BadgeClass.Trim();
+
+    var fallbackImageIndex = Random.Shared.Next(1, 10);
+    var fallbackImagePath = Url.Content($"~/images/Slider/{fallbackImageIndex}.svg");
+
+    string ResolveImagePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return fallbackImagePath;
+        }
+
+        var trimmedPath = path.Trim();
+        if (trimmedPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmedPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmedPath;
+        }
+
+        if (trimmedPath.StartsWith("~/", StringComparison.OrdinalIgnoreCase) || trimmedPath.StartsWith("/", StringComparison.OrdinalIgnoreCase))
+        {
+            return Url.Content(trimmedPath);
+        }
+
+        return Url.Content("~/" + trimmedPath.TrimStart('/'));
+    }
+
+    var imagePath = ResolveImagePath(Model.ImagePath);
+    var imageDarkPath = string.IsNullOrWhiteSpace(Model.ImageDarkPath) ? null : ResolveImagePath(Model.ImageDarkPath);
+
+    var points = new[] { Model.Point1, Model.Point2, Model.Point3, Model.Point4 }
+        .Where(x => !string.IsNullOrWhiteSpace(x))
+        .Select(x => x!)
+        .ToList();
+
+    string ResolveAttachmentIcon(string? extension)
+    {
+        return (extension ?? string.Empty).Trim().ToLowerInvariant() switch
+        {
+            ".pdf" => Url.Content("~/pwa/media/file-icons/pdf.svg"),
+            ".doc" or ".docx" => Url.Content("~/pwa/media/file-icons/word.svg"),
+            ".xls" or ".xlsx" or ".csv" => Url.Content("~/pwa/media/file-icons/excel.svg"),
+            ".ppt" or ".pptx" => Url.Content("~/pwa/media/file-icons/powerpoint.svg"),
+            ".zip" or ".rar" or ".7z" => Url.Content("~/pwa/media/file-icons/archive.svg"),
+            _ => Url.Content("~/pwa/media/file-icons/file.svg")
+        };
+    }
+}
+
+<div class="flex items-start justify-between gap-4 pb-7.5">
+    <div class="min-w-0 grow flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">公告內容</h1>
+        <p class="text-sm text-secondary-foreground">檢視公告內容與附件。</p>
+    </div>
+    <div class="flex shrink-0 items-center gap-2 self-start">
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-primary kt-btn-icon"
+                title="分享公告"
+                aria-label="分享公告"
+                data-pwa-announcement-share="true"
+                data-share-title="@mainTitle"
+                data-share-url="@Url.Action("Announcement", "Home", new { area = "Pwa", id = Model.Id })">
+            <i class="ki-filled ki-paper-plane text-lg"></i>
+        </button>
+        <a href="@Url.Action("Announcements", "Home", new { area = "Pwa" })"
+           class="kt-btn kt-btn-sm kt-btn-outline kt-btn-icon"
+           title="公告清單"
+           aria-label="前往公告清單">
+            <i class="ki-filled ki-menu text-lg"></i>
+        </a>
+    </div>
+</div>
+
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <div class="kt-card overflow-visible">
+        <div class="kt-card-content px-5 py-5 sm:px-7 sm:py-6 lg:px-10 lg:py-7.5 lg:pe-12.5">
+            <div class="flex w-full min-w-0 flex-col gap-6">
+                <div class="flex w-full min-w-0 flex-col items-start gap-3">
+                    <div class="flex w-full min-w-0 flex-col gap-1.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if (!string.IsNullOrWhiteSpace(smallTitle))
+                            {
+                                <span class="text-sm font-semibold text-mono">
+                                    @smallTitle
+                                </span>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(Model.CategoryName))
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">
+                                    @Model.CategoryName
+                                </span>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(badgeText))
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge @badgeClass">
+                                    @badgeText
+                                </span>
+                            }
+                        </div>
+
+                        <h2 class="max-w-full break-words text-2xl font-bold tracking-tight text-gray-900 [overflow-wrap:anywhere] dark:text-gray-100">
+                            @mainTitle
+                        </h2>
+
+                        <div class="mb-1 flex flex-wrap items-center gap-2 text-sm font-medium text-secondary-foreground">
+                            <span>公布日期：@publishDateText</span>
+
+                            @if (Model.IsPinned)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">
+                                    置頂
+                                </span>
+                            }
+
+                            @if (Model.IsActive)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">
+                                    啟用
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive">
+                                    停用
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid w-full min-w-0 grid-cols-1 items-center gap-6 md:grid-cols-[minmax(0,1fr)_220px] md:gap-8 lg:grid-cols-[minmax(0,1fr)_240px]">
+                    @if (!string.IsNullOrWhiteSpace(bodyText))
+                    {
+                        <div class="w-full min-w-0">
+                            <div class="announcement-rich-content w-full max-w-full min-w-0 break-words text-sm font-normal leading-6 text-secondary-foreground [overflow-wrap:anywhere]">
+                                @Html.Raw(bodyText)
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="hidden md:block"></div>
+                    }
+
+                    <div class="flex w-full min-w-0 items-center justify-center md:justify-end">
+                        <img alt="公告圖片"
+                             class="block max-h-64 h-auto w-full max-w-[200px] object-contain dark:hidden"
+                             src="@imagePath"
+                             onerror="this.onerror=null;this.src='@fallbackImagePath';" />
+
+                        @if (!string.IsNullOrWhiteSpace(imageDarkPath))
+                        {
+                            <img alt="公告圖片"
+                                 class="light:hidden block max-h-64 h-auto w-full max-w-[200px] object-contain"
+                                 src="@imageDarkPath"
+                                 onerror="this.onerror=null;this.src='@fallbackImagePath';" />
+                        }
+                    </div>
+                </div>
+
+                @if (points.Any())
+                {
+                    <div class="grid w-full min-w-0 grid-cols-1 gap-x-8 gap-y-3 sm:grid-cols-2">
+                        @foreach (var point in points)
+                        {
+                            <div class="flex min-w-0 items-start gap-2">
+                                <i class="ki-filled ki-check-circle mt-0.5 shrink-0 text-base text-green-500"></i>
+                                <span class="min-w-0 break-words text-sm leading-6 text-mono [overflow-wrap:anywhere]">
+                                    @point
+                                </span>
+                            </div>
+                        }
+                    </div>
+                }
+
+                <div class="my-6 border-t border-border sm:my-7"></div>
+
+                <section class="flex flex-col gap-4 pb-1" aria-labelledby="announcement-attachments-title">
+                    <div class="flex items-center justify-between gap-3">
+                        <h3 id="announcement-attachments-title" class="text-base font-semibold text-mono">公告附件</h3>
+                    </div>
+
+                    @Html.AntiForgeryToken()
+
+                    @if (!Model.Attachments.Any())
+                    {
+                        <div class="py-2 text-sm text-secondary-foreground">
+                            此公告目前沒有附件。
+                        </div>
+                    }
+                    else
+                    {
+                        @for (var attachmentIndex = 0; attachmentIndex < Model.Attachments.Count; attachmentIndex++)
+                            {
+                                var file = Model.Attachments[attachmentIndex];
+                                var menuPlacement = attachmentIndex >= Model.Attachments.Count - 2 ? "top-end" : "bottom-end";
+                                var canPreview = file.FileExtension.Equals(".pdf", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".txt", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".csv", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".jpg", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".png", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".gif", StringComparison.OrdinalIgnoreCase)
+                                    || file.FileExtension.Equals(".webp", StringComparison.OrdinalIgnoreCase);
+
+                            <article class="flex min-w-0 items-start gap-3 border-t border-border py-4 first:border-t-0 first:pt-0 last:pb-0 sm:py-5"
+                                         data-pwa-attachment-row
+                                         data-pwa-attachment-menu
+                                         data-attachment-id="@file.Id"
+                                         data-file-name="@file.DisplayFileName"
+                                         data-file-extension="@file.FileExtension"
+                                         data-file-size="@file.DisplayFileSize"
+                                         data-file-updated="@file.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")"
+                                         data-can-preview="@canPreview.ToString().ToLowerInvariant()">
+                                    <a href="@Url.Action("Preview", "Attachments", new { area = "Pwa", id = file.Id, returnUrl = Context.Request.Path + Context.Request.QueryString })"
+                                       class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted/60 hover:bg-muted focus-visible:outline-none sm:size-12"
+                                       aria-label="開啟附件 @file.DisplayFileName">
+                                        <img src="@ResolveAttachmentIcon(file.FileExtension)"
+                                             alt="@file.FileExtension.TrimStart('.').ToUpperInvariant() 檔案"
+                                             class="size-8 object-contain sm:size-9" />
+                                    </a>
+
+                                    <div class="min-w-0 grow">
+                                        <div class="flex min-w-0 items-start gap-2">
+                                            <a href="@Url.Action("Preview", "Attachments", new { area = "Pwa", id = file.Id, returnUrl = Context.Request.Path + Context.Request.QueryString })"
+                                               class="min-w-0 grow break-words text-sm font-semibold leading-6 text-mono hover:text-primary [overflow-wrap:anywhere] sm:text-base"
+                                               aria-label="開啟附件 @file.DisplayFileName">
+                                                @file.DisplayFileName
+                                            </a>
+
+                                            <div class="kt-menu shrink-0" data-kt-menu="true">
+                                                <div class="kt-menu-item"
+                                                     data-kt-menu-item-offset="0, 10px"
+                                                     data-kt-menu-item-placement="@menuPlacement"
+                                                     data-kt-menu-item-overflow="true"
+                                                     data-kt-menu-item-toggle="dropdown"
+                                                     data-kt-menu-item-trigger="click|lg:click">
+                                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="附件操作" aria-label="附件操作">
+                                                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                    </button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default z-[1000] w-full max-w-[250px]" data-kt-menu-dismiss="true">
+                                                        @if (canPreview)
+                                                        {
+                                                            <div class="kt-menu-item" data-pwa-preview-item>
+                                                                <a class="kt-menu-link w-full text-start"
+                                                                   href="@Url.Action("Preview", "Attachments", new { area = "Pwa", id = file.Id, returnUrl = Context.Request.Path + Context.Request.QueryString })">
+                                                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                                    <span class="kt-menu-title">預覽附件</span>
+                                                                </a>
+                                                            </div>
+                                                        }
+                                                        <div class="kt-menu-item">
+                                                            <button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="share-link" data-attachment-id="@file.Id">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-paper-plane"></i></span>
+                                                                <span class="kt-menu-title">分享附件</span>
+                                                            </button>
+                                                        </div>
+                                                        <div class="kt-menu-item">
+                                                            <button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="copy" data-attachment-id="@file.Id">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span>
+                                                                <span class="kt-menu-title">複製連結</span>
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="mt-2 flex flex-wrap items-center gap-2">
+                                            <span class="kt-badge kt-badge-sm kt-badge-info kt-badge-outline gap-1">
+                                                <i class="ki-filled ki-abstract-26 text-xs"></i>
+                                                <span>@file.DisplayFileSize</span>
+                                            </span>
+                                            <span class="kt-badge kt-badge-sm kt-badge-success kt-badge-outline gap-1">
+                                                <i class="ki-filled ki-calendar text-xs"></i>
+                                                <span>@file.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                                            </span>
+                                            <span class="kt-badge kt-badge-sm kt-badge-primary kt-badge-outline gap-1">
+                                                <i class="ki-filled ki-document text-xs"></i>
+                                                <span>@file.FileExtension.TrimStart('.').ToUpperInvariant()</span>
+                                            </span>
+                                        </div>
+                                    </div>
+                            </article>
+                        }
+                    }
+                </section>
+            </div>
+        </div>
+    </div>
+
+
+<style>
+    .announcement-rich-content { overflow-wrap: anywhere; word-break: break-word; }
+    .announcement-rich-content > :first-child { margin-top: 0; }
+    .announcement-rich-content > :last-child { margin-bottom: 0; }
+    .announcement-rich-content p { margin: 0 0 1rem; }
+    .announcement-rich-content h2,
+    .announcement-rich-content h3,
+    .announcement-rich-content h4 { margin: 1.25rem 0 .625rem; font-weight: 600; line-height: 1.45; color: var(--color-mono); }
+    .announcement-rich-content ul,
+    .announcement-rich-content ol { margin: 0 0 1rem; padding-inline-start: 1.5rem; }
+    .announcement-rich-content ul { list-style: disc; }
+    .announcement-rich-content ol { list-style: decimal; }
+    .announcement-rich-content blockquote { margin: 1rem 0; padding-inline-start: 1rem; border-inline-start: 3px solid var(--color-border); }
+    .announcement-rich-content a { color: var(--color-primary); text-decoration: underline; overflow-wrap: anywhere; }
+    .announcement-rich-content table { display: block; width: 100%; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+    .announcement-rich-content svg,
+    .announcement-rich-content img[src$=".svg"],
+    .announcement-rich-content img[src*=".svg?"] { display: block; width: auto; max-width: 200px; height: auto; margin-inline: auto; }
+    .announcement-rich-content th,
+    .announcement-rich-content td { border: 1px solid var(--color-border); padding: .5rem; text-align: start; vertical-align: top; }
+</style>
+
+@section Scripts {
+    <script src="~/js/pwa-announcement-share.js" asp-append-version="true"></script>
+    <script>
+        // 720：正式附件列直接複製測試卡成功流程；不經既有附件分享狀態與事件委派。
+        window.gtecAttachmentRowShare = function (button) {
+            const preparedFile = button._gtecPreparedFile;
+            if (preparedFile) {
+                let sharePromise;
+                try {
+                    sharePromise = navigator.share({ files: [preparedFile] });
+                } catch (error) {
+                    console.error('同步分享失敗', error);
+                    return false;
+                }
+
+                sharePromise.catch(function (error) {
+                    if (error?.name === 'AbortError') return;
+                    console.error('分享失敗', error);
+                });
+                return false;
+            }
+
+            button.disabled = true;
+            const originalHtml = button.innerHTML;
+            button.innerHTML = '<i class="ki-filled ki-loading animate-spin"></i><span>正在準備檔案…</span>';
+
+            const id = button.dataset.testAttachmentId;
+            const fileName = button.dataset.testFileName || '附件';
+            const url = '/Pwa/Attachments/' + encodeURIComponent(id) + '/Download';
+
+            fetch(url, {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'X-PWA-Attachment-Share-Diagnostic': '1' }
+            }).then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return Promise.all([response.blob(), Promise.resolve(response.headers.get('Content-Type') || '')]);
+            }).then(function (values) {
+                const blob = values[0];
+                const responseType = values[1];
+                if (!blob.size) throw new Error('附件內容為空檔案');
+
+                const mimeType = (blob.type || responseType || 'application/octet-stream').split(';')[0].trim();
+                const file = new File([blob], fileName, {
+                    type: mimeType,
+                    lastModified: Date.now()
+                });
+                const canShare = typeof navigator.canShare === 'function'
+                    ? navigator.canShare({ files: [file] })
+                    : false;
+
+                if (!canShare) throw new Error('navigator.canShare({ files }) 回傳 false');
+
+                button._gtecPreparedFile = file;
+                button.disabled = false;
+                button.classList.remove('kt-btn-outline');
+                button.classList.add('kt-btn-primary');
+                button.innerHTML = '<i class="ki-filled ki-paper-plane"></i><span>開啟原生分享</span>';
+            }).catch(function (error) {
+                button._gtecPreparedFile = null;
+                button.disabled = false;
+                button.innerHTML = originalHtml;
+                console.error('準備附件失敗', error);
+            });
+
+            return false;
+        };
+
+        window.gtecTestAttachmentShare = function (button) {
+            const result = button.closest('.kt-card')?.querySelector('[data-pwa-test-result]');
+            const report = function (message) {
+                if (result) result.textContent = message;
+            };
+
+            const preparedFile = button._gtecPreparedFile;
+            if (preparedFile) {
+                report('檔案已準備完成。正在直接呼叫 navigator.share({ files })…\n'
+                    + preparedFile.name + '\n'
+                    + preparedFile.type + '\n'
+                    + preparedFile.size + ' bytes');
+
+                let sharePromise;
+                try {
+                    sharePromise = navigator.share({ files: [preparedFile] });
+                } catch (error) {
+                    report('同步失敗：' + (error?.name || 'Error') + '－' + (error?.message || '未知錯誤'));
+                    return false;
+                }
+
+                sharePromise.then(function () {
+                    report('navigator.share 已完成。此附件仍保持 Ready，可再次分享。');
+                }).catch(function (error) {
+                    if (error?.name === 'AbortError') {
+                        report('使用者取消分享。此附件仍保持 Ready，可再次分享。');
+                        return;
+                    }
+                    report('分享失敗：' + (error?.name || 'Error') + '－' + (error?.message || '未知錯誤'));
+                });
+                return false;
+            }
+
+            button.disabled = true;
+            const originalHtml = button.innerHTML;
+            button.innerHTML = '<i class="ki-filled ki-loading animate-spin"></i>正在準備檔案…';
+            report('第一階段：正在 fetch 此附件並建立 File…');
+
+            const id = button.dataset.testAttachmentId;
+            const fileName = button.dataset.testFileName || '附件';
+            const url = '/Pwa/Attachments/' + encodeURIComponent(id) + '/Download';
+
+            fetch(url, {
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: { 'X-PWA-Attachment-Share-Diagnostic': '1' }
+            }).then(function (response) {
+                if (!response.ok) throw new Error('HTTP ' + response.status);
+                return Promise.all([response.blob(), Promise.resolve(response.headers.get('Content-Type') || '')]);
+            }).then(function (values) {
+                const blob = values[0];
+                const responseType = values[1];
+                if (!blob.size) throw new Error('附件內容為空檔案');
+
+                const mimeType = (blob.type || responseType || 'application/octet-stream').split(';')[0].trim();
+                const file = new File([blob], fileName, {
+                    type: mimeType,
+                    lastModified: Date.now()
+                });
+                const canShare = typeof navigator.canShare === 'function'
+                    ? navigator.canShare({ files: [file] })
+                    : false;
+
+                if (!canShare) throw new Error('navigator.canShare({ files }) 回傳 false');
+
+                button._gtecPreparedFile = file;
+                button.disabled = false;
+                button.classList.remove('kt-btn-outline');
+                button.classList.add('kt-btn-primary');
+                button.innerHTML = '<i class="ki-filled ki-paper-plane"></i>開啟原生分享';
+                report('附件已準備完成：\n' + file.name + '\n' + file.type + '\n' + file.size + ' bytes\n\n請再按一次「開啟原生分享」。');
+            }).catch(function (error) {
+                button._gtecPreparedFile = null;
+                button.disabled = false;
+                button.innerHTML = originalHtml;
+                report('準備失敗：' + (error?.name || 'Error') + '－' + (error?.message || String(error)));
+            });
+
+            return false;
+        };
+    </script>
+}

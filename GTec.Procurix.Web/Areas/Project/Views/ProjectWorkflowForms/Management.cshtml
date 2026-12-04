@@ -1,0 +1,63 @@
+﻿@model GTec.Application.Project.Dtos.ProjectWorkflowFormManagementIndexDto
+@using GTec.Application.Project
+@{
+    ViewData["Title"] = Model.PageTitle;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    string Badge(string s) => s switch {
+        ProjectWorkflowFormStatuses.Approved => "kt-badge-success",
+        ProjectWorkflowFormStatuses.Submitted => "kt-badge-primary",
+        ProjectWorkflowFormStatuses.Returned => "kt-badge-warning",
+        ProjectWorkflowFormStatuses.Void => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+}
+<div class="min-w-0 max-w-full">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@Model.PageTitle</h1>
+            <p class="text-sm font-normal text-secondary-foreground">@Model.PageDescription</p>
+        </div>
+    </div>
+<div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-card-header py-5 px-7">
+            <div class="kt-card-heading"><h3 class="kt-card-title">@Model.PageTitle 清單</h3></div>
+        </div>
+        <div class="kt-card-content">
+            <div class="kt-scrollable-x-auto">
+                <table class="kt-table kt-table-border table-auto">
+                    <thead><tr>
+                        <th class="min-w-[120px]">備標專案編號</th>
+                        <th class="min-w-[260px]">標案名稱</th>
+                        @if (Model.IsBidFinalDocuments) { <th class="min-w-[180px]">文件類型</th> }
+                        <th class="min-w-[110px]">版本</th>
+                        <th class="min-w-[180px]">表單編號</th>
+                        @if (Model.FormTypeCode == ProjectWorkflowFormTypes.QuotationAuthorization) { <th class="min-w-[160px] text-end">授權報價金額</th> }
+                        <th class="min-w-[110px]">狀態</th>
+                        <th class="min-w-[145px]">核准日期</th>
+                        <th class="w-[80px] text-center">操作</th>
+                    </tr></thead>
+                    <tbody>
+                    @if (!Model.Items.Any())
+                    {
+                        <tr><td colspan="@(Model.IsBidFinalDocuments ? 8 : (Model.FormTypeCode == ProjectWorkflowFormTypes.QuotationAuthorization ? 8 : 7))" class="text-center text-secondary-foreground py-10">目前沒有資料。</td></tr>
+                    }
+                    @foreach (var row in Model.Items)
+                    {
+                        <tr>
+                            <td><a class="text-primary hover:underline" asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@row.ProjectId">@row.ProjectNo</a></td>
+                            <td>@row.ProjectName</td>
+                            @if (Model.IsBidFinalDocuments) { <td>@row.FormTypeName</td> }
+                            <td><div class="flex items-center gap-1.5"><span>V@(row.VersionNo.ToString("00"))</span>@if(row.IsCurrent){<span class="kt-badge kt-badge-sm kt-badge-primary">目前</span>}@if(row.IsSelectedForBid){<span class="kt-badge kt-badge-sm kt-badge-success">投標採用</span>}</div></td>
+                            <td>@row.FormNo</td>
+                            @if (Model.FormTypeCode == ProjectWorkflowFormTypes.QuotationAuthorization) { <td class="text-end">@(row.QuotationAmount?.ToString("N0") ?? "-")</td> }
+                            <td><span class="kt-badge kt-badge-sm @Badge(row.StatusCode)">@row.StatusName</span></td>
+                            <td>@(row.ApprovedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-")</td>
+                            <td class="text-center"><a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" asp-action="Form" asp-route-projectId="@row.ProjectId" asp-route-formTypeCode="@row.FormTypeCode" asp-route-id="@row.Id" title="查看"><i class="ki-filled ki-eye"></i></a></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

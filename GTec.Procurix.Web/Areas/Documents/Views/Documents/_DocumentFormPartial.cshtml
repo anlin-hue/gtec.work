@@ -1,0 +1,778 @@
+@model InternalDocumentEditDto
+@using System.Text.Json
+
+@functions {
+    private bool HasError(string field)
+    {
+        return ViewData.ModelState.TryGetValue(field, out var entry) && entry.Errors.Count > 0;
+    }
+
+    private string Invalid(string field) => HasError(field) ? "true" : "false";
+
+    private string SelectedOptionText(IEnumerable<InternalDocumentOptionDto> items, int? value)
+    {
+        if (!value.HasValue)
+        {
+            return string.Empty;
+        }
+
+        return items.FirstOrDefault(x => x.Id == value.Value)?.DisplayName ?? string.Empty;
+    }
+
+    private string DateInputValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+
+@{
+    var categories = ViewBag.Categories as IReadOnlyList<InternalDocumentCategoryOptionDto> ?? Array.Empty<InternalDocumentCategoryOptionDto>();
+    var rootCategories = ViewBag.RootCategories as IReadOnlyList<InternalDocumentRootNavigationDto> ?? Array.Empty<InternalDocumentRootNavigationDto>();
+    var allowedDocumentTypes = Model.Id.HasValue && Model.DocumentType == InternalDocumentConstants.Sop
+        ? new[] { InternalDocumentConstants.Sop }
+        : ViewBag.AllowedDocumentTypes as IReadOnlyList<string> ?? InternalDocumentConstants.DocumentTypes;
+    var departments = ViewBag.Departments as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>();
+    var employees = ViewBag.Employees as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>();
+    var isoParentDocuments = ViewBag.IsoParentDocuments as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>();
+    var internalParentDocuments = ViewBag.InternalParentDocuments as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>();
+
+    var showNumberButton = !Model.Id.HasValue || string.IsNullOrWhiteSpace(Model.DocumentCode);
+    var inlineVersionRequiredClass = Model.Id.HasValue ? string.Empty : "required";
+
+    var rootCategoryDataJson = JsonSerializer.Serialize(
+        rootCategories.Select(x => new { documentType = x.DocumentType, rootCategoryId = x.Id }));
+
+    var pickerDataJson = JsonSerializer.Serialize(new
+    {
+        Department = departments.Select(x => new { id = x.Id.ToString(), code = x.Code, name = x.Name, text = x.DisplayName, meta = "部門" }),
+        Employee = employees.Select(x => new { id = x.Id.ToString(), code = x.Code, name = x.Name, text = x.DisplayName, meta = "員工" }),
+        IsoDocument = isoParentDocuments.Select(x => new { id = x.Id.ToString(), code = x.Code, name = x.Name, text = x.DisplayName, meta = "ISO 辦法／文件" }),
+        InternalDocument = internalParentDocuments.Select(x => new { id = x.Id.ToString(), code = x.Code, name = x.Name, text = x.DisplayName, meta = "公司文件" })
+    });
+}
+
+<style>
+    .internal-document-form-partial {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-document-form-partial #internal_document_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .internal-document-form-partial #internal_document_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .internal-document-form-partial #internal_document_form_content {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-document-form-partial [id^="internal-document-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+
+    .internal-document-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .internal-document-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+</style>
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input type="hidden" asp-for="Id" />
+<input type="hidden" asp-for="RootCategoryId" id="internal_document_root_category_id" />
+
+<div id="internal_document_form_partial_content" class="internal-document-form-partial flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="internal_document_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="internal_document_form_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">公司文件</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#internal-document-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    文件基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#internal-document-owner">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    負責與存取設定
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#internal-document-status">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    狀態與說明
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#internal-document-version-upload">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    @(Model.Id.HasValue ? "新增版本" : "第一個版本")
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="internal_document_form_content" class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <div id="sop_support_fields" class="kt-card kt-card-content p-7 grid gap-5" style="display:none">
+            <div class="kt-form-item flex flex-col gap-2.5">
+            <label for="sop_support_parent" class="kt-form-label required">@SharedText["Documents.SopSupport.Parent"]</label>
+            <select name="ParentInternalDocumentId" id="sop_support_parent" class="kt-select">
+                <option value="">—</option>
+                @foreach (var option in (ViewBag.SopParents as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>())) {
+                    <option value="@option.Id" selected="@(Model.ParentInternalDocumentId == option.Id)">@option.DisplayName @(option.Status is "Deleted" or "Inactive" or "Archived" ? SharedText["Documents.SopSupport.Parent."+option.Status].Value : "")</option>
+                }
+            </select>
+            <span asp-validation-for="ParentInternalDocumentId" class="kt-form-message"></span></div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="SupportTypeCode" class="kt-form-label required">@SharedText["Documents.SopSupport.Type"]</label>
+            <select asp-for="SupportTypeCode" class="kt-select">
+                @foreach (var option in (ViewBag.SupportTypes as IReadOnlyList<GTec.Application.Localization.LocalizedCodeList> ?? Array.Empty<GTec.Application.Localization.LocalizedCodeList>()).Where(x => x.IsActive || x.Code == Model.SupportTypeCode)) {
+                    <option value="@option.Code">@option.Name</option>
+                }
+            </select>
+            <span asp-validation-for="SupportTypeCode" class="kt-form-message"></span></div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+            <label for="sop_support_applicable" class="kt-form-label">@SharedText["Documents.SopSupport.Applicable"]</label>
+            <select asp-for="NewApplicableParentVersionId" class="kt-select" id="sop_support_applicable"><option value="">—</option></select>
+            <span asp-validation-for="NewApplicableParentVersionId" class="kt-form-message"></span></div>
+        </div>
+        <section id="internal-document-basic" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">文件基本資料</h3>
+                    <div class="kt-card-description">維護公司文件類型、分類、編號與名稱。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DocumentType" class="kt-form-label required">文件類型</label>
+                    <div class="kt-form-control w-full">
+                        <select asp-for="DocumentType" class="kt-select w-full" id="internal_document_type_select">
+                            @foreach (var type in allowedDocumentTypes)
+                            {
+                                <option value="@type">@InternalDocumentDisplay.Type(type, SharedText)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="DocumentType" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CategoryId" class="kt-form-label required">文件分類</label>
+                    <div class="kt-form-control w-full">
+                        <select asp-for="CategoryId" class="kt-select w-full" id="internal_document_category_select" aria-invalid="@Invalid(nameof(Model.CategoryId))">
+                            <option value="">請選擇文件分類</option>
+                            @foreach (var category in categories)
+                            {
+                                <option value="@category.Id" data-document-type="@category.DocumentType">@InternalDocumentDisplay.Option(category, SharedText)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="CategoryId" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DocumentCode" class="kt-form-label">文件編號</label>
+                    <div class="kt-form-control w-full">
+                        <div class="kt-input-group w-full">
+                            <input readonly="@(Model.Id.HasValue && Model.DocumentType == InternalDocumentConstants.Sop)" asp-for="DocumentCode" class="kt-input grow" autocomplete="off" maxlength="80" placeholder="@SharedText[Model.Id.HasValue ? "Documents.Number.Placeholder" : "Documents.Number.PreviewPlaceholder"]" />
+                            @if (showNumberButton)
+                            {
+                                <button type="button"
+                                        class="kt-btn kt-btn-outline"
+                                        data-internal-document-number-generate="true"
+                                        data-generate-url="@Url.Action("GenerateNumber", "Documents", new { area = "Documents" })">
+                                    @SharedText["Documents.Number.Button"]
+                                </button>
+                            }
+                        </div>
+                        <div class="text-xs text-secondary-foreground mt-2" data-internal-document-number-message="true">@SharedText[Model.Id.HasValue ? "Documents.Number.Help" : "Documents.Number.PreviewHelp"]</div>
+                        @if (Model.DocumentType == InternalDocumentConstants.Sop)
+                        {
+                            <div class="text-xs text-secondary-foreground mt-2">@SharedText["Documents.SopNumbering"]</div>
+                        }
+                        <span asp-validation-for="DocumentCode" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DocumentName" class="kt-form-label required">文件名稱</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="DocumentName" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" maxlength="200" placeholder="輸入公司文件名稱" aria-invalid="@Invalid(nameof(Model.DocumentName))" />
+                        <span asp-validation-for="DocumentName" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DocumentNameEn" class="kt-form-label">英文名稱</label>
+                    <div class="kt-form-control w-full">
+                        <div class="kt-input-group w-full">
+                            <input asp-for="DocumentNameEn" class="kt-input grow" autocomplete="off" maxlength="200" placeholder="輸入英文名稱，可留空" />
+                            <button type="button" class="kt-btn kt-btn-outline" data-document-name-translate="true"
+                                    data-source-field="DocumentName" data-target-field="DocumentNameEn" data-module="Company"
+                                    data-document-id="@Model.Id" data-is-edit="@(Model.Id.HasValue ? "true" : "false")" data-category-field="CategoryId"
+                                    data-url="@Url.Action("Name", "Translation", new { area = "Documents" })"
+                                    data-busy="@SharedText["Documents.Translation.Busy"]" data-required="@SharedText["Documents.Translation.SourceRequired"]"
+                                    data-confirm="@SharedText["Documents.Translation.Confirm"]" data-success="@SharedText["Documents.Translation.Success"]"
+                                    data-error="@SharedText["Documents.Translation.Failed"]">@SharedText["Documents.Translation.Button"]</button>
+                        </div>
+                        <span asp-validation-for="DocumentNameEn" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                @if (string.Equals(Model.DocumentType, InternalDocumentConstants.Form, StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ParentInternalDocumentId" class="kt-form-label">上層公司文件 <span class="text-xs font-normal text-secondary-foreground">（選填）</span></label>
+                        <div class="kt-form-control grow w-full">
+                            <input asp-for="ParentInternalDocumentId" type="hidden" aria-invalid="@Invalid(nameof(Model.ParentInternalDocumentId))" />
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ParentInternalDocumentId))">
+                                <i class="ki-filled ki-document"></i>
+                                <input type="text" id="ParentInternalDocumentId_PickerText" class="grow cursor-pointer" value="@SelectedOptionText(internalParentDocuments, Model.ParentInternalDocumentId)" placeholder="選擇此公司表單所屬的公司辦法／文件，可留空" readonly data-internal-document-picker-open="true" data-picker-type="InternalDocument" data-picker-title="選取上層公司文件" data-picker-field-id="ParentInternalDocumentId" data-picker-field-name="ParentInternalDocumentId_PickerText" />
+                                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-internal-document-picker-clear="true" data-picker-field-id="ParentInternalDocumentId" data-picker-field-name="ParentInternalDocumentId_PickerText" aria-label="清除"><i class="ki-filled ki-cross"></i></button>
+                            </div>
+                            <div class="text-xs text-secondary-foreground mt-2">若公司表單屬於公司內部辦法／規章，可指定上層公司文件；沒有則留空。</div>
+                            <span asp-validation-for="ParentInternalDocumentId" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ParentIsoDocumentId" class="kt-form-label">上層辦法／文件 <span class="text-xs font-normal text-secondary-foreground">（選填）</span></label>
+                        <div class="kt-form-control grow w-full">
+                            <input asp-for="ParentIsoDocumentId" type="hidden" aria-invalid="@Invalid(nameof(Model.ParentIsoDocumentId))" />
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ParentIsoDocumentId))">
+                                <i class="ki-filled ki-document"></i>
+                                <input type="text" id="ParentIsoDocumentId_PickerText" class="grow cursor-pointer" value="@SelectedOptionText(isoParentDocuments, Model.ParentIsoDocumentId)" placeholder="選擇此公司表單所屬的上層辦法／文件，可留空" readonly data-internal-document-picker-open="true" data-picker-type="IsoDocument" data-picker-title="選取上層辦法／文件" data-picker-field-id="ParentIsoDocumentId" data-picker-field-name="ParentIsoDocumentId_PickerText" />
+                                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-internal-document-picker-clear="true" data-picker-field-id="ParentIsoDocumentId" data-picker-field-name="ParentIsoDocumentId_PickerText" aria-label="清除"><i class="ki-filled ki-cross"></i></button>
+                            </div>
+                            <div class="text-xs text-secondary-foreground mt-2">有制度依據的公司表單可指定 ISO 上層辦法／文件；沒有上層文件的公司表單可留空。</div>
+                            <span asp-validation-for="ParentIsoDocumentId" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section id="internal-document-owner" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">負責與存取設定</h3>
+                    <div class="kt-card-description">設定文件負責部門、負責人、存取範圍與下載權限。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="OwnerDepartmentId" class="kt-form-label">負責部門</label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="OwnerDepartmentId" type="hidden" aria-invalid="@Invalid(nameof(Model.OwnerDepartmentId))" />
+                        <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.OwnerDepartmentId))">
+                            <i class="ki-filled ki-folder"></i>
+                            <input type="text" id="OwnerDepartmentId_PickerText" class="grow cursor-pointer" value="@SelectedOptionText(departments, Model.OwnerDepartmentId)" placeholder="請選擇負責部門" readonly data-internal-document-picker-open="true" data-picker-type="Department" data-picker-title="選取負責部門" data-picker-field-id="OwnerDepartmentId" data-picker-field-name="OwnerDepartmentId_PickerText" />
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-internal-document-picker-clear="true" data-picker-field-id="OwnerDepartmentId" data-picker-field-name="OwnerDepartmentId_PickerText" aria-label="清除"><i class="ki-filled ki-cross"></i></button>
+                        </div>
+                        <span asp-validation-for="OwnerDepartmentId" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="OwnerEmployeeId" class="kt-form-label">負責人</label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="OwnerEmployeeId" type="hidden" aria-invalid="@Invalid(nameof(Model.OwnerEmployeeId))" />
+                        <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.OwnerEmployeeId))">
+                            <i class="ki-filled ki-user"></i>
+                            <input type="text" id="OwnerEmployeeId_PickerText" class="grow cursor-pointer" value="@SelectedOptionText(employees, Model.OwnerEmployeeId)" placeholder="請選擇文件負責人" readonly data-internal-document-picker-open="true" data-picker-type="Employee" data-picker-title="選取文件負責人" data-picker-field-id="OwnerEmployeeId" data-picker-field-name="OwnerEmployeeId_PickerText" />
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-internal-document-picker-clear="true" data-picker-field-id="OwnerEmployeeId" data-picker-field-name="OwnerEmployeeId_PickerText" aria-label="清除"><i class="ki-filled ki-cross"></i></button>
+                        </div>
+                        <span asp-validation-for="OwnerEmployeeId" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AccessScope" class="kt-form-label required">存取範圍</label>
+                    <div class="kt-form-control w-full">
+                        <select asp-for="AccessScope" class="kt-select w-full">
+                            @foreach (var scope in InternalDocumentConstants.AccessScopes)
+                            {
+                                <option value="@scope">@InternalDocumentConstants.GetAccessScopeText(scope)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="AccessScope" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="IsDownloadable" class="kt-form-label">下載設定</label>
+                    <div class="kt-form-control flex items-center gap-2.5">
+                        <input asp-for="IsDownloadable" class="kt-checkbox" />
+                        <span class="text-sm text-secondary-foreground">允許具備文件存取權限的使用者下載檔案</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="internal-document-status" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">狀態與說明</h3>
+                    <div class="kt-card-description">維護文件狀態、顯示排序、啟用狀態與補充說明。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Status" class="kt-form-label required">文件狀態</label>
+                    <div class="kt-form-control w-full">
+                        <select asp-for="Status" class="kt-select w-full">
+                            @foreach (var status in InternalDocumentConstants.Statuses)
+                            {
+                                <option value="@status">@InternalDocumentConstants.GetStatusText(status)</option>
+                            }
+                        </select>
+                        <span asp-validation-for="Status" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="SortOrder" class="kt-form-label">排序</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="SortOrder" class="kt-input w-full flex items-center gap-2 h-10" type="number" min="0" max="999999" step="1" />
+                        <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Description" class="kt-form-label">文件說明</label>
+                    <div class="kt-form-control w-full">
+                        <textarea asp-for="Description" class="kt-textarea w-full" rows="5" maxlength="4000" placeholder="輸入文件用途、適用範圍或管理說明"></textarea>
+                        <span asp-validation-for="Description" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="IsActive" class="kt-form-label">啟用狀態</label>
+                    <div class="kt-form-control flex items-center gap-2.5">
+                        <input asp-for="IsActive" class="kt-checkbox" />
+                        <span class="text-sm text-secondary-foreground">啟用此公司文件主檔</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="internal-document-version-upload" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">@(Model.Id.HasValue ? "新增版本" : "第一個版本")</h3>
+                    <div class="kt-card-description">@(Model.Id.HasValue ? "如需更新正式檔案，可直接上傳新檔；儲存後會建立新版本並設為目前有效版本。未上傳檔案時只更新文件主檔。" : "新增文件時一併上傳第一個正式檔案，儲存後會建立第一個版本並設為目前有效版本。")</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="NewVersionNo" class="kt-form-label @inlineVersionRequiredClass">版本號</label>
+                    <div class="kt-form-control w-full">
+                        <input asp-for="NewVersionNo" class="kt-input w-full" maxlength="50" placeholder="例如 1.0、1.1、2.0" />
+                        <span asp-validation-for="NewVersionNo" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="NewVersionPublishDate" class="kt-form-label @inlineVersionRequiredClass">發布日期</label>
+                    <div class="kt-form-control w-full">
+                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="NewVersionPublishDate" type="text" value="@DateInputValue(Model.NewVersionPublishDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" data-kt-date-picker-position-to-input="left" data-kt-date-picker-allow-input="false" placeholder="YYYY-MM-DD" autocomplete="off" readonly />
+                        </div>
+                        <span asp-validation-for="NewVersionPublishDate" class="kt-form-message"></span>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label @inlineVersionRequiredClass" for="internalDocumentInlineUploadFile">@(Model.Id.HasValue ? "新增版本檔案" : "第一個版本檔案")</label>
+                    <div class="kt-form-control w-full">
+                        <div class="file-upload" data-internal-document-inline-upload="true">
+                            <input id="internalDocumentInlineUploadFile" class="hidden" type="file" name="uploadFile" data-internal-document-inline-input="true" />
+                            <div class="dropzone dropzone-clickable" data-kt-dropzone="true" data-internal-document-inline-dropzone="true">
+                                <div class="dropzone-message">
+                                    <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                                    <div class="dropzone-message-text">
+                                        <span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                        <span class="dropzone-message-desc">@(Model.Id.HasValue ? "有選擇檔案才會新增版本；既有版本完整保留。" : "新增文件時必須建立第一個正式版本。")</span>
+                                    </div>
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-internal-document-inline-browse="true">選擇檔案</button>
+                                </div>
+                            </div>
+                            <div class="file-upload-list hidden" data-internal-document-inline-list="true"><div class="dropzone-previews text-sm text-secondary-foreground"></div></div>
+                        </div>
+                        @Html.ValidationMessage("uploadFile", null, new { @class = "kt-form-message mt-1 block" })
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="NewVersionChangeSummary" class="kt-form-label">版本說明</label>
+                    <div class="kt-form-control w-full">
+                        <textarea asp-for="NewVersionChangeSummary" class="kt-textarea w-full" rows="3" maxlength="4000" placeholder="例如 建立初版、更新作業內容"></textarea>
+                        <span asp-validation-for="NewVersionChangeSummary" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<button type="button" class="hidden" data-kt-drawer-toggle="#internal_document_picker_drawer" id="internal_document_picker_drawer_toggle"></button>
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true" data-kt-drawer-container="body" id="internal_document_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="internal_document_picker_drawer_title">選取資料</span>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+    </div>
+    <div id="internal_document_picker_drawer_body" class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full"></div>
+</div>
+
+<script>
+    (function () {
+        const pickerData = @Html.Raw(pickerDataJson);
+        const rootCategoryData = @Html.Raw(rootCategoryDataJson);
+        const documentCodeInput = document.getElementById('DocumentCode');
+        const documentTypeSelect = document.getElementById('internal_document_type_select');
+        const documentCategorySelect = document.getElementById('internal_document_category_select');
+        const generateNumberButton = document.querySelector('[data-internal-document-number-generate="true"]');
+        const numberMessage = document.querySelector('[data-internal-document-number-message="true"]');
+        let pendingSelection = null;
+        let currentPicker = null;
+        let searchTimer = null;
+
+        function escapeHtml(value) {
+            return (value ?? '').toString().replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#039;');
+        }
+
+        function initDocumentNumber() {
+            if (!generateNumberButton) return;
+
+            generateNumberButton.addEventListener('click', async function () {
+                const form = generateNumberButton.closest('form');
+                const token = form?.querySelector('input[name="__RequestVerificationToken"]')?.value;
+                const documentType = documentTypeSelect?.value || '';
+                const categoryId = documentCategorySelect?.value || '';
+
+                if (!documentType) {
+                    numberMessage.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.TypeRequired"].Value));
+                    numberMessage.classList.add('text-destructive');
+                    return;
+                }
+
+                if (!categoryId) {
+                    numberMessage.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.CategoryRequired"].Value));
+                    numberMessage.classList.add('text-destructive');
+                    return;
+                }
+
+                generateNumberButton.disabled = true;
+                const originalText = generateNumberButton.textContent;
+                generateNumberButton.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.Busy"].Value));
+                numberMessage.classList.remove('text-destructive');
+                numberMessage.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.Busy"].Value));
+
+                try {
+                    const body = new URLSearchParams();
+                    body.set('documentType', documentType);
+                    body.set('categoryId', categoryId);
+                    if (token) body.set('__RequestVerificationToken', token);
+
+                    const response = await fetch(generateNumberButton.dataset.generateUrl, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: body.toString()
+                    });
+
+                    const payload = await response.json().catch(function () { return {}; });
+                    if (!response.ok) throw new Error(payload.message || @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.Failed"].Value)));
+
+                    if (documentCodeInput) {
+                        documentCodeInput.value = payload.documentCode || '';
+                        documentCodeInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+
+                    numberMessage.classList.remove('text-destructive');
+                    numberMessage.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.Success"].Value));
+                } catch (error) {
+                    numberMessage.classList.add('text-destructive');
+                    numberMessage.textContent = error instanceof Error ? error.message : @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.Failed"].Value));
+                } finally {
+                    generateNumberButton.disabled = false;
+                    generateNumberButton.textContent = originalText;
+                }
+            });
+        }
+
+        function initCategoryFilter() {
+            const typeSelect = document.getElementById('internal_document_type_select');
+            const categorySelect = document.getElementById('internal_document_category_select');
+            const rootCategoryInput = document.getElementById('internal_document_root_category_id');
+            if (!typeSelect || !categorySelect) return;
+
+            const rootCategoryByType = new Map(
+                (rootCategoryData || []).map(function (item) {
+                    return [item.documentType, item.rootCategoryId];
+                })
+            );
+
+            function applyFilter(event) {
+                const selectedType = typeSelect.value;
+                let selectedStillVisible = false;
+
+                Array.from(categorySelect.options).forEach(function (option, index) {
+                    if (index === 0) return;
+
+                    const visible = option.dataset.documentType === selectedType;
+                    option.hidden = !visible;
+                    option.disabled = !visible;
+
+                    if (visible && option.selected) {
+                        selectedStillVisible = true;
+                    }
+                });
+
+                if (!selectedStillVisible) {
+                    categorySelect.value = '';
+                }
+
+                if (rootCategoryInput) {
+                    const rootCategoryId = rootCategoryByType.get(selectedType);
+                    rootCategoryInput.value = rootCategoryId ? rootCategoryId.toString() : '';
+                }
+
+                if (event?.type === 'change') {
+                    categorySelect.dispatchEvent(new Event('change', { bubbles: true }));
+                    if (numberMessage) {
+                        numberMessage.classList.remove('text-destructive');
+                        numberMessage.textContent = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(SharedText["Documents.Number.TypeChanged"].Value));
+                    }
+                }
+            }
+
+            applyFilter();
+            typeSelect.addEventListener('change', applyFilter);
+        }
+
+        function buildDrawerShell() {
+            return `
+                <div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text" class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0" data-internal-document-picker-search="true" placeholder="輸入關鍵字搜尋" />
+                        </label>
+                        <div id="internal_document_picker_pending" class="text-xs text-secondary-foreground">尚未暫選資料</div>
+                    </div>
+                    <div id="internal_document_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain"></div>
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button" class="kt-btn kt-btn-primary" data-internal-document-picker-confirm="true" disabled>確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-internal-document-picker-cancel="true">取消</button>
+                    </div>
+                </div>`;
+        }
+
+        function renderPrompt(message) {
+            const list = document.getElementById('internal_document_picker_list');
+            if (!list) return;
+            list.innerHTML = `<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8"><i class="ki-filled ki-magnifier text-2xl"></i><span>${escapeHtml(message)}</span></div>`;
+        }
+
+        function renderRows(keyword) {
+            const list = document.getElementById('internal_document_picker_list');
+            if (!list || !currentPicker) return;
+            const normalized = (keyword || '').trim().toLowerCase();
+            if (!normalized) {
+                renderPrompt(currentPicker.type === 'Employee' ? '請輸入姓名或員工編號搜尋員工主檔。' : (currentPicker.type === 'IsoDocument' ? '請輸入 ISO 文件代碼或文件名稱搜尋上層辦法／文件。' : (currentPicker.type === 'InternalDocument' ? '請輸入公司文件編號或名稱搜尋上層公司文件。' : '請輸入部門代碼或部門名稱搜尋部門主檔。')));
+                return;
+            }
+            const rows = (pickerData[currentPicker.type] || []).filter(function (item) {
+                return [item.code, item.name, item.text, item.meta].some(function (value) { return (value || '').toString().toLowerCase().includes(normalized); });
+            });
+            if (!rows.length) {
+                renderPrompt('查無符合資料');
+                return;
+            }
+            list.innerHTML = rows.map(function (item) {
+                return `<div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-internal-document-picker-row="true" data-picker-row-value="${escapeHtml(item.id)}">
+                    <div class="px-4 py-2.5"><div class="flex items-center justify-between gap-3"><div class="grid gap-1 min-w-0"><div class="flex items-center gap-2 min-w-0"><span class="text-sm font-medium text-mono truncate">${escapeHtml(item.text)}</span><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">${escapeHtml(item.code || item.id)}</span></div><div class="text-xs text-secondary-foreground">${escapeHtml(item.meta || '')}</div></div><button type="button" class="kt-btn kt-btn-sm kt-btn-outline shrink-0" data-internal-document-picker-select="true" data-picker-value="${escapeHtml(item.id)}" data-picker-text="${escapeHtml(item.text)}">選取</button></div></div>
+                </div>`;
+            }).join('');
+        }
+
+        function updatePending() {
+            const pending = document.getElementById('internal_document_picker_pending');
+            const confirm = document.querySelector('[data-internal-document-picker-confirm="true"]');
+            if (pending) pending.textContent = pendingSelection ? '已暫選：' + pendingSelection.text : '尚未暫選資料';
+            if (confirm) confirm.disabled = !pendingSelection;
+            document.querySelectorAll('[data-internal-document-picker-row="true"]').forEach(function (row) {
+                const selected = pendingSelection && row.dataset.pickerRowValue === pendingSelection.value;
+                row.classList.toggle('border-primary', !!selected);
+                const button = row.querySelector('[data-internal-document-picker-select="true"]');
+                if (button) {
+                    button.classList.toggle('kt-btn-primary', !!selected);
+                    button.classList.toggle('kt-btn-outline', !selected);
+                    button.textContent = selected ? '已選取' : '選取';
+                }
+            });
+        }
+
+        function closeDrawer() {
+            const drawer = document.getElementById('internal_document_picker_drawer');
+            const instance = window.KTDrawer?.getInstance?.(drawer) || window.KTDrawer?.getOrCreateInstance?.(drawer);
+            if (instance && typeof instance.hide === 'function') instance.hide();
+            else drawer?.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+        }
+
+        document.addEventListener('click', function (event) {
+            const clearButton = event.target.closest('[data-internal-document-picker-clear="true"]');
+            if (clearButton) {
+                document.getElementById(clearButton.dataset.pickerFieldId).value = '';
+                document.getElementById(clearButton.dataset.pickerFieldName).value = '';
+                return;
+            }
+
+            const openButton = event.target.closest('[data-internal-document-picker-open="true"]');
+            if (openButton) {
+                currentPicker = { type: openButton.dataset.pickerType, fieldId: openButton.dataset.pickerFieldId, fieldName: openButton.dataset.pickerFieldName };
+                pendingSelection = null;
+                document.getElementById('internal_document_picker_drawer_title').textContent = openButton.dataset.pickerTitle || '選取資料';
+                document.getElementById('internal_document_picker_drawer_body').innerHTML = buildDrawerShell();
+                renderRows('');
+                document.getElementById('internal_document_picker_drawer_toggle').click();
+                setTimeout(function () { document.querySelector('[data-internal-document-picker-search="true"]')?.focus(); }, 100);
+                return;
+            }
+
+            const selectButton = event.target.closest('[data-internal-document-picker-select="true"]');
+            if (selectButton) {
+                pendingSelection = { value: selectButton.dataset.pickerValue, text: selectButton.dataset.pickerText };
+                updatePending();
+                return;
+            }
+
+            if (event.target.closest('[data-internal-document-picker-confirm="true"]')) {
+                if (currentPicker && pendingSelection) {
+                    document.getElementById(currentPicker.fieldId).value = pendingSelection.value;
+                    document.getElementById(currentPicker.fieldName).value = pendingSelection.text;
+                }
+                closeDrawer();
+                return;
+            }
+
+            if (event.target.closest('[data-internal-document-picker-cancel="true"]')) {
+                closeDrawer();
+            }
+        });
+
+        document.addEventListener('input', function (event) {
+            if (!event.target.matches('[data-internal-document-picker-search="true"]')) return;
+            window.clearTimeout(searchTimer);
+            const keyword = event.target.value;
+            searchTimer = window.setTimeout(function () { pendingSelection = null; renderRows(keyword); updatePending(); }, 200);
+        });
+
+        function initSupportFields() {
+            const type=document.getElementById('internal_document_type_select');
+            const panel=document.getElementById('sop_support_fields');
+            const parent=document.getElementById('sop_support_parent');
+            const versions=document.getElementById('sop_support_applicable');
+            let requestId=0;
+            function update() {
+                const support=type.value==='SOP_SUPPORT';
+                panel.style.display=support?'':'none';
+                panel.querySelectorAll('select').forEach(x=>x.disabled=!support);
+                document.querySelectorAll('[name="ParentInternalDocumentId"]').forEach(x=> { if(x!==parent) x.disabled=support; });
+            }
+            async function loadVersions() {
+                const current=++requestId;
+                versions.replaceChildren(new Option('—',''));
+                if (!parent.value) return;
+                const response=await fetch('@Url.Action("SopVersionOptions", "Documents", new { area="Documents" })?parentId='+encodeURIComponent(parent.value)+'&retainedVersionId=@(Model.NewApplicableParentVersionId?.ToString() ?? "")');
+                if(!response.ok || current!==requestId) return;
+                const rows=await response.json();
+                if(current!==requestId) return;
+                rows.forEach(x=>versions.add(new Option(x.displayName,x.id)));
+                versions.value=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.NewApplicableParentVersionId?.ToString() ?? ""));
+            }
+            update(); type.addEventListener('change',update); parent.addEventListener('change',loadVersions); loadVersions();
+        }
+        function initInternalDocumentForm() {
+            initSupportFields();
+            initCategoryFilter();
+            initDocumentNumber();
+        }
+
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initInternalDocumentForm);
+        else initInternalDocumentForm();
+    })();
+</script>
+<script>
+    (function () {
+        function initInlineVersionUpload() {
+            document.querySelectorAll('[data-internal-document-inline-upload="true"]:not([data-ready])').forEach(function (upload) {
+                upload.dataset.ready = '1';
+                const input = upload.querySelector('[data-internal-document-inline-input="true"]');
+                const dropzone = upload.querySelector('[data-internal-document-inline-dropzone="true"]');
+                const browse = upload.querySelector('[data-internal-document-inline-browse="true"]');
+                const list = upload.querySelector('[data-internal-document-inline-list="true"]');
+                const preview = upload.querySelector('.dropzone-previews');
+                if (!input || !dropzone || !browse || !list || !preview) return;
+
+                const render = function () {
+                    const file = input.files && input.files.length ? input.files[0] : null;
+                    list.classList.toggle('hidden', !file);
+                    preview.textContent = '';
+                    if (!file) return;
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-between gap-3 py-1';
+                    const name = document.createElement('span');
+                    name.className = 'min-w-0 truncate';
+                    name.textContent = file.name;
+                    const size = document.createElement('span');
+                    size.className = 'shrink-0 text-secondary-foreground';
+                    size.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+                    row.append(name, size);
+                    preview.appendChild(row);
+                };
+                browse.addEventListener('click', function (e) { e.stopPropagation(); input.click(); });
+                dropzone.addEventListener('click', function (e) { if (!e.target.closest('[data-internal-document-inline-browse="true"]')) input.click(); });
+                input.addEventListener('change', render);
+                ['dragenter','dragover'].forEach(function (n) { dropzone.addEventListener(n, function (e) { e.preventDefault(); e.stopPropagation(); dropzone.classList.add('border-primary','bg-primary/5'); }); });
+                ['dragleave','drop'].forEach(function (n) { dropzone.addEventListener(n, function (e) { e.preventDefault(); e.stopPropagation(); dropzone.classList.remove('border-primary','bg-primary/5'); }); });
+                dropzone.addEventListener('drop', function (e) {
+                    const files = e.dataTransfer?.files;
+                    if (!files || files.length === 0) return;
+                    const transfer = new DataTransfer();
+                    transfer.items.add(files[0]);
+                    input.files = transfer.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initInlineVersionUpload); else initInlineVersionUpload();
+    })();
+</script>
+
+<script src="~/js/documents/document-name-translation.js" asp-append-version="true"></script>

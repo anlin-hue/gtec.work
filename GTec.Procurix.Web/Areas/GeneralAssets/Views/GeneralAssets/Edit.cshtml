@@ -1,0 +1,114 @@
+﻿@model AssetEditDto
+@{
+    ViewData["Title"] = "編輯總務資產";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["AssetControllerName"] = "GeneralAssets";
+    ViewData["AssetMenuKey"] = "general_asset_03";
+    ViewData["AssetListTitle"] = "總務資產清單";
+    var assetLabel = string.IsNullOrWhiteSpace(Model.AssetNo) ? Model.AssetName : $"{Model.AssetNo} {Model.AssetName}";
+    var assetId = Model.Id ?? 0;
+
+    ViewData["AssetHeaderTitle"] = "編輯總務資產";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "DETAILS";
+    ViewData["AssetNavigatorMode"] = "EDIT";
+}
+
+<style>
+    .asset-form-page {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .asset-form-page #asset_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .asset-form-page #asset_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1.5rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 3rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .asset-form-page #asset_form_content {
+        min-width: 0;
+    }
+
+    .asset-form-page [id^="asset-"] {
+        scroll-margin-top: calc(var(--header-height) + 1.5rem);
+    }
+</style>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="assetId" />
+
+<form asp-area="GeneralAssets"
+      asp-controller="GeneralAssets"
+      asp-action="Edit"
+      asp-route-id="@Model.Id"
+      method="post"
+      data-asset-validation-form="true"
+      class="space-y-6">
+    @Html.AntiForgeryToken()
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div id="asset_form_page" class="asset-form-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div id="asset_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div id="asset_form_inner_menu" class="w-[230px]">
+                <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">
+                    總務資產
+                </div>
+                <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body"
+                     data-gtec-page-sidebar-auto-action="false">
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-basic-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        基本資料
+                    </a>
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-device-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        設備資訊
+                    </a>
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-purchase-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        採購與保固
+                    </a>
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-notes-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        用途與備註
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="asset_form_content" class="grow w-full min-w-0 max-w-full pe-2">
+            <div class="flex flex-col gap-5 lg:gap-7.5">
+                <partial name="_AssetFormPartial" model="Model" />
+            </div>
+        </div>
+    </div>
+
+    <div id="asset-form-actions" class="scroll-mt-28 flex justify-end gap-3 mt-6" data-gtec-page-form-actions="true">
+        <a asp-area="GeneralAssets"
+           asp-controller="GeneralAssets"
+           asp-action="Details"
+           asp-route-id="@assetId"
+           asp-route-key="general_asset_03"
+           class="kt-btn kt-btn-outline">取消</a>
+        <button type="submit" class="kt-btn kt-btn-primary">儲存</button>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+    <partial name="_AssetFormScriptsPartial" />
+    <partial name="~/Areas/GeneralAssets/Views/Shared/_AssetFormValidationScriptsPartial.cshtml" />
+}

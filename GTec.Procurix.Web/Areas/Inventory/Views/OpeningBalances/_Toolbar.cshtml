@@ -1,0 +1,40 @@
+@{
+    var page=ViewData["OpeningPage"]?.ToString();
+    var detail=ViewData["BatchDetail"] as GTec.Application.Inventory.OpeningBatchDetail;
+    var batchPageItemId = (ViewData["BatchRelatedPage"] as BatchRelatedPage)?.ItemId;
+    var title=page=="Index"?"批次入庫清單":page=="Details"?"批次入庫明細":ViewData["OpeningCreatePage"] is true?"建立批次入庫":"編輯批次入庫";
+}
+@if(page is "Index" or "Edit" or "Details"){
+<div class="gtec-page-navigation @(page=="Details"?"flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5":"flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10")">
+    @if (page=="Details" && ViewData["BatchRelatedPage"] is GTec.Procurix.Web.Areas.Inventory.Models.BatchRelatedPage batchPage)
+    {
+        <partial name="_BatchRelatedTabs" model="batchPage"/>
+    }
+    else
+    {
+        <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item active border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="@(page=="Index"?"#opening-batch-list":"#inventory-basic-card")"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@title</span></a></div></div></div>
+    }
+    <div class="flex items-center justify-end @(page=="Details"?"flex-wrap min-w-0 max-w-full":"shrink-0") gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true">
+    @if(page=="Index"){
+        @if(ViewData["OpeningCanCreate"] is true){<a class="kt-btn kt-btn-primary" asp-action="Edit"><i class="ki-filled ki-plus"></i>建立批次入庫</a>}
+        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="Preview" asp-action="Index" title="回到總覽" aria-label="回到總覽"><i class="ki-filled ki-element-11"></i></a>
+    }else{
+        @if(page=="Details"&&detail is not null)
+        {
+            <a asp-route="Inventory.MaterialReview.Index" asp-route-batchId="@detail.Batch.Id"
+               asp-route-batchPage="@detail.Items.PageIndex" asp-route-batchPageSize="@detail.Items.PageSize"
+               asp-route-batchFilter="@detail.ItemFilter" asp-route-batchItemId="@batchPageItemId"
+               class="kt-btn kt-btn-outline">物料候選／主檔整理</a>
+            <a asp-controller="OpeningImageImport" asp-action="Index" asp-route-batchId="@detail.Batch.Id" class="kt-btn @(detail.Batch.Status=="Draft" && detail.CanEdit ? "kt-btn-primary" : "kt-btn-outline")"><i class="ki-filled @(detail.Batch.Status=="Draft" && detail.CanEdit ? "ki-plus" : "ki-picture")" aria-hidden="true"></i>圖片來源</a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon" data-opening-details-download="true" asp-action="Download" asp-route-id="@detail.Batch.Id" title="下載明細" aria-label="下載明細"><i class="ki-filled ki-file-down"></i></a>
+        }
+        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" title="返回清單" aria-label="返回清單"><i class="ki-filled ki-abstract-14"></i></a>
+    }
+    </div>
+</div>
+}else{
+<div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+    <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-action="Index"><span class="kt-menu-title text-nowrap font-bold text-sm">@InventoryText["Feature.batch"]</span></a></div></div></div>
+    <div class="flex items-center gap-2.5 pb-2 lg:pb-4">@if(ViewData["BatchDetail"] is GTec.Application.Inventory.OpeningBatchDetail legacyDetail){<partial name="_BatchActions" model="legacyDetail"/>}else{@if(ViewData["OpeningCanCreate"] is true){<a class="kt-btn kt-btn-primary" asp-action="Edit"><i class="ki-filled ki-plus"></i>建立批次入庫</a>}}<a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" aria-label="返回清單" title="返回清單"><i class="ki-filled ki-abstract-14"></i></a></div>
+</div>
+}

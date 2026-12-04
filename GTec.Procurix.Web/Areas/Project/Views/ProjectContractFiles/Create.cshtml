@@ -1,0 +1,168 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractFileUploadDto
+@{
+    ViewData["Title"] = "新增合約附件";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">新增合約附件</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.ContractNo｜@Model.ContractName</p>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <button type="submit" form="contract-file-upload-form" class="kt-btn kt-btn-primary">儲存</button>
+        <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@Model.ProjectContractId" class="kt-btn kt-btn-outline">取消</a>
+    </div>
+</div>
+
+<form id="contract-file-upload-form" asp-action="Create" method="post" enctype="multipart/form-data" class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5">
+    @Html.AntiForgeryToken()
+    <input asp-for="ProjectContractId" type="hidden" />
+    <input asp-for="ContractNo" type="hidden" />
+    <input asp-for="ContractName" type="hidden" />
+
+    <div class="xl:col-span-2 flex flex-col gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">附件資料</h3></div>
+            <div class="kt-card-content p-5 flex flex-col gap-5">
+                @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="FileCategory" class="kt-form-label"></label>
+                    <select asp-for="FileCategory" asp-items="ViewBag.FileCategories" class="kt-select"></select>
+                    <span asp-validation-for="FileCategory" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label required" for="contractFileUploadInput">上傳檔案</label>
+                    <div class="file-upload" data-contract-file-upload="true">
+                        <input id="contractFileUploadInput"
+                               name="uploadFiles"
+                               type="file"
+                               multiple
+                               class="hidden"
+                               data-contract-file-input="true" />
+                        <div class="dropzone dropzone-clickable" data-contract-file-dropzone="true">
+                            <div class="dropzone-message">
+                                <div class="dropzone-message-icon">
+                                    <i class="ki-filled ki-cloud-add"></i>
+                                </div>
+                                <div class="dropzone-message-text">
+                                    <span class="dropzone-message-title">選擇多個檔案或拖拉到這裡</span>
+                                    <span class="dropzone-message-desc">附件會透過既有 FileMaster 與 Cloud Storage 流程儲存，可一次上傳多檔，單檔上限 50MB。</span>
+                                </div>
+                                <button class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn"
+                                        type="button"
+                                        data-contract-file-browse="true">
+                                    瀏覽檔案
+                                </button>
+                            </div>
+                        </div>
+                        <div class="file-upload-list hidden" data-contract-file-list="true">
+                            <div class="dropzone-previews text-sm text-secondary-foreground"></div>
+                        </div>
+                    </div>
+                    <span class="kt-form-message">@Html.ValidationMessage("UploadFiles")</span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DisplayName" class="kt-form-label"></label>
+                    <input asp-for="DisplayName" class="kt-input" placeholder="空白時使用原始檔名" />
+                    <span asp-validation-for="DisplayName" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="VersionNo" class="kt-form-label"></label>
+                    <input asp-for="VersionNo" class="kt-input" placeholder="例如 V1.0 / Rev.A" />
+                    <span asp-validation-for="VersionNo" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="SortOrder" class="kt-form-label"></label>
+                    <input asp-for="SortOrder" class="kt-input" type="number" />
+                    <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Description" class="kt-form-label"></label>
+                    <textarea asp-for="Description" class="kt-textarea" rows="4" placeholder="可填寫文件用途、檢核說明或備註"></textarea>
+                    <span asp-validation-for="Description" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card h-fit">
+        <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">上傳說明</h3></div>
+        <div class="kt-card-content p-5 text-sm text-secondary-foreground space-y-3">
+            <p>合約附件會寫入 doc.FileMaster，並依文件類型自動更新合約文件檢核狀態。</p>
+            <p>支援一般 PDF、Word、Excel、圖片及掃描檔，單一檔案大小上限 50 MB。</p>
+            <p>目前附件入口放在個別合約明細，不放 Sidebar。</p>
+        </div>
+    </div>
+</form>
+
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        (function () {
+            document.querySelectorAll('[data-contract-file-upload="true"]').forEach(function (upload) {
+                const input = upload.querySelector('[data-contract-file-input="true"]');
+                const dropzone = upload.querySelector('[data-contract-file-dropzone="true"]');
+                const browse = upload.querySelector('[data-contract-file-browse="true"]');
+                const list = upload.querySelector('[data-contract-file-list="true"]');
+                const preview = upload.querySelector('.dropzone-previews');
+
+                if (!input || !dropzone || !browse || !list || !preview) {
+                    return;
+                }
+
+                function renderSelectedFile() {
+                    const files = Array.from(input.files || []);
+                    if (files.length === 0) {
+                        list.classList.add('hidden');
+                        preview.textContent = '';
+                        return;
+                    }
+
+                    list.classList.remove('hidden');
+                    preview.innerHTML = files.map(function(file, index) { return '<div>' + (index + 1) + '. ' + file.name + '</div>'; }).join('');
+                }
+
+                browse.addEventListener('click', function () {
+                    input.click();
+                });
+
+                dropzone.addEventListener('click', function (event) {
+                    if (!event.target.closest('[data-contract-file-browse="true"]')) {
+                        input.click();
+                    }
+                });
+
+                dropzone.addEventListener('dragover', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.add('border-primary');
+                });
+
+                dropzone.addEventListener('dragleave', function () {
+                    dropzone.classList.remove('border-primary');
+                });
+
+                dropzone.addEventListener('drop', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.remove('border-primary');
+
+                    if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+                        input.files = event.dataTransfer.files;
+                        renderSelectedFile();
+                    }
+                });
+
+                input.addEventListener('change', renderSelectedFile);
+            });
+        })();
+    </script>
+}

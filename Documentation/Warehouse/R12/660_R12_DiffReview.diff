@@ -1,0 +1,299 @@
+--- R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Details.cshtml
++++ R12/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Details.cshtml
+@@ -1,18 +1,32 @@
+ @model GTec.Application.Inventory.OpeningBatchDetail
+ @using GTec.Application.Inventory
+-@{ViewData["Title"]="批次入庫明細";ViewData["OpeningPage"]="Details";ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft";}
++@{ViewData["Title"]="批次入庫明細";ViewData["OpeningPage"]="Details";ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft";
++    var extraQuery=Context.Request.Query.Where(x=>!new[]{"id","pageSize","pageIndex"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase)).ToArray();
++    string PageUrl(int page)
++    {
++        var values=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
++        values["id"]=b.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
++        values["pageIndex"]=page.ToString(System.Globalization.CultureInfo.InvariantCulture);
++        values["pageSize"]=Model.Items.PageSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
++        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Details")??"",values)+"#inventory-detail-card";
++    }
++}
+ <div class="container-fixed min-w-0 max-w-full">
+ <div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><span class="kt-badge @OpeningPresentation.Badge(b.Status)">@InventoryDisplay.Batch(b.Status)</span></div>
+ <partial name="_Toolbar"/>
+ @if(b.Status=="Posted"){
+-<div class="kt-alert kt-alert-success mb-5" role="status">此批次已於 @OpeningPresentation.Time(b.PostedAt) 完成正式入庫。</div>
++<div class="kt-alert kt-alert-light kt-alert-success mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-check-circle text-success"></i></span><div class="kt-alert-content"><div class="kt-alert-description">此批次已於 @OpeningPresentation.Time(b.PostedAt) 完成正式入庫。</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
+ }else if(b.Status is "Draft" or "Reviewing" or "ReadyToPost"){
+-<div class="kt-alert kt-alert-info mb-5" role="status">此批次尚未正式入庫。@(b.Status=="Draft"?"可繼續修改基本資料與明細。":"請依目前狀態完成既有審核流程。")</div>
++<div class="kt-alert kt-alert-light kt-alert-primary mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">此批次尚未正式入庫。@(b.Status=="Draft"?"可繼續修改基本資料與明細。":"請依目前狀態完成既有審核流程。")</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
+ }else{
+-<div class="kt-alert kt-alert-warning mb-5" role="status">此批次目前為 @InventoryDisplay.Batch(b.Status)，依既有規則限制資料操作。</div>
++<div class="kt-alert kt-alert-light kt-alert-warning mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">此批次目前為 @InventoryDisplay.Batch(b.Status)，依既有規則限制資料操作。</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
+ }
+ @if(Model.BlockingCount>0||Model.PendingReviewCount>0||Model.WarningCount>0||Model.Items.TotalCount==0){
+-<div class="kt-alert @(Model.BlockingCount>0?"kt-alert-danger":"kt-alert-warning") mb-5" role="alert">明細共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆；阻擋 @Model.BlockingCount ／ 警告 @Model.WarningCount ／ 待人工確認 @Model.PendingReviewCount。請依明細的檢查原因處理。</div>
++@if(Model.BlockingCount>0){
++<div class="kt-alert kt-alert-light kt-alert-destructive mb-5" data-opening-light-alert="true" data-opening-blocking="true" role="alert"><span class="kt-alert-icon"><i class="ki-filled ki-cross-circle text-destructive"></i></span><div class="kt-alert-content"><div class="kt-alert-description">明細共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆；阻擋 @Model.BlockingCount ／ 警告 @Model.WarningCount ／ 待人工確認 @Model.PendingReviewCount。請依明細的檢查原因處理。</div></div></div>
++}else{
++<div class="kt-alert kt-alert-light kt-alert-warning mb-5" data-opening-light-alert="true" data-opening-blocking="false" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></span><div class="kt-alert-content"><div class="kt-alert-description">明細共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆；阻擋 @Model.BlockingCount ／ 警告 @Model.WarningCount ／ 待人工確認 @Model.PendingReviewCount。請依明細的檢查原因處理。</div></div><button type="button" class="kt-alert-close" data-opening-alert-close="true" aria-label="關閉提醒"><i class="ki-filled ki-cross"></i></button></div>
++}
+ }
+ <partial name="_BatchActions" model="Model"/>
+ <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full mt-5"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+@@ -31,7 +45,7 @@
+ <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">入庫完成時間</label><input class="kt-input" value='@OpeningPresentation.Time(b.PostedAt)' readonly/></div>
+ </div></div>
+ <div id="inventory-remarks-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">備註</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="batch-remarks">備註</label><textarea id="batch-remarks" class="kt-textarea" rows="4" readonly>@b.Remarks</textarea></div></div></div>
+-<div id="inventory-detail-card" class="kt-card min-w-0 max-w-full scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">入庫明細 · @Model.Items.TotalCount 筆</h3></div>
++<div id="inventory-detail-card" style="scroll-margin-top:110px" class="kt-card min-w-0 max-w-full scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">入庫明細 · @Model.Items.TotalCount 筆</h3></div>
+ <div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed text-xs" style="min-width:3000px" data-kt-datatable-table="true"><colgroup><col style="width:240px"/><col style="width:220px"/><col style="width:240px"/><col style="width:280px"/><col style="width:240px"/><col style="width:180px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:80px"/><col style="width:110px"/><col style="width:320px"/><col style="width:320px"/><col style="width:88px"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">SKU</th><th class="whitespace-nowrap text-left">品名</th><th class="whitespace-nowrap text-left">規格</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.Location"]</th><th class="whitespace-nowrap text-left">Lot</th><th class="whitespace-nowrap text-left">Serial</th><th class="whitespace-nowrap text-left">可用</th><th class="whitespace-nowrap text-left">待驗</th><th class="whitespace-nowrap text-left">損壞</th><th class="whitespace-nowrap text-left">報廢</th><th class="whitespace-nowrap text-left">Qty</th><th class="whitespace-nowrap text-left">Unit</th><th class="whitespace-nowrap text-left">Cost</th><th class="whitespace-nowrap text-left">狀態 / 檢查</th><th class="whitespace-nowrap text-left">Remark</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">@SharedText["Common.Actions"]</th></tr></thead><tbody>
+ @if(Model.Items.TotalCount==0){<tr><td colspan="16" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
+ @foreach(var row in Model.Items.Items){var i=row.Item;<tr>
+@@ -39,7 +53,7 @@
+ <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">@if((b.Status is "Draft" or "Reviewing") && (i.Status is "Draft" or "PendingReview")){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-confirm-item-@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span><span class="kt-menu-title">逐筆確認</span></button></div>}<div class="kt-menu-item"><a asp-controller="MaterialReview" asp-action="Review" asp-route-kind="Draft" asp-route-id="@i.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-magnifier"></i></span><span class="kt-menu-title">物料判斷／清理紀錄</span></a></div>@if(editable && (i.Status is "Draft" or "PendingReview" or "Confirmed")) {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Item" asp-route-batchId="@b.Id" asp-route-id="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯明細</span></a></div><div class="kt-menu-item"><button type="button" class="kt-menu-link text-destructive opening-delete-item" data-kt-modal-toggle="#opening-delete-item-modal" data-item-id="@i.Id" data-item-version="@Convert.ToBase64String(i.RowVersion)"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除草稿明細</span></button></div>}<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Trace" asp-route-itemId="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-time"></i></span><span class="kt-menu-title">Draft／匯入來源追溯</span></a></div>@if(!editable || i.Status is not ("Draft" or "PendingReview" or "Confirmed")){<div class="kt-menu-item"><span class="kt-menu-link text-secondary-foreground"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">唯讀明細</span></span></div>}</div></div></div>
+ </td></tr>}
+ </tbody></table></div>
+-@if(Model.Items.TotalCount>0){<form method="get" asp-action="Details" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium"><input name="id" value="@b.Id" type="hidden"/><div class="flex items-center gap-2">顯示<select name="pageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.Items.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.Items.TotalCount 筆，顯示 @((Model.Items.PageIndex-1)*Model.Items.PageSize+1) - @(Math.Min(Model.Items.PageIndex*Model.Items.PageSize,Model.Items.TotalCount)) 筆</span><div class="kt-datatable-pagination"><a class="kt-datatable-pagination-button @(Model.Items.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" asp-action="Details" asp-route-id="@b.Id" asp-route-pageIndex="@(Model.Items.PageIndex-1)" asp-route-pageSize="@Model.Items.PageSize">←</a>@for(var number=Math.Max(1,Model.Items.PageIndex-2);number<=Math.Min(Model.Items.TotalPages,Model.Items.PageIndex+2);number++){<a class="kt-datatable-pagination-button @(number==Model.Items.PageIndex?"active":"")" asp-action="Details" asp-route-id="@b.Id" asp-route-pageIndex="@number" asp-route-pageSize="@Model.Items.PageSize">@number</a>}<a class="kt-datatable-pagination-button @(Model.Items.PageIndex>=Model.Items.TotalPages?"disabled pointer-events-none opacity-50":"")" asp-action="Details" asp-route-id="@b.Id" asp-route-pageIndex="@(Model.Items.PageIndex+1)" asp-route-pageSize="@Model.Items.PageSize">→</a></div></div></form>}
++@if(Model.Items.TotalCount>0){<form method="get" action="@(Url.Action("Details")+"#inventory-detail-card")" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="id" value="@b.Id" type="hidden"/><div class="flex items-center gap-2">顯示<select name="pageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.Items.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.Items.TotalCount 筆，顯示 @((Model.Items.PageIndex-1)*Model.Items.PageSize+1) - @(Math.Min(Model.Items.PageIndex*Model.Items.PageSize,Model.Items.TotalCount)) 筆</span><div class="kt-datatable-pagination"><a class="kt-datatable-pagination-button @(Model.Items.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" href="@PageUrl((Model.Items.PageIndex-1))">←</a>@for(var number=Math.Max(1,Model.Items.PageIndex-2);number<=Math.Min(Model.Items.TotalPages,Model.Items.PageIndex+2);number++){<a class="kt-datatable-pagination-button @(number==Model.Items.PageIndex?"active":"")" href="@PageUrl(number)">@number</a>}<a class="kt-datatable-pagination-button @(Model.Items.PageIndex>=Model.Items.TotalPages?"disabled pointer-events-none opacity-50":"")" href="@PageUrl((Model.Items.PageIndex+1))">→</a></div></div></form>}
+ </div>
+ 
+ </div></div></div>
+--- R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Index.cshtml
++++ R12/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Index.cshtml
+@@ -3,23 +3,30 @@
+ @{
+     ViewData["Title"]=InventoryText["Feature.batch"].Value;ViewData["OpeningPage"]="Index";Layout="~/Views/Shared/_Layout.cshtml";
+     var f=ViewBag.Filter as OpeningBatchFilter??new();
+-    string PageUrl(int page)=>Url.Action("Index",new {f.Keyword,f.WarehouseId,f.Status,f.Type,PageIndex=page,PageSize=Model.PageSize})??"";
++    var extraQuery=Context.Request.Query.Where(x=>!new[]{"Keyword","WarehouseId","Status","Type","PageSize","PageIndex"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase)).ToArray();
++    string PageUrl(int page)
++    {
++        var values=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);
++        values["PageIndex"]=page.ToString(System.Globalization.CultureInfo.InvariantCulture);
++        values["PageSize"]=Model.PageSize.ToString(System.Globalization.CultureInfo.InvariantCulture);
++        return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Index")??"",values)+"#opening-batch-list";
++    }
+     var first=(Model.PageIndex-1)*Model.PageSize+1;var last=Math.Min(Model.PageIndex*Model.PageSize,Model.TotalCount);
+ }
+ <div class="container-fixed min-w-0 max-w-full">
+ <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">@InventoryText["Feature.batch"]</h1></div></div>
+ <partial name="_Toolbar"/>
+-<div id="opening-batch-list" class="kt-card kt-card-grid min-w-0 max-w-full">
++<div id="opening-batch-list" style="scroll-margin-top:110px" class="scroll-mt-28 kt-card kt-card-grid min-w-0 max-w-full">
+ <div class="kt-accordion" data-kt-accordion="true"><div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+ <div class="kt-card-heading"><h3 class="kt-card-title">@InventoryText["Inventory.BatchList"]</h3></div>
+-<form method="get" asp-action="Index" class="flex items-center ms-auto"><input name="PageSize" value="@Model.PageSize" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><label class="kt-input w-[300px]"><i class="ki-filled ki-magnifier"></i><input name="Keyword" value="@f.Keyword" placeholder="搜尋批次編號 / 名稱 / 備註" onchange="this.form.submit()"/></label></form>
++<form method="get" action="@(Url.Action("Index")+"#opening-batch-list")" class="flex items-center ms-auto">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="PageSize" value="@Model.PageSize" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><label class="kt-input w-[300px]"><i class="ki-filled ki-magnifier"></i><input name="Keyword" value="@f.Keyword" placeholder="搜尋批次編號 / 名稱 / 備註" onchange="this.form.submit()"/></label></form>
+ <button type="button" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" aria-label="進階搜尋"><i class="ki-filled ki-filter-search"></i></button>
+-<div class="kt-accordion-content hidden basis-full w-full"><div class="kt-accordion-wrapper border-t border-border pt-5 mt-5"><form method="get" asp-action="Index" class="grid gap-5"><input name="Keyword" value="@f.Keyword" type="hidden"/><input name="PageSize" value="@Model.PageSize" type="hidden"/><div class="grid grid-cols-1 md:grid-cols-3 gap-5">
++<div class="kt-accordion-content hidden basis-full w-full"><div class="kt-accordion-wrapper border-t border-border pt-5 mt-5"><form method="get" action="@(Url.Action("Index")+"#opening-batch-list")" class="grid gap-5">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="Keyword" value="@f.Keyword" type="hidden"/><input name="PageSize" value="@Model.PageSize" type="hidden"/><div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+ <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"]</label><input type="hidden" id="WarehouseId" name="WarehouseId" value='@f.WarehouseId'/><div class="kt-input"><input id="WarehouseId_Text" class="grow" value='@ViewBag.WarehouseText' readonly placeholder="@SharedText["Common.Select"]"/><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫"><i class="ki-filled ki-additem"></i></button><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-clear="true" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" aria-label="清除倉庫"><i class="ki-filled ki-cross"></i></button></div></div>
+ 
+ <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Status"]</label><select name="Status" class="kt-select"><option value="">@SharedText["Common.All"]</option>@foreach(var status in InventoryDisplay.Options("INV_OPENING_BATCH_STATUS")){<option value="@status.Code" selected="@(f.Status==status.Code)">@status.Name</option>}</select></div>
+ <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.ReceiptSource"]</label><select name="Type" class="kt-select"><option value="">@SharedText["Common.All"]</option>@foreach(var type in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@type.Code" selected="@(f.Type==type.Code)">@type.Name</option>}</select></div>
+-</div><div class="flex justify-end gap-2.5"><a asp-action="Index" class="kt-btn kt-btn-outline">@SharedText["Common.ClearFilters"]</a><button class="kt-btn kt-btn-primary" type="submit">@SharedText["Common.ApplyFilters"]</button></div></form></div></div>
++</div><div class="flex justify-end gap-2.5"><a asp-action="Index" asp-fragment="opening-batch-list" class="kt-btn kt-btn-outline">@SharedText["Common.ClearFilters"]</a><button class="kt-btn kt-btn-primary" type="submit">@SharedText["Common.ApplyFilters"]</button></div></form></div></div>
+ </div></div>
+ <div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed text-xs" style="min-width:1800px" data-kt-datatable-table="true"><colgroup><col style="width:260px"/><col style="width:300px"/><col style="width:140px"/><col style="width:120px"/><col style="width:90px"/><col style="width:140px"/><col style="width:160px"/><col style="width:140px"/><col style="width:170px"/><col style="width:80px"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">Batch No.</th><th class="whitespace-nowrap text-left">Batch 名稱</th><th class="whitespace-nowrap text-left">入庫來源</th><th class="whitespace-nowrap text-left">狀態</th><th class="whitespace-nowrap text-left">明細筆數</th><th class="whitespace-nowrap text-left">建立人</th><th class="whitespace-nowrap text-left">建立時間</th><th class="whitespace-nowrap text-left">入庫人</th><th class="whitespace-nowrap text-left">入庫完成時間</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">操作</th></tr></thead><tbody>
+ @if(Model.Items.Count==0){<tr><td colspan="10" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
+@@ -30,6 +37,6 @@
+ <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Common.View"]</span></a></div>@if(row.Status=="Draft") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯草稿</span></a></div>}@if(row.Status=="Draft"&&row.DetailCount==0){<div class="kt-menu-item"><a class="kt-menu-link text-destructive" asp-action="Details" asp-route-id="@row.Id" asp-route-confirmDelete="true"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除空白草稿</span></a></div>}@if(row.Status=="ReadyToPost") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">正式入庫確認</span></a></div>}</div></div></div>
+ </td></tr>}
+ </tbody></table></div>
+-@if(Model.TotalCount>0){<form method="get" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium"><input name="Keyword" value="@f.Keyword" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><div class="flex items-center gap-2">顯示<select name="PageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.TotalCount 筆，顯示 @first - @last 筆</span><div class="kt-datatable-pagination"><a href="@PageUrl(Model.PageIndex-1)" class="kt-datatable-pagination-button @(Model.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" aria-label="上一頁">←</a>@for(var number=Math.Max(1,Model.PageIndex-2);number<=Math.Min(Model.TotalPages,Model.PageIndex+2);number++){<a href="@PageUrl(number)" class="kt-datatable-pagination-button @(number==Model.PageIndex?"active":"")">@number</a>}<a href="@PageUrl(Model.PageIndex+1)" class="kt-datatable-pagination-button @(Model.PageIndex>=Model.TotalPages?"disabled pointer-events-none opacity-50":"")" aria-label="下一頁">→</a></div></div></form>}
++@if(Model.TotalCount>0){<form method="get" action="@(Url.Action("Index")+"#opening-batch-list")" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">@foreach(var query in extraQuery){foreach(var value in query.Value){<input type="hidden" name="@query.Key" value="@value"/>}}<input name="Keyword" value="@f.Keyword" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><div class="flex items-center gap-2">顯示<select name="PageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.TotalCount 筆，顯示 @first - @last 筆</span><div class="kt-datatable-pagination"><a href="@PageUrl(Model.PageIndex-1)" class="kt-datatable-pagination-button @(Model.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" aria-label="上一頁">←</a>@for(var number=Math.Max(1,Model.PageIndex-2);number<=Math.Min(Model.TotalPages,Model.PageIndex+2);number++){<a href="@PageUrl(number)" class="kt-datatable-pagination-button @(number==Model.PageIndex?"active":"")">@number</a>}<a href="@PageUrl(Model.PageIndex+1)" class="kt-datatable-pagination-button @(Model.PageIndex>=Model.TotalPages?"disabled pointer-events-none opacity-50":"")" aria-label="下一頁">→</a></div></div></form>}
+ </div></div></div>
+ <partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml"/>
+--- R11/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
++++ R12/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
+@@ -6,6 +6,14 @@
+         // Keep the existing Layout-created button and its handler; arrange the
+         // Details-only icon group as Toggle / Download / List.
+         if (download && toggle?.parentElement) toggle.parentElement.insertBefore(download, toggle.nextSibling);
++    });
++    document.addEventListener('click', function (event) {
++        const close = event.target.closest('[data-opening-alert-close="true"]');
++        if (!close) return;
++        const alert = close.closest('[data-opening-light-alert="true"]');
++        if (!alert || alert.dataset.openingBlocking === 'true') return;
++        event.preventDefault(); event.stopPropagation();
++        alert.hidden = true;
+     });
+     document.addEventListener('submit', function (event) {
+         const form = event.target;
+--- /dev/null
++++ R12/GTec.Infrastructure/Sql/660_04_MaterialReview_SourceAlias_Schema.sql
+@@ -0,0 +1,175 @@
++-- 660_04 | R12 Material Review schema repair (no business data changes).
++-- Select the intended database in SSMS before execution. No USE / fixed DB name.
++-- Model: ProductSkuSourceAlias.cs, MaterialReviewConfiguration.cs, InventoryConfiguration.Audit.
++-- Uploaded schema 2026-10-30: both tables absent; prd.ProductSku and inv.OpeningBalanceBatch present.
++-- Run manually, then open MaterialReview. No Migration, no app-start execution.
++SET NOCOUNT ON;
++SET XACT_ABORT ON;
++IF @@TRANCOUNT<>0 THROW 51664,N'660_04 requires no ambient transaction.',1;
++BEGIN TRY
++ BEGIN TRANSACTION;
++ DECLARE @lock int;
++ EXEC @lock=sys.sp_getapplock @Resource=N'GTec.660.MaterialReview.Schema',@LockMode='Exclusive',@LockOwner='Transaction',@LockTimeout=15000;
++ IF @lock<0 THROW 51664,N'Cannot acquire MaterialReview schema lock.',1;
++ -- Existing parent tables must already match the referenced int primary keys.
++ IF EXISTS(SELECT 1 FROM (VALUES(N'prd.ProductSku'),(N'inv.OpeningBalanceBatch')) e(n)
++  LEFT JOIN sys.columns c ON c.object_id=OBJECT_ID(e.n,N'U') AND c.name=N'Id'
++  WHERE c.column_id IS NULL OR TYPE_NAME(c.user_type_id)<>N'int' OR c.is_nullable<>0
++   OR NOT EXISTS(SELECT 1 FROM sys.indexes i JOIN sys.index_columns ic ON ic.object_id=i.object_id AND ic.index_id=i.index_id
++    WHERE i.object_id=c.object_id AND i.is_primary_key=1 AND i.is_disabled=0 AND ic.column_id=c.column_id AND ic.key_ordinal=1
++     AND (SELECT COUNT(*) FROM sys.index_columns k WHERE k.object_id=i.object_id AND k.index_id=i.index_id AND k.key_ordinal>0)=1))
++  THROW 51664,N'Expected ProductSku / OpeningBalanceBatch int primary key is missing or incompatible.',1;
++ IF EXISTS(SELECT 1 FROM (VALUES(N'prd.ProductSkuSourceAlias'),(N'inv.OpeningMaterialDecision')) e(n)
++  WHERE OBJECT_ID(e.n) IS NOT NULL AND OBJECT_ID(e.n,N'U') IS NULL)
++  THROW 51664,N'A required table name is occupied by a different object type.',1;
++ IF OBJECT_ID(N'prd.ProductSkuSourceAlias',N'U') IS NULL
++ BEGIN
++  -- Dynamic DDL keeps incompatible pre-existing objects out of column-binding compilation.
++  EXEC(N'CREATE TABLE [prd].[ProductSkuSourceAlias]
++(
++ [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_ProductSkuSourceAlias] PRIMARY KEY,
++ [SourceHash] nvarchar(64) NOT NULL,
++ [SourceJson] nvarchar(max) NOT NULL,
++ [ProductSkuId] int NOT NULL,
++ [IsActive] bit NOT NULL,
++ [RowVersion] rowversion NOT NULL,
++ [CreatedAt] datetime2(7) NOT NULL CONSTRAINT [DF_ProductSkuSourceAlias_CreatedAt] DEFAULT SYSUTCDATETIME(),
++ [CreatedBy] nvarchar(450) NULL,
++ [UpdatedAt] datetime2(7) NULL,
++ [UpdatedBy] nvarchar(450) NULL,
++ CONSTRAINT [FK_ProductSkuSourceAlias_ProductSku_ProductSkuId] FOREIGN KEY ([ProductSkuId]) REFERENCES [prd].[ProductSku]([Id])
++);
++CREATE UNIQUE INDEX [IX_ProductSkuSourceAlias_SourceHash] ON [prd].[ProductSkuSourceAlias]([SourceHash]);
++CREATE INDEX [IX_ProductSkuSourceAlias_ProductSkuId] ON [prd].[ProductSkuSourceAlias]([ProductSkuId]);');
++ END;
++ IF OBJECT_ID(N'inv.OpeningMaterialDecision',N'U') IS NULL
++ BEGIN
++  -- Dynamic DDL keeps incompatible pre-existing objects out of column-binding compilation.
++  EXEC(N'CREATE TABLE [inv].[OpeningMaterialDecision]
++(
++ [Id] int IDENTITY(1,1) NOT NULL CONSTRAINT [PK_OpeningMaterialDecision] PRIMARY KEY,
++ [OpeningBalanceBatchId] int NULL,
++ [SourceSkuId] int NULL,
++ [MatchedSkuId] int NULL,
++ [SourceKind] nvarchar(20) NOT NULL,
++ [SourceReference] nvarchar(160) NOT NULL,
++ [SourceHash] nvarchar(64) NOT NULL,
++ [TargetHash] nvarchar(64) NULL,
++ [SourceJson] nvarchar(max) NOT NULL,
++ [Decision] nvarchar(30) NOT NULL,
++ [CreatedAt] datetime2(7) NOT NULL,
++ [CreatedBy] nvarchar(450) NULL,
++ CONSTRAINT [FK_OpeningMaterialDecision_OpeningBalanceBatch_OpeningBalanceBatchId] FOREIGN KEY ([OpeningBalanceBatchId]) REFERENCES [inv].[OpeningBalanceBatch]([Id]),
++ CONSTRAINT [FK_OpeningMaterialDecision_ProductSku_SourceSkuId] FOREIGN KEY ([SourceSkuId]) REFERENCES [prd].[ProductSku]([Id]),
++ CONSTRAINT [FK_OpeningMaterialDecision_ProductSku_MatchedSkuId] FOREIGN KEY ([MatchedSkuId]) REFERENCES [prd].[ProductSku]([Id]),
++ CONSTRAINT [CK_OpeningMaterialDecision_SourceKind] CHECK ([SourceKind] IN (N''Master'',N''Excel'',N''Image'',N''Draft'')),
++ CONSTRAINT [CK_OpeningMaterialDecision_Decision] CHECK ([Decision] IN (N''UseExisting'',N''KeepCurrent'',N''SameMaterial'',N''NotDuplicate'',N''Cleanup'',N''AliasEnabled'',N''AliasDisabled''))
++);
++CREATE INDEX [IX_OpeningMaterialDecision_SourceKind_SourceReference_SourceHash] ON [inv].[OpeningMaterialDecision]([SourceKind],[SourceReference],[SourceHash]);
++CREATE INDEX [IX_OpeningMaterialDecision_OpeningBalanceBatchId_CreatedAt] ON [inv].[OpeningMaterialDecision]([OpeningBalanceBatchId],[CreatedAt]);
++CREATE INDEX [IX_OpeningMaterialDecision_SourceSkuId] ON [inv].[OpeningMaterialDecision]([SourceSkuId]);
++CREATE INDEX [IX_OpeningMaterialDecision_MatchedSkuId] ON [inv].[OpeningMaterialDecision]([MatchedSkuId]);');
++ END;
++ -- Existing object guard: never silently accept or alter a differently shaped table.
++ DECLARE @ExpectedColumns TABLE(ObjectName nvarchar(256),ColumnName sysname,TypeName sysname,MaxLength smallint,Nullable bit,Scale tinyint);
++ INSERT INTO @ExpectedColumns VALUES
++ (N'prd.ProductSkuSourceAlias',N'Id',N'int',4,0,0),
++ (N'prd.ProductSkuSourceAlias',N'SourceHash',N'nvarchar',128,0,0),
++ (N'prd.ProductSkuSourceAlias',N'SourceJson',N'nvarchar',-1,0,0),
++ (N'prd.ProductSkuSourceAlias',N'ProductSkuId',N'int',4,0,0),
++ (N'prd.ProductSkuSourceAlias',N'IsActive',N'bit',1,0,0),
++ (N'prd.ProductSkuSourceAlias',N'RowVersion',N'timestamp',8,0,0),
++ (N'prd.ProductSkuSourceAlias',N'CreatedAt',N'datetime2',8,0,7),
++ (N'prd.ProductSkuSourceAlias',N'CreatedBy',N'nvarchar',900,1,0),
++ (N'prd.ProductSkuSourceAlias',N'UpdatedAt',N'datetime2',8,1,7),
++ (N'prd.ProductSkuSourceAlias',N'UpdatedBy',N'nvarchar',900,1,0),
++ (N'inv.OpeningMaterialDecision',N'Id',N'int',4,0,0),
++ (N'inv.OpeningMaterialDecision',N'OpeningBalanceBatchId',N'int',4,1,0),
++ (N'inv.OpeningMaterialDecision',N'SourceSkuId',N'int',4,1,0),
++ (N'inv.OpeningMaterialDecision',N'MatchedSkuId',N'int',4,1,0),
++ (N'inv.OpeningMaterialDecision',N'SourceKind',N'nvarchar',40,0,0),
++ (N'inv.OpeningMaterialDecision',N'SourceReference',N'nvarchar',320,0,0),
++ (N'inv.OpeningMaterialDecision',N'SourceHash',N'nvarchar',128,0,0),
++ (N'inv.OpeningMaterialDecision',N'TargetHash',N'nvarchar',128,1,0),
++ (N'inv.OpeningMaterialDecision',N'SourceJson',N'nvarchar',-1,0,0),
++ (N'inv.OpeningMaterialDecision',N'Decision',N'nvarchar',60,0,0),
++ (N'inv.OpeningMaterialDecision',N'CreatedAt',N'datetime2',8,0,7),
++ (N'inv.OpeningMaterialDecision',N'CreatedBy',N'nvarchar',900,1,0);
++ IF EXISTS(SELECT 1 FROM @ExpectedColumns e LEFT JOIN sys.columns c ON c.object_id=OBJECT_ID(e.ObjectName,N'U') AND c.name=e.ColumnName
++  WHERE c.column_id IS NULL OR TYPE_NAME(c.user_type_id)<>e.TypeName OR c.max_length<>e.MaxLength OR c.is_nullable<>e.Nullable OR c.scale<>e.Scale OR c.is_computed<>0)
++  THROW 51664,N'Existing MaterialReview column shape differs from the current model.',1;
++ IF EXISTS(SELECT 1 FROM (VALUES(N'prd.ProductSkuSourceAlias',10),(N'inv.OpeningMaterialDecision',12)) e(n,cnt)
++  WHERE (SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID(e.n,N'U'))<>e.cnt)
++  THROW 51664,N'Existing MaterialReview column count differs from the current model.',1;
++ IF EXISTS(SELECT 1 FROM (VALUES(N'prd.ProductSkuSourceAlias'),(N'inv.OpeningMaterialDecision')) e(n)
++  WHERE NOT EXISTS(SELECT 1 FROM sys.identity_columns c WHERE c.object_id=OBJECT_ID(e.n,N'U') AND c.name=N'Id'
++   AND CONVERT(bigint,c.seed_value)=1 AND CONVERT(bigint,c.increment_value)=1))
++  THROW 51664,N'Existing MaterialReview identity differs.',1;
++ DECLARE @ExpectedIndexes TABLE(ObjectName nvarchar(256),IndexName sysname,IsUnique bit,IsPrimary bit,KeyColumns nvarchar(500));
++ INSERT INTO @ExpectedIndexes VALUES
++ (N'prd.ProductSkuSourceAlias',N'PK_ProductSkuSourceAlias',1,1,N'[Id]'),
++ (N'prd.ProductSkuSourceAlias',N'IX_ProductSkuSourceAlias_SourceHash',1,0,N'[SourceHash]'),
++ (N'prd.ProductSkuSourceAlias',N'IX_ProductSkuSourceAlias_ProductSkuId',0,0,N'[ProductSkuId]'),
++ (N'inv.OpeningMaterialDecision',N'PK_OpeningMaterialDecision',1,1,N'[Id]'),
++ (N'inv.OpeningMaterialDecision',N'IX_OpeningMaterialDecision_SourceKind_SourceReference_SourceHash',0,0,N'[SourceKind],[SourceReference],[SourceHash]'),
++ (N'inv.OpeningMaterialDecision',N'IX_OpeningMaterialDecision_OpeningBalanceBatchId_CreatedAt',0,0,N'[OpeningBalanceBatchId],[CreatedAt]'),
++ (N'inv.OpeningMaterialDecision',N'IX_OpeningMaterialDecision_SourceSkuId',0,0,N'[SourceSkuId]'),
++ (N'inv.OpeningMaterialDecision',N'IX_OpeningMaterialDecision_MatchedSkuId',0,0,N'[MatchedSkuId]');
++ IF EXISTS(SELECT 1 FROM @ExpectedIndexes e LEFT JOIN sys.indexes i ON i.object_id=OBJECT_ID(e.ObjectName,N'U') AND i.name=e.IndexName
++  WHERE i.index_id IS NULL OR i.is_unique<>e.IsUnique OR i.is_primary_key<>e.IsPrimary OR i.is_disabled<>0 OR i.has_filter<>0
++   OR COALESCE((SELECT STRING_AGG(CONVERT(nvarchar(max),QUOTENAME(c.name)),N',') WITHIN GROUP(ORDER BY ic.key_ordinal)
++    FROM sys.index_columns ic JOIN sys.columns c ON c.object_id=ic.object_id AND c.column_id=ic.column_id
++    WHERE ic.object_id=i.object_id AND ic.index_id=i.index_id AND ic.key_ordinal>0),N'')<>e.KeyColumns
++   OR EXISTS(SELECT 1 FROM sys.index_columns ic WHERE ic.object_id=i.object_id AND ic.index_id=i.index_id AND (ic.is_included_column=1 OR ic.is_descending_key=1)))
++  THROW 51664,N'Existing MaterialReview PK / index differs, is filtered or disabled.',1;
++ DECLARE @ExpectedFks TABLE(ObjectName nvarchar(256),FkName sysname,ColumnName sysname,ReferencedObject nvarchar(256));
++ INSERT INTO @ExpectedFks VALUES
++ (N'prd.ProductSkuSourceAlias',N'FK_ProductSkuSourceAlias_ProductSku_ProductSkuId',N'ProductSkuId',N'prd.ProductSku'),
++ (N'inv.OpeningMaterialDecision',N'FK_OpeningMaterialDecision_OpeningBalanceBatch_OpeningBalanceBatchId',N'OpeningBalanceBatchId',N'inv.OpeningBalanceBatch'),
++ (N'inv.OpeningMaterialDecision',N'FK_OpeningMaterialDecision_ProductSku_SourceSkuId',N'SourceSkuId',N'prd.ProductSku'),
++ (N'inv.OpeningMaterialDecision',N'FK_OpeningMaterialDecision_ProductSku_MatchedSkuId',N'MatchedSkuId',N'prd.ProductSku');
++ IF EXISTS(SELECT 1 FROM @ExpectedFks e LEFT JOIN sys.foreign_keys f ON f.parent_object_id=OBJECT_ID(e.ObjectName,N'U') AND f.name=e.FkName
++  WHERE f.object_id IS NULL OR f.referenced_object_id<>OBJECT_ID(e.ReferencedObject,N'U') OR f.is_disabled<>0 OR f.is_not_trusted<>0
++   OR f.delete_referential_action<>0 OR f.update_referential_action<>0
++   OR (SELECT COUNT(*) FROM sys.foreign_key_columns k WHERE k.constraint_object_id=f.object_id)<>1
++   OR NOT EXISTS(SELECT 1 FROM sys.foreign_key_columns k WHERE k.constraint_object_id=f.object_id
++    AND COL_NAME(k.parent_object_id,k.parent_column_id)=e.ColumnName AND COL_NAME(k.referenced_object_id,k.referenced_column_id)=N'Id'))
++  THROW 51664,N'Existing MaterialReview FK differs, is disabled or untrusted.',1;
++ -- Compare against checks parsed by the same SQL Server engine: IN can be
++ -- persisted as an equivalent OR expression in sys.check_constraints.
++ CREATE TABLE #GTec66004ExpectedChecks
++ (
++  [SourceKind] nvarchar(20) NOT NULL CHECK ([SourceKind] IN (N'Master',N'Excel',N'Image',N'Draft')),
++  [Decision] nvarchar(30) NOT NULL CHECK ([Decision] IN (N'UseExisting',N'KeepCurrent',N'SameMaterial',N'NotDuplicate',N'Cleanup',N'AliasEnabled',N'AliasDisabled'))
++ );
++ DECLARE @ExpectedChecks TABLE(CheckName sysname,Expected nvarchar(1000));
++ INSERT INTO @ExpectedChecks
++ SELECT CASE col.name WHEN N'SourceKind' THEN N'CK_OpeningMaterialDecision_SourceKind' ELSE N'CK_OpeningMaterialDecision_Decision' END,
++  LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(c.definition,N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N''),CHAR(9),N''),CHAR(13),N''),CHAR(10),N''))
++ FROM tempdb.sys.check_constraints c JOIN tempdb.sys.columns col ON col.object_id=c.parent_object_id AND col.column_id=c.parent_column_id
++ WHERE c.parent_object_id=OBJECT_ID(N'tempdb..#GTec66004ExpectedChecks');
++ IF (SELECT COUNT(*) FROM @ExpectedChecks)<>2 THROW 51664,N'Cannot normalize the expected check definitions.',1;
++ IF EXISTS(SELECT 1 FROM @ExpectedChecks e LEFT JOIN sys.check_constraints c ON c.parent_object_id=OBJECT_ID(N'inv.OpeningMaterialDecision',N'U') AND c.name=e.CheckName
++  WHERE c.object_id IS NULL OR c.is_disabled<>0 OR c.is_not_trusted<>0
++   OR LOWER(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(c.definition,N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N''),CHAR(9),N''),CHAR(13),N''),CHAR(10),N'')) COLLATE Latin1_General_100_CI_AS_SC<>e.Expected COLLATE Latin1_General_100_CI_AS_SC)
++  THROW 51664,N'Existing MaterialReview Check Constraint differs, is disabled or untrusted.',1;
++ -- Only SourceAlias.CreatedAt has an EF-configured SQL default. Decision.CreatedAt is supplied by the service.
++ IF NOT EXISTS(SELECT 1 FROM sys.columns c JOIN sys.default_constraints d ON d.object_id=c.default_object_id
++  WHERE c.object_id=OBJECT_ID(N'prd.ProductSkuSourceAlias',N'U') AND c.name=N'CreatedAt'
++   AND LOWER(REPLACE(REPLACE(REPLACE(d.definition,N'(',N''),N')',N''),N' ',N''))=N'sysutcdatetime')
++  THROW 51664,N'ProductSkuSourceAlias.CreatedAt SQL default differs.',1;
++ IF (SELECT COUNT(*) FROM sys.default_constraints WHERE parent_object_id=OBJECT_ID(N'prd.ProductSkuSourceAlias',N'U'))<>1
++  OR EXISTS(SELECT 1 FROM sys.default_constraints WHERE parent_object_id=OBJECT_ID(N'inv.OpeningMaterialDecision',N'U'))
++  THROW 51664,N'Existing MaterialReview SQL defaults differ from the configured model.',1;
++ DROP TABLE #GTec66004ExpectedChecks;
++ COMMIT TRANSACTION;
++ SELECT DB_NAME() AS CurrentDatabase,N'660_04 schema verified' AS Result;
++ SELECT s.name AS SchemaName,t.name AS TableName,COUNT(c.column_id) AS ColumnCount
++ FROM sys.tables t JOIN sys.schemas s ON s.schema_id=t.schema_id JOIN sys.columns c ON c.object_id=t.object_id
++ WHERE t.object_id IN(OBJECT_ID(N'prd.ProductSkuSourceAlias',N'U'),OBJECT_ID(N'inv.OpeningMaterialDecision',N'U'))
++ GROUP BY s.name,t.name;
++END TRY
++BEGIN CATCH
++ IF @@TRANCOUNT>0 ROLLBACK TRANSACTION;
++ THROW;
++END CATCH;

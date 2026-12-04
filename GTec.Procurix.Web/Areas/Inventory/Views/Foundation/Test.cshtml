@@ -1,0 +1,47 @@
+@model InventoryTestOperationViewModel
+@{
+    ViewData["Title"] = "測試庫存異動";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="container-fixed min-w-0 max-w-full">
+    <div class="flex flex-wrap items-center justify-between gap-5 pb-7.5">
+        <h1 class="text-xl font-medium text-mono">測試庫存異動</h1>
+        <a asp-action="Index" class="kt-btn kt-btn-outline">返回核心基礎</a>
+    </div>
+    <div class="kt-alert kt-alert-warning mb-5" role="status">
+        Test Only。儲存會新增測試批次與庫存流水，資料會保留，不會自動 Rollback。請使用獨立測試資料庫。
+        目前開帳政策：@(Model.RequireInitialOpening ? "必須完成 Initial 開帳" : "未開帳仍可操作並顯示警告")。
+    </div>
+    @if (TempData["InventorySuccess"] is string success) { <div class="kt-alert kt-alert-success mb-5" role="status">@success</div> }
+    @if (TempData["InventoryWarning"] is string warning) { <div class="kt-alert kt-alert-warning mb-5" role="status">@warning</div> }
+    <div class="flex flex-wrap gap-3 mb-5">
+        <a asp-action="Test" asp-route-operation="Receive" class="kt-btn @(Model.Operation=="Receive" ? "kt-btn-primary" : "kt-btn-outline")">測試入庫</a>
+        <a asp-action="Test" asp-route-operation="Issue" class="kt-btn @(Model.Operation=="Issue" ? "kt-btn-primary" : "kt-btn-outline")">測試出庫</a>
+        <a asp-action="Diagnostics" class="kt-btn kt-btn-outline">庫存診斷資料</a>
+    </div>
+    <form asp-action="Test" method="post" class="flex flex-col gap-5">
+        @Html.AntiForgeryToken()
+        <input asp-for="Operation" type="hidden" />
+        <div class="kt-card">
+            <div class="kt-card-header"><h3 class="kt-card-title">@(Model.Operation=="Receive" ? "測試入庫" : "測試出庫")</h3></div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div asp-validation-summary="All" class="text-sm text-destructive"></div>
+                @if(Model.Operation=="Receive") {
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ProductSkuId" class="kt-form-label"></label><select asp-for="ProductSkuId" asp-items="Model.Skus" class="kt-select"><option value="">請選擇 SKU</option></select></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="WarehouseLocationId" class="kt-form-label"></label><select asp-for="WarehouseLocationId" asp-items="Model.Locations" class="kt-select"><option value="">@InventoryText["Bin.SelectLevel"]</option></select></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="InventoryStatus" class="kt-form-label"></label><select asp-for="InventoryStatus" class="kt-select">@foreach(var status in InventoryDisplay.Options("INV_INVENTORY_STATUS")) { <option value="@status.Code">@status.Name</option> }</select></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="UnitCost" class="kt-form-label"></label><input asp-for="UnitCost" class="kt-input" type="text" inputmode="decimal" placeholder="成本未知可留空" /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SerialNumber" class="kt-form-label"></label><input asp-for="SerialNumber" class="kt-input" /></div>
+                    @if(Model.Skus.Count==0 || Model.Locations.Count==0) { <p class="text-sm text-secondary-foreground">請先建立庫存 SKU 與儲位，或使用交付的獨立 Test Seed SQL。此入口不會自動建立商品主檔。</p> }
+                } else {
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="InventoryBalanceId" class="kt-form-label"></label><select asp-for="InventoryBalanceId" asp-items="Model.Balances" class="kt-select"><option value="">請選擇測試批次的 Available 庫存</option></select></div>
+                }
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Quantity" class="kt-form-label"></label><input asp-for="Quantity" class="kt-input" type="text" inputmode="decimal" required /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Reason" class="kt-form-label"></label><input asp-for="Reason" class="kt-input" required /></div>
+                <p class="text-sm text-secondary-foreground">每次入庫建立獨立測試 Lot；出庫僅限測試 Lot 的 Available 庫存。選單最多顯示 200 筆。</p>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-primary">儲存測試異動</button></div>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

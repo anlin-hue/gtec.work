@@ -1,0 +1,293 @@
+﻿@using GTec.Application.Procurement.PR
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model ProcurementQuotationComparisonIndexViewModel
+@{
+    ViewData["Title"] = "報價比較";
+    ViewData["ActiveTab"] = "COMPARISON";
+    ViewData["ProcurementCaseId"] = Model.Case.ProcurementCaseId;
+    ViewData["ProcurementCaseCanProcess"] = Model.Case.CanProcess;
+    ViewData["ProcurementCaseStatus"] = Model.Case.CaseStatus;
+    ViewData["InquiryId"] = Model.Items.FirstOrDefault()?.InquiryId;
+    ViewData["LatestInquiryStatus"] = Model.Items.FirstOrDefault()?.InquiryStatus ?? string.Empty;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    string InquiryBadgeClass(string status) => status switch
+    {
+        ProcurementInquiryStatusCodes.ComparisonCompleted => "kt-badge-success",
+        ProcurementInquiryStatusCodes.QuotationCompleted => "kt-badge-info",
+        ProcurementInquiryStatusCodes.Issued => "kt-badge-primary",
+        ProcurementInquiryStatusCodes.Closed => "kt-badge-outline",
+        ProcurementInquiryStatusCodes.Cancelled => "kt-badge-destructive",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-xl font-medium leading-none text-mono">報價比較</h1>
+            <span class="kt-badge gtec-icon-badge kt-badge-info">@Model.Case.CaseStatusDisplayName</span>
+        </div>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.Case.PurchaseRequestNo</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Areas/Procurement/Views/ProcurementCases/_ProcurementCaseNavigator.cshtml")
+
+<style>
+    .procurement-comparison-index-layout { align-items: stretch; min-height: 0; }
+    .procurement-comparison-index-layout #procurement_comparison_index_menu_column { align-self: stretch; min-height: 100%; }
+    .procurement-comparison-index-layout #procurement_comparison_index_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+    .procurement-comparison-index-layout #comparison-records,
+    .procurement-comparison-index-layout #comparison-result,
+    .procurement-comparison-index-layout #comparison-case,
+    .procurement-comparison-index-layout #comparison-actions {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div id="procurement_comparison_index_layout" class="procurement-comparison-index-layout flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="procurement_comparison_index_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+        <div id="procurement_comparison_index_inner_menu" class="w-[230px]" data-gtec-page-sidebar-sticky="true">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                <div class="pl-6 pr-2.5 py-2.5 mb-1 text-sm font-semibold text-mono">報價比較</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#comparison-records">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    比價紀錄
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#comparison-result">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    採購結果
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#comparison-case">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    採購案件資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" data-gtec-page-sidebar-action-link="true" href="#comparison-actions">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    執行
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <main class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full pe-2">
+        <section id="comparison-records" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                <div class="kt-card-heading"><h3 class="kt-card-title">比價紀錄</h3></div>
+                <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.Items.Count 輪</span>
+            </div>
+            <div class="kt-card-table w-full min-w-0 max-w-full overflow-hidden">
+                <div class="kt-scrollable-x-auto relative block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain gtec-datatable-scroll" role="region" aria-label="比價紀錄，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:1180px;min-width:1180px;">
+                        <colgroup>
+                            <col style="width:260px" />
+                            <col style="width:110px" />
+                            <col style="width:90px" />
+                            <col style="width:120px" />
+                            <col style="width:120px" />
+                            <col style="width:130px" />
+                            <col style="width:270px" />
+                            <col style="width:80px" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap">詢價編號</th>
+                                <th class="whitespace-nowrap">狀態</th>
+                                <th class="whitespace-nowrap">輪次</th>
+                                <th class="whitespace-nowrap">報價廠商</th>
+                                <th class="whitespace-nowrap">採用品項</th>
+                                <th class="whitespace-nowrap text-end">本輪採用未稅</th>
+                                <th>決策摘要</th>
+                                <th class="sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:80px; min-width:80px; max-width:80px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Items.Count == 0)
+                            {
+                                <tr><td colspan="8" class="text-center text-secondary-foreground py-8">尚無詢價／比價紀錄。</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr>
+                                        <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start">
+                                            <a asp-area="Procurement" asp-controller="ProcurementQuotationComparisons" asp-action="Details" asp-route-inquiryId="@item.InquiryId" class="text-primary hover:underline">@item.InquiryNo</a>
+                                            @if (item.IsLatest)
+                                            {
+                                                <span class="kt-badge kt-badge-xs kt-badge-info ms-2">最新</span>
+                                            }
+                                        </td>
+                                        <td><span class="kt-badge kt-badge-xs @InquiryBadgeClass(item.InquiryStatus)">@item.InquiryStatusDisplayName</span></td>
+                                        <td>第 @item.RoundNo 輪</td>
+                                        <td>@item.SubmittedVendorCount / @item.VendorCount 家</td>
+                                        <td>@item.SelectedItemCount / @item.ItemCount 項</td>
+                                        <td class="text-end whitespace-nowrap">@item.RecommendedSubtotalAmount.ToString("N0") @item.CurrencyCode</td>
+                                        <td class="text-xs text-secondary-foreground">@(string.IsNullOrWhiteSpace(item.DecisionSummary) ? "尚無本輪選商結果" : item.DecisionSummary)</td>
+                                        <td class="sticky right-0 z-[1] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:80px; min-width:80px; max-width:80px;">
+                                            <a asp-area="Procurement" asp-controller="ProcurementQuotationComparisons" asp-action="Details" asp-route-inquiryId="@item.InquiryId" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline" title="查看比價" aria-label="查看第 @item.RoundNo 輪比價">
+                                                <i class="ki-filled ki-eye"></i>
+                                            </a>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="comparison-result" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                <div class="kt-card-heading"><h3 class="kt-card-title">採購結果摘要</h3></div>
+                <span class="kt-badge gtec-icon-badge @(Model.AllPurchaseRequestItemsResolved ? "kt-badge-success" : "kt-badge-warning")">
+                    @Model.ResolvedPurchaseRequestItemCount / @Model.TotalPurchaseRequestItemCount 項已處置
+                </span>
+            </div>
+            @if (Model.FinalResultItems.Count > 0)
+            {
+                <div class="kt-card-table w-full min-w-0 max-w-full overflow-hidden">
+                    <div class="kt-scrollable-x-auto relative block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain gtec-datatable-scroll" role="region" aria-label="採購結果摘要，可左右捲動檢視全部欄位" tabindex="0">
+                        <table class="kt-table kt-table-border table-fixed text-sm w-full" style="width:100%;min-width:1000px;">
+                            <colgroup>
+                                <col style="width:90px" />
+                                <col style="width:330px" />
+                                <col style="width:130px" />
+                                <col style="width:220px" />
+                                <col style="width:120px" />
+                                <col style="width:130px" />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap">項次</th>
+                                    <th>品項</th>
+                                    <th class="whitespace-nowrap">決策輪次</th>
+                                    <th>採用廠商</th>
+                                    <th class="text-end whitespace-nowrap">採購數量</th>
+                                    <th class="sticky right-0 z-[2] bg-background text-end whitespace-nowrap gtec-datatable-sticky-end">未稅金額</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.FinalResultItems)
+                                {
+                                    <tr>
+                                        <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start">@item.LineNo</td>
+                                        <td>@item.Description</td>
+                                        <td>第 @item.RoundNo 輪</td>
+                                        <td>@item.VendorName</td>
+                                        <td class="text-end whitespace-nowrap">@item.Quantity.ToString("N2") <span data-gtec-unit="@item.Unit">@item.Unit</span></td>
+                                        <td class="sticky right-0 z-[1] bg-background text-end whitespace-nowrap gtec-datatable-sticky-end">@item.RecommendedAmount.ToString("N0")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                            <tfoot>
+                                <tr>
+                                    <td colspan="5" class="text-end font-semibold">全案建議未稅總額</td>
+                                    <td class="sticky right-0 z-[1] bg-background text-end font-semibold whitespace-nowrap gtec-datatable-sticky-end">@Model.FinalRecommendedSubtotalAmount.ToString("N0") TWD</td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="kt-card-content px-7 py-6">
+                    <div class="text-sm text-secondary-foreground">尚無已完成的採購決策。</div>
+                </div>
+            }
+
+            <div class="kt-card-content px-7 pt-6 pb-7 flex flex-col gap-5">
+                @if (Model.OutstandingPurchaseRequestItemCount > 0)
+                {
+                    <div class="kt-alert kt-alert-warning" role="alert">
+                        <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                        <div class="kt-alert-content">
+                            <div class="kt-alert-description">尚有 @Model.OutstandingPurchaseRequestItemCount 項請購品項未完成最終處置，完成所有品項決策後才可確定採購結果。</div>
+                        </div>
+                    </div>
+                }
+                else if (Model.TotalPurchaseRequestItemCount > 0)
+                {
+                    <div class="kt-alert kt-alert-info" role="alert">
+                        <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                        <div class="kt-alert-content">
+                            <div class="kt-alert-description">全案品項皆已完成採購決策，可確認採購結果並進入採購建議階段。</div>
+                        </div>
+                    </div>
+                }
+
+
+            </div>
+        </section>
+
+        <section id="comparison-case" class="kt-card w-full scroll-mt-28">
+            <div class="kt-card-header py-5 px-7">
+                <div class="kt-card-heading"><h3 class="kt-card-title">採購案件基本資料</h3></div>
+                <span class="kt-badge gtec-icon-badge kt-badge-info">@Model.Case.CaseStatusDisplayName</span>
+            </div>
+            <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">採購案件編號</label><input class="kt-input w-full" value="@Model.Case.ProcurementNo" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請購單編號</label><input class="kt-input w-full" value="@Model.Case.PurchaseRequestNo" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案</label><input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.Case.ProjectNo) ? "非專案採購" : $"{Model.Case.ProjectNo}｜{Model.Case.ProjectName}")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">採購承辦</label><input class="kt-input w-full" value="@(Model.Case.BuyerName ?? "-")" readonly /></div>
+            </div>
+        </section>
+
+        <section id="comparison-actions" data-gtec-page-form-actions="true" class="scroll-mt-28 flex flex-wrap items-center justify-end gap-3">
+            @if (Model.Case.CaseStatus == ProcurementCaseStatusCodes.Comparison)
+            {
+                @if (Model.CanFinalizeProcurementResult)
+                {
+                    <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#finalize_procurement_result_modal">
+                        <i class="ki-filled ki-check"></i>
+                        確定採購結果
+                    </button>
+                }
+                else
+                {
+                    <button type="button" class="kt-btn kt-btn-primary opacity-50 cursor-not-allowed" disabled title="尚有未完成採購決策的品項">
+                        <i class="ki-filled ki-check"></i>
+                        確定採購結果
+                    </button>
+                }
+            }
+        </section>
+    </main>
+</div>
+
+
+@if (Model.CanFinalizeProcurementResult)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="finalize_procurement_result_modal" role="dialog" aria-modal="true" aria-labelledby="finalize_procurement_result_modal_title">
+        <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            <form asp-action="FinalizeProcurementResult" asp-route-procurementCaseId="@Model.Case.ProcurementCaseId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header">
+                    <div class="flex flex-col gap-1">
+                        <h3 id="finalize_procurement_result_modal_title" class="kt-modal-title">確定採購結果？</h3>
+                        <span class="text-xs text-secondary-foreground">確認後將以比價紀錄中各輪已完成的採購決策作為全案最終結果，並進入採購建議階段。</span>
+                    </div>
+                    <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#finalize_procurement_result_modal"><i class="ki-filled ki-cross text-xl"></i></button>
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5">
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#finalize_procurement_result_modal">取消</button>
+                    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>確認採購結果</button>
+                </div>
+            </form>
+        </div>
+    </div>
+}

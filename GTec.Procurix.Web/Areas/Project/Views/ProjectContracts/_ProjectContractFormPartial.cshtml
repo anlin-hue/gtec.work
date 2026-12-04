@@ -1,0 +1,1402 @@
+@model GTec.Application.Project.Dtos.ProjectContractEditDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using System.Text.Json
+
+@functions {
+    private bool HasError(string field)
+    {
+        return ViewData.ModelState.TryGetValue(field, out var entry) && entry.Errors.Count > 0;
+    }
+
+    private string Invalid(string field)
+    {
+        return HasError(field) ? "true" : "false";
+    }
+
+    private string RangeInvalid(string fromField, string toField)
+    {
+        return HasError(fromField) || HasError(toField) ? "true" : "false";
+    }
+
+    private string DateInputValue(DateTime? value)
+    {
+        return value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    }
+
+    private string DateRangeValue(DateTime? from, DateTime? to)
+    {
+        if (!from.HasValue && !to.HasValue)
+        {
+            return string.Empty;
+        }
+
+        var fromText = DateInputValue(from);
+        var toText = DateInputValue(to);
+
+        if (string.IsNullOrWhiteSpace(fromText))
+        {
+            return toText;
+        }
+
+        if (string.IsNullOrWhiteSpace(toText) || string.Equals(fromText, toText, StringComparison.Ordinal))
+        {
+            return fromText;
+        }
+
+        return $"{fromText} - {toText}";
+    }
+
+    private string SelectedText(IEnumerable<SelectListItem>? items, object? value)
+    {
+        var valueText = value?.ToString() ?? string.Empty;
+        var selected = items?.FirstOrDefault(x =>
+            x.Selected ||
+            (!string.IsNullOrWhiteSpace(valueText) && string.Equals(x.Value, valueText, StringComparison.OrdinalIgnoreCase)));
+
+        return selected?.Text ?? string.Empty;
+    }
+}
+
+@{
+    var projectOptions = ViewBag.ProjectOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var ownerVendorOptions = ViewBag.OwnerVendorOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var contractVendorOptions = ViewBag.ContractVendorOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+
+    var projectText = SelectedText(projectOptions, Model.ProjectId);
+    var ownerVendorText = SelectedText(ownerVendorOptions, Model.OwnerVendorId);
+    var contractVendorText = SelectedText(contractVendorOptions, Model.ContractVendorId);
+    var isPurchaseOrderConversion = Model.SourcePurchaseOrderId.HasValue;
+    var projectVendorText = !string.IsNullOrWhiteSpace(Model.SourceProjectVendorName)
+        ? Model.SourceProjectVendorName!
+        : contractVendorText;
+    var normalizedContractTypeCode = (Model.ContractTypeCode ?? string.Empty).Trim().ToUpperInvariant();
+    var isOwnerContract = normalizedContractTypeCode == "OWNER";
+    var isSubcontractContract = normalizedContractTypeCode == "SUBCONTRACT";
+    var billedAmountLabel = isOwnerContract
+        ? "累計工程款（含稅／系統計算）"
+        : isSubcontractContract
+            ? "累計工程款（未稅／系統計算）"
+            : "累計工程款（系統計算）";
+
+    var contractPickerLookupUrlsJson = JsonSerializer.Serialize(new
+    {
+        Project = Url.Action("ProjectLookup", "ProjectContracts", new { area = "Project", projectId = Model.ProjectId > 0 ? Model.ProjectId : (int?)null }) ?? string.Empty,
+        Vendor = Url.Action("VendorLookup", "ProjectContracts", new { area = "Project", projectId = Model.ProjectId > 0 ? Model.ProjectId : (int?)null }) ?? string.Empty
+    });
+}
+
+<style>
+    .project-contract-form-partial {
+        align-items: flex-start;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+        .project-contract-form-partial #project_contract_form_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .project-contract-form-partial #project_contract_form_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            width: 230px;
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            flex-shrink: 0;
+            align-self: flex-start;
+        }
+
+        .project-contract-form-partial #project_contract_form_content {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+        .project-contract-form-partial [id^="contract-"] {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+</style>
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input asp-for="Id" type="hidden" />
+
+<div id="project_contract_form_partial_content" class="project-contract-form-partial flex grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+    <div id="project_contract_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="project_contract_form_inner_menu"
+             class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                    合約表單
+                </div>
+
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-party">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    對象資料
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-amount">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    金額與計價
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-date">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    日期資料
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-term">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    合約條件
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-document">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    文件檢核
+                </a>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#contract-other">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    其他資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="project_contract_form_content" class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <div id="contract-basic" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">基本資料</h3>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ProjectId" class="kt-form-label"></label>
+                    <input asp-for="ProjectId" type="hidden" />
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-briefcase"></i>
+                            <input id="ProjectId_PickerText"
+                                   class="grow cursor-pointer"
+                                   type="text"
+                                   value="@projectText"
+                                   placeholder="請選擇所屬專案"
+                                   readonly=""
+                                   data-contract-picker-open="true"
+                                   data-picker-type="Project"
+                                   data-picker-title="選取所屬專案"
+                                   data-picker-field-id="ProjectId"
+                                   data-picker-field-name="ProjectId_PickerText" />
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                    data-contract-picker-clear="true"
+                                    data-picker-field-id="ProjectId"
+                                    data-picker-field-name="ProjectId_PickerText"
+                                    aria-label="清除所屬專案">
+                                <i class="ki-filled ki-cross"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <span asp-validation-for="ProjectId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ContractTypeCode" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <select asp-for="ContractTypeCode" asp-items="ViewBag.ContractTypeOptions" class="kt-select w-full"></select>
+                    </div>
+                    <span asp-validation-for="ContractTypeCode" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ContractNo" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="ContractNo" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ContractNo))" />
+                    </div>
+                    <span asp-validation-for="ContractNo" class="kt-form-message"></span>
+                </div>
+
+                @if (isPurchaseOrderConversion)
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">專案廠商</label>
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40">
+                                <i class="ki-filled ki-shop"></i>
+                                <input class="grow" type="text" value="@projectVendorText" readonly />
+                            </div>
+                        </div>
+                        <span class="text-xs text-secondary-foreground">由來源採購單廠商自動帶入。</span>
+                    </div>
+                    <input asp-for="ProjectVendorContractNo" type="hidden" />
+                }
+                else
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ProjectVendorContractNo" class="kt-form-label"></label>
+                        <div class="kt-form-control grow w-full">
+                            <input asp-for="ProjectVendorContractNo" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ProjectVendorContractNo))" />
+                        </div>
+                        <span asp-validation-for="ProjectVendorContractNo" class="kt-form-message"></span>
+                    </div>
+                }
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ContractName" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <input asp-for="ContractName" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ContractName))" />
+                    </div>
+                    <span asp-validation-for="ContractName" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ContractStatusCode" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <select asp-for="ContractStatusCode" asp-items="ViewBag.ContractStatusOptions" class="kt-select w-full"></select>
+                    </div>
+                    <span asp-validation-for="ContractStatusCode" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="contract-party" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">對象資料</h3>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">@(isSubcontractContract ? "甲方 / 發包方" : "業主 / 客戶")</label>
+                    <input asp-for="OwnerVendorId" type="hidden" />
+                    <div class="kt-form-control grow w-full">
+                        @if (isPurchaseOrderConversion)
+                        {
+                            <div class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40">
+                                <i class="ki-filled ki-shop"></i>
+                                <input id="OwnerVendorId_PickerText" class="grow" type="text" value="@ownerVendorText" readonly />
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="kt-input w-full flex items-center gap-2 h-10">
+                                <i class="ki-filled ki-shop"></i>
+                                <input id="OwnerVendorId_PickerText"
+                                       class="grow cursor-pointer"
+                                       type="text"
+                                       value="@ownerVendorText"
+                                       placeholder="@(isSubcontractContract ? "請選擇甲方 / 發包方" : "請選擇業主 / 客戶")"
+                                       readonly=""
+                                       data-contract-picker-open="true"
+                                       data-picker-type="Vendor"
+                                       data-picker-title="@(isSubcontractContract ? "選取甲方 / 發包方" : "選取業主 / 客戶")"
+                                       data-picker-field-id="OwnerVendorId"
+                                       data-picker-field-name="OwnerVendorId_PickerText" />
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                        data-contract-picker-clear="true"
+                                        data-picker-field-id="OwnerVendorId"
+                                        data-picker-field-name="OwnerVendorId_PickerText"
+                                        aria-label="清除業主 / 客戶">
+                                    <i class="ki-filled ki-cross"></i>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    @if (isPurchaseOrderConversion)
+                    {
+                        <span class="text-xs text-secondary-foreground">由來源採購單所屬專案的業主自動帶入；若專案未設定業主則以客戶帶入。</span>
+                    }
+                    else
+                    {
+                        <span class="text-xs text-secondary-foreground">上包合約通常為業主 / 客戶；下包合約通常為我方公司。</span>
+                    }
+                    <span asp-validation-for="OwnerVendorId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">@(isSubcontractContract ? "乙方 / 承攬廠商" : "合約廠商")</label>
+                    <input asp-for="ContractVendorId" type="hidden" />
+                    <div class="kt-form-control grow w-full">
+                        @if (isPurchaseOrderConversion)
+                        {
+                            <div class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40">
+                                <i class="ki-filled ki-shop"></i>
+                                <input id="ContractVendorId_PickerText" class="grow" type="text" value="@contractVendorText" readonly />
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="kt-input w-full flex items-center gap-2 h-10">
+                                <i class="ki-filled ki-shop"></i>
+                                <input id="ContractVendorId_PickerText"
+                                       class="grow cursor-pointer"
+                                       type="text"
+                                       value="@contractVendorText"
+                                       placeholder="@(isSubcontractContract ? "請選擇乙方 / 承攬廠商" : "請選擇合約廠商")"
+                                       readonly=""
+                                       data-contract-picker-open="true"
+                                       data-picker-type="Vendor"
+                                       data-picker-title="@(isSubcontractContract ? "選取乙方 / 承攬廠商" : "選取合約廠商")"
+                                       data-picker-field-id="ContractVendorId"
+                                       data-picker-field-name="ContractVendorId_PickerText" />
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                        data-contract-picker-clear="true"
+                                        data-picker-field-id="ContractVendorId"
+                                        data-picker-field-name="ContractVendorId_PickerText"
+                                        aria-label="@(isSubcontractContract ? "清除乙方 / 承攬廠商" : "清除合約廠商")">
+                                    <i class="ki-filled ki-cross"></i>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    @if (isPurchaseOrderConversion)
+                    {
+                        <span class="text-xs text-secondary-foreground">由來源採購單的供應商自動帶入。</span>
+                    }
+                    else
+                    {
+                        <span class="text-xs text-secondary-foreground">上包合約可填承攬公司；下包合約填下包 / 分包廠商。</span>
+                    }
+                    <span asp-validation-for="ContractVendorId" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CurrencyId" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <select asp-for="CurrencyId" asp-items="ViewBag.CurrencyOptions" class="kt-select w-full"></select>
+                    </div>
+                    <span asp-validation-for="CurrencyId" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="contract-amount" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div>
+                    <h3 class="kt-card-title">金額與計價</h3>
+                    <p class="text-sm text-muted-foreground mt-1">追加減由合約變更紀錄加總；變更後合約金額與合約總額由系統自動計算。</p>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="BudgetAmount" class="kt-form-label">原預算（未稅）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="BudgetAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.BudgetAmount))" /></div>
+                    <span asp-validation-for="BudgetAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="OriginalAmount" class="kt-form-label">原始金額（未稅）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="OriginalAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.OriginalAmount))" data-contract-amount-calc="base" /></div>
+                    <span class="text-xs text-secondary-foreground">可作為原幣 / 原始金額參考；若未填合約金額，系統會以此作為合約基礎金額。</span>
+                    <span asp-validation-for="OriginalAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ContractAmount" class="kt-form-label">合約金額（未稅）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="ContractAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ContractAmount))" data-contract-amount-calc="base" /></div>
+                    <span class="text-xs text-secondary-foreground">合約基礎金額。變更紀錄會以此金額為基準重新計算追加減與變更後合約金額。</span>
+                    <span asp-validation-for="ContractAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ChangeAmount" class="kt-form-label">追加減金額合計（未稅／系統計算）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="ChangeAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40" aria-invalid="@Invalid(nameof(Model.ChangeAmount))" readonly data-contract-amount-calc="change" /></div>
+                    <span class="text-xs text-secondary-foreground">
+                        由合約變更紀錄加總，追加為正數、追減為負數，不在合約主檔直接編輯。
+                        @if (Model.Id.HasValue)
+                        {
+                            <a asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Index" asp-route-projectContractId="@Model.Id.Value" class="text-primary hover:underline">前往追加減紀錄</a>
+                        }
+                    </span>
+                    <span asp-validation-for="ChangeAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="FinalContractAmount" class="kt-form-label">變更後合約金額（未稅／系統計算）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="FinalContractAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40" aria-invalid="@Invalid(nameof(Model.FinalContractAmount))" readonly data-contract-amount-calc="final" /></div>
+                    <span class="text-xs text-secondary-foreground">自動計算：合約金額 + 追加減金額合計。後端儲存時會再依合約變更紀錄重新計算。</span>
+                    <span asp-validation-for="FinalContractAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="TaxAmount" class="kt-form-label">稅額（系統計算）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="TaxAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.TaxAmount))" readonly data-contract-amount-calc="tax" /></div>
+                    <span class="text-xs text-secondary-foreground">新台幣（TWD）依變更後合約未稅金額按 5% 自動計算；其他幣別稅額為 0。</span>
+                    <span asp-validation-for="TaxAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="TotalAmount" class="kt-form-label">合約總額（含稅／系統計算）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="TotalAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40" aria-invalid="@Invalid(nameof(Model.TotalAmount))" readonly data-contract-amount-calc="total" /></div>
+                    <span class="text-xs text-secondary-foreground">自動計算：變更後合約金額 + 稅額。</span>
+                    <span asp-validation-for="TotalAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="BilledAmount" class="kt-form-label">@billedAmountLabel</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="BilledAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40" aria-invalid="@Invalid(nameof(Model.BilledAmount))" readonly /></div>
+                    <span class="text-xs text-secondary-foreground">由有效的上包請款或下包估驗／計價紀錄自動加總，不在合約主檔直接編輯。</span>
+                    <span asp-validation-for="BilledAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="BillingPercent" class="kt-form-label">計價執行率（系統計算）</label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input-group w-full">
+                            <input asp-for="BillingPercent" class="kt-input bg-muted/40" aria-invalid="@Invalid(nameof(Model.BillingPercent))" readonly />
+                            <span class="kt-input-addon">%</span>
+                        </div>
+                    </div>
+                    <span asp-validation-for="BillingPercent" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="InvoiceCount" class="kt-form-label">發票數量（系統計算）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="InvoiceCount" class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40" aria-invalid="@Invalid(nameof(Model.InvoiceCount))" readonly /></div>
+                    <span asp-validation-for="InvoiceCount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="BillingPeriodCount" class="kt-form-label">請款總期數（系統計算）</label>
+                    <div class="kt-form-control grow w-full"><input asp-for="BillingPeriodCount" class="kt-input w-full flex items-center gap-2 h-10 bg-muted/40" aria-invalid="@Invalid(nameof(Model.BillingPeriodCount))" readonly /></div>
+                    <span asp-validation-for="BillingPeriodCount" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="contract-date" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">日期資料</h3>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="SignedDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.SignedDate))">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="SignedDate"
+                                   type="text"
+                                   value="@DateInputValue(Model.SignedDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="YYYY-MM-DD"
+                                   autocomplete="off"
+                                   inputmode="none"
+                                   aria-invalid="@Invalid(nameof(Model.SignedDate))"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="SignedDate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="NextBillingDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.NextBillingDate))">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="NextBillingDate"
+                                   type="text"
+                                   value="@DateInputValue(Model.NextBillingDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="YYYY-MM-DD"
+                                   autocomplete="off"
+                                   inputmode="none"
+                                   aria-invalid="@Invalid(nameof(Model.NextBillingDate))"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="NextBillingDate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ValuationDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ValuationDate))">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="ValuationDate"
+                                   type="text"
+                                   value="@DateInputValue(Model.ValuationDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="YYYY-MM-DD"
+                                   autocomplete="off"
+                                   inputmode="none"
+                                   aria-invalid="@Invalid(nameof(Model.ValuationDate))"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="ValuationDate" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="CompletionDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.CompletionDate))">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="CompletionDate"
+                                   type="text"
+                                   value="@DateInputValue(Model.CompletionDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="YYYY-MM-DD"
+                                   autocomplete="off"
+                                   inputmode="none"
+                                   aria-invalid="@Invalid(nameof(Model.CompletionDate))"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="CompletionDate" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="contract-term" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">合約條件</h3>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <input asp-for="ConstructionPeriodText" type="hidden" />
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5" data-contract-date-pair="contract">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ContractStartDate" class="kt-form-label">工期起日</label>
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ContractStartDate))">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input asp-for="ContractStartDate"
+                                       type="text"
+                                       value="@DateInputValue(Model.ContractStartDate)"
+                                       class="grow"
+                                       data-contract-date-role="start"
+                                       data-contract-date-text-target="ConstructionPeriodText"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false"
+                                       placeholder="YYYY-MM-DD"
+                                       autocomplete="off"
+                                       inputmode="none"
+                                       readonly="" />
+                            </div>
+                        </div>
+                        <span asp-validation-for="ContractStartDate" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ContractEndDate" class="kt-form-label">工期迄日</label>
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ContractEndDate))">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input asp-for="ContractEndDate"
+                                       type="text"
+                                       value="@DateInputValue(Model.ContractEndDate)"
+                                       class="grow"
+                                       data-contract-date-role="end"
+                                       data-contract-date-text-target="ConstructionPeriodText"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false"
+                                       placeholder="YYYY-MM-DD"
+                                       autocomplete="off"
+                                       inputmode="none"
+                                       readonly="" />
+                            </div>
+                        </div>
+                        <span asp-validation-for="ContractEndDate" class="kt-form-message"></span>
+                    </div>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="BillingDayText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="BillingDayText" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.BillingDayText))" /></div>
+                    <span asp-validation-for="BillingDayText" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="GuaranteeAmount" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="GuaranteeAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.GuaranteeAmount))" /></div>
+                    <span asp-validation-for="GuaranteeAmount" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PaymentTermText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="PaymentTermText" class="kt-textarea w-full" rows="2" aria-invalid="@Invalid(nameof(Model.PaymentTermText))"></textarea></div>
+                    <span asp-validation-for="PaymentTermText" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="PerformanceBondText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="PerformanceBondText" class="kt-textarea w-full" rows="2" aria-invalid="@Invalid(nameof(Model.PerformanceBondText))"></textarea></div>
+                    <span asp-validation-for="PerformanceBondText" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="AdvancePaymentText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="AdvancePaymentText" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.AdvancePaymentText))" /></div>
+                    <span asp-validation-for="AdvancePaymentText" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="ProgressPaymentText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><input asp-for="ProgressPaymentText" class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.ProgressPaymentText))" /></div>
+                    <span asp-validation-for="ProgressPaymentText" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="RetentionPaymentText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="RetentionPaymentText" class="kt-textarea w-full" rows="2" aria-invalid="@Invalid(nameof(Model.RetentionPaymentText))"></textarea></div>
+                    <span asp-validation-for="RetentionPaymentText" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="WarrantyText" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="WarrantyText" class="kt-textarea w-full" rows="2" aria-invalid="@Invalid(nameof(Model.WarrantyText))"></textarea></div>
+                    <span asp-validation-for="WarrantyText" class="kt-form-message"></span>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5" data-contract-date-pair="warranty">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="WarrantyStartDate" class="kt-form-label">保固起日</label>
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.WarrantyStartDate))">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input asp-for="WarrantyStartDate"
+                                       type="text"
+                                       value="@DateInputValue(Model.WarrantyStartDate)"
+                                       class="grow"
+                                       data-contract-date-role="start"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false"
+                                       placeholder="YYYY-MM-DD"
+                                       autocomplete="off"
+                                       inputmode="none"
+                                       readonly="" />
+                            </div>
+                        </div>
+                        <span asp-validation-for="WarrantyStartDate" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="WarrantyEndDate" class="kt-form-label">保固迄日</label>
+                        <div class="kt-form-control grow w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.WarrantyEndDate))">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input asp-for="WarrantyEndDate"
+                                       type="text"
+                                       value="@DateInputValue(Model.WarrantyEndDate)"
+                                       class="grow"
+                                       data-contract-date-role="end"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false"
+                                       placeholder="YYYY-MM-DD"
+                                       autocomplete="off"
+                                       inputmode="none"
+                                       readonly="" />
+                            </div>
+                        </div>
+                        <span asp-validation-for="WarrantyEndDate" class="kt-form-message"></span>
+                    </div>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="TermDescription" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="TermDescription" class="kt-textarea w-full" rows="3" aria-invalid="@Invalid(nameof(Model.TermDescription))"></textarea></div>
+                    <span asp-validation-for="TermDescription" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="contract-document" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">文件檢核</h3>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">文件項目</label>
+                    <div class="flex flex-wrap items-center" style="column-gap: 2rem; row-gap: 1rem;">
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasPurchaseOrder" class="kt-checkbox" /><span>請採購單</span></label>
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasContractDocument" class="kt-checkbox" /><span>合約</span></label>
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasValuationDocument" class="kt-checkbox" /><span>估驗單</span></label>
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasChangeOrderDocument" class="kt-checkbox" /><span>變更申請單</span></label>
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasRetentionDocument" class="kt-checkbox" /><span>尾款文件</span></label>
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasWarrantyBond" class="kt-checkbox" /><span>保固票</span></label>
+                        <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input asp-for="HasPerformanceBond" class="kt-checkbox" /><span>履約票</span></label>
+                    </div>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="DocumentRemark" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="DocumentRemark" class="kt-textarea w-full" rows="3" aria-invalid="@Invalid(nameof(Model.DocumentRemark))"></textarea></div>
+                    <span asp-validation-for="DocumentRemark" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+
+        <div id="contract-other" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <h3 class="kt-card-title">其他資訊</h3>
+            </div>
+            <div class="kt-card-content p-7 grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Description" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="Description" class="kt-textarea w-full" rows="4" aria-invalid="@Invalid(nameof(Model.Description))"></textarea></div>
+                    <span asp-validation-for="Description" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="Remark" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full"><textarea asp-for="Remark" class="kt-textarea w-full" rows="4" aria-invalid="@Invalid(nameof(Model.Remark))"></textarea></div>
+                    <span asp-validation-for="Remark" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="IsActive" class="kt-form-label"></label>
+                    <label class="kt-label flex items-center gap-2">
+                        <input asp-for="IsActive" class="kt-checkbox" />
+                        啟用此合約
+                    </label>
+                    <span asp-validation-for="IsActive" class="kt-form-message"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#contract_picker_drawer"
+        id="contract_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="contract_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh;">
+
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="contract_picker_drawer_title">選取資料</span>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div id="contract_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full">
+    </div>
+</div>
+
+<script>
+    (function () {
+        const contractPickerLookupUrls = @Html.Raw(contractPickerLookupUrlsJson);
+        let contractPickerSearchTimer = null;
+
+        function initContractFormAnchorScroll() {
+            const menu = document.getElementById('project_contract_form_inner_menu');
+
+            if (!menu) {
+                return;
+            }
+
+            menu.querySelectorAll('a[href^="#"]').forEach(function (anchor) {
+                anchor.addEventListener('click', function (event) {
+                    const href = anchor.getAttribute('href');
+                    if (!href || href === '#') {
+                        return;
+                    }
+
+                    const target = document.querySelector(href);
+                    if (!target) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    const headerHeightValue = getComputedStyle(document.documentElement).getPropertyValue('--header-height');
+                    const parsedHeaderHeight = parseFloat(headerHeightValue);
+                    const headerOffset = Number.isFinite(parsedHeaderHeight) ? parsedHeaderHeight + 24 : 96;
+                    const top = target.getBoundingClientRect().top + window.pageYOffset - headerOffset;
+
+                    if (history.replaceState) {
+                        history.replaceState(null, '', href);
+                    }
+
+                    window.scrollTo({ top: top, behavior: 'smooth' });
+                });
+            });
+        }
+
+        function initContractPickerDrawer() {
+            const drawerToggle = document.getElementById('contract_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('contract_picker_drawer_title');
+            const drawerBody = document.getElementById('contract_picker_drawer_body');
+            const drawer = document.getElementById('contract_picker_drawer');
+            let pendingSelection = null;
+
+            if (!drawerToggle || !drawerTitle || !drawerBody || !drawer) {
+                return;
+            }
+
+            function closeContractPickerDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+                if (closeButton) {
+                    closeButton.click();
+                }
+            }
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-contract-picker-clear="true"]');
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId;
+                const fieldName = clearButton.dataset.pickerFieldName;
+                const idInput = fieldId ? document.getElementById(fieldId) : null;
+                const nameInput = fieldName ? document.getElementById(fieldName) : null;
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const openButton = event.target.closest('[data-contract-picker-open="true"]');
+                if (!openButton || drawer.contains(openButton)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const pickerType = openButton.dataset.pickerType;
+                const pickerTitle = openButton.dataset.pickerTitle;
+                const fieldId = openButton.dataset.pickerFieldId;
+                const fieldName = openButton.dataset.pickerFieldName;
+
+                pendingSelection = null;
+                drawerTitle.textContent = pickerTitle || '選取資料';
+                drawerBody.innerHTML = buildContractPickerShell(pickerType, fieldId, fieldName);
+                updateContractPickerPendingState(null);
+
+                if (pickerType === 'Vendor') {
+                    renderContractPickerMessage('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                } else if (pickerType === 'Project') {
+                    renderContractPickerMessage('請輸入專案編號或專案名稱搜尋專案主檔。');
+                } else {
+                    renderContractPickerMessage('請輸入關鍵字搜尋。');
+                }
+
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-contract-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(function () { searchInput.focus(); }, 150);
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-contract-picker-select="true"]');
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                };
+
+                updateContractPickerPendingState(pendingSelection);
+                highlightContractPickerSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', function (event) {
+                const confirmButton = event.target.closest('[data-contract-picker-confirm="true"]');
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(pendingSelection.fieldId);
+                const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.text;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeContractPickerDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-contract-picker-cancel="true"]');
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = null;
+                closeContractPickerDrawer();
+            });
+
+            document.addEventListener('input', function (event) {
+                const searchInput = event.target.closest('[data-contract-picker-search="true"]');
+                if (!searchInput) {
+                    return;
+                }
+
+                const pickerType = searchInput.dataset.pickerType;
+                const fieldId = searchInput.dataset.pickerFieldId;
+                const fieldName = searchInput.dataset.pickerFieldName;
+                const keyword = searchInput.value.trim();
+
+                pendingSelection = null;
+                updateContractPickerPendingState(null);
+                window.clearTimeout(contractPickerSearchTimer);
+                contractPickerSearchTimer = window.setTimeout(function () {
+                    renderContractRemotePickerList(pickerType, fieldId, fieldName, keyword);
+                }, 250);
+            });
+        }
+
+        function buildContractPickerShell(pickerType, fieldId, fieldName) {
+            return `
+                <div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-contract-picker-search="true"
+                                   data-picker-type="${escapeContractPickerHtml(pickerType)}"
+                                   data-picker-field-id="${escapeContractPickerHtml(fieldId)}"
+                                   data-picker-field-name="${escapeContractPickerHtml(fieldName)}"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                        <div id="contract_picker_pending" class="text-xs text-secondary-foreground">
+                            尚未暫選資料
+                        </div>
+                    </div>
+
+                    <div id="contract_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                    </div>
+
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button" class="kt-btn kt-btn-primary" data-contract-picker-confirm="true" disabled>確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-contract-picker-cancel="true">取消</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        async function renderContractRemotePickerList(pickerType, fieldId, fieldName, keyword) {
+            const endpoint = contractPickerLookupUrls[pickerType];
+            const normalizedKeyword = (keyword || '').trim();
+
+            if (!normalizedKeyword) {
+                if (pickerType === 'Vendor') {
+                    renderContractPickerMessage('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                    return;
+                }
+
+                if (pickerType === 'Project') {
+                    renderContractPickerMessage('請輸入專案編號或專案名稱搜尋專案主檔。');
+                    return;
+                }
+
+                renderContractPickerMessage('請輸入關鍵字搜尋。');
+                return;
+            }
+
+            if (!endpoint) {
+                renderContractPickerMessage('尚未設定搜尋來源。');
+                return;
+            }
+
+            renderContractPickerLoading();
+
+            try {
+                const lookupUrl = new URL(endpoint, window.location.origin);
+                lookupUrl.searchParams.set('keyword', normalizedKeyword);
+
+                const response = await fetch(lookupUrl.toString(), {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error(pickerType + ' lookup failed.');
+                }
+
+                const data = await response.json();
+                const rows = (Array.isArray(data) ? data : []).map(function (item) {
+                    return {
+                        id: item.id,
+                        code: item.code || item.id,
+                        name: item.text || item.name || '',
+                        meta: item.meta || (pickerType === 'Project' ? '專案主檔' : '廠商主檔')
+                    };
+                });
+
+                renderContractPickerRows(rows, fieldId, fieldName);
+            } catch (error) {
+                renderContractPickerMessage('搜尋失敗，請稍後再試。');
+                window.gtecShowToast?.({
+                    type: 'destructive',
+                    title: '資料載入失敗',
+                    message: '搜尋資料失敗，請稍後再試。'
+                });
+            }
+        }
+
+        function renderContractPickerLoading() {
+            renderContractPickerMessage('搜尋中...');
+        }
+
+        function renderContractPickerMessage(message) {
+            const listElement = document.getElementById('contract_picker_list');
+            if (!listElement) {
+                return;
+            }
+
+            listElement.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>${escapeContractPickerHtml(message || '')}</span>
+                        </div>
+            `;
+        }
+
+        function renderContractPickerRows(rows, fieldId, fieldName) {
+            const listElement = document.getElementById('contract_picker_list');
+            if (!listElement) {
+                return;
+            }
+
+            if (rows.length === 0) {
+                renderContractPickerMessage('查無符合資料');
+                return;
+            }
+
+            listElement.innerHTML = rows.map(function (item) {
+                return `
+                    <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-contract-picker-row="true" data-picker-row-value="${escapeContractPickerHtml((item.id || '').toString())}">
+                        <div class="px-4 py-2.5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="grid gap-1 min-w-0">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-sm font-medium text-mono truncate">${escapeContractPickerHtml(item.name || '')}</span>
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">${escapeContractPickerHtml(item.code || '')}</span>
+                                    </div>
+                                    <div class="text-xs text-secondary-foreground">${escapeContractPickerHtml(item.meta || '')}</div>
+                                </div>
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                        data-contract-picker-select="true"
+                                        data-picker-value="${escapeContractPickerHtml((item.id || '').toString())}"
+                                        data-picker-text="${escapeContractPickerHtml(item.name || '')}"
+                                        data-picker-field-id="${escapeContractPickerHtml(fieldId)}"
+                                        data-picker-field-name="${escapeContractPickerHtml(fieldName)}">
+                                    確定
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateContractPickerPendingState(selection) {
+            const pendingElement = document.getElementById('contract_picker_pending');
+            const confirmButton = document.querySelector('[data-contract-picker-confirm="true"]');
+
+            if (pendingElement) {
+                pendingElement.textContent = selection && selection.text
+                    ? '已暫選：' + selection.text
+                    : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function highlightContractPickerSelection(value) {
+            document.querySelectorAll('[data-contract-picker-row="true"]').forEach(function (row) {
+                if (row.dataset.pickerRowValue === value) {
+                    row.classList.add('border-primary');
+                    return;
+                }
+
+                row.classList.remove('border-primary');
+            });
+        }
+
+        function escapeContractPickerHtml(value) {
+            return (value || '').toString()
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function initContractDatePairs() {
+            const pairs = [
+                {
+                    start: document.querySelector('[name="ContractStartDate"]'),
+                    end: document.querySelector('[name="ContractEndDate"]'),
+                    textTarget: document.querySelector('[name="ConstructionPeriodText"]'),
+                    message: '工期迄日必須晚於工期起日。'
+                },
+                {
+                    start: document.querySelector('[name="WarrantyStartDate"]'),
+                    end: document.querySelector('[name="WarrantyEndDate"]'),
+                    textTarget: null,
+                    message: '保固迄日必須晚於保固起日。'
+                }
+            ];
+
+            const parseIsoDate = function (value) {
+                const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec((value || '').trim());
+                if (!match) {
+                    return null;
+                }
+
+                const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+                return Number.isNaN(date.getTime()) ? null : date;
+            };
+
+            const validatePair = function (pair, focusInvalid) {
+                if (!pair.start || !pair.end) {
+                    return true;
+                }
+
+                const startDate = parseIsoDate(pair.start.value);
+                const endDate = parseIsoDate(pair.end.value);
+                const existing = pair.end.closest('.kt-form-item')?.querySelector('[data-contract-date-pair-message]');
+
+                if (!startDate || !endDate) {
+                    if (existing) {
+                        existing.remove();
+                    }
+                    return true;
+                }
+
+                const valid = endDate.getTime() > startDate.getTime();
+                let message = existing;
+                if (!valid) {
+                    if (!message) {
+                        message = document.createElement('span');
+                        message.className = 'kt-form-message text-danger';
+                        message.dataset.contractDatePairMessage = 'true';
+                        pair.end.closest('.kt-form-item')?.appendChild(message);
+                    }
+                    if (message) {
+                        message.textContent = pair.message;
+                    }
+                    if (focusInvalid) {
+                        pair.end.focus();
+                    }
+                } else if (message) {
+                    message.remove();
+                }
+
+                if (pair.textTarget) {
+                    pair.textTarget.value = valid
+                        ? pair.start.value + ' 至 ' + pair.end.value
+                        : '';
+                }
+
+                return valid;
+            };
+
+            pairs.forEach(function (pair) {
+                if (!pair.start || !pair.end) {
+                    return;
+                }
+
+                const onDateChanged = function () {
+                    validatePair(pair, false);
+                };
+
+                pair.start.addEventListener('change', onDateChanged);
+                pair.end.addEventListener('change', onDateChanged);
+                pair.start.addEventListener('kt.date-picker.apply', onDateChanged);
+                pair.end.addEventListener('kt.date-picker.apply', onDateChanged);
+                validatePair(pair, false);
+            });
+
+            const form = pairs.find(function (pair) { return pair.start?.closest('form'); })?.start?.closest('form');
+            form?.addEventListener('submit', function (event) {
+                const invalidPair = pairs.find(function (pair) { return !validatePair(pair, false); });
+                if (invalidPair) {
+                    event.preventDefault();
+                    validatePair(invalidPair, true);
+                }
+            });
+        }
+
+        function initContractAmountCalculation() {
+            const currencyInput = document.querySelector('[name="CurrencyId"]');
+            const contractAmountInput = document.querySelector('[name="ContractAmount"]');
+            const originalAmountInput = document.querySelector('[name="OriginalAmount"]');
+            const changeAmountInput = document.querySelector('[name="ChangeAmount"]');
+            const finalContractAmountInput = document.querySelector('[name="FinalContractAmount"]');
+            const taxAmountInput = document.querySelector('[name="TaxAmount"]');
+            const totalAmountInput = document.querySelector('[name="TotalAmount"]');
+
+            if (!contractAmountInput && !originalAmountInput && !changeAmountInput && !finalContractAmountInput && !taxAmountInput && !totalAmountInput) {
+                return;
+            }
+
+            function parseAmount(input) {
+                if (!input) {
+                    return null;
+                }
+
+                const rawValue = (input.value || '').toString().replace(/,/g, '').trim();
+                if (!rawValue) {
+                    return null;
+                }
+
+                const value = Number(rawValue);
+                return Number.isFinite(value) ? value : null;
+            }
+
+            function formatAmount(value) {
+                if (value === null || value === undefined || !Number.isFinite(value)) {
+                    return '';
+                }
+
+                const rounded = Math.round(value * 100) / 100;
+                return rounded.toLocaleString('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+            }
+
+            function calculateAmounts() {
+                const contractAmount = parseAmount(contractAmountInput);
+                const originalAmount = parseAmount(originalAmountInput);
+                const changeAmount = parseAmount(changeAmountInput) || 0;
+                const baseAmount = contractAmount !== null ? contractAmount : originalAmount;
+
+                if (baseAmount === null) {
+                    if (finalContractAmountInput) {
+                        finalContractAmountInput.value = '';
+                    }
+
+                    if (totalAmountInput) {
+                        totalAmountInput.value = '';
+                    }
+
+                    return;
+                }
+
+                const finalContractAmount = baseAmount + changeAmount;
+                const selectedCurrencyText = currencyInput && currencyInput.selectedIndex >= 0
+                    ? (currencyInput.options[currencyInput.selectedIndex]?.text || '')
+                    : '';
+                const isTwd = /(?:（|\()TWD(?:）|\))/i.test(selectedCurrencyText)
+                    || /^TWD$/i.test(selectedCurrencyText.trim());
+                const taxAmount = isTwd
+                    ? Math.round(finalContractAmount * 0.05 * 100) / 100
+                    : 0;
+                const totalAmount = finalContractAmount + taxAmount;
+
+                if (finalContractAmountInput) {
+                    finalContractAmountInput.value = formatAmount(finalContractAmount);
+                }
+
+                if (taxAmountInput) {
+                    taxAmountInput.value = formatAmount(taxAmount);
+                }
+
+                if (totalAmountInput) {
+                    totalAmountInput.value = formatAmount(totalAmount);
+                }
+            }
+
+            [currencyInput, contractAmountInput, originalAmountInput].forEach(function (input) {
+                if (!input) {
+                    return;
+                }
+
+                input.addEventListener('input', calculateAmounts);
+                input.addEventListener('change', calculateAmounts);
+            });
+
+            calculateAmounts();
+        }
+
+        initContractFormAnchorScroll();
+        initContractPickerDrawer();
+        initContractDatePairs();
+        initContractAmountCalculation();
+    })();
+</script>

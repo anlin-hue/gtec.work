@@ -1,0 +1,121 @@
+﻿@model IsoRecordDocumentDto
+
+@{
+    ViewData["Title"] = "ISO 記錄文件明細";
+    ViewData["ActiveTab"] = "RecordDocuments";
+    ViewData["IsoRecordDocumentsNavigatorMode"] = "Details";
+    ViewData["IsoRecordDocumentId"] = Model.Id;
+
+    var recordAccess = ViewBag.RecordAccess as IsoRecordAccessResultDto;
+    var canDownload = recordAccess?.CanDownload ?? false;
+    var canEdit = recordAccess?.CanEdit ?? false;
+    var canManagePermission = recordAccess?.CanManagePermission ?? false;
+    var canVoid = recordAccess?.CanVoid ?? false;
+
+    ViewData["IsoRecordDocumentCanDownload"] = canDownload ? "true" : "false";
+    ViewData["IsoRecordDocumentCanEdit"] = canEdit ? "true" : "false";
+    ViewData["IsoRecordDocumentCanManagePermission"] = canManagePermission ? "true" : "false";
+    ViewData["IsoRecordDocumentCanVoid"] = canVoid ? "true" : "false";
+    ViewData["IsoRecordDocumentIsActive"] = Model.IsActive ? "true" : "false";
+    ViewData["IsoRecordDocumentIsVoided"] = Model.Status == "Voided" ? "true" : "false";
+
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<style>
+    .iso-record-detail-page-sidebar {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+
+    .iso-record-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+</style>
+
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">ISO 記錄文件明細</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">ISO 記錄管理 / 記錄文件維護 / 明細</div>
+    </div>
+</div>
+
+<partial name="_IsoRecordDocumentsIndexNavigator" />
+
+
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 min-w-0">
+        <div class="iso-record-detail-page-sidebar kt-scrollable-y-auto w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 mb-1 text-sm font-semibold text-mono">
+                    記錄文件
+                </div>
+                <div class="flex flex-col gap-3.5">
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-basic-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        基本資料
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-owner-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        歸屬與關聯
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-retention-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        記錄與保存設定
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#record-access-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        存取與狀態
+                    </a>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <div class="grid grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <partial name="_RecordDocumentReadonlyPartial" model="Model" />
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            document.querySelectorAll('[data-kt-scrollspy-anchor="true"]').forEach(function (anchor) {
+                anchor.addEventListener('click', function (event) {
+                    var href = anchor.getAttribute('href');
+                    if (!href || !href.startsWith('#')) {
+                        return;
+                    }
+
+                    var target = document.querySelector(href);
+                    if (!target) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    history.replaceState(null, '', href);
+                });
+            });
+        });
+    </script>
+}

@@ -1,0 +1,367 @@
+@model PagedResult<InternalDocumentListItemDto>
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@{
+    ViewData["Title"] = SharedText["Documents.Center"].Value;
+    ViewData["ActiveTab"] = "Documents";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as InternalDocumentListFilterDto ?? new InternalDocumentListFilterDto();
+    var categories = ViewBag.Categories as IReadOnlyList<InternalDocumentCategoryOptionDto> ?? Array.Empty<InternalDocumentCategoryOptionDto>();
+    var rootNavigation = ViewBag.RootNavigation as InternalDocumentRootNavigationDto;
+    var documentKey = rootNavigation?.NavigationKey ?? Context.Request.Query["key"].ToString();
+    var documentType = rootNavigation?.DocumentType ?? filter.DocumentType ?? "REGULATION";
+    var rootCategoryId = rootNavigation?.Id ?? filter.RootCategoryId;
+    var rootCategoryName = (rootNavigation == null ? null : InternalDocumentDisplay.Root(rootNavigation, SharedText)) ?? "文件根目錄";
+    var returnUrl = Context.Request.Path + Context.Request.QueryString;
+    ViewData["InternalDocumentType"] = documentType;
+    ViewData["InternalDocumentKey"] = documentKey;
+
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "SortOrder";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+
+    var canCreateSupport = (await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Create")).Succeeded && InternalDocumentManagementScope.FromPrincipal(User).CanManageRoot(InternalDocumentConstants.SopSupport);
+    var isSopList = documentType == InternalDocumentConstants.Sop;
+    var expandSop = int.TryParse(Context.Request.Query["expandSop"], out var expandedId) ? expandedId : 0;
+    var canEditDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Edit")).Succeeded;
+    var canDeleteDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Delete")).Succeeded;
+    var canDownloadDocument = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.Download")).Succeeded;
+    var canViewVersions = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.View")).Succeeded;
+    var managementScope = ViewBag.ManagementScope as InternalDocumentManagementScope
+        ?? InternalDocumentManagementScope.FromPrincipal(User);
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    string BuildIndexUrl(int pageIndexValue, string? sortFieldValue = null, string? sortDirectionValue = null)
+    {
+        return Url.Action("Index", "Documents", new
+        {
+            area = "Documents",
+            key = documentKey,
+            Keyword = keyword,
+            DocumentType = filter.DocumentType,
+            RootCategoryId = rootCategoryId,
+            CategoryId = filter.CategoryId, DateFrom = filter.DateFrom?.ToString("yyyy-MM-dd"), DateTo = filter.DateTo?.ToString("yyyy-MM-dd"),
+            ParentInternalDocumentId=filter.ParentInternalDocumentId, SupportTypeCode=filter.SupportTypeCode, Status=filter.Status,
+            PageIndex = pageIndexValue,
+            PageSize = Model.PageSize,
+            SortField = sortFieldValue ?? sortField,
+            SortDirection = sortDirectionValue ?? sortDirection
+        }) ?? "#";
+    }
+
+    string StatusClass(string? value) => value switch
+    {
+        "Published" => "kt-badge-success",
+        "Archived" => "kt-badge-secondary",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@SharedText["Documents.Center"]</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">公司文件 / @rootCategoryName</div>
+    </div>
+</div>
+
+<partial name="~/Areas/Documents/Views/Shared/_InternalDocumentsNavigator.cshtml" />
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">文件清單</h3>
+                @if (documentType == InternalDocumentConstants.SopSupport && canCreateSupport) {
+                    <a class="kt-btn kt-btn-primary kt-btn-sm" asp-action="BatchSupportUpload">@SharedText["Documents.SopBatch.Title"]</a>
+                }
+                <a class="kt-btn kt-btn-outline kt-btn-sm" asp-area="Documents" asp-controller="Dashboard" asp-action="Index">@SharedText["Sidebar.CompanyOverview"]</a>
+
+                <form method="get" asp-area="Documents" asp-controller="Documents" asp-action="Index" class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="@documentKey" />
+                    <input type="hidden" name="DocumentType" value="@filter.DocumentType" />
+                    <input type="hidden" name="ParentInternalDocumentId" value="@filter.ParentInternalDocumentId" />
+                    <input type="hidden" name="SupportTypeCode" value="@filter.SupportTypeCode" />
+                    <input type="hidden" name="Status" value="@filter.Status" />
+                    <input type="hidden" name="RootCategoryId" value="@rootCategoryId" />
+                    <input type="hidden" name="CategoryId" value="@filter.CategoryId" />
+                    <input type="hidden" name="DateFrom" value="@(filter.DateFrom?.ToString("yyyy-MM-dd"))" />
+                    <input type="hidden" name="DateTo" value="@(filter.DateTo?.ToString("yyyy-MM-dd"))" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <label class="kt-input w-72">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="search" name="Keyword" value="@keyword" placeholder="搜尋編號 / 名稱" onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button" id="internal_document_advanced_search_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" data-kt-tooltip="#internal_document_advanced_search_tooltip" data-kt-tooltip-placement="bottom-start" aria-controls="internal_document_advanced_search_content" aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+                <div id="internal_document_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="internal_document_advanced_search_content" class="kt-accordion-content hidden basis-full w-full" aria-labelledby="internal_document_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get" asp-area="Documents" asp-controller="Documents" asp-action="Index" class="grid gap-5">
+                                <input type="hidden" name="key" value="@documentKey" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="DocumentType" value="@filter.DocumentType" />
+                                <input type="hidden" name="RootCategoryId" value="@rootCategoryId" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground"><i class="ki-filled ki-filter-search"></i><span>進階搜尋</span></div>
+                                @if (documentType == InternalDocumentConstants.SopSupport) {
+                                    <div class="grid gap-3">
+                                        <label>@SharedText["Documents.SopSupport.Parent"]<select class="kt-select" name="ParentInternalDocumentId"><option value="">—</option>
+                                        @foreach (var option in (ViewBag.SopParents as IReadOnlyList<InternalDocumentOptionDto> ?? Array.Empty<InternalDocumentOptionDto>())) { <option value="@option.Id" selected="@(filter.ParentInternalDocumentId == option.Id)">@option.DisplayName</option> }</select></label>
+                                        <label>@SharedText["Documents.SopSupport.Type"]<select class="kt-select" name="SupportTypeCode"><option value="">—</option>
+                                        @foreach (var option in (ViewBag.SupportTypes as IReadOnlyList<GTec.Application.Localization.LocalizedCodeList> ?? Array.Empty<GTec.Application.Localization.LocalizedCodeList>())) { <option value="@option.Code" selected="@(filter.SupportTypeCode == option.Code)">@option.Name</option> }</select></label>
+                                        <label>@SharedText["Documents.SopSupport.Status"]<select class="kt-select" name="Status"><option value="">—</option>
+                                        @foreach (var status in InternalDocumentConstants.Statuses) { <option value="@status" selected="@(filter.Status == status)">@SharedText["Documents.SopSupport.Status."+status]</option> }</select></label>
+                                    </div>
+                                }
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">文件分類</label>
+                                        <select name="CategoryId" class="kt-select w-full">
+                                            <option value="" selected='@(!filter.CategoryId.HasValue)'>@SharedText["Dashboard.AllInScope"]</option>
+                                            @foreach (var category in categories)
+                                            {
+                                                <option value="@category.Id" selected='@(filter.CategoryId == category.Id)'>@InternalDocumentDisplay.Option(category, SharedText)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                                    @if (documentType != InternalDocumentConstants.SopSupport)
+                                    {
+                                        <label class="flex flex-col gap-2.5"><span class="kt-form-label">@SharedText["Dashboard.Status"]</span><select class="kt-select" name="Status"><option value="">@SharedText["Dashboard.All"]</option>
+                                            @foreach (var status in InternalDocumentConstants.Statuses) { <option value="@status" selected="@(filter.Status == status)">@SharedText["Dashboard.Status." + status]</option> }
+                                        </select></label>
+                                    }
+                                    <label class="flex flex-col gap-2.5"><span class="kt-form-label">@SharedText["Dashboard.UpdatedFrom"]</span><input class="kt-input" type="date" name="DateFrom" value="@(filter.DateFrom?.ToString("yyyy-MM-dd"))" /></label>
+                                    <label class="flex flex-col gap-2.5"><span class="kt-form-label">@SharedText["Dashboard.UpdatedTo"]</span><input class="kt-input" type="date" name="DateTo" value="@(filter.DateTo?.ToString("yyyy-MM-dd"))" /></label>
+                                </div>
+                                <div class="flex flex-wrap justify-end gap-2.5">
+                                    <a class="kt-btn kt-btn-outline" asp-area="Documents" asp-controller="Documents" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey" asp-route-PageSize="@Model.PageSize" asp-route-SortField="@sortField" asp-route-SortDirection="@sortDirection">清除條件</a>
+                                    <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-filter-search"></i>套用篩選</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="px-7 pb-3 flex flex-wrap items-center gap-2.5 text-sm min-w-0">
+            <span class="kt-badge kt-badge-outline">@SharedText["Dashboard.Scope"]: @rootCategoryName</span>
+            @if (!string.IsNullOrWhiteSpace(keyword)) { <span class="kt-badge kt-badge-outline">@SharedText["Dashboard.Keyword"]: @keyword</span> }
+            @if (filter.CategoryId.HasValue) { <span class="kt-badge kt-badge-outline">@SharedText["Dashboard.Category"]: @(categories.FirstOrDefault(x => x.Id == filter.CategoryId)?.DisplayName)</span> }
+            @if (!string.IsNullOrWhiteSpace(filter.Status)) { <span class="kt-badge kt-badge-outline">@SharedText["Dashboard.Status"]: @SharedText["Dashboard.Status." + filter.Status]</span> }
+            @if (filter.DateFrom.HasValue) { <span class="kt-badge kt-badge-outline">@SharedText["Dashboard.UpdatedFrom"]: @filter.DateFrom.Value.ToString("yyyy/MM/dd")</span> }
+            @if (filter.DateTo.HasValue) { <span class="kt-badge kt-badge-outline">@SharedText["Dashboard.UpdatedTo"]: @filter.DateTo.Value.ToString("yyyy/MM/dd")</span> }
+            <span>@SharedText["Dashboard.MatchCount", Model.TotalCount]</span>
+            <a class="kt-btn kt-btn-sm kt-btn-outline" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey">@SharedText["Dashboard.Clear"]</a>
+        </div>
+        <div class="kt-card-table w-full max-w-full min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain">
+                <table class="kt-table kt-table-border table-fixed" style="width: 1560px; min-width: 1560px;" data-kt-datatable-table="true">
+                    <colgroup>
+                        @if (!isSopList) { <col style="width:50px;" /> }
+                        <col style="width:240px;" />
+                        <col style="width:420px;" />
+                        <col style="width:160px;" />
+                        <col style="width:220px;" />
+                        <col style="width:120px;" />
+                        <col style="width:140px;" />
+                        <col style="width:120px;" />
+                        <col style="width:90px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            @if (!isSopList) { <th class="sticky left-0 z-40 bg-background text-center whitespace-nowrap gtec-datatable-sticky-start" style="width:50px;min-width:50px;max-width:50px;"></th> }
+                            <th class="sticky z-30 bg-background whitespace-nowrap" style="left:@(isSopList ? 0 : 50)px;width:240px;min-width:240px;max-width:240px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "DocumentCode", ToggleSortDirection("DocumentCode"))'><span class="kt-table-col-label">文件編號</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap" style="width:420px;min-width:420px;max-width:420px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "DocumentName", ToggleSortDirection("DocumentName"))'><span class="kt-table-col-label">文件名稱</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap" style="width:160px;min-width:160px;max-width:160px;">類型</th>
+                            <th class="whitespace-nowrap" style="width:220px;min-width:220px;max-width:220px;">分類</th>
+                            @if (documentType == InternalDocumentConstants.SopSupport) {
+                                <th class="whitespace-nowrap min-w-[160px]">@SharedText["Documents.SopSupport.Type"]</th>
+                                <th class="whitespace-nowrap min-w-[260px]">@SharedText["Documents.SopSupport.Parent"]</th>
+                                <th class="whitespace-nowrap min-w-[200px]">@SharedText["Documents.SopSupport.Applicable"]</th>
+                            }
+                            <th class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "CurrentVersionNo", ToggleSortDirection("CurrentVersionNo"))'><span class="kt-table-col-label">@SharedText["Dashboard.Version"]</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap" style="width:140px;min-width:140px;max-width:140px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "CurrentPublishDate", ToggleSortDirection("CurrentPublishDate"))'><span class="kt-table-col-label">發布日</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;"><a class="kt-table-col" href='@BuildIndexUrl(1, "Status", ToggleSortDirection("Status"))'><span class="kt-table-col-label">狀態</span><span class="kt-table-col-sort"></span></a></th>
+                            <th class="sticky right-0 z-30 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:90px;min-width:90px;max-width:90px;">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr><td colspan="@(documentType == InternalDocumentConstants.SopSupport ? 12 : isSopList ? 8 : 9)" class="text-center text-muted-foreground py-10"><div class="flex flex-col items-center gap-4"><p>@SharedText["Dashboard.Empty.Company"]</p><div class="flex gap-2.5"><a class="kt-btn kt-btn-outline" asp-action="Index" asp-route-RootCategoryId="@rootCategoryId" asp-route-key="@documentKey">@SharedText["Dashboard.Clear"]</a><a class="kt-btn kt-btn-outline" asp-area="Documents" asp-controller="Dashboard" asp-action="Index">@SharedText["Dashboard.BackRecent"]</a></div></div></td></tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                var canManageItem = managementScope.CanManage(item.DocumentType, item.CategoryCode);
+                                var hasRelatedForms = item.RelatedForms.Count > 0;
+                                <tr id="sop-@item.Id" data-internal-document-parent-row="@item.Id">
+                                    @if (!isSopList) {
+                                    <td class="sticky left-0 z-40 bg-background text-center whitespace-nowrap gtec-datatable-sticky-start" style="width:50px;min-width:50px;max-width:50px;">
+                                        @if (hasRelatedForms)
+                                        {
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-internal-document-toggle="@item.Id" aria-expanded="false" aria-label="展開／收合關聯表單"><i class="ki-outline ki-plus-squared text-lg" data-internal-document-toggle-icon="@item.Id"></i></button>
+                                        }
+                                    </td>
+                                    }
+                                    <td class="sticky z-30 bg-background whitespace-nowrap overflow-hidden font-medium" style="left:@(isSopList ? 0 : 50)px;width:240px;min-width:240px;max-width:240px;">
+                                        <div class="flex items-center gap-2.5">
+                                        @if (isSopList && item.SopSupports.Count > 0) {
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-internal-document-toggle="@item.Id" aria-expanded="false" aria-label="@SharedText["Documents.SopBatch.Expand"]"><i class="ki-outline ki-plus-squared text-lg" data-internal-document-toggle-icon="@item.Id"></i></button>
+                                        }
+                                        @if (canDownloadDocument && item.IsDownloadable && item.Status == "Published" && !string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                                        {<a class="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-mono hover:text-primary transition-colors" title="下載 @item.DocumentCode 最新版本" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id" data-gtec-download="true">@(string.IsNullOrWhiteSpace(item.DocumentCode) ? "-" : item.DocumentCode)</a>}
+                                        else
+                                        {<span class="block max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-mono" title="@item.DocumentCode">@(string.IsNullOrWhiteSpace(item.DocumentCode) ? "-" : item.DocumentCode)</span>}
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap overflow-hidden" style="width:420px;min-width:420px;max-width:420px;"><div class="flex flex-col gap-1 max-w-full overflow-hidden">
+                                        @if (canDownloadDocument && item.IsDownloadable && item.Status == "Published" && !string.IsNullOrWhiteSpace(item.CurrentVersionNo))
+                                        {<a class="block max-w-full font-medium text-foreground hover:text-primary overflow-hidden text-ellipsis whitespace-nowrap" title="下載 @item.DocumentName 最新版本" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id" data-gtec-download="true">@item.DocumentName</a>}
+                                        else
+                                        {<span class="block max-w-full font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap" title="@item.DocumentName">@item.DocumentName</span>}
+                                        <span class="text-xs text-secondary-foreground">@item.VersionCount 個版本</span></div></td>
+                                    <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width:160px;min-width:160px;max-width:160px;">@InternalDocumentDisplay.Type(item.DocumentType, SharedText)</td>
+                                    <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width:220px;min-width:220px;max-width:220px;" title="@InternalDocumentDisplay.Category(item.DocumentType, item.CategoryCode, item.CategoryName, SharedText)">@InternalDocumentDisplay.Category(item.DocumentType, item.CategoryCode, item.CategoryName, SharedText)</td>
+                                    @if (documentType == InternalDocumentConstants.SopSupport) {
+                                        <td class="whitespace-nowrap min-w-[160px]">@item.SupportTypeName</td>
+                                        <td class="min-w-[260px]">@item.ParentInternalDocumentCode @item.ParentInternalDocumentName
+                                            @if (item.ParentLifecycle is "Archived" or "Inactive" or "Deleted") { <span class="kt-badge kt-badge-outline">@SharedText["Documents.SopSupport.Parent."+item.ParentLifecycle]</span> }
+                                        </td>
+                                        <td class="min-w-[200px]">@(item.ApplicableParentVersionNo ?? "—")
+                                            @if (item.NeedsParentVersionReview) { <span class="kt-badge kt-badge-warning">@SharedText["Documents.SopSupport.NeedsReview"]</span> }
+                                        </td>
+                                    }
+                                    <td class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;">@(item.CurrentVersionNo ?? "-")
+                                    </td>
+                                    <td class="whitespace-nowrap" style="width:140px;min-width:140px;max-width:140px;">@(item.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                    <td class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;"><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(item.Status)">@(item.DocumentType == InternalDocumentConstants.SopSupport ? SharedText["Documents.SopSupport.Status."+item.Status].Value : InternalDocumentConstants.GetStatusText(item.Status))</span></td>
+                                    <td class="sticky right-0 z-30 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:90px;min-width:90px;max-width:90px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="開啟文件工具選單"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-44">
+                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@documentKey" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                            @if (isSopList && canCreateSupport) {
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-action="BatchSupportUpload" asp-route-parentId="@item.Id" asp-route-returnUrl="@BuildIndexUrl(pageIndex)"><span class="kt-menu-icon"><i class="ki-filled ki-file-up"></i></span><span class="kt-menu-title">@SharedText["Documents.SopBatch.Title"]</span></a></div>
+                                            }
+                                            @if (canEditDocument && canManageItem){<div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="@documentKey" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>}
+                                            @if (canViewVersions){<div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@item.Id" asp-route-key="@documentKey"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">版本紀錄</span></a></div>}
+                                            @if (canDownloadDocument && item.IsDownloadable && item.Status == "Published" && !string.IsNullOrWhiteSpace(item.CurrentVersionNo)){<div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title">下載目前版本</span></a></div>}
+                                            @if (canDeleteDocument && canManageItem){<div class="kt-menu-separator"></div><div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="Delete" asp-route-id="@item.Id" asp-route-key="@documentKey"><span class="kt-menu-icon"><i class="ki-filled ki-archive"></i></span><span class="kt-menu-title">封存</span></a></div>}
+                                        </div></div></div>
+                                    </td>
+                                </tr>
+
+                                @if (isSopList && item.SopSupports.Count > 0) {
+                                    @await Html.PartialAsync("_SopSupportChildList", item, new Microsoft.AspNetCore.Mvc.ViewFeatures.ViewDataDictionary(ViewData) { ["SopReturnUrl"] = BuildIndexUrl(pageIndex) + "&expandSop=" + item.Id + "#sop-" + item.Id })
+                                }
+
+                                @foreach (var form in item.RelatedForms)
+                                {
+                                    var canManageForm = managementScope.CanManage(form.DocumentType, form.CategoryCode);
+                                    <tr class="hidden bg-muted/20" data-internal-document-child-row="@item.Id">
+                                        @if (!isSopList) { <td class="sticky left-0 z-40 bg-background text-center whitespace-nowrap gtec-datatable-sticky-start" style="width:50px;min-width:50px;max-width:50px;"></td> }
+                                        <td class="sticky z-30 bg-background whitespace-nowrap overflow-hidden" style="left:@(isSopList ? 0 : 50)px;width:240px;min-width:240px;max-width:240px;"><span class="block ps-4 text-mono" title="@form.DocumentCode">@(string.IsNullOrWhiteSpace(form.DocumentCode) ? "-" : form.DocumentCode)</span></td>
+                                        <td class="whitespace-nowrap overflow-hidden" style="width:420px;min-width:420px;max-width:420px;">
+                                            @if (canDownloadDocument && form.IsDownloadable && form.Status == "Published" && !string.IsNullOrWhiteSpace(form.CurrentVersionNo))
+                                            {<a class="block max-w-full font-medium text-foreground hover:text-primary overflow-hidden text-ellipsis whitespace-nowrap" title="下載 @form.DocumentName 最新版本" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@form.Id" data-gtec-download="true">@form.DocumentName</a>}
+                                            else {<span class="block max-w-full font-medium text-foreground overflow-hidden text-ellipsis whitespace-nowrap">@form.DocumentName</span>}
+                                        </td>
+                                        <td class="whitespace-nowrap" style="width:160px;min-width:160px;max-width:160px;"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline"><i class="ki-filled ki-document"></i>@InternalDocumentDisplay.Type(form.DocumentType, SharedText)</span></td>
+                                        <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width:220px;min-width:220px;max-width:220px;" title="@form.CategoryName">@form.CategoryName</td>
+                                        @if (documentType == InternalDocumentConstants.SopSupport) { <td>—</td><td>—</td><td>—</td> }
+                                        <td class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline"><i class="ki-filled ki-price-tag"></i>@(form.CurrentVersionNo ?? "-")</span></td>
+                                        <td class="whitespace-nowrap" style="width:140px;min-width:140px;max-width:140px;">@(form.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                        <td class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;"><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(form.Status)">@InternalDocumentConstants.GetStatusText(form.Status)</span></td>
+                                        <td class="sticky right-0 z-30 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:90px;min-width:90px;max-width:90px;">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="開啟表單工具選單"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-44">
+                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="Details" asp-route-id="@form.Id" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                @if (canEditDocument && canManageForm){<div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="Edit" asp-route-id="@form.Id" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>}
+                                                @if (canViewVersions){<div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@form.Id"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">版本紀錄</span></a></div>}
+                                                @if (canDownloadDocument && form.IsDownloadable && form.Status == "Published" && !string.IsNullOrWhiteSpace(form.CurrentVersionNo)){<div class="kt-menu-item"><a class="kt-menu-link" asp-area="Documents" asp-controller="Documents" asp-action="DownloadCurrentVersion" asp-route-id="@form.Id" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title">下載目前版本</span></a></div>}
+                                            </div></div></div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <form method="get" asp-area="Documents" asp-controller="Documents" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+            <input type="hidden" name="key" value="@documentKey" />
+            <input type="hidden" name="Keyword" value="@keyword" />
+            <input type="hidden" name="DocumentType" value="@filter.DocumentType" />
+                    <input type="hidden" name="ParentInternalDocumentId" value="@filter.ParentInternalDocumentId" />
+                    <input type="hidden" name="SupportTypeCode" value="@filter.SupportTypeCode" />
+                    <input type="hidden" name="Status" value="@filter.Status" />
+            <input type="hidden" name="RootCategoryId" value="@rootCategoryId" />
+            <input type="hidden" name="CategoryId" value="@filter.CategoryId" />
+                    <input type="hidden" name="DateFrom" value="@(filter.DateFrom?.ToString("yyyy-MM-dd"))" />
+                    <input type="hidden" name="DateTo" value="@(filter.DateTo?.ToString("yyyy-MM-dd"))" />
+            <input type="hidden" name="SortField" value="@sortField" />
+            <input type="hidden" name="SortDirection" value="@sortDirection" />
+            <input type="hidden" name="PageIndex" value="1" />
+            <div class="flex items-center gap-2 order-2 md:order-1">顯示 <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">@foreach (var size in pageSizeOptions){<option value="@size" selected='@(Model.PageSize == size)'>@size</option>}</select> 筆 / 頁</div>
+            <div class="flex items-center gap-4 order-1 md:order-2">
+                <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                <div class="kt-datatable-pagination">
+                    @if (pageIndex <= 1){<button type="button" class="kt-datatable-pagination-button disabled" title="上一頁" aria-label="上一頁" disabled>←</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex - 1)' title="上一頁" aria-label="上一頁">←</a>}
+                    @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++){if(pageNumber == pageIndex){<button type="button" class="kt-datatable-pagination-button active disabled" disabled>@pageNumber</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageNumber)'>@pageNumber</a>}}
+                    @if (pageIndex >= totalPages){<button type="button" class="kt-datatable-pagination-button disabled" title="下一頁" aria-label="下一頁" disabled>→</button>}else{<a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageIndex + 1)' title="下一頁" aria-label="下一頁">→</a>}
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+<script>
+    (function () {
+        document.addEventListener('click', function (event) {
+            const button = event.target.closest('[data-internal-document-toggle]');
+            if (!button) return;
+            const id = button.getAttribute('data-internal-document-toggle');
+            const rows = document.querySelectorAll(`[data-internal-document-child-row="${id}"]`);
+            const expanding = button.getAttribute('aria-expanded') !== 'true';
+            rows.forEach(row => row.classList.toggle('hidden', !expanding));
+            button.setAttribute('aria-expanded', expanding ? 'true' : 'false');
+            const icon = button.querySelector(`[data-internal-document-toggle-icon="${id}"]`);
+            if (icon) {
+                icon.classList.toggle('ki-plus-squared', !expanding);
+                icon.classList.toggle('ki-minus-squared', expanding);
+            }
+        });
+        const expandedId = @expandSop;
+        if (expandedId > 0) {
+            const toggle = document.querySelector(`[data-internal-document-toggle="${expandedId}"]`);
+            if (toggle) {
+                toggle.click();
+                document.getElementById('sop-' + expandedId)?.scrollIntoView({ block: 'center' });
+            }
+        }
+    })();
+</script>

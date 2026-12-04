@@ -1,0 +1,18 @@
+@model IReadOnlyList<GTec.Domain.Entities.InventoryCaptureSession>
+@{
+ ViewData["Title"] = InventoryText["Capture.Mobile.Title"].Value;
+ var users = (Dictionary<string,string>)ViewBag.Users;
+ var counts = (Dictionary<int,int>)ViewBag.Counts;
+ int pageNumber = ViewBag.Page; bool history = ViewBag.History; int total = ViewBag.Total;
+ string NameOf(string? id) => id != null && users.TryGetValue(id, out var name) ? name : "—";
+ string PageUrl(int number) => Url.Action("Index", new { page = number, history, keyword = (string?)ViewBag.Keyword }) ?? "";
+}
+<div class="container-fixed grid gap-5 py-5"><div class="flex items-center justify-between gap-3"><h1 class="text-xl font-medium">@InventoryText["Capture.Mobile.Title"]</h1><a class="kt-btn kt-btn-outline" href="/Pwa/Warehouse">@InventoryText["Capture.Mobile.FieldOperations"]</a></div>
+<div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">@InventoryText["Capture.Mobile.CreateSession"]</h2></div><div class="kt-card-content p-5 grid gap-3"><p class="text-sm text-secondary-foreground">@InventoryText["Capture.Mobile.AutoNameHelp"]</p><form method="post" asp-action="Create" class="flex flex-col sm:flex-row gap-3">@Html.AntiForgeryToken()<input name="name" class="kt-input grow" maxlength="200" placeholder="@InventoryText["Capture.Mobile.SessionName"]"/><button class="kt-btn kt-btn-primary" type="submit">@InventoryText["Capture.Mobile.CreateSession"]</button></form></div></div>
+<form method="get" class="flex flex-wrap gap-3"><input class="kt-input grow" name="keyword" value="@ViewBag.Keyword" placeholder="@InventoryText["Capture.Mobile.SessionName"]"/><input type="hidden" name="history" value="@history.ToString().ToLowerInvariant()"/><button class="kt-btn kt-btn-outline" type="submit">@InventoryText["Capture.Mobile.LookupSearch"]</button><a class="kt-btn kt-btn-outline" href="@Url.Action("Index", new { history = !history })">@(history ? InventoryText["Capture.Mobile.Active"] : InventoryText["Capture.Mobile.History"])</a></form>
+<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+@if (Model.Count == 0) { <p class="text-secondary-foreground">@InventoryText["Capture.Mobile.NoData"]</p> }
+@foreach (var session in Model) {
+<a asp-action="Session" asp-route-id="@session.Id" class="kt-card"><div class="kt-card-content p-5 grid gap-2"><strong>@session.Name</strong><span class="kt-badge kt-badge-outline">@InventoryText["Capture.SessionStatus." + session.StatusCode]</span><dl class="text-sm grid gap-1"><div>@InventoryText["Capture.Mobile.CreatedBy"]: @NameOf(session.CreatedBy)</div><div>@InventoryText["Capture.Mobile.Responsible"]: @NameOf(session.ResponsibleUserId)</div><div>@InventoryText["Capture.Mobile.CreatedAt"]: @session.CreatedAt.AddHours(8).ToString("yyyy/MM/dd HH:mm")</div><div>@InventoryText["Capture.Mobile.DraftCount"]: @(counts.GetValueOrDefault(session.Id))</div><div>@InventoryText["Capture.Mobile.UpdatedAt"]: @((session.UpdatedAt ?? session.CreatedAt).AddHours(8).ToString("yyyy/MM/dd HH:mm"))</div></dl></div></a>
+}
+</div><div class="flex justify-end gap-3">@if(pageNumber>1){<a class="kt-btn kt-btn-outline" href="@PageUrl(pageNumber-1)">@InventoryText["Capture.Mobile.PreviousPage"]</a>}@if(pageNumber*20<total){<a class="kt-btn kt-btn-outline" href="@PageUrl(pageNumber+1)">@InventoryText["Capture.Mobile.More"]</a>}</div></div>

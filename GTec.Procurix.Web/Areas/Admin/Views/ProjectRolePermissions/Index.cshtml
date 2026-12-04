@@ -1,0 +1,201 @@
+﻿@model ProjectRolePermissionEditViewModel
+@{
+    ViewData["Title"] = "專案角色權限";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<style>
+    .project-role-permission-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">專案角色權限</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">系統管理 / 專案角色權限</div>
+    </div>
+</div>
+
+<div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+    <div class="grid">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="ProjectRolePermissions" asp-action="Index" asp-route-key="system_config_05">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">專案角色權限</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+        <a class="kt-btn kt-btn-outline" asp-area="Admin" asp-controller="Roles" asp-action="Index" asp-route-key="system_config_02">
+            <i class="ki-filled ki-people"></i>
+            系統角色管理
+        </a>
+    </div>
+</div>
+
+@if (TempData["ProjectRolePermissionSuccess"] is string successMessage)
+{
+    <div class="kt-alert kt-alert-success mb-5" role="alert">@successMessage</div>
+}
+@if (TempData["ProjectRolePermissionError"] is string errorMessage)
+{
+    <div class="kt-alert kt-alert-danger mb-5" role="alert">@errorMessage</div>
+}
+
+<div class="lg:hidden mb-5">
+    <form asp-area="Admin" asp-controller="ProjectRolePermissions" asp-action="Index" method="get" class="kt-card">
+        <input type="hidden" name="key" value="system_config_05" />
+        <div class="kt-card-content p-5">
+            <label class="kt-form-label mb-2" for="mobile-member-role">專案角色</label>
+            <select id="mobile-member-role" class="kt-select" name="memberRoleId" onchange="this.form.submit()">
+                @foreach (var role in Model.Roles)
+                {
+                    <option value="@role.Id" selected='@(role.Id == Model.SelectedMemberRoleId ? "selected" : null)'>@role.Name（@role.Code）</option>
+                }
+            </select>
+        </div>
+    </form>
+</div>
+
+<form asp-area="Admin" asp-controller="ProjectRolePermissions" asp-action="Save" method="post">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="selectedMemberRoleId" value="@Model.SelectedMemberRoleId" />
+
+    <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div class="hidden lg:block w-[260px] shrink-0 self-stretch">
+            <div class="sticky top-[calc(var(--header-height)+1rem)] w-[260px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">專案角色</div>
+                    @foreach (var role in Model.Roles)
+                    {
+                        <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm hover:text-primary hover:font-medium hover:bg-secondary-active @(role.Id == Model.SelectedMemberRoleId ? "bg-secondary-active text-primary font-medium" : "text-foreground")"
+                           asp-area="Admin"
+                           asp-controller="ProjectRolePermissions"
+                           asp-action="Index"
+                           asp-route-memberRoleId="@role.Id"
+                           asp-route-key="system_config_05">
+                            <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 @(role.Id == Model.SelectedMemberRoleId ? "before:bg-primary" : null)"></span>
+                            <span class="flex-1 min-w-0">
+                                <span class="block truncate">@role.Name</span>
+                                <span class="block text-xs text-secondary-foreground mt-0.5">@role.Code · @role.CurrentPermissionCount/@role.PresetPermissionCount</span>
+                            </span>
+                            @if (role.MatchesPreset)
+                            {
+                                <i class="ki-filled ki-check-circle text-success"></i>
+                            }
+                            else
+                            {
+                                <i class="ki-filled ki-information-2 text-warning"></i>
+                            }
+                        </a>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+            <div class="kt-card">
+                <div class="kt-card-header project-role-permission-card-header-padded py-7 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <h3 class="kt-card-title">@Model.SelectedRoleName</h3>
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">@Model.SelectedRoleCode</span>
+                            @if (!Model.SelectedRoleIsActive)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">角色已停用</span>
+                            }
+                            @if (Model.MatchesPreset)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">符合 236 建議矩陣</span>
+                            }
+                            else
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">已自訂</span>
+                            }
+                        </div>
+                        <div class="kt-card-description">@Model.PresetSummary</div>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">目前 @Model.CurrentPermissionCount 項</span>
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">建議 @Model.PresetPermissionCount 項</span>
+                    </div>
+                </div>
+                @if (!Model.MatchesPreset)
+                {
+                    <div class="kt-card-content px-7 pb-6 pt-0">
+                        <div class="kt-alert kt-alert-warning" role="alert">
+                            @if (Model.MissingPresetPermissionCodes.Count > 0)
+                            {
+                                <div class="mb-2"><span class="font-medium text-mono">缺少：</span>@string.Join("、", Model.MissingPresetPermissionCodes)</div>
+                            }
+                            @if (Model.ExtraPermissionCodes.Count > 0)
+                            {
+                                <div><span class="font-medium text-mono">額外：</span>@string.Join("、", Model.ExtraPermissionCodes)</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            @foreach (var group in Model.Groups)
+            {
+                <section class="kt-card">
+                    <div class="kt-card-header project-role-permission-card-header-padded py-7 px-7 flex-wrap gap-3">
+                        <div class="kt-card-heading flex flex-col gap-1.5 min-w-0">
+                            <h3 class="kt-card-title">@group.GroupName</h3>
+                            <div class="kt-card-description">設定此專案角色在單一 ProjectId 內可以使用的操作。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="grid grid-cols-1 gap-3">
+                            @foreach (var permission in group.Permissions)
+                            {
+                                <label class="flex items-start gap-3 rounded-lg border border-border bg-background p-4 min-w-0 transition-colors @(permission.ExistsInDatabase ? "cursor-pointer hover:border-primary/50 hover:bg-primary/10" : "opacity-60")">
+                                    <input class="kt-checkbox kt-checkbox-sm mt-0.5 shrink-0"
+                                           type="checkbox"
+                                           name="selectedPermissionIds"
+                                           value="@permission.Id"
+                                           checked='@(permission.IsSelected ? "checked" : null)'
+                                           disabled='@(permission.ExistsInDatabase ? null : "disabled")' />
+                                    <span class="flex flex-col gap-1 min-w-0 flex-1">
+                                        <span class="flex items-center gap-2 flex-wrap">
+                                            <span class="font-medium text-mono">@permission.PermissionName</span>
+                                            @if (permission.IsPreset)
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">236 建議</span>
+                                            }
+                                            @if (!permission.ExistsInDatabase)
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">尚未 Seed</span>
+                                            }
+                                        </span>
+                                        <span class="text-xs text-secondary-foreground break-all">@permission.PermissionCode</span>
+                                        <span class="text-xs text-secondary-foreground">@permission.Description</span>
+                                    </span>
+                                </label>
+                            }
+                        </div>
+                    </div>
+                </section>
+            }
+
+            <div class="flex justify-end gap-3 flex-wrap">
+                <button type="submit" name="submitMode" value="restore-preset" class="kt-btn kt-btn-outline" onclick="return confirm('確定要恢復為 236 建議權限矩陣嗎？目前自訂設定將被取代。');">
+                    <i class="ki-filled ki-arrows-circle"></i>
+                    恢復建議矩陣
+                </button>
+                <button type="submit" name="submitMode" value="save" class="kt-btn kt-btn-primary">
+                    <i class="ki-filled ki-check"></i>
+                    儲存權限
+                </button>
+            </div>
+        </div>
+    </div>
+</form>

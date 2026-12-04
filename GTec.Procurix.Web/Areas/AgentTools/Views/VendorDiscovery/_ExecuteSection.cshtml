@@ -1,0 +1,43 @@
+﻿@using GTec.Procurix.Web.Areas.AgentTools.Models
+@model VendorDiscoveryEditViewModel
+@{
+    var selectedProjectText = Model.Projects.FirstOrDefault(x => x.Value == Model.Input.ProjectId?.ToString())?.Text ?? "-";
+    var hasFailedParser = Model.Files.Any(x => x.ParserResultJson?.Contains("PDF 文字層無法擷取", StringComparison.Ordinal) == true);
+    var parserStatus = !Model.Files.Any() ? "未上傳" : hasFailedParser ? "失敗" : Model.Files.All(x => !string.IsNullOrWhiteSpace(x.ParserResultJson)) ? "已完成" : "待解析";
+    var canStart = Model.Enabled;
+}
+<section id="agv-execute" class="kt-card gtec-page-section" data-gtec-page-form-actions="true">
+    <div class="kt-card-header py-5 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">執行</h3><div class="kt-card-description">送出搜尋前確認案件範圍、規格與 PDF 解析狀態。</div></div></div>
+    <div class="kt-card-content p-7 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">AGV 編號</span><span class="font-medium text-mono">@(Model.Input.SearchNo ?? "-")</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">規格確認狀態</span><span id="agv_execute_specification_status" class="font-medium">@(Model.Input.Specifications.Any() ? $"已確認（{Model.Input.Specifications.Count} 項）" : "未設定（選填）")</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">PDF Parser 狀態</span><span id="agv_execute_parser_status" class="font-medium">@parserStatus</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">候選家數</span><span id="agv_execute_candidate_count" class="font-medium">@Model.Input.CandidateCount</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">層級</span><span id="agv_execute_level" class="font-medium">@(Model.Input.ProjectId.HasValue ? "專案層級" : "公司層級")</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">關聯專案</span><span id="agv_execute_project" class="font-medium">@selectedProjectText</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">Allow Overseas</span><span id="agv_execute_overseas" class="font-medium">@(Model.Input.AllowOverseas ? "是" : "否")</span></div>
+        <div class="flex flex-col gap-1"><span class="text-xs text-secondary-foreground">是否可開始搜尋</span><span id="agv_execute_can_start" class="kt-badge kt-badge-sm kt-badge-outline rounded-full @(canStart ? "kt-badge-success" : "kt-badge-warning")">@(canStart ? "是" : "否")</span></div>
+    </div>
+    <div class="kt-card-footer flex items-center justify-end gap-3 py-4 px-7">
+        <span id="autosave_status" class="text-xs text-secondary-foreground me-auto">內容會自動保存（PDF 由上傳元件獨立處理）</span>
+        @if (Model.Enabled)
+        {
+            <button class="kt-btn kt-btn-primary" type="button" data-vendor-discovery-agent-start="@Url.Action("Start", new { id = Model.Input.Id })"><i class="ki-filled ki-rocket"></i>@(Model.HasExecutions ? "重新探索" : "開始供應商探索")</button>
+        }
+        <button class="kt-btn kt-btn-outline" type="submit">儲存</button>
+        <a asp-action="Index" class="kt-btn kt-btn-outline">取消</a>
+    </div>
+</section>
+<script>
+(() => {
+    window.agvRefreshExecutionSummary = () => {
+        const specifications = document.querySelectorAll('#agv_specification_rows input[name$=".Specification"]');
+        const specStatus = document.getElementById('agv_execute_specification_status'), parserStatus = document.getElementById('agv_execute_parser_status'), candidate = document.getElementById('Input_CandidateCount'), level = document.getElementById('agv_level'), project = document.getElementById('agv_project_picker_text'), overseas = document.getElementById('Input_AllowOverseas'), canStart = document.getElementById('agv_execute_can_start');
+        if (specStatus) specStatus.textContent = specifications.length ? `已確認（${specifications.length} 項）` : '未設定（選填）';
+        const parserBadges = [...document.querySelectorAll('[data-agv-parser-badge], [data-agv-upload-parser-status]')].map(x => x.textContent.trim()); if (parserStatus) parserStatus.textContent = !parserBadges.length ? '未上傳' : parserBadges.includes('失敗') ? '失敗' : parserBadges.includes('解析中') ? '解析中' : parserBadges.every(x => x === '已完成') ? '已完成' : '待解析';
+        document.getElementById('agv_execute_candidate_count').textContent = candidate?.value || '10'; document.getElementById('agv_execute_level').textContent = level?.value === 'project' ? '專案層級' : '公司層級'; document.getElementById('agv_execute_project').textContent = level?.value === 'project' ? (project?.value || '-') : '-'; document.getElementById('agv_execute_overseas').textContent = overseas?.checked ? '是' : '否';
+        const ready = @canStart.ToString().ToLowerInvariant(); if (canStart) { canStart.textContent = ready ? '是' : '否'; canStart.className = `kt-badge kt-badge-sm kt-badge-outline rounded-full ${ready ? 'kt-badge-success' : 'kt-badge-warning'}`; }
+    };
+    document.getElementById('agv_form')?.addEventListener('input', window.agvRefreshExecutionSummary); window.agvRefreshExecutionSummary();
+})();
+</script>

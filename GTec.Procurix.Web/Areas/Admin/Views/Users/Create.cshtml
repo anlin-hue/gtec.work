@@ -1,0 +1,179 @@
+﻿@model UserCreateViewModel
+@{
+    ViewData["Title"] = "新增使用者";
+    ViewData["UserNavigatorMode"] = "Create";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var employeePickerText = ViewBag.EmployeePickerText as string ?? string.Empty;
+    var roleOptions = ViewBag.RoleAssignmentOptions as IReadOnlyList<UserRoleOptionViewModel> ?? Array.Empty<UserRoleOptionViewModel>();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">新增使用者</h1>
+        <div class="text-sm font-normal text-secondary-foreground">系統管理 / 使用者管理 / 新增</div>
+    </div>
+</div>
+
+<partial name="_UserPageNavigator" />
+
+<form method="post"
+      asp-area="Admin"
+      asp-controller="Users"
+      asp-action="Create"
+      asp-route-key="system_config_01"
+      enctype="multipart/form-data"
+      class="flex flex-col gap-5 lg:gap-7.5">
+    @Html.AntiForgeryToken()
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="kt-card">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">帳號與 UserProfile</h3>
+                <div class="kt-card-description">建立本機 AspNetUsers 帳號並設定 UserProfile；Google Workspace 使用者仍可由第一次登入自動建立。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7 flex flex-col gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Email" class="kt-form-label required"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="Email" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" maxlength="256" />
+                    <span asp-validation-for="Email" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="DisplayNameOverride" class="kt-form-label"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="DisplayNameOverride" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" maxlength="100" />
+                    <span asp-validation-for="DisplayNameOverride" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Password" class="kt-form-label required"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="Password" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="new-password" maxlength="100" />
+                    <span asp-validation-for="Password" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ConfirmPassword" class="kt-form-label required"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="ConfirmPassword" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="new-password" maxlength="100" />
+                    <span asp-validation-for="ConfirmPassword" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="EmployeeId" class="kt-form-label"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="EmployeeId" type="hidden" />
+                    <div class="kt-input">
+                        <i class="ki-filled ki-user"></i>
+                        <input type="text"
+                               id="EmployeeId_PickerText"
+                               class="grow cursor-pointer"
+                               value="@employeePickerText"
+                               placeholder="請選擇員工"
+                               readonly
+                               data-user-employee-picker-open="true"
+                               data-picker-title="選取員工"
+                               data-picker-field-id="EmployeeId"
+                               data-picker-field-name="EmployeeId_PickerText"
+                               data-picker-url="@Url.Action("EmployeeLookup", "Users", new { area = "Admin" })" />
+                        <button type="button"
+                                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                data-user-employee-picker-clear="true"
+                                data-picker-field-id="EmployeeId"
+                                data-picker-field-name="EmployeeId_PickerText"
+                                aria-label="清除員工">
+                            <i class="ki-filled ki-cross"></i>
+                        </button>
+                    </div>
+                    <span asp-validation-for="EmployeeId" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="PreferredLanguage" class="kt-form-label"></label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="PreferredLanguage" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" maxlength="20" />
+                    <span asp-validation-for="PreferredLanguage" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <partial name="_UserAvatarUploadPartial" />
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="EmailConfirmed" class="kt-form-label"></label>
+                <div class="kt-form-control flex items-center gap-2.5">
+                    <input asp-for="EmailConfirmed" class="kt-checkbox" />
+                    <span class="text-sm text-secondary-foreground">建立時視為已完成 Email 驗證</span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IsActive" class="kt-form-label"></label>
+                <div class="kt-form-control flex items-center gap-2.5">
+                    <input asp-for="IsActive" class="kt-checkbox" />
+                    <span class="text-sm text-secondary-foreground">允許此帳號登入系統</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">角色設定</h3>
+                <div class="kt-card-description">可同時指派多個系統角色；以中文顯示名稱為主，角色代碼作為系統識別。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                @foreach (var item in roleOptions)
+                {
+                    <label class="flex items-start gap-3 rounded-lg border border-border bg-background p-4 min-h-[92px] cursor-pointer transition-colors hover:border-primary/50 hover:bg-primary/10">
+                        @if (item.Selected)
+                        {
+                            <input type="checkbox" name="RoleNames" value="@item.Name" class="kt-checkbox kt-checkbox-sm mt-0.5 shrink-0" checked />
+                        }
+                        else
+                        {
+                            <input type="checkbox" name="RoleNames" value="@item.Name" class="kt-checkbox kt-checkbox-sm mt-0.5 shrink-0" />
+                        }
+                        <span class="flex flex-col gap-1 min-w-0">
+                            <span class="text-sm font-medium text-mono">@item.DisplayName</span>
+                            <span class="text-xs text-secondary-foreground break-all">@item.Name</span>
+                            @if (!string.IsNullOrWhiteSpace(item.Description))
+                            {
+                                <span class="text-xs text-secondary-foreground">@item.Description</span>
+                            }
+                        </span>
+                    </label>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="flex justify-end gap-3">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            <i class="ki-filled ki-check"></i>
+            新增使用者
+        </button>
+        <a class="kt-btn kt-btn-outline"
+           asp-area="Admin"
+           asp-controller="Users"
+           asp-action="Index"
+           asp-route-key="system_config_01">取消</a>
+    </div>
+</form>
+
+<partial name="_UserEmployeePickerDrawerPartial" />
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

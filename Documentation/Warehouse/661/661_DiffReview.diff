@@ -1,0 +1,681 @@
+--- 660R14/GTec.Application/Inventory/IOpeningExcelImportService.cs
++++ 661/GTec.Application/Inventory/IOpeningExcelImportService.cs
+@@ -58,6 +58,13 @@
+ public sealed record OpeningExcelImportResult(int BatchId,int Total,int Imported,int Warnings,int Errors,int Skipped);
+ public interface IOpeningExcelImportService
+ {
++    byte[] CollectionTemplate();
++    ExcelCollectionData ParseCollection(Stream file);
++    Task<int> CollectAsync(string fileName,Stream file,string actor,CancellationToken ct=default);
++    Task<ExcelCollectionPage> CollectionsAsync(string? keyword,int page,int size,CancellationToken ct=default);
++    Task<ExcelCollectionSession> CollectionAsync(int id,CancellationToken ct=default);
++    Task<GTec.Application.Storage.Dtos.CloudStorageDownloadResult> CollectionOriginalAsync(int id,string actor,CancellationToken ct=default);
++    Task<byte[]> CollectionErrorsAsync(int id,CancellationToken ct=default);
+     Task<OpeningExcelPreview> PreviewCandidatesAsync(int batchId,IReadOnlyList<OpeningImportCandidate> candidates,CancellationToken ct=default);
+     Task<string> UploadAsync(int batchId,string fileName,Stream file,string userId,CancellationToken ct=default);
+     Task<OpeningExcelSessionView> SessionAsync(string token,string userId,CancellationToken ct=default);
+@@ -72,3 +79,32 @@
+         new("Location","LocationCode / Level"),new("BinCode","BinCode"),new("Quantity","數量（SKU 基本單位）"),new("Unit","單位"),
+         new("Cost","單位成本"),new("Lot","現場 Lot / 批號（來源說明）"),new("Serial","序號"),new("Remark","備註")];
+ }
++
++// Transport/results for the existing Excel service; reuse Capture Session/Draft entities.
++public sealed class ExcelCollectionRow
++{
++    public int SourceRowNumber {get;set;}
++    public Dictionary<string,string> Raw {get;set;}=new();
++    public Dictionary<string,string>? ErrorOriginalCells {get;set;}
++    public decimal? ParsedQuantity {get;set;}
++    public string ValidationStatus {get;set;}="Success";
++    public List<ExcelCollectionIssue> Issues {get;set;}=[];
++    public int? DraftId {get;set;}
++}
++public sealed record ExcelCollectionIssue(string Code,string Message,bool Blocking);
++public sealed record ExcelCollectionDuplicate(int ImportId,string FileName,DateTime UploadedAt,string UploadedBy,string Status);
++public sealed class ExcelCollectionData
++{
++    public string SourceType {get;set;}="Excel";
++    public Dictionary<string,string> OriginalHeader {get;set;}=new();
++    public List<ExcelCollectionRow> Rows {get;set;}=[];
++    public List<ExcelCollectionIssue> FileErrors {get;set;}=[];
++    public List<ExcelCollectionDuplicate> Duplicates {get;set;}=[];
++    public int Total=>Rows.Count;
++    public int Success=>Rows.Count(x=>x.ValidationStatus=="Success");
++    public int Warning=>Rows.Count(x=>x.ValidationStatus=="Warning");
++    public int Error=>Rows.Count(x=>x.ValidationStatus=="Error");
++    public int Accepted=>Success+Warning;
++}
++public sealed record ExcelCollectionSession(int Id,int SessionId,string SessionCode,string FileName,string Hash,string UploadedBy,DateTime UploadedAt,string Status,ExcelCollectionData Data);
++public sealed record ExcelCollectionPage(IReadOnlyList<ExcelCollectionSession> Rows,int Total,int Page,int Size);
+--- 660R14/GTec.Domain/Entities/CaptureImportEntities.cs
++++ 661/GTec.Domain/Entities/CaptureImportEntities.cs
+@@ -16,6 +16,9 @@
+  public int? SessionId { get; set; }
+  public string? ErrorCode { get; set; }
+  public string? ErrorMessage { get; set; }
++ public string? DataJson { get; set; }
++ public DateTime? UpdatedAt { get; set; }
++ public string? UpdatedBy { get; set; }
+  public byte[] RowVersion { get; set; } = null!;
+ }
+ public sealed class CaptureImportFile
+--- 660R14/GTec.Domain/Entities/InventoryCaptureDraft.cs
++++ 661/GTec.Domain/Entities/InventoryCaptureDraft.cs
+@@ -20,6 +20,8 @@
+     public int? UnitId { get; set; }
+     public string? Specification { get; set; }
+     public string? Note { get; set; }
++    // Excel raw values, row index and validation; no formal master matching.
++    public string? SourceDataJson { get; set; }
+     public string CapturedBy { get; set; } = null!;
+     public DateTime CapturedAt { get; set; }
+     public decimal? Latitude { get; set; }
+--- 660R14/GTec.Infrastructure/Persistence/Configurations/CaptureImportConfigurations.cs
++++ 661/GTec.Infrastructure/Persistence/Configurations/CaptureImportConfigurations.cs
+@@ -7,6 +7,8 @@
+  public void Configure(EntityTypeBuilder<CaptureImportBatch> b) {
+   b.ToTable("CaptureImportBatch","inv");b.HasKey(x=>x.Id);b.Property(x=>x.RowVersion).IsRowVersion();
+   b.Property(x=>x.SourceType).HasMaxLength(40);b.Property(x=>x.Status).HasMaxLength(20);b.Property(x=>x.UploadedBy).HasMaxLength(450);b.Property(x=>x.ReviewedBy).HasMaxLength(450);b.Property(x=>x.ErrorCode).HasMaxLength(80);b.Property(x=>x.ErrorMessage).HasMaxLength(2000);
++  b.Property(x=>x.DataJson).HasColumnType("nvarchar(max)");b.Property(x=>x.UpdatedBy).HasMaxLength(450);
++  b.HasIndex(x=>x.SessionId).IsUnique().HasFilter("[SourceType] = N'Excel' AND [SessionId] IS NOT NULL").HasDatabaseName("UX_CaptureImportBatch_ExcelSession");
+   b.HasIndex(x=>new{x.UploadedBy,x.UploadedAt});b.HasOne<InventoryCaptureSession>().WithMany().HasForeignKey(x=>x.SessionId).OnDelete(DeleteBehavior.NoAction);
+  }
+ }
+@@ -14,6 +16,7 @@
+ {
+  public void Configure(EntityTypeBuilder<CaptureImportFile> b) {
+   b.ToTable("CaptureImportFile","inv");b.HasKey(x=>x.Id);b.Property(x=>x.RowVersion).IsRowVersion();b.Property(x=>x.OriginalFilename).HasMaxLength(255);b.Property(x=>x.ContentType).HasMaxLength(100);b.Property(x=>x.FileHash).HasMaxLength(64);
++  b.HasIndex(x=>x.FileHash).HasDatabaseName("IX_CaptureImportFile_FileHash");
+   b.HasIndex(x=>x.BatchId);b.HasOne<CaptureImportBatch>().WithMany().HasForeignKey(x=>x.BatchId).OnDelete(DeleteBehavior.NoAction);b.HasOne<FileMaster>().WithMany().HasForeignKey(x=>x.FileMasterId).OnDelete(DeleteBehavior.NoAction);
+  }
+ }
+--- 660R14/GTec.Infrastructure/Persistence/Configurations/InventoryCaptureConfigurations.cs
++++ 661/GTec.Infrastructure/Persistence/Configurations/InventoryCaptureConfigurations.cs
+@@ -12,7 +12,7 @@
+         b.ToTable("InventoryCaptureSession", "inv", t => {
+             t.UseSqlOutputClause(false);
+             t.HasCheckConstraint("CK_InventoryCaptureSession_Status", "[StatusCode] COLLATE Latin1_General_100_BIN2 IN (N'Collecting',N'PendingReview',N'Reviewing',N'Completed',N'Archived')");
+-            t.HasCheckConstraint("CK_InventoryCaptureSession_Source", "[SourceType] COLLATE Latin1_General_100_BIN2 IN (N'PwaPhoto',N'PwaDirectReceive',N'OfficePhotoUpload',N'HandwrittenAiImport')");
++            t.HasCheckConstraint("CK_InventoryCaptureSession_Source", "[SourceType] COLLATE Latin1_General_100_BIN2 IN (N'PwaPhoto',N'PwaDirectReceive',N'OfficePhotoUpload',N'HandwrittenAiImport',N'Excel')");
+             t.HasCheckConstraint("CK_InventoryCaptureSession_LocationSource", "[PrimaryLocationSourceType] COLLATE Latin1_General_100_BIN2 IN (N'FormalLocation',N'LocationCard',N'Note',N'None')");
+             t.HasCheckConstraint("CK_InventoryCaptureSession_PrimaryLocation", "([PrimaryLocationSourceType]=N'None' AND [PrimaryWarehouseLocationId] IS NULL AND [PrimaryLocationCardId] IS NULL AND [PrimaryLocationNote] IS NULL) OR ([PrimaryLocationSourceType]=N'FormalLocation' AND [PrimaryWarehouseLocationId] IS NOT NULL AND [PrimaryLocationCardId] IS NULL AND [PrimaryLocationNote] IS NULL) OR ([PrimaryLocationSourceType]=N'LocationCard' AND [PrimaryLocationCardId] IS NOT NULL AND [PrimaryWarehouseLocationId] IS NULL AND [PrimaryLocationNote] IS NULL) OR ([PrimaryLocationSourceType]=N'Note' AND [PrimaryLocationNote] IS NOT NULL AND LEN(LTRIM(RTRIM([PrimaryLocationNote])))>0 AND [PrimaryWarehouseLocationId] IS NULL AND [PrimaryLocationCardId] IS NULL)");
+             t.HasCheckConstraint("CK_InventoryCaptureSession_Order", "[NextCaptureOrder]>0");
+@@ -72,7 +72,7 @@
+         b.ToTable("InventoryCaptureDraft", "inv", t => {
+             t.UseSqlOutputClause(false);
+             t.HasCheckConstraint("CK_InventoryCaptureDraft_Status", "[StatusCode] COLLATE Latin1_General_100_BIN2 IN (N'Draft',N'AiProcessing',N'AiCompleted',N'PendingReview',N'Reviewed',N'Excluded',N'Converted',N'Deleted')");
+-            t.HasCheckConstraint("CK_InventoryCaptureDraft_Source", "[SourceType] COLLATE Latin1_General_100_BIN2 IN (N'PwaPhoto',N'PwaDirectReceive',N'OfficePhotoUpload',N'HandwrittenAiImport')");
++            t.HasCheckConstraint("CK_InventoryCaptureDraft_Source", "[SourceType] COLLATE Latin1_General_100_BIN2 IN (N'PwaPhoto',N'PwaDirectReceive',N'OfficePhotoUpload',N'HandwrittenAiImport',N'Excel')");
+             t.HasCheckConstraint("CK_InventoryCaptureDraft_Order", "[OriginalCaptureOrder]>0 AND [SortOrder]>0");
+             t.HasCheckConstraint("CK_InventoryCaptureDraft_Location", "([WarehouseLocationId] IS NULL AND [BinId] IS NULL) OR [WarehouseId] IS NOT NULL");
+             t.HasCheckConstraint("CK_InventoryCaptureDraft_Quantity", "[Quantity] IS NULL OR [Quantity]>=0");
+@@ -100,6 +100,7 @@
+         b.Property(x => x.UnitId).HasColumnType("int");
+         b.Property(x => x.Specification).HasColumnType("nvarchar(1000)").HasMaxLength(1000);
+         b.Property(x => x.Note).HasColumnType("nvarchar(2000)").HasMaxLength(2000);
++        b.Property(x => x.SourceDataJson).HasColumnType("nvarchar(max)");
+         b.Property(x => x.CapturedBy).HasColumnType("nvarchar(450)").HasMaxLength(450).IsRequired();
+         b.Property(x => x.CapturedAt).HasColumnType("datetime2").IsRequired();
+         b.Property(x => x.Latitude).HasColumnType("decimal(10,7)");
+--- 660R14/GTec.Infrastructure/Services/Inventory/OpeningExcelImportService.cs
++++ 661/GTec.Infrastructure/Services/Inventory/OpeningExcelImportService.cs
+@@ -12,8 +12,189 @@
+ 
+ namespace GTec.Infrastructure.Services.Inventory;
+ 
+-public sealed class OpeningExcelImportService(ApplicationDbContext db,IInventoryFoundationService core,IMaterialMatchingService matching,IInventoryStorageMessages messages):IOpeningExcelImportService
++public sealed class OpeningExcelImportService(ApplicationDbContext db,IInventoryFoundationService core,IMaterialMatchingService matching,IInventoryStorageMessages messages,GTec.Application.Storage.Interfaces.IFileStorageAppService files):IOpeningExcelImportService
+ {
++    // 661 collection uses the existing Capture Session/Import/File/Draft tables.
++    private static readonly string[] CollectionHeaders=["資材分類","品名","品牌","型號規格","工程用語","材質","單位","數量","LocationCode","BinCode","包裝","備註"];
++    public byte[] CollectionTemplate()
++    {
++        using var book=new XLWorkbook();var sheet=book.Worksheets.Add("匯入資料");
++        for(var c=0;c<CollectionHeaders.Length;c++)sheet.Cell(1,c+1).SetValue(CollectionHeaders[c]);
++        sheet.Row(1).Style.Font.Bold=true;sheet.SheetView.FreezeRows(1);
++        sheet.Columns(1,12).Width=22;sheet.Column(4).Width=35;sheet.Column(12).Width=40;
++        sheet.Columns(1,12).Style.NumberFormat.Format="@";
++        var guide=book.Worksheets.Add("填寫說明");
++        string[] notes=["661 Excel 資料收集：只建立 Session 與 Staging，不建立批次或正式主檔。","請填寫「匯入資料」工作表，第 1 列為 Header，第 2 列起為資料。","必填：品名、單位、數量；數量須為大於 0 的有效數字。","其他 9 欄選填；Header 前後空白會 Trim，順序不限，選填欄可刪除。","缺必填 Header 或重複 Header：整份 Failed；額外欄位忽略、不寫入 Staging。","品牌、單位、分類、LocationCode、BinCode 找不到或箱位關係不一致為 Warning，仍接受。","型號規格原文保留，不進行格式推測、正規化、Product/SKU/AI/Alias Matching。","單位與品牌未知時不自動建立主檔；Warehouse 留到入庫前整理。","完全空白列忽略；有任意資料但缺必填值為 Error，不建立 Staging。","Success 無警告；Warning 列仍接受；Accepted=Success+Warning；Total=Accepted+Error。","僅支援單一 .xlsx，最多 10 MB、2000 資料列、100 欄；只讀公式快取、不執行公式。","請用純文字數量或數值；小數點使用 .，千分位逗號需正確三位分組。"];
++        for(var i=0;i<notes.Length;i++)guide.Cell(i+1,1).SetValue(notes[i]);
++        guide.Column(1).Width=110;guide.Column(1).Style.Alignment.WrapText=true;guide.RowsUsed().AdjustToContents();
++        using var output=new MemoryStream();book.SaveAs(output);return output.ToArray();
++    }
++    public ExcelCollectionData ParseCollection(Stream file)
++    {
++        var data=new ExcelCollectionData();
++        try
++        {
++            using(var archive=new ZipArchive(file,ZipArchiveMode.Read,true))
++                if(archive.Entries.Count>5000||archive.Entries.Sum(x=>x.Length)>64L*1024*1024)
++                    throw new InvalidDataException("Excel 解壓內容過大，請拆分檔案。");
++            file.Position=0;using var book=new XLWorkbook(file);
++            if(!book.TryGetWorksheet("匯入資料",out var sheet))throw new InvalidDataException("缺少「匯入資料」工作表。");
++            var used=sheet.RangeUsed(XLCellsUsedOptions.Contents);
++            if(used is null)throw new InvalidDataException("Excel 沒有 Header。");
++            int lastRow=used.RangeAddress.LastAddress.RowNumber,lastCol=used.RangeAddress.LastAddress.ColumnNumber;
++            if(lastCol>MaximumColumns||lastRow>MaximumRows+1)throw new InvalidDataException("最多 100 欄、2000 資料列，請拆分檔案。");
++            static string Text(IXLCell cell)=>cell.HasFormula?cell.CachedValue.ToString(CultureInfo.InvariantCulture):cell.GetFormattedString(CultureInfo.InvariantCulture);
++            var headers=Enumerable.Range(1,lastCol).Select(c=>Text(sheet.Cell(1,c)).Trim()).ToArray();
++            data.OriginalHeader=Enumerable.Range(0,lastCol).ToDictionary(c=>$"欄{c+1}",c=>Text(sheet.Cell(1,c+1)));
++            var nonempty=headers.Where(x=>x.Length>0).ToArray();
++            if(nonempty.Distinct(StringComparer.Ordinal).Count()!=nonempty.Length)throw new InvalidDataException("Header 重複，請使用不重複的欄位名稱。");
++            if(new[]{"品名","單位","數量"}.Any(x=>!headers.Contains(x,StringComparer.Ordinal)))throw new InvalidDataException("必要 Header 缺失：必須有品名、單位、數量。");
++            for(var r=2;r<=lastRow;r++)
++            {
++                var cells=Enumerable.Range(1,lastCol).Select(c=>Text(sheet.Cell(r,c))).ToArray();
++                if(cells.All(string.IsNullOrWhiteSpace))continue;
++                var row=new ExcelCollectionRow{SourceRowNumber=r};
++                foreach(var header in CollectionHeaders){var c=Array.IndexOf(headers,header);row.Raw[header]=c<0?"":cells[c];}
++                if(string.IsNullOrWhiteSpace(row.Raw["品名"]))row.Issues.Add(new("NAME_REQUIRED","品名不可空白。",true));
++                if(string.IsNullOrWhiteSpace(row.Raw["單位"]))row.Issues.Add(new("UNIT_REQUIRED","單位不可空白。",true));
++                if(!Number(row.Raw["數量"],out var quantity)||quantity<=0)row.Issues.Add(new("QUANTITY_INVALID","數量必須為大於 0 的有效數字。",true));
++                else row.ParsedQuantity=quantity;
++                if(row.Issues.Any(x=>x.Blocking))
++                {
++                    row.ValidationStatus="Error";
++                    row.ErrorOriginalCells=Enumerable.Range(0,lastCol).ToDictionary(c=>$"欄{c+1}：{headers[c]}",c=>cells[c]);
++                }
++                data.Rows.Add(row);
++            }
++        }
++        catch(Exception ex) when(ex is not OperationCanceledException && ex is not OutOfMemoryException)
++        {
++            data.Rows.Clear();data.FileErrors.Add(new("WORKBOOK_INVALID",ex is InvalidDataException?ex.Message:"Excel 無法解析，請確認為有效的 .xlsx。",true));
++        }
++        return data;
++    }
++    private async Task<string> CollectionUserAsync(string actor,CancellationToken ct)
++    {
++        return await db.UserProfiles.AsNoTracking().Where(x=>x.UserId==actor)
++            .Select(x=>x.DisplayNameOverride??(x.Employee!=null?x.Employee.DisplayName:null)).FirstOrDefaultAsync(ct)??"使用者";
++    }
++    public async Task<int> CollectAsync(string fileName,Stream file,string actor,CancellationToken ct=default)
++    {
++        fileName=Path.GetFileName(fileName.Replace('\\','/'));
++        if(!string.Equals(Path.GetExtension(fileName),".xlsx",StringComparison.OrdinalIgnoreCase)||fileName.Length>200)throw new ArgumentException("請選擇 .xlsx，檔名不可超過 200 字元。");
++        using var buffer=new MemoryStream();var block=new byte[81920];int read;
++        while((read=await file.ReadAsync(block,ct))>0){if(buffer.Length+read>MaximumBytes)throw new ArgumentException("Excel 不可超過 10 MB。");await buffer.WriteAsync(block.AsMemory(0,read),ct);}
++        if(buffer.Length==0)throw new ArgumentException("檔案為空。");buffer.Position=0;
++        var hash=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffer)).ToLowerInvariant();buffer.Position=0;
++        var data=ParseCollection(buffer);
++        var prior=await (from f in db.CaptureImportFiles.AsNoTracking() join b in db.CaptureImportBatches.AsNoTracking() on f.BatchId equals b.Id
++            where f.FileHash==hash && b.SourceType=="Excel" orderby b.UploadedAt descending
++            select new {b.Id,f.OriginalFilename,b.UploadedAt,b.UploadedBy,b.Status}).ToListAsync(ct);
++        foreach(var b in prior)data.Duplicates.Add(new(b.Id,b.OriginalFilename,b.UploadedAt,await CollectionUserAsync(b.UploadedBy,ct),b.Status));
++        if(data.FileErrors.Count==0)
++        {
++            var brands=await db.ProductBrands.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.BrandCode,x.BrandName}).ToListAsync(ct);
++            var units=await db.Units.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.UnitCode,x.UnitName,x.DisplaySymbol}).ToListAsync(ct);
++            var categories=await db.ProductCategories.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.CategoryCode,x.CategoryName}).ToListAsync(ct);
++            var locations=await db.WarehouseLocations.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.Id,x.LocationCode}).ToListAsync(ct);
++            var bins=await db.WarehouseBins.AsNoTracking().Where(x=>x.IsActive).Select(x=>new{x.BinCode,x.CurrentWarehouseLocationId}).ToListAsync(ct);
++            foreach(var row in data.Rows.Where(x=>x.ValidationStatus!="Error"))
++            {
++                string Value(string k)=>row.Raw[k].Trim();
++                void Warn(string code,string message)=>row.Issues.Add(new(code,message,false));
++                static bool Exact(string a,string? b)=>string.Equals(a,b,StringComparison.OrdinalIgnoreCase);
++                if(Value("品牌").Length>0&&!brands.Any(x=>Exact(Value("品牌"),x.BrandCode)||Exact(Value("品牌"),x.BrandName)))Warn("BRAND_UNKNOWN","品牌找不到既有主檔，保留原文待整理。");
++                if(!units.Any(x=>Exact(Value("單位"),x.UnitCode)||Exact(Value("單位"),x.UnitName)||Exact(Value("單位"),x.DisplaySymbol)))Warn("UNIT_UNKNOWN","單位找不到既有主檔，保留原文待整理。");
++                if(Value("資材分類").Length>0&&!categories.Any(x=>Exact(Value("資材分類"),x.CategoryCode)||Exact(Value("資材分類"),x.CategoryName)))Warn("CATEGORY_UNKNOWN","資材分類無法對應，保留原文待整理。");
++                var location=locations.SingleOrDefault(x=>Exact(Value("LocationCode"),x.LocationCode));
++                var bin=bins.SingleOrDefault(x=>Exact(Value("BinCode"),x.BinCode));
++                if(Value("LocationCode").Length>0&&location is null)Warn("LOCATION_UNKNOWN","LocationCode 找不到，保留原文待整理。");
++                if(Value("BinCode").Length>0&&bin is null)Warn("BIN_UNKNOWN","BinCode 找不到，保留原文待整理。");
++                if(location!=null&&bin!=null&&bin.CurrentWarehouseLocationId!=location.Id)Warn("BIN_LOCATION_MISMATCH","箱號目前位置與 LocationCode 不一致，待整理確認。");
++                if(row.Issues.Count>0)row.ValidationStatus="Warning";
++            }
++        }
++        var now=DateTime.UtcNow;
++        var session=new InventoryCaptureSession{SessionCode=$"CAP-{now:yyyyMMdd}-{Guid.NewGuid():N}",Name=fileName,SourceType="Excel",StatusCode="Collecting",PrimaryLocationSourceType="None",ResponsibleUserId=actor,NextCaptureOrder=1,CreatedBy=actor,CreatedAt=now,UpdatedBy=actor,UpdatedAt=now};
++        var import=new CaptureImportBatch{SourceType="Excel",Status=data.FileErrors.Count>0?"Failed":"Uploaded",UploadedBy=actor,UploadedAt=now,FileCount=1,PageCount=0,UpdatedBy=actor,UpdatedAt=now};
++        GTec.Application.Storage.Dtos.FileUploadResultDto? uploaded=null;
++        await using var transaction=await db.Database.BeginTransactionAsync(ct);
++        try
++        {
++            db.InventoryCaptureSessions.Add(session);await db.SaveChangesAsync(ct);
++            import.SessionId=session.Id;db.CaptureImportBatches.Add(import);await db.SaveChangesAsync(ct);
++            buffer.Position=0;
++            uploaded=await files.UploadAsync(new(){Content=buffer,OriginalFileName=fileName,ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",FileSizeBytes=buffer.Length,Prefix="inventory/excel-collection",ModuleCode="INVENTORY",ReferenceType="CAPTURE_EXCEL",ReferenceId=session.Id.ToString(CultureInfo.InvariantCulture),FileCategory="documents",SourceType="IMPORT",AccessScope="PRIVATE",UserId=actor,ReportCompensationFailure=true},ct);
++            var master=await db.FileMasters.SingleAsync(x=>x.Id==uploaded.FileMasterId,ct);master.Checksum=hash;
++            db.CaptureImportFiles.Add(new(){BatchId=import.Id,FileMasterId=uploaded.FileMasterId,OriginalFilename=fileName,ContentType=master.ContentType,FileSize=buffer.Length,FileHash=hash,PageCount=0});
++            var staged=new List<(ExcelCollectionRow Row,InventoryCaptureDraft Draft)>();
++            foreach(var row in data.Rows.Where(x=>x.ValidationStatus!="Error"))
++            {
++                var order=session.NextCaptureOrder++;
++                var draft=new InventoryCaptureDraft{SessionId=session.Id,SourceType="Excel",StatusCode="Draft",SortOrder=order,OriginalCaptureOrder=order,ResponsibleUserId=actor,CapturedBy=actor,CapturedAt=now,CreatedBy=actor,CreatedAt=now,UpdatedBy=actor,UpdatedAt=now,
++                    SourceDataJson=JsonSerializer.Serialize(row)};
++                // Keep full decimal/raw quantity in source JSON; never round it to fit a formal quantity field.
++                if(row.ParsedQuantity is decimal q&&q<=99999999999999.9999m&&decimal.Round(q,4)==q)draft.Quantity=q;
++                db.InventoryCaptureDrafts.Add(draft);staged.Add((row,draft));
++            }
++            await db.SaveChangesAsync(ct);
++            foreach(var pair in staged){pair.Row.DraftId=pair.Draft.Id;pair.Draft.SourceDataJson=JsonSerializer.Serialize(pair.Row);}
++            import.DraftCount=data.Accepted;import.DataJson=JsonSerializer.Serialize(data);
++            if(data.FileErrors.Count>0){import.ErrorCode=data.FileErrors[0].Code;import.ErrorMessage=data.FileErrors[0].Message;}
++            await db.SaveChangesAsync(ct);await transaction.CommitAsync(ct);return import.Id;
++        }
++        catch
++        {
++            await transaction.RollbackAsync(CancellationToken.None);db.ChangeTracker.Clear();
++            if(uploaded!=null)await files.DeleteAsync(uploaded.ObjectName,actor,CancellationToken.None);
++            throw;
++        }
++    }
++    public async Task<ExcelCollectionSession> CollectionAsync(int id,CancellationToken ct=default)
++    {
++        var row=await (from b in db.CaptureImportBatches.AsNoTracking() join f in db.CaptureImportFiles.AsNoTracking() on b.Id equals f.BatchId
++            join s in db.InventoryCaptureSessions.AsNoTracking() on b.SessionId equals s.Id
++            where b.Id==id&&b.SourceType=="Excel"
++            select new{Batch=b,File=f,Session=s}).SingleOrDefaultAsync(ct)??throw new KeyNotFoundException("找不到 Excel 收集 Session。");
++        var data=JsonSerializer.Deserialize<ExcelCollectionData>(row.Batch.DataJson??"{}")??new();
++        return new(row.Batch.Id,row.Session.Id,row.Session.SessionCode,row.File.OriginalFilename,row.File.FileHash,await CollectionUserAsync(row.Batch.UploadedBy,ct),row.Batch.UploadedAt,row.Batch.Status,data);
++    }
++    public async Task<ExcelCollectionPage> CollectionsAsync(string? keyword,int page,int size,CancellationToken ct=default)
++    {
++        page=Math.Clamp(page,1,100000);size=new[]{10,20,50,100}.Contains(size)?size:20;
++        var query=from b in db.CaptureImportBatches.AsNoTracking() join f in db.CaptureImportFiles.AsNoTracking() on b.Id equals f.BatchId
++            where b.SourceType=="Excel" select new{b.Id,f.OriginalFilename};
++        if(!string.IsNullOrWhiteSpace(keyword))query=query.Where(x=>x.OriginalFilename.Contains(keyword));
++        var total=await query.CountAsync(ct);page=Math.Min(page,Math.Max(1,(int)Math.Ceiling(total/(double)size)));
++        var ids=await query.OrderByDescending(x=>x.Id).Skip((page-1)*size).Take(size).Select(x=>x.Id).ToListAsync(ct);
++        var rows=new List<ExcelCollectionSession>();foreach(var id in ids)rows.Add(await CollectionAsync(id,ct));
++        return new(rows,total,page,size);
++    }
++    public async Task<GTec.Application.Storage.Dtos.CloudStorageDownloadResult> CollectionOriginalAsync(int id,string actor,CancellationToken ct=default)
++    {
++        await CollectionAsync(id,ct);
++        var objectName=await (from f in db.CaptureImportFiles.AsNoTracking() join m in db.FileMasters.AsNoTracking() on f.FileMasterId equals m.Id where f.BatchId==id&&m.IsActive select m.ObjectName).SingleAsync(ct);
++        return await files.DownloadAsync(objectName,actor,null,null,ct);
++    }
++    public async Task<byte[]> CollectionErrorsAsync(int id,CancellationToken ct=default)
++    {
++        var session=await CollectionAsync(id,ct);using var book=new XLWorkbook();var sheet=book.Worksheets.Add("錯誤資料");
++        string[] columns=["SourceRowNumber","原始資料","ErrorCode","ErrorMessage"];
++        for(var i=0;i<columns.Length;i++)sheet.Cell(1,i+1).SetValue(columns[i]);int r=2;
++        foreach(var row in session.Data.Rows.Where(x=>x.ValidationStatus=="Error"))
++        {
++            var raw=JsonSerializer.Serialize(row.ErrorOriginalCells??row.Raw);
++            foreach(var issue in row.Issues.Where(x=>x.Blocking))for(var offset=0;offset<raw.Length;offset+=30000)
++            {sheet.Cell(r,1).SetValue(row.SourceRowNumber);sheet.Cell(r,2).SetValue(raw.Substring(offset,Math.Min(30000,raw.Length-offset)));sheet.Cell(r,3).SetValue(issue.Code);sheet.Cell(r++,4).SetValue(issue.Message+(raw.Length>30000?$"（原始資料片段 {offset/30000+1}）":""));}
++        }
++        foreach(var issue in session.Data.FileErrors)
++        {
++            var header=JsonSerializer.Serialize(session.Data.OriginalHeader);
++            for(var offset=0;offset<header.Length;offset+=30000){sheet.Cell(r,1).SetValue(1);sheet.Cell(r,2).SetValue(header.Substring(offset,Math.Min(30000,header.Length-offset)));sheet.Cell(r,3).SetValue(issue.Code);sheet.Cell(r++,4).SetValue(issue.Message);}
++        }
++        sheet.Columns(1,4).Width=30;sheet.Column(2).Width=80;sheet.Column(4).Width=60;sheet.Columns(1,4).Style.Alignment.WrapText=true;
++        using var output=new MemoryStream();book.SaveAs(output);return output.ToArray();
++    }
+     private const int MaximumRows=2000,MaximumColumns=100,MaximumBytes=10*1024*1024;
+     private static readonly Dictionary<string,string[]> Aliases=new()
+     {
+--- 660R14/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs
++++ 661/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningExcelImportController.cs
+@@ -9,6 +9,55 @@
+ [Area("Inventory"),Authorize(Policy="Inventory.Foundation.Manage"),Route("Inventory/OpeningExcelImport/[action]")]
+ public sealed class OpeningExcelImportController(IOpeningExcelImportService service,ILogger<OpeningExcelImportController> logger):Controller
+ {
++    [HttpGet] public async Task<IActionResult> Index(string? keyword,int page=1,int size=20,CancellationToken ct=default)
++    {
++        ViewBag.Keyword=keyword;
++        return View(await service.CollectionsAsync(keyword,page,size,ct));
++    }
++    [HttpPost,ValidateAntiForgeryToken,RequestSizeLimit(11*1024*1024),RequestFormLimits(MultipartBodyLengthLimit=11*1024*1024)]
++    public async Task<IActionResult> Collect(IFormFile? file,CancellationToken ct)
++    {
++        if(Request.Form.Files.Count!=1)ModelState.AddModelError("file","一次只允許上傳一個 .xlsx 檔案。");
++        else if(file is null||file.Length==0)ModelState.AddModelError("file","請選擇 .xlsx 檔案。");
++        else if(file.Length>10*1024*1024||!string.Equals(Path.GetExtension(file.FileName),".xlsx",StringComparison.OrdinalIgnoreCase))ModelState.AddModelError("file","只支援單一 .xlsx，最大 10 MB。");
++        if(!ModelState.IsValid)return UnprocessableEntity(new{fieldErrors=new{file="請選擇有效的單一 .xlsx，最大 10 MB。"}});
++        try
++        {
++            await using var stream=file!.OpenReadStream();
++            var id=await service.CollectAsync(file.FileName,stream,UserId,ct);
++            TempData["ExcelCollectionToast"]="Excel 收集完成；請查看資料列與驗證結果。";
++            return Json(new{redirect=Url.Action(nameof(SessionDetails),new{id})+"#collection-result"});
++        }
++        catch(ArgumentException ex){return UnprocessableEntity(new{fieldErrors=new{file=ex.Message}});}
++        catch(Exception ex) when(ex is not OperationCanceledException){logger.LogError(ex,"Excel collection failed");return StatusCode(500,new{message="上傳處理失敗，請稍後重試；詳細原因已記錄。"});}
++    }
++    [HttpGet] public IActionResult Template()
++    {
++        try{return File(service.CollectionTemplate(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","661_Excel資料收集空白範本.xlsx");}
++        catch(Exception ex){logger.LogError(ex,"Excel template failed");return BadRequest("範本下載失敗，請稍後重試。");}
++    }
++    [HttpGet] public async Task<IActionResult> SessionDetails(int id,int page=1,int size=20,string? status=null,CancellationToken ct=default)
++    {
++        try
++        {
++            var model=await service.CollectionAsync(id,ct);size=new[]{10,20,50,100}.Contains(size)?size:20;
++            var rows=model.Data.Rows.Where(x=>status is not ("Success" or "Warning" or "Error")||x.ValidationStatus==status).ToList();
++            page=Math.Clamp(page,1,Math.Max(1,(int)Math.Ceiling(rows.Count/(double)size)));
++            ViewBag.Rows=rows.Skip((page-1)*size).Take(size).ToArray();ViewBag.RowTotal=rows.Count;ViewBag.Page=page;ViewBag.Size=size;ViewBag.Status=status;
++            return View(model);
++        }
++        catch(KeyNotFoundException){return NotFound();}
++    }
++    [HttpGet] public async Task<IActionResult> Original(int id,CancellationToken ct)
++    {
++        try{var result=await service.CollectionOriginalAsync(id,UserId,ct);return File(result.Content,result.ContentType,result.FileName);}
++        catch(Exception ex) when(ex is not OperationCanceledException){logger.LogWarning(ex,"Excel source download failed");return BadRequest("原始檔下載失敗，請稍後重試。");}
++    }
++    [HttpGet] public async Task<IActionResult> Errors(int id,CancellationToken ct)
++    {
++        try{return File(await service.CollectionErrorsAsync(id,ct),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",$"661_Excel錯誤資料_{id}.xlsx");}
++        catch(Exception ex) when(ex is not OperationCanceledException){logger.LogWarning(ex,"Excel error download failed");return BadRequest("錯誤資料下載失敗，請稍後重試。");}
++    }
+     private string UserId=>User.FindFirstValue(ClaimTypes.NameIdentifier)??throw new InvalidOperationException("請重新登入。");
+     private string Error(Exception ex)
+     {
+--- 660R14/GTec.Procurix.Web/Areas/Inventory/Models/WarehousePreviewModels.cs
++++ 661/GTec.Procurix.Web/Areas/Inventory/Models/WarehousePreviewModels.cs
+@@ -5,7 +5,7 @@
+ {
+     public string PreviewUrl=>Key=="overview"?"/Inventory/Preview":"/Inventory/Preview/Feature/"+Key;
+     public string EntryUrl=>SelectBatch?"/Inventory/OpeningBalances/Index":ExistingUrl??PreviewUrl;
+-    public bool SelectBatch=>Key is "excel" or "image" or "capture" or "pending-images" or "pending-review";
++    public bool SelectBatch=>Key is "image" or "capture" or "pending-images" or "pending-review";
+ }
+ public sealed record WarehouseGroup(string Key,string Title,string Icon,IReadOnlyList<WarehouseFeature> Features);
+ public sealed class WarehouseNavigationState
+@@ -32,7 +32,7 @@
+         new("receive","入庫作業","ki-package",Array.AsReadOnly(new WarehouseFeature[]{
+             new("receive","一般入庫","Inventory.Foundation.Manage",null,"入庫來源預設一般入庫；完整一般入庫流程後續實作。"),
+             new("batch","批次入庫","Inventory.Foundation.Manage","/Inventory/OpeningBalances/Index","建立或選擇入庫批次，從批次明細進行匯入、辨識、人工確認及正式入庫。"),
+-            new("excel","Excel 匯入","Inventory.Foundation.Manage",null,"先選 Draft 批次，再沿用 Worksheet、標題列、Mapping、Preview 與 Draft Import。"),
++            new("excel","Excel 資料收集","Inventory.Foundation.Manage","/Inventory/OpeningExcelImport/Index","保存 Excel 原始來源、建立收集 Session 與待整理資料；不建立入庫批次。"),
+             new("image","圖片 AI 辨識","Inventory.Foundation.Manage",null,"先選 Draft 批次；上傳保存與 AI 辨識分開，候選仍經人工確認及 Validation。"),
+             new("capture","PWA／手機拍照","Inventory.Foundation.Manage",null,"先選 Draft 批次；現場只拍照／上傳或離線暫存，回辦公室再辨識。"),
+             new("pending-images","待辨識資料","Inventory.Foundation.Manage",null,"選擇批次查看圖片狀態，再勾選待辨識圖片。此入口不新增跨批次佇列。"),
+--- 660R14/GTec.Procurix.Web/Resources/Inventory/InventoryResource.en-US.resx
++++ 661/GTec.Procurix.Web/Resources/Inventory/InventoryResource.en-US.resx
+@@ -58,7 +58,7 @@
+     <value>Duplicate Material Review</value>
+   </data>
+   <data name="Feature.excel" xml:space="preserve">
+-    <value>Excel Import</value>
++    <value>Excel Collection</value>
+   </data>
+   <data name="Feature.foundation" xml:space="preserve">
+     <value>Inventory Foundation</value>
+--- 660R14/GTec.Procurix.Web/Resources/Inventory/InventoryResource.resx
++++ 661/GTec.Procurix.Web/Resources/Inventory/InventoryResource.resx
+@@ -58,7 +58,7 @@
+     <value>重複物料審查</value>
+   </data>
+   <data name="Feature.excel" xml:space="preserve">
+-    <value>Excel 匯入</value>
++    <value>Excel 資料收集</value>
+   </data>
+   <data name="Feature.foundation" xml:space="preserve">
+     <value>倉儲核心基礎</value>
+--- 660R14/GTec.Procurix.Web/Resources/Inventory/InventoryResource.zh-TW.resx
++++ 661/GTec.Procurix.Web/Resources/Inventory/InventoryResource.zh-TW.resx
+@@ -58,7 +58,7 @@
+     <value>重複物料審查</value>
+   </data>
+   <data name="Feature.excel" xml:space="preserve">
+-    <value>Excel 匯入</value>
++    <value>Excel 資料收集</value>
+   </data>
+   <data name="Feature.foundation" xml:space="preserve">
+     <value>倉儲核心基礎</value>
+--- 660R14/GTec.Procurix.Web/Views/Shared/_Breadcrumbs.cshtml
++++ 661/GTec.Procurix.Web/Views/Shared/_Breadcrumbs.cshtml
+@@ -264,6 +264,14 @@
+                 if(action == "Edit")crumbs.Add((ReadInt(ViewData.Model,"Id") is > 0 ? "編輯批次入庫" : "建立批次入庫",null));
+                 else if(action != "Index")crumbs.Add((action == "Details" ? "批次明細" : ActionText(action) ?? "批次入庫",null));
+             }
++            else if (string.Equals(area,"Inventory",System.StringComparison.OrdinalIgnoreCase)
++                && controller=="OpeningExcelImport" && action is "Index" or "SessionDetails")
++            {
++                crumbs[0] = ("首頁", "/");
++                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
++                crumbs.Add(("Excel 資料收集", action=="Index" ? null : Url.Action("Index","OpeningExcelImport",new{area="Inventory"})));
++                if(action=="SessionDetails")crumbs.Add(("Session 明細",null));
++            }
+             else if (string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+                 && string.Equals(controller, "StockLookup", System.StringComparison.OrdinalIgnoreCase)
+                 && string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase))
+--- 660R14/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
++++ 661/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
+@@ -143,3 +143,74 @@
+         selectStep('execute'); actions.scrollIntoView(); actions.focus({ preventScroll: true });
+     }
+ })();
++
++// 661: collection-only enhancement; existing batch CRUD handlers remain unchanged.
++(function () {
++    'use strict';
++    function initExcelCollection() {
++        const toast = (message, type = 'destructive') => window.gtecShowToast?.({ type, message });
++        document.querySelectorAll('[data-excel-toast]').forEach(el => toast(el.dataset.excelToast, 'success'));
++        document.addEventListener('click', function (event) {
++            const close = event.target.closest('[data-excel-alert-close]');
++            if (close) { event.preventDefault(); close.closest('[data-excel-alert]').hidden = true; }
++        });
++        document.querySelectorAll('[data-excel-download]').forEach(link => link.addEventListener('click', async function (event) {
++            if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
++            event.preventDefault();
++            try {
++                const response = await fetch(link.href, { credentials: 'same-origin' });
++                if (!response.ok || !response.headers.get('Content-Type')?.includes('spreadsheetml')) throw new Error();
++                const blob = await response.blob(); const url = URL.createObjectURL(blob);
++                const anchor = document.createElement('a'); anchor.href = url; anchor.download = link.dataset.downloadName || 'Excel.xlsx';
++                document.body.appendChild(anchor); anchor.click(); anchor.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000);
++            } catch (_) { toast('檔案下載失敗，請稍後重試。'); }
++        }));
++        const form = document.querySelector('[data-excel-collection-form]'); if (!form) return;
++        const input = form.querySelector('input[type="file"]'); const drop = form.querySelector('[data-excel-drop]');
++        const info = form.querySelector('[data-excel-file-info]'); const error = form.querySelector('[data-excel-file-error]');
++        const remove = form.querySelector('[data-excel-remove]'); const submit = form.querySelector('[data-excel-submit]');
++        const status = form.querySelector('[data-excel-upload-status]'); let busy = false;
++        function validate() {
++            const file = input.files[0];
++            error.textContent = !file ? '請選擇 .xlsx 檔案。' : input.files.length !== 1 || !/\.xlsx$/i.test(file.name) ? '只支援單一 .xlsx。' : file.size === 0 || file.size > 10 * 1024 * 1024 ? '檔案須大於 0 且不可超過 10 MB。' : '';
++            input.setAttribute('aria-invalid', error.textContent ? 'true' : 'false');
++            return !error.textContent;
++        }
++        function showFile() {
++            const file = input.files[0]; info.textContent = file ? `${file.name} · ${(file.size / 1024).toFixed(1)} KB` : '尚未選擇檔案';
++            remove.hidden = !file; status.textContent = '待上傳'; if (file) validate(); else error.textContent = '';
++        }
++        input.addEventListener('change', showFile);
++        drop.addEventListener('click', event => { if (!busy && event.target !== input) input.click(); });
++        drop.addEventListener('keydown', event => { if (!busy && event.target === drop && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); input.click(); } });
++        drop.addEventListener('dragover', event => { event.preventDefault(); if (!busy) drop.classList.add('dz-drag-hover'); });
++        drop.addEventListener('dragleave', () => drop.classList.remove('dz-drag-hover'));
++        drop.addEventListener('drop', event => {
++            event.preventDefault(); drop.classList.remove('dz-drag-hover'); if (busy) return;
++            if (event.dataTransfer.files.length !== 1) { input.value = ''; showFile(); error.textContent = '只允許一個 .xlsx 檔案。'; return; }
++            input.files = event.dataTransfer.files; showFile();
++        });
++        remove.addEventListener('click', event => { event.preventDefault(); if (!busy) { input.value = ''; showFile(); } });
++        form.addEventListener('submit', async function (event) {
++            event.preventDefault(); if (busy) return;
++            if (!validate()) { drop.focus(); return; }
++            form.querySelector('[data-excel-validation-summary]').hidden = true;
++            const payload = new FormData(form); busy = true; submit.disabled = true; input.disabled = true; remove.disabled = true;
++            drop.classList.add('dz-processing'); status.innerHTML = '<i class="ki-filled ki-loading animate-spin" aria-hidden="true"></i><span>上傳／解析中，請稍候…</span>';
++            try {
++                const response = await fetch(form.action, { method: 'POST', body: payload, credentials: 'same-origin', headers: { 'Accept': 'application/json' } });
++                const data = await response.json();
++                if (response.status === 422) {
++                    error.textContent = data.fieldErrors?.file || '請確認檔案。'; input.setAttribute('aria-invalid', 'true');
++                    const errors = Object.values(data.fieldErrors || {}).flat();
++                    if (errors.length > 1) { form.querySelector('[data-excel-summary-content]').textContent = errors.join('；'); form.querySelector('[data-excel-validation-summary]').hidden = false; }
++                }
++                else if (!response.ok) { toast(data.message || '上傳失敗，請稍後重試。'); }
++                else { window.location.assign(data.redirect); return; }
++            } catch (_) { toast('上傳失敗，請確認連線後重試。'); }
++            busy = false; submit.disabled = false; input.disabled = false; remove.disabled = false; drop.classList.remove('dz-processing'); status.textContent = '待重試';
++        });
++    }
++    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initExcelCollection, { once: true });
++    else initExcelCollection();
++})();
+--- 660R14/VERSION
++++ 661/VERSION
+@@ -1 +1 @@
+-660
++661
+--- 660R14/GTec.Infrastructure/Sql/661_01_ExcelCollection_CaptureSupport.sql
++++ 661/GTec.Infrastructure/Sql/661_01_ExcelCollection_CaptureSupport.sql
+@@ -0,0 +1,73 @@
++-- 661_01: reuse existing Capture import/session/draft; no fixed database, no Migration.
++SET NOCOUNT ON;
++SET XACT_ABORT ON;
++IF @@TRANCOUNT<>0 THROW 51661,'Run 661_01 outside an existing transaction.',1;
++BEGIN TRY
++ BEGIN TRANSACTION;
++ DECLARE @lock int;
++ EXEC @lock=sys.sp_getapplock @Resource=N'GTec.661.ExcelCollection.Schema',@LockMode=N'Exclusive',@LockOwner=N'Transaction',@LockTimeout=15000;
++ IF @lock<0 THROW 51661,'Cannot obtain 661 schema lock.',1;
++ IF OBJECT_ID(N'inv.InventoryCaptureSession',N'U') IS NULL OR OBJECT_ID(N'inv.InventoryCaptureDraft',N'U') IS NULL OR OBJECT_ID(N'inv.CaptureImportBatch',N'U') IS NULL OR OBJECT_ID(N'inv.CaptureImportFile',N'U') IS NULL OR OBJECT_ID(N'doc.FileMaster',N'U') IS NULL
++  THROW 51661,'Required Capture/FileMaster tables are missing; apply existing numbered core scripts first.',1;
++ IF COL_LENGTH(N'inv.CaptureImportBatch',N'DataJson') IS NULL EXEC(N'ALTER TABLE [inv].[CaptureImportBatch] ADD [DataJson] nvarchar(max) NULL;');
++ IF NOT EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND name=N'DataJson' AND TYPE_NAME(system_type_id)=N'nvarchar' AND max_length=-1 AND is_nullable=1 AND is_computed=0) THROW 51661,'Existing column differs: inv.CaptureImportBatch.DataJson.',1;
++ IF COL_LENGTH(N'inv.CaptureImportBatch',N'UpdatedAt') IS NULL EXEC(N'ALTER TABLE [inv].[CaptureImportBatch] ADD [UpdatedAt] datetime2(7) NULL;');
++ IF NOT EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND name=N'UpdatedAt' AND TYPE_NAME(system_type_id)=N'datetime2' AND max_length=8 AND is_nullable=1 AND is_computed=0 AND scale=7) THROW 51661,'Existing column differs: inv.CaptureImportBatch.UpdatedAt.',1;
++ IF COL_LENGTH(N'inv.CaptureImportBatch',N'UpdatedBy') IS NULL EXEC(N'ALTER TABLE [inv].[CaptureImportBatch] ADD [UpdatedBy] nvarchar(450) NULL;');
++ IF NOT EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND name=N'UpdatedBy' AND TYPE_NAME(system_type_id)=N'nvarchar' AND max_length=900 AND is_nullable=1 AND is_computed=0) THROW 51661,'Existing column differs: inv.CaptureImportBatch.UpdatedBy.',1;
++ IF COL_LENGTH(N'inv.InventoryCaptureDraft',N'SourceDataJson') IS NULL EXEC(N'ALTER TABLE [inv].[InventoryCaptureDraft] ADD [SourceDataJson] nvarchar(max) NULL;');
++ IF NOT EXISTS(SELECT 1 FROM sys.columns WHERE object_id=OBJECT_ID(N'inv.InventoryCaptureDraft') AND name=N'SourceDataJson' AND TYPE_NAME(system_type_id)=N'nvarchar' AND max_length=-1 AND is_nullable=1 AND is_computed=0) THROW 51661,'Existing column differs: inv.InventoryCaptureDraft.SourceDataJson.',1;
++ CREATE TABLE #Expected661Source([SourceType] nvarchar(30) NULL,
++  CHECK ([SourceType] COLLATE Latin1_General_100_BIN2 IN (N'PwaPhoto',N'PwaDirectReceive',N'OfficePhotoUpload',N'HandwrittenAiImport')),
++  CHECK ([SourceType] COLLATE Latin1_General_100_BIN2 IN (N'PwaPhoto',N'PwaDirectReceive',N'OfficePhotoUpload',N'HandwrittenAiImport',N'Excel')));
++ DECLARE @table sysname,@constraint sysname,@definition nvarchar(max),@old nvarchar(max),@new nvarchar(max),@ddl nvarchar(max);
++ SELECT @old=definition FROM tempdb.sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'tempdb..#Expected661Source') AND definition NOT LIKE N'%Excel%';
++ SELECT @new=definition FROM tempdb.sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'tempdb..#Expected661Source') AND definition LIKE N'%Excel%';
++ SET @old=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@old,N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N''),CHAR(9),N''),CHAR(10),N''),CHAR(13),N''); SET @new=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@new,N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N''),CHAR(9),N''),CHAR(10),N''),CHAR(13),N'');
++ DECLARE source_checks CURSOR LOCAL FAST_FORWARD FOR SELECT * FROM (VALUES
++  (N'InventoryCaptureSession',N'CK_InventoryCaptureSession_Source'),(N'InventoryCaptureDraft',N'CK_InventoryCaptureDraft_Source')) v(t,c);
++ OPEN source_checks;FETCH NEXT FROM source_checks INTO @table,@constraint;
++ WHILE @@FETCH_STATUS=0
++ BEGIN
++  SET @definition=NULL;
++  SELECT @definition=definition FROM sys.check_constraints WHERE parent_object_id=OBJECT_ID(N'inv.'+@table) AND name=@constraint AND is_disabled=0 AND is_not_trusted=0;
++  SET @definition=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@definition,N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N''),CHAR(9),N''),CHAR(10),N''),CHAR(13),N'');
++  IF @definition IS NULL OR (@definition COLLATE DATABASE_DEFAULT<>@old COLLATE DATABASE_DEFAULT AND @definition COLLATE DATABASE_DEFAULT<>@new COLLATE DATABASE_DEFAULT)
++   THROW 51661,'Capture source constraint is missing or differs; no automatic replacement.',1;
++  IF @definition COLLATE DATABASE_DEFAULT=@old COLLATE DATABASE_DEFAULT
++  BEGIN
++   SET @ddl=N'ALTER TABLE inv.'+QUOTENAME(@table)+N' DROP CONSTRAINT '+QUOTENAME(@constraint)+N'; ALTER TABLE inv.'+QUOTENAME(@table)+N' WITH CHECK ADD CONSTRAINT '+QUOTENAME(@constraint)+N' CHECK ([SourceType] COLLATE Latin1_General_100_BIN2 IN (N''PwaPhoto'',N''PwaDirectReceive'',N''OfficePhotoUpload'',N''HandwrittenAiImport'',N''Excel''));';
++   EXEC sys.sp_executesql @ddl;
++  END;
++  FETCH NEXT FROM source_checks INTO @table,@constraint;
++ END;
++ CLOSE source_checks;DEALLOCATE source_checks;DROP TABLE #Expected661Source;
++ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND name=N'UX_CaptureImportBatch_ExcelSession')
++  CREATE UNIQUE INDEX UX_CaptureImportBatch_ExcelSession ON inv.CaptureImportBatch(SessionId) WHERE SourceType=N'Excel' AND SessionId IS NOT NULL;
++ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND name=N'UX_CaptureImportBatch_ExcelSession' AND is_unique=1 AND is_disabled=0 AND has_filter=1
++ AND (SELECT COUNT(*) FROM sys.index_columns c WHERE c.object_id=sys.indexes.object_id AND c.index_id=sys.indexes.index_id AND c.key_ordinal>0)=1
++ AND EXISTS(SELECT 1 FROM sys.index_columns c WHERE c.object_id=sys.indexes.object_id AND c.index_id=sys.indexes.index_id AND c.key_ordinal=1 AND COL_NAME(c.object_id,c.column_id)=N'SessionId'))
++ THROW 51661,'Excel session index differs.',1;
++ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'inv.CaptureImportFile') AND name=N'IX_CaptureImportFile_FileHash')
++  CREATE INDEX IX_CaptureImportFile_FileHash ON inv.CaptureImportFile(FileHash);
++ IF NOT EXISTS(SELECT 1 FROM sys.indexes WHERE object_id=OBJECT_ID(N'inv.CaptureImportFile') AND name=N'IX_CaptureImportFile_FileHash' AND is_unique=0 AND is_disabled=0 AND has_filter=0
++ AND (SELECT COUNT(*) FROM sys.index_columns c WHERE c.object_id=sys.indexes.object_id AND c.index_id=sys.indexes.index_id AND c.key_ordinal>0)=1
++ AND EXISTS(SELECT 1 FROM sys.index_columns c WHERE c.object_id=sys.indexes.object_id AND c.index_id=sys.indexes.index_id AND c.key_ordinal=1 AND COL_NAME(c.object_id,c.column_id)=N'FileHash'))
++ THROW 51661,'File hash index differs.',1;
++ -- Reuse and verify existing FKs; do not create parallel relationships.
++ IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys k JOIN sys.foreign_key_columns c ON c.constraint_object_id=k.object_id WHERE k.parent_object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND k.referenced_object_id=OBJECT_ID(N'inv.InventoryCaptureSession') AND COL_NAME(c.parent_object_id,c.parent_column_id)=N'SessionId' AND COL_NAME(c.referenced_object_id,c.referenced_column_id)=N'Id' AND k.is_disabled=0 AND k.is_not_trusted=0)
++  THROW 51661,'Capture import session FK missing or untrusted.',1;
++ IF NOT EXISTS(SELECT 1 FROM sys.foreign_keys k JOIN sys.foreign_key_columns c ON c.constraint_object_id=k.object_id WHERE k.parent_object_id=OBJECT_ID(N'inv.CaptureImportFile') AND k.referenced_object_id=OBJECT_ID(N'doc.FileMaster') AND COL_NAME(c.parent_object_id,c.parent_column_id)=N'FileMasterId' AND COL_NAME(c.referenced_object_id,c.referenced_column_id)=N'Id' AND k.is_disabled=0 AND k.is_not_trusted=0)
++  THROW 51661,'Capture source FileMaster FK missing or untrusted.',1;
++ DECLARE @filter nvarchar(max);
++ SELECT @filter=filter_definition FROM sys.indexes WHERE object_id=OBJECT_ID(N'inv.CaptureImportBatch') AND name=N'UX_CaptureImportBatch_ExcelSession';
++ SET @filter=REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(@filter,N'[',N''),N']',N''),N'(',N''),N')',N''),N' ',N'');
++ IF @filter COLLATE Latin1_General_100_BIN2<>N'SourceType=N''Excel''ANDSessionIdISNOTNULL' COLLATE Latin1_General_100_BIN2
++  THROW 51661,'Excel session unique index filter differs.',1;
++ COMMIT TRANSACTION;
++ SELECT DB_NAME() AS CurrentDatabase,N'661_01 schema verified' AS Result;
++END TRY
++BEGIN CATCH
++ IF XACT_STATE()<>0 ROLLBACK TRANSACTION;
++ THROW;
++END CATCH;
+--- 660R14/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/Index.cshtml
++++ 661/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/Index.cshtml
+@@ -0,0 +1,28 @@
++@model GTec.Application.Inventory.ExcelCollectionPage
++@{ViewData["Title"]="Excel 資料收集";Layout="~/Views/Shared/_Layout.cshtml";var keyword=(string?)ViewBag.Keyword;
++var extra=Context.Request.Query.Where(x=>!new[]{"keyword","page","size"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase)).ToArray();
++string PageUrl(int page){var q=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);q["page"]=page.ToString();q["size"]=Model.Size.ToString();return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("Index")??"",q)+"#excel-sessions";}
++var pages=Math.Max(1,(int)Math.Ceiling(Model.Total/(double)Model.Size));}
++<div class="container-fixed min-w-0 max-w-full"><h1 class="text-xl font-medium leading-none text-mono pb-7.5">Excel 資料收集</h1><partial name="_CollectionToolbar"/>
++<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_CollectionSidebar"/><div class="flex flex-col grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full">
++<section id="excel-upload" class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">Excel 上傳</h2></div>
++<form method="post" asp-action="Collect" enctype="multipart/form-data" data-excel-collection-form="true">@Html.AntiForgeryToken()
++<div class="kt-card-content flex flex-col gap-5"><div class="kt-alert kt-alert-light kt-alert-destructive" data-excel-validation-summary="true" role="alert" hidden><i class="ki-filled ki-information-2"></i><div class="kt-alert-content"><div class="kt-alert-description" data-excel-summary-content="true"></div></div></div>
++<div class="kt-alert kt-alert-light kt-alert-primary" data-excel-alert="true"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content"><div class="kt-alert-description">只收集原始 Excel 與待整理資料，不建立批次、正式主檔或庫存。Warehouse 留到入庫前整理。</div></div><button type="button" class="kt-alert-close" data-excel-alert-close="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label for="collection-file" class="kt-form-label">原始 Excel 檔案 <span class="text-destructive">*</span></label>
++<div class="file-upload"><div class="dropzone" data-excel-drop="true" role="button" tabindex="0" aria-label="選擇或拖放 Excel 檔案"><input type="file" name="file" id="collection-file" class="hidden" accept=".xlsx" aria-describedby="collection-file-help collection-file-error"/>
++<div class="dropzone-message"><div class="dropzone-message-icon"><i class="ki-filled ki-file-up"></i></div><div class="dropzone-message-text"><span class="dropzone-message-title">選擇或拖放 Excel</span><span class="dropzone-message-description">單檔 .xlsx，最大 10 MB</span></div><button type="button" class="kt-btn kt-btn-outline">選擇／替換檔案</button></div></div></div>
++<div class="flex flex-wrap items-center gap-3"><span data-excel-file-info="true" class="text-sm text-secondary-foreground">尚未選擇檔案</span><button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-excel-remove="true" hidden><i class="ki-filled ki-cross"></i>移除</button></div>
++<span id="collection-file-help" class="text-sm text-secondary-foreground">讀取「匯入資料」第 1 列 Header；必須有品名、單位、數量，欄位順序不限。最多 2000 資料列／100 欄。</span><span id="collection-file-error" data-excel-file-error="true" class="text-sm text-destructive" role="alert"></span>
++</div><div class="flex items-center gap-2 text-sm" data-excel-upload-status="true" role="status" aria-live="polite">待上傳</div>
++</div><div class="kt-card-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-primary" data-excel-submit="true">上傳 Excel</button><a class="kt-btn kt-btn-outline" asp-controller="Preview" asp-action="Index">取消</a></div></form></section>
++<section id="excel-sessions" style="scroll-margin-top:110px" class="kt-card kt-card-grid gtec-datatable-scope min-w-0 max-w-full"><div class="kt-card-header flex-wrap gap-3"><h2 class="kt-card-title">收集 Session</h2><form method="get" action="@(Url.Action("Index")+"#excel-sessions")" class="flex items-center gap-2">@foreach(var pair in extra){foreach(var value in pair.Value){<input type="hidden" name="@pair.Key" value="@value"/>}}<input type="hidden" name="size" value="@Model.Size"/><input class="kt-input" name="keyword" value="@keyword" placeholder="搜尋原始檔名" aria-label="搜尋原始檔名"/><button class="kt-btn kt-btn-outline" type="submit">搜尋</button></form></div>
++@if(Model.Total==0){<div class="kt-card-content flex flex-col items-center gap-4 py-10"><i class="ki-filled ki-file-sheet text-3xl text-muted-foreground"></i><p>尚無 Excel 資料收集紀錄</p><div class="flex flex-wrap gap-2"><a class="kt-btn kt-btn-outline" asp-action="Template" data-excel-download="true" data-download-name="661_Excel資料收集空白範本.xlsx">下載空白範本</a><a class="kt-btn kt-btn-primary" href="#excel-upload">上傳第一份 Excel</a></div></div>}
++else{<div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table table-fixed text-xs" style="min-width:1550px"><colgroup><col style="width:310px"/><col style="width:240px"/><col style="width:110px"/><col style="width:170px"/><col style="width:80px"/><col style="width:80px"/><col style="width:90px"/><col style="width:80px"/><col style="width:110px"/><col style="width:80px"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start min-w-[200px]">Session No.</th><th class="whitespace-nowrap min-w-[200px]">原始檔名</th><th class="whitespace-nowrap min-w-[100px]">上傳人</th><th class="whitespace-nowrap min-w-[150px]">上傳時間</th><th class="whitespace-nowrap min-w-[70px]">總列數</th><th class="whitespace-nowrap min-w-[70px]">成功</th><th class="whitespace-nowrap min-w-[80px]">Warning</th><th class="whitespace-nowrap min-w-[70px]">Error</th><th class="whitespace-nowrap min-w-[100px]">狀態</th><th class="whitespace-nowrap sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell min-w-[70px]">操作</th></tr></thead><tbody>
++@foreach(var row in Model.Rows){<tr><td class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start"><a class="text-primary" asp-action="SessionDetails" asp-route-id="@row.Id">@row.SessionCode</a></td><td class="whitespace-normal break-words">@row.FileName</td><td class="whitespace-nowrap">@row.UploadedBy</td><td class="whitespace-nowrap">@OpeningPresentation.Time(row.UploadedAt)</td><td>@row.Data.Total</td><td>@row.Data.Success</td><td>@row.Data.Warning</td><td>@row.Data.Error</td><td><span class="kt-badge kt-badge-outline @(row.Status=="Failed"?"kt-badge-destructive":"kt-badge-primary")">@(row.Status=="Failed"?"無效":"已收集")</span></td><td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell"><div class="kt-menu" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end"><button class="kt-menu-toggle kt-btn kt-btn-icon kt-btn-ghost" type="button" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown kt-menu-default gtec-row-action-menu"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="SessionDetails" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看 Session</span></a></div><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Original" asp-route-id="@row.Id" data-excel-download="true" data-download-name="@row.FileName"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title">下載原始檔</span></a></div></div></div></div></td></tr>}
++</tbody></table></div>
++<form method="get" action="@(Url.Action("Index")+"#excel-sessions")" class="kt-card-footer flex-wrap justify-between gap-3">@foreach(var pair in extra){foreach(var value in pair.Value){<input type="hidden" name="@pair.Key" value="@value"/>}}<input type="hidden" name="keyword" value="@keyword"/><label class="flex items-center gap-2">每頁<select name="size" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.Size)">@size</option>}</select></label><div class="flex items-center gap-2 text-sm"><span>共 @Model.Total 筆，第 @Model.Page / @pages 頁</span>@if(Model.Page>1){<a class="kt-btn kt-btn-sm kt-btn-outline" href="@PageUrl(Model.Page-1)">上一頁</a>}@if(Model.Page<pages){<a class="kt-btn kt-btn-sm kt-btn-outline" href="@PageUrl(Model.Page+1)">下一頁</a>}</div></form>}
++</section>
++<section id="collection-result" class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">匯入結果</h2></div><div class="kt-card-content flex flex-col gap-3">@if(Model.Rows.FirstOrDefault() is {} latest){<p>本頁最新 Session：@latest.FileName</p><p class="text-sm">Total @latest.Data.Total ／ Success @latest.Data.Success ／ Warning @latest.Data.Warning ／ Error @latest.Data.Error</p><a class="kt-btn kt-btn-outline self-start" asp-action="SessionDetails" asp-route-id="@latest.Id" asp-fragment="collection-result">查看完整結果</a>}else{<p class="text-sm text-secondary-foreground">上傳完成後可查看驗證結果與錯誤資料。</p>}</div></section>
++</div></div></div>
++@section Scripts{<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script>}
+--- 660R14/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/SessionDetails.cshtml
++++ 661/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/SessionDetails.cshtml
+@@ -0,0 +1,30 @@
++@model GTec.Application.Inventory.ExcelCollectionSession
++@using GTec.Application.Inventory
++@{ViewData["Title"]="Excel 收集 Session";ViewData["CollectionDetails"]=true;Layout="~/Views/Shared/_Layout.cshtml";
++var rows=(ExcelCollectionRow[])ViewBag.Rows;int page=ViewBag.Page,size=ViewBag.Size,total=ViewBag.RowTotal;string? status=ViewBag.Status;var pages=Math.Max(1,(int)Math.Ceiling(total/(double)size));
++var extra=Context.Request.Query.Where(x=>!new[]{"id","page","size","status"}.Contains(x.Key,StringComparer.OrdinalIgnoreCase)).ToArray();
++string PageUrl(int number){var q=Context.Request.Query.ToDictionary(x=>x.Key,x=>x.Value,StringComparer.OrdinalIgnoreCase);q["id"]=Model.Id.ToString();q["page"]=number.ToString();q["size"]=size.ToString();return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(Url.Action("SessionDetails")??"",q)+"#collection-rows";}
++string Badge(string value)=>value=="Error"?"kt-badge-destructive":value=="Warning"?"kt-badge-warning":"kt-badge-success";}
++<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-3 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">Excel 收集 Session</h1><span class="kt-badge kt-badge-outline @(Model.Status=="Failed"?"kt-badge-destructive":"kt-badge-primary")">@(Model.Status=="Failed"?"無效":"已收集")</span></div><partial name="_CollectionToolbar"/>
++<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_CollectionSidebar"/><div class="flex flex-col grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full">
++<section id="collection-session" class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">Session 資訊</h2></div><div class="kt-card-content flex flex-col gap-5">
++@foreach(var field in new[]{("Session No.",Model.SessionCode),("Session Id",Model.SessionId.ToString()),("來源","Excel"),("上傳人",Model.UploadedBy),("上傳時間",OpeningPresentation.Time(Model.UploadedAt)),("收集狀態",Model.Status=="Failed"?"無效":"已收集")}){<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@field.Item1</label><input class="kt-input" value="@field.Item2" readonly aria-label="@field.Item1"/></div>}
++</div></section>
++<section id="collection-file" class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">檔案資訊</h2></div><div class="kt-card-content flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">原始檔名</label><input class="kt-input" value="@Model.FileName" readonly/></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Content SHA-256</label><input class="kt-input" value="@Model.Hash" readonly/></div><a class="kt-btn kt-btn-outline self-start" asp-action="Original" asp-route-id="@Model.Id" data-excel-download="true" data-download-name="@Model.FileName"><i class="ki-filled ki-file-down"></i>下載原始檔案</a></div></section>
++<section id="collection-result" class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">匯入結果</h2></div><div class="kt-card-content flex flex-col gap-5">
++<div class="grid grid-cols-2 lg:grid-cols-4 gap-5">@foreach(var stat in new[]{("Total",Model.Data.Total,"kt-badge-primary"),("Success",Model.Data.Success,"kt-badge-success"),("Warning",Model.Data.Warning,"kt-badge-warning"),("Error",Model.Data.Error,"kt-badge-destructive")}){<div class="kt-card"><div class="kt-card-content flex flex-col gap-2"><span class="text-sm">@stat.Item1</span><strong class="kt-badge text-2xl @stat.Item3">@stat.Item2</strong></div></div>}</div><p class="text-sm">Accepted：@Model.Data.Accepted；成功／警告列已建立 Staging，Error 列只保存錯誤結果。</p>
++@foreach(var issue in Model.Data.FileErrors){<div class="kt-alert kt-alert-light kt-alert-destructive"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content"><div class="kt-alert-description">@issue.Code：@issue.Message</div></div></div>}
++@if(Model.Data.Warning>0||Model.Data.Error>0){<div class="kt-alert kt-alert-light kt-alert-warning" data-excel-alert="true"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content"><div class="kt-alert-description">Warning @Model.Data.Warning 列待整理；Error @Model.Data.Error 列未建立 Staging，可下載錯誤資料檢查。</div></div><button type="button" class="kt-alert-close" data-excel-alert-close="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div>}
++@if(Model.Data.Duplicates.Count>0){<div class="kt-alert kt-alert-light kt-alert-warning" data-excel-alert="true"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content"><div class="kt-alert-description">相同 SHA-256 曾上傳，本次仍建立新的 Session。@foreach(var previous in Model.Data.Duplicates){<div><a class="text-primary" asp-action="SessionDetails" asp-route-id="@previous.ImportId">@previous.FileName</a> ／ @OpeningPresentation.Time(previous.UploadedAt) ／ @previous.UploadedBy ／ @(previous.Status=="Failed"?"無效":"已收集")</div>}</div></div><button type="button" class="kt-alert-close" data-excel-alert-close="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div>}
++<div class="kt-alert kt-alert-light kt-alert-primary" data-excel-alert="true"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content"><div class="kt-alert-description">此 Session 僅供資料收集，尚未建立入庫批次、正式主檔或庫存。</div></div><button type="button" class="kt-alert-close" data-excel-alert-close="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div>
++<a class="kt-btn kt-btn-outline self-start" asp-action="Errors" asp-route-id="@Model.Id" data-excel-download="true" data-download-name="661_Excel錯誤資料_@(Model.Id).xlsx"><i class="ki-filled ki-file-down"></i>下載錯誤資料</a>
++</div></section>
++<section id="collection-rows" style="scroll-margin-top:110px" class="kt-card kt-card-grid gtec-datatable-scope min-w-0 max-w-full"><div class="kt-card-header flex-wrap gap-3"><h2 class="kt-card-title">資料明細</h2><form method="get" action="@(Url.Action("SessionDetails")+"#collection-rows")" class="flex items-center gap-2"><input type="hidden" name="id" value="@Model.Id"/><input type="hidden" name="size" value="@size"/>@foreach(var pair in extra){foreach(var value in pair.Value){<input type="hidden" name="@pair.Key" value="@value"/>}}<select name="status" class="kt-select" aria-label="資料列狀態"><option value="">全部狀態</option>@foreach(var value in new[]{"Success","Warning","Error"}){<option value="@value" selected="@(status==value)">@value</option>}</select><button type="submit" class="kt-btn kt-btn-outline">篩選</button></form></div>
++<div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table table-fixed text-xs" style="min-width:1800px"><colgroup><col style="width:100px"/><col style="width:110px"/><col style="width:220px"/><col style="width:140px"/><col style="width:260px"/><col style="width:100px"/><col style="width:120px"/><col style="width:180px"/><col style="width:120px"/><col style="width:350px"/><col style="width:80px"/></colgroup><thead><tr>@foreach(var column in new[]{"來源列號","驗證","品名","品牌","型號規格","單位","數量","LocationCode","BinCode","驗證訊息","操作"}){<th class="whitespace-nowrap @(column=="來源列號"?"sticky left-0 z-10 bg-background gtec-datatable-sticky-start min-w-[100px]":column=="操作"?"sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell min-w-[70px]":column=="驗證訊息"?"min-w-[200px]":"min-w-[140px]")">@column</th>}</tr></thead><tbody>
++@if(rows.Length==0){<tr><td colspan="11" class="text-center text-muted-foreground">沒有符合條件的資料列。</td></tr>}
++@foreach(var row in rows){<tr><td class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@row.SourceRowNumber</td><td><span class="kt-badge kt-badge-outline @Badge(row.ValidationStatus)">@row.ValidationStatus</span></td>@foreach(var key in new[]{"品名","品牌","型號規格","單位","數量","LocationCode","BinCode"}){<td class="@(key is "品名" or "型號規格"?"whitespace-normal break-words":"whitespace-nowrap")">@row.Raw.GetValueOrDefault(key)</td>}<td class="whitespace-normal break-words">@foreach(var issue in row.Issues){<div>@issue.Code：@issue.Message</div>}</td><td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell"><div class="kt-menu" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end"><button type="button" class="kt-menu-toggle kt-btn kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown kt-menu-default gtec-row-action-menu"><div class="kt-menu-item"><button class="kt-menu-link" type="button" data-kt-modal-toggle="#excel-row-@row.SourceRowNumber"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看來源資料</span></button></div></div></div></div></td></tr>}
++</tbody></table></div>
++<form method="get" action="@(Url.Action("SessionDetails")+"#collection-rows")" class="kt-card-footer flex-wrap justify-between gap-3"><input type="hidden" name="id" value="@Model.Id"/><input type="hidden" name="status" value="@status"/>@foreach(var pair in extra){foreach(var value in pair.Value){<input type="hidden" name="@pair.Key" value="@value"/>}}<label class="flex items-center gap-2">每頁<select name="size" class="kt-select w-20" onchange="this.form.submit()">@foreach(var value in new[]{10,20,50,100}){<option value="@value" selected="@(size==value)">@value</option>}</select></label><div class="flex items-center gap-2 text-sm"><span>共 @total 列，第 @(page) / @pages 頁</span>@if(page>1){<a class="kt-btn kt-btn-sm kt-btn-outline" href="@PageUrl(page-1)">上一頁</a>}@if(page<pages){<a class="kt-btn kt-btn-sm kt-btn-outline" href="@PageUrl(page+1)">下一頁</a>}</div></form>
++</section></div></div></div>
++@foreach(var row in rows){<div class="kt-modal kt-modal-center" id="excel-row-@row.SourceRowNumber" data-kt-modal="true"><div class="kt-modal-content max-w-2xl mx-auto"><div class="kt-modal-header"><h3 class="kt-modal-title">Excel 第 @row.SourceRowNumber 列來源資料</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#excel-row-@row.SourceRowNumber" aria-label="關閉"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body flex flex-col gap-5">@foreach(var value in row.Raw){<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@value.Key</label><textarea class="kt-textarea" rows="2" readonly>@value.Value</textarea></div>}<p class="text-sm">@(row.DraftId.HasValue?$"Staging Draft Id：{row.DraftId}":"此列未建立 Staging。")</p></div><div class="kt-modal-footer justify-end"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#excel-row-@row.SourceRowNumber">關閉</button></div></div></div>}
++@section Scripts{<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script>}
+--- 660R14/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/_CollectionSidebar.cshtml
++++ 661/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/_CollectionSidebar.cshtml
+@@ -0,0 +1,5 @@
++@{var detail=ViewData["CollectionDetails"] is true;var links=detail?new[]{("collection-session","Session 資訊"),("collection-file","檔案資訊"),("collection-result","匯入結果"),("collection-rows","資料明細")}:new[]{("excel-upload","Excel 上傳"),("excel-sessions","收集 Session"),("collection-result","匯入結果")};}
++<aside class="hidden lg:block w-[230px] shrink-0 self-start" data-gtec-page-sidebar-shell="true"><div class="w-[230px] sticky top-[calc(var(--header-height,80px)+1rem)] self-start" data-gtec-page-sidebar-sticky="true"><div class="text-sm font-semibold px-2.5 py-2.5 mb-1">Excel 資料收集</div>
++<div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
++@for(var n=0;n<links.Length;n++){<a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(n==0?"active":"") border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary" data-kt-scrollspy-anchor="true" href="#@links[n].Item1"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>@links[n].Item2</a>}
++</div></div></aside>
+--- 660R14/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/_CollectionToolbar.cshtml
++++ 661/GTec.Procurix.Web/Areas/Inventory/Views/OpeningExcelImport/_CollectionToolbar.cshtml
+@@ -0,0 +1,8 @@
++<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
++<div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item active border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-action="Index"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">Excel 資料收集</span></a></div></div></div>
++<div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true">
++<a class="kt-btn kt-btn-outline" asp-action="Template" data-excel-download="true" data-download-name="661_Excel資料收集空白範本.xlsx"><i class="ki-filled ki-file-down"></i>下載空白範本</a>
++@if(ViewData["CollectionDetails"] is true){<a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" title="回收集清單" aria-label="回收集清單"><i class="ki-filled ki-abstract-14"></i></a>}
++<a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="Preview" asp-action="Index" title="回倉儲總覽" aria-label="回倉儲總覽"><i class="ki-filled ki-element-11"></i></a>
++</div></div>
++@if(TempData["ExcelCollectionToast"] is string toast){<span class="hidden" data-excel-toast="@toast"></span>}

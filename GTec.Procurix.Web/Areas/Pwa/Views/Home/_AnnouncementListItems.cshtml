@@ -1,0 +1,116 @@
+@using GTec.Procurix.Web.Areas.Portal.Models
+@model IReadOnlyList<HomeAnnouncementListItemViewModel>
+
+@foreach (var item in Model)
+{
+    var categoryCode = (item.CategoryCode ?? string.Empty).Trim().ToUpperInvariant();
+    var categoryIconClass = categoryCode switch
+    {
+        "SECURITY" => "ki-shield-tick",
+        "DOCUMENT" => "ki-document",
+        "ADMIN" => "ki-briefcase",
+        "SYSTEM" => "ki-setting-2",
+        "ISO9001" => "ki-award",
+        _ => "ki-notification-on"
+    };
+    var categoryIconToneClass = categoryCode switch
+    {
+        "SECURITY" => "text-success",
+        "DOCUMENT" => "text-info",
+        "ADMIN" => "text-primary",
+        "SYSTEM" => "text-warning",
+        "ISO9001" => "text-violet-600",
+        _ => "text-primary"
+    };
+    var categoryIconSurfaceClass = categoryCode switch
+    {
+        "SECURITY" => "border-success/15 bg-success/10",
+        "DOCUMENT" => "border-info/15 bg-info/10",
+        "ADMIN" => "border-primary/15 bg-primary/10",
+        "SYSTEM" => "border-warning/15 bg-warning/10",
+        "ISO9001" => "border-violet-500/15 bg-violet-500/10",
+        _ => "border-primary/15 bg-primary/10"
+    };
+
+    <div class="group flex min-w-0 items-start gap-4 border-b border-border px-5 py-5 transition-colors last:border-b-0 hover:bg-muted/50 sm:px-7 sm:py-6"
+         data-pwa-announcement-item="true">
+        <div class="flex size-12 shrink-0 items-center justify-center rounded-full border @categoryIconSurfaceClass sm:size-14"
+             title="@item.CategoryName"
+             aria-label="@item.CategoryName">
+            <i class="ki-filled @categoryIconClass text-xl @categoryIconToneClass sm:text-2xl"></i>
+        </div>
+
+        <div class="min-w-0 flex-1">
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+                @if (item.IsPinned)
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">置頂</span>
+                }
+                @if (!string.IsNullOrWhiteSpace(item.BadgeText))
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge @item.BadgeClass">@item.BadgeText</span>
+                }
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">@(item.PublishedAt?.ToLocalTime().ToString("yyyy/MM/dd") ?? "-")</span>
+            </div>
+
+            <h2 class="mb-2 break-words text-base font-semibold sm:text-lg">
+                <a class="text-mono transition-colors hover:text-primary"
+                   asp-area="Pwa" asp-controller="Home" asp-action="Announcement" asp-route-id="@item.Id">
+                    @item.Title
+                </a>
+            </h2>
+
+            @if (!string.IsNullOrWhiteSpace(item.Summary))
+            {
+                <p class="line-clamp-3 break-words text-sm leading-6 text-secondary-foreground">@item.Summary</p>
+            }
+
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                <span class="inline-flex items-center gap-1.5">
+                    <i class="ki-filled ki-category"></i>
+                    @item.CategoryName
+                </span>
+                @if (item.AttachmentCount > 0)
+                {
+                    <span class="inline-flex items-center gap-1.5">
+                        <i class="ki-filled ki-file-down"></i>
+                        @item.AttachmentCount 個附件
+                    </span>
+                }
+            </div>
+        </div>
+
+        <div class="kt-menu flex shrink-0 self-center" data-kt-menu="true">
+            <div class="kt-menu-item"
+                 data-kt-menu-item-trigger="click|lg:click"
+                 data-kt-menu-item-toggle="dropdown"
+                 data-kt-menu-item-placement="bottom-end"
+                 data-kt-menu-item-offset="0, 10px">
+                <button type="button"
+                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                        aria-label="公告操作">
+                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                </button>
+                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                    <div class="kt-menu-item">
+                        <a class="kt-menu-link"
+                           asp-area="Pwa" asp-controller="Home" asp-action="Announcement" asp-route-id="@item.Id">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                            <span class="kt-menu-title">檢視內容</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item">
+                        <button type="button"
+                                class="kt-menu-link w-full"
+                                data-pwa-announcement-share="true"
+                                data-share-title="@item.Title"
+                                data-share-url="@Url.Action("Announcement", "Home", new { area = "Pwa", id = item.Id })">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-paper-plane"></i></span>
+                            <span class="kt-menu-title">分享</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}

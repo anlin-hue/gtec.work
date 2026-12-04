@@ -1,0 +1,301 @@
+@model GTec.Procurix.Web.Areas.Pwa.Models.PwaUiSettingsViewModel
+@{
+    ViewData["Title"] = "設定";
+    Layout = "_PwaLayout";
+    var success = TempData["PwaSettingsSuccess"]?.ToString();
+}
+
+<div class="pb-7.5">
+    <div class="flex min-w-0 flex-col gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">設定</h1>
+        <p class="text-sm text-secondary-foreground">管理介面偏好與目前裝置權限。</p>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(success))
+{
+    <div class="mb-5 rounded-lg border border-success/30 bg-success/10 px-4 py-3 text-sm text-success">@success</div>
+}
+
+@if (!ViewData.ModelState.IsValid)
+{
+    <div class="mb-5 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        @foreach (var error in ViewData.ModelState.Values.SelectMany(x => x.Errors))
+        {
+            <div>@error.ErrorMessage</div>
+        }
+    </div>
+}
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <section class="kt-card">
+        <div class="kt-card-content px-5 py-5 sm:px-7 sm:py-6">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                <div class="flex min-w-0 items-start gap-3">
+                    <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                        <i class="ki-filled ki-information-2 text-lg"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-sm font-semibold text-mono">功能導覽</h2>
+                        <p class="mt-1 text-xs leading-5 text-secondary-foreground">重新查看 Logo、Sidebar、通知、Avatar、設定與底部捷徑等常用操作。</p>
+                    </div>
+                </div>
+                <a href="/Pwa/Home?tour=1" class="kt-btn kt-btn-outline shrink-0">
+                    <i class="ki-filled ki-questionnaire-tablet"></i>
+                    開始功能導覽
+                </a>
+            </div>
+        </div>
+    </section>
+    <section class="kt-card">
+        <div class="kt-card-header px-5 sm:px-7">
+            <div class="flex flex-col gap-1 py-4">
+                <h2 class="kt-card-title">底部導覽列</h2>
+                <p class="text-sm text-secondary-foreground">GTec Hub 固定顯示首頁、文件、現場作業、倉管與更多。進入現場作業或倉管後會切換至各模組專用導覽。</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="kt-card">
+            <div class="kt-card-header py-5 px-7">
+                <div class="flex flex-col gap-1">
+                    <h2 class="kt-card-title">裝置權限</h2>
+                    <p class="text-sm text-secondary-foreground">權限由瀏覽器或作業系統管理；GTec Hub 不會自行繞過裝置授權。</p>
+                </div>
+            </div>
+            <div class="kt-card-content p-0">
+                <div class="flex items-start justify-between gap-5 px-7 py-5">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <i class="ki-filled ki-geolocation mt-0.5 text-lg text-secondary-foreground"></i>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <label for="location-permission-switch" class="text-sm font-medium text-mono">允許 GPS</label>
+                                <span id="location-status-badge" class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">檢查中</span>
+                            </div>
+                            <p id="location-message" class="mt-1 text-xs leading-5 text-secondary-foreground" aria-live="polite">正在檢查定位功能。</p>
+                        </div>
+                    </div>
+                    <input id="location-permission-switch" class="kt-switch kt-switch-sm shrink-0" type="checkbox" aria-label="允許 GPS" />
+                </div>
+                <div id="location-detail" class="border-t border-border px-7 py-5" hidden>
+                    <div class="flex flex-wrap justify-end gap-2 pb-5">
+                        <button id="get-current-location" class="kt-btn kt-btn-sm kt-btn-outline" type="button"><i class="ki-filled ki-geolocation"></i>重新定位</button>
+                        <a id="open-location-map" class="kt-btn kt-btn-sm kt-btn-outline" href="#" target="_blank" rel="noopener noreferrer" hidden><i class="ki-filled ki-map"></i>在地圖開啟</a>
+                    </div>
+                    <dl id="location-info-list" class="grid gap-0 overflow-hidden rounded-lg border border-border sm:grid-cols-2" aria-live="polite" hidden>
+                        <div class="border-b border-border p-4 sm:border-e"><dt class="text-xs text-secondary-foreground">緯度</dt><dd id="location-latitude" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="border-b border-border p-4"><dt class="text-xs text-secondary-foreground">經度</dt><dd id="location-longitude" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="border-b border-border p-4 sm:border-e"><dt class="text-xs text-secondary-foreground">定位精度</dt><dd id="location-accuracy" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="border-b border-border p-4"><dt class="text-xs text-secondary-foreground">海拔</dt><dd id="location-altitude" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="border-b border-border p-4 sm:border-e"><dt class="text-xs text-secondary-foreground">海拔精度</dt><dd id="location-altitude-accuracy" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="border-b border-border p-4"><dt class="text-xs text-secondary-foreground">移動速度</dt><dd id="location-speed" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="p-4 sm:border-e"><dt class="text-xs text-secondary-foreground">移動方向</dt><dd id="location-heading" class="mt-1 text-sm text-mono">—</dd></div>
+                        <div class="p-4"><dt class="text-xs text-secondary-foreground">定位時間</dt><dd id="location-time" class="mt-1 text-sm text-mono">—</dd></div>
+                    </dl>
+                </div>
+    
+                <div class="flex items-start justify-between gap-5 border-t border-border px-7 py-5">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <i class="ki-filled ki-abstract-33 mt-0.5 text-lg text-secondary-foreground"></i>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2"><label for="camera-permission-switch" class="text-sm font-medium text-mono">允許拍照</label><span id="camera-status-badge" class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">檢查中</span></div>
+                            <p id="camera-message" class="mt-1 text-xs leading-5 text-secondary-foreground" aria-live="polite">正在檢查相機功能。</p>
+                        </div>
+                    </div>
+                    <input id="camera-permission-switch" class="kt-switch kt-switch-sm shrink-0" type="checkbox" aria-label="允許拍照" />
+                </div>
+                <div id="camera-detail" class="border-t border-border px-7 py-5" hidden>
+                    <div class="flex flex-wrap justify-end gap-2 pb-5">
+                        <button id="capture-camera" class="kt-btn kt-btn-sm kt-btn-outline" type="button" hidden><i class="ki-filled ki-picture"></i>拍攝測試照片</button>
+                        <button id="stop-camera" class="kt-btn kt-btn-sm kt-btn-outline" type="button" hidden><i class="ki-filled ki-cross"></i>關閉相機</button>
+                    </div>
+                    <div id="camera-preview-wrapper" class="overflow-hidden rounded-lg border border-border bg-muted" hidden>
+                        <video id="camera-preview" class="block aspect-video w-full object-cover" autoplay playsinline muted></video>
+                        <canvas id="camera-canvas" hidden></canvas>
+                        <img id="camera-photo" class="block h-auto w-full" alt="相機測試照片" hidden />
+                    </div>
+                </div>
+    
+                <div class="flex items-start justify-between gap-5 border-t border-border px-7 py-5">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <i class="ki-filled ki-notification mt-0.5 text-lg text-secondary-foreground"></i>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2"><label for="notification-permission-switch" class="text-sm font-medium text-mono">允許訊息</label><span id="notification-status-badge" class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">檢查中</span></div>
+                            <p id="notification-message" class="mt-1 text-xs leading-5 text-secondary-foreground" aria-live="polite">正在檢查通知功能。</p>
+                        </div>
+                    </div>
+                    <input id="notification-permission-switch" class="kt-switch kt-switch-sm shrink-0" type="checkbox" aria-label="允許訊息" />
+                </div>
+                <div id="notification-detail" class="border-t border-border px-7 py-5" hidden>
+                    <div class="flex justify-end"><button id="send-test-notification" class="kt-btn kt-btn-sm kt-btn-outline" type="button" hidden><i class="ki-filled ki-message-text"></i>發送測試訊息</button></div>
+                </div>
+    
+                <div class="flex items-start justify-between gap-5 border-t border-border px-7 py-5">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <i class="ki-filled ki-information-2 mt-0.5 text-lg text-secondary-foreground"></i>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2"><label for="device-info-switch" class="text-sm font-medium text-mono">手機資訊</label><span id="device-info-status-badge" class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">可讀取</span></div>
+                            <p class="mt-1 text-xs leading-5 text-secondary-foreground">僅顯示瀏覽器允許讀取的環境資訊，不包含電話號碼、IMEI 或裝置序號。</p>
+                        </div>
+                    </div>
+                    <input id="device-info-switch" class="kt-switch kt-switch-sm shrink-0" type="checkbox" aria-label="顯示手機資訊" />
+                </div>
+                <div id="device-info-detail" class="border-t border-border px-7 py-5" hidden>
+                    <div class="flex justify-end pb-5"><button id="refresh-device-info" class="kt-btn kt-btn-sm kt-btn-outline" type="button"><i class="ki-filled ki-arrows-circle"></i>重新整理</button></div>
+                    <dl id="device-info-list" class="grid gap-0 overflow-hidden rounded-lg border border-border sm:grid-cols-2" aria-live="polite"><div class="p-4"><dt class="text-xs text-secondary-foreground">狀態</dt><dd class="mt-1 text-sm text-mono">尚未讀取</dd></div></dl>
+                </div>
+            </div>
+        </section>
+
+    <section class="kt-card" id="native-bridge-test-card">
+        <div class="kt-card-header py-5 px-7">
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="kt-card-title">Mobile 原生功能</h2>
+                    <span id="native-bridge-status" class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full">檢查中</span>
+                </div>
+                <p class="text-sm text-secondary-foreground">在 GTec Mobile App 內優先透過 MAUI Native Bridge 呼叫手機原生功能；一般瀏覽器／PWA 不會繞過系統權限。</p>
+            </div>
+        </div>
+        <div class="kt-card-content p-0">
+            <div class="flex items-start justify-between gap-5 px-7 py-5">
+                <div class="flex min-w-0 items-start gap-3">
+                    <i class="ki-filled ki-monitor-mobile mt-0.5 text-lg text-secondary-foreground"></i>
+                    <div class="min-w-0">
+                        <label for="native-preferred-switch" class="text-sm font-medium text-mono">優先使用 Mobile 原生功能</label>
+                        <p id="native-bridge-message" class="mt-1 text-xs leading-5 text-secondary-foreground">正在檢查是否由 GTec Mobile App 開啟。</p>
+                    </div>
+                </div>
+                <input id="native-preferred-switch" class="kt-switch kt-switch-sm shrink-0" type="checkbox" aria-label="優先使用 Mobile 原生功能" />
+            </div>
+
+            <div class="border-t border-border px-7 py-5">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                        <label for="native-test-phone" class="kt-form-label mb-2 block">測試電話號碼</label>
+                        <input id="native-test-phone" class="kt-input w-full" type="tel" inputmode="tel" placeholder="請輸入電話號碼" autocomplete="tel" />
+                    </div>
+                    <div>
+                        <label for="native-test-message" class="kt-form-label mb-2 block">測試簡訊內容</label>
+                        <input id="native-test-message" class="kt-input w-full" type="text" value="GTec Hub Mobile Native Bridge 測試" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-t border-border px-7 py-5">
+                <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="ping"><i class="ki-filled ki-check-circle"></i>Bridge 測試</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="device"><i class="ki-filled ki-information-2"></i>裝置資訊</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="location"><i class="ki-filled ki-geolocation"></i>GPS 定位</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="phone"><i class="ki-filled ki-call"></i>打電話</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="sms"><i class="ki-filled ki-sms"></i>簡訊</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="camera"><i class="ki-filled ki-abstract-33"></i>拍照</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="file"><i class="ki-filled ki-folder"></i>開啟檔案</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="share"><i class="ki-filled ki-paper-plane"></i>原生分享</button>
+                    <button class="kt-btn kt-btn-outline justify-start" type="button" data-native-test="haptic"><i class="ki-filled ki-pulse"></i>震動回饋</button>
+                </div>
+            </div>
+
+            <div class="border-t border-border px-7 py-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="text-sm font-medium text-mono">測試結果</div>
+                        <p class="mt-1 text-xs text-secondary-foreground">只顯示目前操作的回傳結果，不寫入資料庫。</p>
+                    </div>
+                    <button id="native-test-clear" class="kt-btn kt-btn-sm kt-btn-outline" type="button">清除</button>
+                </div>
+                <pre id="native-test-result" class="mt-4 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/30 p-4 text-xs leading-5 text-mono">尚未執行測試。</pre>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script>
+    (() => {
+        const status = document.getElementById('native-bridge-status');
+        const message = document.getElementById('native-bridge-message');
+        const preferredSwitch = document.getElementById('native-preferred-switch');
+        const result = document.getElementById('native-test-result');
+        const phoneInput = document.getElementById('native-test-phone');
+        const messageInput = document.getElementById('native-test-message');
+        const buttons = Array.from(document.querySelectorAll('[data-native-test]'));
+
+        if (!status || !preferredSwitch || !result) return;
+
+        const setResult = (value) => {
+            result.textContent = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+        };
+
+        const refreshState = () => {
+            const bridge = window.gtecNative;
+            const available = bridge?.isAvailable?.() === true;
+            const preferred = bridge?.isPreferred?.() !== false;
+
+            preferredSwitch.checked = preferred;
+            preferredSwitch.disabled = !available;
+            buttons.forEach(button => button.disabled = !available);
+
+            status.className = 'kt-badge kt-badge-xs kt-badge-outline rounded-full';
+            if (available) {
+                status.textContent = 'MAUI 已連線';
+                status.classList.add('kt-badge-success');
+                if (message) message.textContent = preferred
+                    ? '目前由 GTec Mobile App 開啟，PWA 可透過 Native Bridge 呼叫原生功能。'
+                    : 'MAUI Bridge 可用，但目前設定為不優先使用原生功能。';
+            } else {
+                status.textContent = '一般 PWA';
+                status.classList.add('kt-badge-secondary');
+                if (message) message.textContent = '目前由一般瀏覽器／PWA 開啟；原生功能測試僅在 GTec Mobile App 內可用。';
+            }
+        };
+
+        const requirePhone = () => {
+            const phone = (phoneInput?.value || '').trim();
+            if (!phone) throw new Error('請先輸入測試電話號碼。');
+            return phone;
+        };
+
+        async function runTest(action) {
+            const bridge = window.gtecNative;
+            if (!bridge?.isAvailable?.()) throw new Error('目前不是 GTec Mobile App。');
+
+            switch (action) {
+                case 'ping': return await bridge.ping();
+                case 'device': return await bridge.getDeviceInfo();
+                case 'location': return await bridge.getLocation();
+                case 'phone': return await bridge.dialPhone(requirePhone());
+                case 'sms': return await bridge.composeSms(requirePhone(), messageInput?.value || '');
+                case 'camera': return await bridge.takePhoto();
+                case 'file': return await bridge.openFile();
+                case 'share': return await bridge.shareText('GTec Hub Mobile Native Bridge 測試', 'GTec Hub Mobile');
+                case 'haptic': return await bridge.haptic();
+                default: throw new Error('未知測試功能。');
+            }
+        }
+
+        preferredSwitch.addEventListener('change', () => {
+            window.gtecNative?.setPreferred?.(preferredSwitch.checked);
+            refreshState();
+        });
+
+        buttons.forEach(button => button.addEventListener('click', async () => {
+            const action = button.getAttribute('data-native-test');
+            const originalDisabled = button.disabled;
+            button.disabled = true;
+            setResult('執行中…');
+            try {
+                setResult(await runTest(action));
+            } catch (error) {
+                setResult('錯誤：' + (error?.message || '原生功能執行失敗。'));
+            } finally {
+                button.disabled = originalDisabled || !window.gtecNative?.isAvailable?.();
+            }
+        }));
+
+        document.getElementById('native-test-clear')?.addEventListener('click', () => setResult('尚未執行測試。'));
+        window.addEventListener('gtec:native-ready', refreshState);
+        window.addEventListener('gtec:native-bridge-loaded', refreshState);
+        window.addEventListener('gtec:native-preference-changed', refreshState);
+        refreshState();
+    })();
+</script>

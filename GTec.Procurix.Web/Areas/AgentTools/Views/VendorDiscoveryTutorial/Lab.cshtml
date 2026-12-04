@@ -1,0 +1,211 @@
+﻿@model GTec.Procurix.Web.Areas.AgentTools.Models.VendorDiscoveryTutorialScenarioVm
+@using GTec.Procurix.Web.Areas.AgentTools.Models
+@{
+    var sessions = (IReadOnlyList<VendorDiscoveryTutorialSessionVm>)(ViewBag.Sessions ?? Array.Empty<VendorDiscoveryTutorialSessionVm>());
+    var official = Context.Request.Path.Value?.Contains("/Official/", StringComparison.OrdinalIgnoreCase) == true;
+    ViewData["Title"] = $"{Model.Code} {Model.Name}";
+    ViewData["VendorDiscoveryTutorialStartDrawer"] = true;
+    ViewData["VendorDiscoveryTutorialStartIsOfficial"] = official;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">@Model.Code @Model.Name</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@(official ? "正式教學" : "Lab 測試")</p>
+    </div>
+</div>
+<partial name="~/Areas/AgentTools/Views/Shared/_VendorDiscoveryPageTabs.cshtml" />
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="rounded-lg border border-border bg-secondary/20 px-4 py-3 text-sm text-secondary-foreground">
+        單一 Session 會連續承接 S01～S06。若從中段開始，Framework 會先檢查既有探索案件的前置資料；缺少草稿、需求、Execution 或候選結果時，會自動回推到最早需要補的情境。
+    </div>
+    <div class="kt-card"><div class="kt-card-header"><div><h2 class="kt-card-title">情境定義</h2><div class="kt-card-description">@Model.Flow</div></div></div><div class="kt-card-content p-5 lg:p-7.5 grid gap-3 text-sm"><div><span class="font-medium text-mono">用途：</span>@Model.Purpose</div><div><span class="font-medium text-mono">達成效果：</span>@Model.Effect</div><div><span class="font-medium text-mono">資料模式：</span>@Model.Mode</div>@if(official){<div class="rounded-lg border border-border bg-secondary/30 p-3 text-secondary-foreground">正式教學建立後鎖定保存，不提供清除功能。</div>}else{<div class="rounded-lg border border-border bg-secondary/30 p-3 text-secondary-foreground">Lab 可重設 Step／Action 與 PDF 關聯；Generation 的 Token、費用、耗時仍永久保留。</div>}</div></div>
+    <div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">工作階段</h2></div><div class="kt-card-content p-0"><div class="kt-scrollable-x-auto"><table class="kt-table table-auto min-w-[800px]"><thead><tr><th>Session</th><th>建立人</th><th>建立時間</th><th>狀態</th><th>進度</th><th class="text-end">操作</th></tr></thead><tbody>@if(sessions.Count==0){<tr><td colspan="6" class="text-center text-secondary-foreground py-8">尚無工作階段。</td></tr>}else foreach(var x in sessions){<tr><td class="font-medium text-mono">@x.SessionNo</td><td>@x.CreatedByName</td><td>@x.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td><td><span class="kt-badge kt-badge-outline">@x.Status</span></td><td>@x.ProgressPercent%</td><td class="text-end"><a class="kt-btn kt-btn-sm @(x.Status == "InProgress" || x.Status == "Pending" ? "kt-btn-primary" : "kt-btn-outline")" asp-action="Session" asp-route-id="@x.Id">@(x.Status == "InProgress" || x.Status == "Pending" ? "繼續" : "檢視")</a></td></tr>}</tbody></table></div></div></div>
+</div>
+
+<div id="vendor_discovery_tutorial_start_drawer"
+     class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     style="width:min(440px,100vw);min-width:min(440px,100vw);max-width:100vw;">
+    <div class="kt-drawer-header items-start gap-2.5 shrink-0">
+        <div class="grid gap-1 min-w-0">
+            <h3 class="kt-drawer-title text-lg">建立 @(official ? "正式教學" : "Lab Session")</h3>
+            <div class="text-sm text-secondary-foreground">選擇是否承接既有供應商探索案件。</div>
+        </div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim kt-drawer-close shrink-0" data-kt-drawer-dismiss="true" aria-label="取消">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <form asp-action="Start" method="post" class="contents" data-tutorial-start-form>
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="scenarioId" value="@Model.Id" />
+        <input type="hidden" name="sessionType" value="@(official ? "Official" : "Lab")" />
+
+        <div class="kt-drawer-content grow min-h-0 overflow-y-auto overscroll-contain">
+            <div class="grid gap-6">
+                <div class="kt-form-item flex flex-col gap-3">
+                    <label class="kt-form-label">案件來源</label>
+                    <div class="grid gap-3" role="radiogroup" aria-label="案件來源">
+                        <label class="flex items-start gap-3 rounded-lg border border-border p-4 cursor-pointer hover:border-primary/50">
+                            <input class="kt-radio mt-0.5" type="radio" name="inheritMode" value="new" checked data-tutorial-inherit-mode />
+                            <span class="grid gap-1">
+                                <span class="font-medium text-mono">不承接既有案件</span>
+                                <span class="text-xs leading-5 text-secondary-foreground">建立新的教學案件；需要前置資料時，由 Framework 依教學情境自動補齊。</span>
+                            </span>
+                        </label>
+                        <label class="flex items-start gap-3 rounded-lg border border-border p-4 cursor-pointer hover:border-primary/50">
+                            <input class="kt-radio mt-0.5" type="radio" name="inheritMode" value="existing" data-tutorial-inherit-mode />
+                            <span class="grid gap-1">
+                                <span class="font-medium text-mono">承接既有案件</span>
+                                <span class="text-xs leading-5 text-secondary-foreground">搜尋並選擇目前帳號可存取的供應商探索案件，Framework 會檢查前置條件後決定實際起點。</span>
+                            </span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="hidden grid gap-4" data-tutorial-existing-panel>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label" for="tutorial_existing_search">搜尋探索案件</label>
+                        <label class="kt-input w-full">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input id="tutorial_existing_search" type="search" placeholder="搜尋編號 / 需求名稱" autocomplete="off" data-tutorial-search-input />
+                        </label>
+                    </div>
+
+                    <div class="grid gap-2" data-tutorial-search-list>
+                        <div class="rounded-lg border border-border px-4 py-5 text-sm text-secondary-foreground" data-tutorial-search-state>選擇「承接既有案件」後可搜尋可用的探索案件。</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-drawer-footer justify-end gap-3 shrink-0">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button>
+            <button type="submit" class="kt-btn kt-btn-primary" data-tutorial-start-submit>
+                <i class="ki-filled ki-plus"></i>建立 @(official ? "正式教學" : "Lab Session")
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+(() => {
+    const drawer = document.getElementById('vendor_discovery_tutorial_start_drawer');
+    if (!drawer) return;
+
+    const searchUrl = '@Url.Action("SearchAvailable", "VendorDiscoveryTutorial", new { area = "AgentTools" })';
+    const form = drawer.querySelector('[data-tutorial-start-form]');
+    const modes = Array.from(drawer.querySelectorAll('[data-tutorial-inherit-mode]'));
+    const panel = drawer.querySelector('[data-tutorial-existing-panel]');
+    const searchInput = drawer.querySelector('[data-tutorial-search-input]');
+    const list = drawer.querySelector('[data-tutorial-search-list]');
+    const submit = drawer.querySelector('[data-tutorial-start-submit]');
+    let debounceTimer = 0;
+    let requestToken = 0;
+
+    const isExisting = () => modes.some(x => x.checked && x.value === 'existing');
+    const selectedSearch = () => drawer.querySelector('[data-tutorial-search-radio]:checked');
+
+    const updateSubmitState = () => {
+        if (!submit) return;
+        submit.disabled = isExisting() && !selectedSearch();
+    };
+
+    const escapeHtml = value => String(value ?? '')
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#039;');
+
+    const formatDate = value => {
+        if (!value) return '-';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return '-';
+        return new Intl.DateTimeFormat('zh-TW', {
+            year: 'numeric', month: '2-digit', day: '2-digit',
+            hour: '2-digit', minute: '2-digit', hour12: false
+        }).format(date);
+    };
+
+    const renderState = text => {
+        if (!list) return;
+        list.innerHTML = `<div class="rounded-lg border border-border px-4 py-5 text-sm text-secondary-foreground">${escapeHtml(text)}</div>`;
+        updateSubmitState();
+    };
+
+    const renderSearches = items => {
+        if (!list) return;
+        if (!Array.isArray(items) || items.length === 0) {
+            renderState('找不到可承接的探索案件。');
+            return;
+        }
+
+        list.innerHTML = items.map(item => `
+            <label class="flex items-start gap-3 rounded-lg border border-border px-4 py-3 cursor-pointer hover:border-primary/50">
+                <input class="kt-radio mt-1" type="radio" name="searchId" value="${Number(item.id)}" data-tutorial-search-radio />
+                <span class="grid gap-1 min-w-0">
+                    <span class="font-medium text-mono">${escapeHtml(item.searchNo)}</span>
+                    <span class="text-sm break-words">${escapeHtml(item.requirementName)}</span>
+                    <span class="text-xs text-secondary-foreground">${escapeHtml(item.status)} · ${escapeHtml(formatDate(item.updatedAt))}</span>
+                </span>
+            </label>`).join('');
+
+        list.querySelectorAll('[data-tutorial-search-radio]').forEach(radio => {
+            radio.addEventListener('change', updateSubmitState);
+        });
+        updateSubmitState();
+    };
+
+    const loadSearches = async () => {
+        if (!isExisting()) return;
+        const token = ++requestToken;
+        const keyword = (searchInput?.value || '').trim();
+        renderState('正在搜尋探索案件…');
+        try {
+            const response = await fetch(`${searchUrl}?q=${encodeURIComponent(keyword)}`, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const items = await response.json();
+            if (token !== requestToken || !isExisting()) return;
+            renderSearches(items);
+        } catch {
+            if (token !== requestToken) return;
+            renderState('搜尋探索案件失敗，請稍後再試。');
+        }
+    };
+
+    const updateMode = () => {
+        const existing = isExisting();
+        panel?.classList.toggle('hidden', !existing);
+        if (!existing) {
+            requestToken++;
+            if (searchInput) searchInput.value = '';
+            renderState('選擇「承接既有案件」後可搜尋可用的探索案件。');
+        } else {
+            window.setTimeout(() => searchInput?.focus(), 50);
+            loadSearches();
+        }
+        updateSubmitState();
+    };
+
+    modes.forEach(x => x.addEventListener('change', updateMode));
+    searchInput?.addEventListener('input', () => {
+        window.clearTimeout(debounceTimer);
+        debounceTimer = window.setTimeout(loadSearches, 250);
+    });
+
+    form?.addEventListener('submit', event => {
+        if (isExisting() && !selectedSearch()) {
+            event.preventDefault();
+            searchInput?.focus();
+        }
+    });
+
+    updateMode();
+})();
+</script>
+

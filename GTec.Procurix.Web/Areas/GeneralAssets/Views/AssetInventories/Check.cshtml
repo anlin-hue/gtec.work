@@ -1,0 +1,59 @@
+﻿@model AssetInventoryItemEditDto
+@{
+    ViewData["Title"] = "資產盤點";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var employeeOptions = ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    string SelectedText(IEnumerable<SelectListItem> items, int? value) => items.FirstOrDefault(x => x.Value == value?.ToString())?.Text ?? string.Empty;
+    string Invalid(string field) => ViewData.ModelState.TryGetValue(field, out var state) && state.Errors.Count > 0 ? "true" : "false";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2"><h1 class="text-xl font-medium leading-none text-mono">資產盤點</h1><div class="text-sm font-normal text-secondary-foreground">@Model.AssetName / @(string.IsNullOrWhiteSpace(Model.AssetNo) ? "未編號" : Model.AssetNo)</div></div>
+    </div>
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">盤點結果</span></span></div></div></div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4"><a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Details" asp-route-id="@Model.AssetInventoryId" asp-route-key="general_asset_02" title="返回盤點明細" aria-label="返回盤點明細" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a></div>
+    </div>
+
+    <form asp-action="Check" method="post" class="space-y-6">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" /><input asp-for="AssetInventoryId" type="hidden" /><input asp-for="AssetId" type="hidden" /><input asp-for="AssetNo" type="hidden" /><input asp-for="AssetName" type="hidden" /><input asp-for="ComputerName" type="hidden" /><input asp-for="SnapshotAssignedEmployeeName" type="hidden" /><input asp-for="SnapshotAssetLocationName" type="hidden" />
+        @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+        <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+            <div class="hidden lg:block w-[230px] shrink-0 self-stretch"><div class="sticky top-[calc(var(--header-height,80px)+1.5rem)] w-[230px]"><div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">資產盤點</div><div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false"><a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-check-account"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>帳面資料</a><a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#asset-inventory-check-result"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>盤點結果</a></div></div></div>
+            <div class="grow w-full min-w-0 max-w-full pe-2"><div class="flex flex-col gap-5 lg:gap-7.5">
+                <section id="asset-inventory-check-account" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">帳面資料</h3><div class="kt-card-description">盤點建立時保存的快照，不會因後續資產異動而改變。</div></div></div><div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資產</label><input class="kt-input w-full bg-muted/40" value="@Model.AssetName / @(string.IsNullOrWhiteSpace(Model.AssetNo) ? "未編號" : Model.AssetNo)" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">帳面使用人</label><input class="kt-input w-full bg-muted/40" value="@(string.IsNullOrWhiteSpace(Model.SnapshotAssignedEmployeeName) ? "-" : Model.SnapshotAssignedEmployeeName)" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">帳面所在地點</label><input class="kt-input w-full bg-muted/40" value="@(string.IsNullOrWhiteSpace(Model.SnapshotAssetLocationName) ? "-" : Model.SnapshotAssetLocationName)" readonly /></div></div></div></section>
+
+                <section id="asset-inventory-check-result" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">盤點結果</h3><div class="kt-card-description">有差異時請填寫實際資料與差異說明。</div></div></div><div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ResultCode" class="kt-form-label"></label><select asp-for="ResultCode" class="kt-select w-full" data-kt-select="true" data-inventory-result="true" aria-invalid="@Invalid(nameof(Model.ResultCode))"><option value="">請選擇盤點結果</option><option value="@AssetInventoryResultCodes.Normal">正常</option><option value="@AssetInventoryResultCodes.NotFound">找不到</option><option value="@AssetInventoryResultCodes.EmployeeMismatch">使用人不符</option><option value="@AssetInventoryResultCodes.LocationMismatch">所在地點不符</option><option value="@AssetInventoryResultCodes.ConditionAbnormal">設備狀況異常</option><option value="@AssetInventoryResultCodes.Other">其他差異</option></select><span asp-validation-for="ResultCode" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5 hidden" data-result-employee><label asp-for="ActualAssignedEmployeeId" class="kt-form-label"></label><input asp-for="ActualAssignedEmployeeId" type="hidden" id="AssignedEmployeeId" /><div class="kt-input"><i class="ki-filled ki-user"></i><input type="text" id="AssignedEmployeeId_PickerText" class="grow cursor-pointer" value="@SelectedText(employeeOptions, Model.ActualAssignedEmployeeId)" placeholder="請選擇實際使用人" readonly data-asset-picker-open="true" data-picker-type="Employee" data-picker-title="選取實際使用人" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" data-picker-url="@Url.Action("EmployeeLookup", "Assets", new { area = "GeneralAssets" })" /><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" aria-label="清除使用人"><i class="ki-filled ki-cross"></i></button></div><span asp-validation-for="ActualAssignedEmployeeId" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5 hidden" data-result-location><label asp-for="ActualAssetLocationId" class="kt-form-label"></label><select asp-for="ActualAssetLocationId" asp-items="ViewBag.AssetLocationOptions" class="kt-select w-full" data-kt-select="true"></select><span asp-validation-for="ActualAssetLocationId" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5 hidden" data-result-difference><label asp-for="DifferenceDescription" class="kt-form-label"></label><textarea asp-for="DifferenceDescription" class="kt-textarea w-full min-h-[110px]" placeholder="請說明實際差異"></textarea><span asp-validation-for="DifferenceDescription" class="kt-form-message"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remarks" class="kt-form-label"></label><textarea asp-for="Remarks" class="kt-textarea w-full min-h-[110px]" placeholder="可填寫盤點補充資訊"></textarea><span asp-validation-for="Remarks" class="kt-form-message"></span></div>
+                </div></div></section>
+                <div class="flex justify-end gap-3" data-gtec-page-form-actions="true"><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存盤點結果</button><a asp-action="Details" asp-route-id="@Model.AssetInventoryId" asp-route-key="general_asset_02" class="kt-btn kt-btn-outline">取消</a></div>
+            </div></div>
+        </div>
+    </form>
+</div>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />
+<script>
+    (function(){
+        const result = document.querySelector('[data-inventory-result="true"]');
+        const employee = document.querySelector('[data-result-employee]');
+        const location = document.querySelector('[data-result-location]');
+        const difference = document.querySelector('[data-result-difference]');
+        function refresh(){
+            const code=(result?.value||'').toUpperCase();
+            const isDifference=code && code!=='@AssetInventoryResultCodes.Normal';
+            employee?.classList.toggle('hidden',code!=='@AssetInventoryResultCodes.EmployeeMismatch');
+            location?.classList.toggle('hidden',code!=='@AssetInventoryResultCodes.LocationMismatch');
+            difference?.classList.toggle('hidden',!isDifference);
+        }
+        result?.addEventListener('change',refresh); refresh();
+    })();
+</script>
+@section Scripts { <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" /> }

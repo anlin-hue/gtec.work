@@ -1,0 +1,116 @@
+@model DeletedProductIndex
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "已刪除物料";
+    var startRow = (Model.Page - 1) * DeletedProductIndex.PageSize + 1;
+    var endRow = startRow + Model.Items.Count - 1;
+    string PageUrl(int page) => Url.Action("Deleted", new { keyword = Model.Keyword, page }) ?? "#";
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">已刪除物料</h1>
+        <p class="text-sm font-normal text-secondary-foreground">管理已刪除的物料，並依權限執行復原。</p>
+    </div>
+</div>
+<partial name="_ProductListTabs" model="true" />
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">已刪除物料清單</h3>
+                <div class="kt-card-description">查詢已刪除物料代碼、名稱、分類及品牌資料。</div>
+            </div>
+            <form asp-action="Deleted" method="get" role="search" class="flex items-center ms-auto min-w-0 max-w-full">
+                <label class="kt-input w-[280px] max-w-full min-w-0">
+                    <i class="ki-filled ki-magnifier text-base leading-none shrink-0" aria-hidden="true"></i>
+                    <input name="keyword" value="@Model.Keyword" aria-label="搜尋物料代碼／名稱" placeholder="搜尋物料代碼／名稱" />
+                    @if (!string.IsNullOrEmpty(Model.Keyword))
+                    {
+                        <a asp-action="Deleted" class="shrink-0" aria-label="清除搜尋" title="清除搜尋">
+                            <i class="ki-filled ki-cross" aria-hidden="true"></i>
+                        </a>
+                    }
+                </label>
+            </form>
+        </div>
+        @if (Model.Count == 0)
+        {
+            <p class="py-10 text-center text-secondary-foreground" role="status">@(string.IsNullOrEmpty(Model.Keyword) ? "目前沒有已刪除的物料。" : "找不到符合搜尋條件的已刪除物料。")</p>
+        }
+        else
+        {
+            <div class="kt-card-content kt-card-table p-0 min-w-0 max-w-full">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto overscroll-x-contain">
+                    <table class="kt-table kt-table-border table-fixed min-w-[1180px]">
+                        <colgroup>
+                            <col style="width: 150px;" /><col style="width: 200px;" /><col style="width: 150px;" />
+                            <col style="width: 120px;" /><col style="width: 90px;" /><col style="width: 150px;" />
+                            <col style="width: 120px;" /><col style="width: 120px;" /><col style="width: 80px;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th scope="col">物料代碼</th><th scope="col">物料名稱</th><th scope="col">分類</th><th scope="col">品牌</th>
+                                <th scope="col" class="text-center">SKU 數量</th><th scope="col">刪除時間</th><th scope="col">刪除人員</th>
+                                <th scope="col">原啟用狀態</th><th scope="col" class="text-end">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Items)
+                            {
+                                <tr>
+                                    <td class="font-medium break-words">@item.Code</td>
+                                    <td class="break-words">@item.Name</td>
+                                    <td class="break-words">@item.Category</td>
+                                    <td class="break-words">@(item.Brand ?? "—")</td>
+                                    <td class="text-center">@item.SkuCount</td>
+                                    <td>
+                                        @if (item.DeletedAt is DateTime deletedAt)
+                                        {
+                                            <time datetime="@DateTime.SpecifyKind(deletedAt, DateTimeKind.Utc).ToString("O")">@deletedAt.ToString("yyyy/MM/dd HH:mm") UTC</time>
+                                        }
+                                        else
+                                        {
+                                            <span>—</span>
+                                        }
+                                    </td>
+                                    <td class="break-words">@(string.IsNullOrWhiteSpace(item.DeletedBy) ? "—" : item.DeletedBy)</td>
+                                    <td><span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsActive ? "kt-badge-success" : "kt-badge-destructive") kt-badge-outline">@(item.IsActive ? "啟用" : "停用")</span></td>
+                                    <td class="text-end gtec-datatable-action-cell">
+                                        <div class="kt-menu flex justify-end" data-kt-menu="true">
+                                            <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-overflow="true"
+                                                 data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                                                <button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="物料操作"><i class="ki-filled ki-dots-vertical text-lg" aria-hidden="true"></i></button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-action="Restore" asp-route-id="@item.Id">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye" aria-hidden="true"></i></span>
+                                                            <span class="kt-menu-title">查看與復原</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+        <div class="kt-card-footer justify-center md:justify-end gap-5 text-secondary-foreground text-sm font-medium">
+            @if (Model.Count > 0)
+            {
+                <div class="flex flex-wrap justify-center items-center gap-4">
+                    <span>共 @Model.Count 筆，顯示 @startRow - @endRow 筆</span>
+                    <partial name="_ProductListPager" model="(Model.Page, Model.Pages, (Func<int, string>)PageUrl)" />
+                </div>
+            }
+            else
+            {
+                <span>共 0 筆</span>
+            }
+        </div>
+    </div>
+</div>

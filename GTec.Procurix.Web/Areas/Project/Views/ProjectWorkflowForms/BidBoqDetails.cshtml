@@ -1,0 +1,718 @@
+﻿@model GTec.Procurix.Web.Areas.Project.Models.ProjectBidBoqDetailViewModel
+@{
+    var project = Model.Project;
+    ViewData["Title"] = "標單明細";
+    ViewData["ActiveTab"] = "PROJECT_WORKFLOW_FORMS";
+    ViewData["ProjectHeaderModuleName"] = "標單明細";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = "成本分析";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-chart-line-star";
+    ViewData["ProjectDetailNavigatorSecondaryActionArea"] = "Project";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectWorkflowForms";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "BidCostAnalyses";
+    ViewData["ProjectDetailNavigatorSecondaryActionIconOnly"] = "true";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var pageIndex = Math.Max(1, Model.PageIndex);
+    var pageSize = Math.Max(1, Model.PageSize);
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * pageSize) + 1;
+    var isSummaryMode = !string.Equals(Model.ViewMode, "detail", StringComparison.OrdinalIgnoreCase);
+    var endRow = Model.TotalCount == 0 ? 0 : Math.Min(pageIndex * pageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(Model.ItemKind)
+        || !string.IsNullOrWhiteSpace(Model.Unit)
+        || !string.IsNullOrWhiteSpace(Model.SourceFile)
+        || Model.HasQuantity.HasValue;
+    var hasCostFilter = Model.FormId.HasValue && Model.CostItemIndex.HasValue;
+
+    string BoolValue(bool? value) => value.HasValue ? value.Value.ToString().ToLowerInvariant() : string.Empty;
+    string UnitDisplay(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return "-";
+        var key = code.Trim().ToUpperInvariant();
+        return Model.UnitDisplayNames.TryGetValue(key, out var display) && !string.IsNullOrWhiteSpace(display) ? display : code.Trim();
+    }
+    string BuildUrl(int targetPage, int? targetPageSize = null)
+    {
+        return Url.Action("BidBoqDetails", "ProjectWorkflowForms", new
+        {
+            area = "Project",
+            projectId = project.Id,
+            formId = Model.FormId,
+            costItemIndex = Model.CostItemIndex,
+            costCategory = Model.CostCategory,
+            viewMode = Model.ViewMode,
+            groupRefItemCode = Model.GroupRefItemCode,
+            groupItemName = Model.GroupItemName,
+            groupUnit = Model.GroupUnit,
+            groupSpecification = Model.GroupSpecification,
+            keyword = Model.Keyword,
+            itemKind = Model.ItemKind,
+            unit = Model.Unit,
+            sourceFile = Model.SourceFile,
+            hasQuantity = Model.HasQuantity,
+            pageIndex = targetPage,
+            pageSize = targetPageSize ?? pageSize
+        }) ?? "#";
+    }
+}
+<partial name="~/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml" model="project" />
+<partial name="_ProjectDetailNavigator" model="project" />
+
+<style>
+    /* 已完成估價的 BOQ／彙總列使用淡色底，讓長表格可快速辨識已處理項目。 */
+    .gtec-boq-priced-row > td {
+        background-color: rgba(34, 197, 94, 0.07) !important;
+    }
+    .gtec-boq-priced-row:hover > td {
+        background-color: rgba(34, 197, 94, 0.12) !important;
+    }
+</style>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                <div class="kt-card-heading min-w-0 flex flex-col items-start gap-1.5">
+                    <h3 class="kt-card-title">標單明細</h3>
+                    @if (hasCostFilter)
+                    {
+                        <span class="kt-badge kt-badge-sm kt-badge-primary">工程成本分類：@(string.IsNullOrWhiteSpace(Model.CostCategory) ? $"項目 {Model.CostItemIndex!.Value + 1}" : Model.CostCategory)</span>
+                    }
+                </div>
+
+                <div class="flex items-center gap-4 ms-auto">
+                    <form method="get" asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="BidBoqDetails" class="flex items-center">
+                        <input type="hidden" name="projectId" value="@project.Id" />
+                        <input type="hidden" name="formId" value="@Model.FormId" />
+                        <input type="hidden" name="costItemIndex" value="@Model.CostItemIndex" />
+                        <input type="hidden" name="costCategory" value="@Model.CostCategory" />
+                        <input type="hidden" name="viewMode" value="@Model.ViewMode" />
+                        <input type="hidden" name="groupRefItemCode" value="@Model.GroupRefItemCode" />
+                        <input type="hidden" name="groupItemName" value="@Model.GroupItemName" />
+                        <input type="hidden" name="groupUnit" value="@Model.GroupUnit" />
+                        <input type="hidden" name="groupSpecification" value="@Model.GroupSpecification" />
+                        <input type="hidden" name="keyword" value="@Model.Keyword" />
+                        <input type="hidden" name="itemKind" value="@Model.ItemKind" />
+                        <input type="hidden" name="unit" value="@Model.Unit" />
+                        <input type="hidden" name="sourceFile" value="@Model.SourceFile" />
+                        <input type="hidden" name="hasQuantity" value="@BoolValue(Model.HasQuantity)" />
+                        <input type="hidden" name="pageIndex" value="1" />
+                        <input type="hidden" name="pageSize" value="@pageSize" />
+                        <label class="kt-label justify-start gap-2 whitespace-nowrap cursor-pointer">
+                            <input type="checkbox"
+                                   class="kt-switch kt-switch-sm"
+                                   @(isSummaryMode ? "checked" : null)
+                                   onchange="this.form.elements['viewMode'].value=this.checked?'summary':'detail'; this.form.submit();" />
+                            <span>彙總模式</span>
+                        </label>
+                    </form>
+
+                    <form method="get" asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="BidBoqDetails" class="flex items-center">
+                        <input type="hidden" name="projectId" value="@project.Id" />
+                        <input type="hidden" name="formId" value="@Model.FormId" />
+                        <input type="hidden" name="costItemIndex" value="@Model.CostItemIndex" />
+                        <input type="hidden" name="costCategory" value="@Model.CostCategory" />
+                        <input type="hidden" name="viewMode" value="@Model.ViewMode" />
+                        <input type="hidden" name="groupRefItemCode" value="@Model.GroupRefItemCode" />
+                        <input type="hidden" name="groupItemName" value="@Model.GroupItemName" />
+                        <input type="hidden" name="groupUnit" value="@Model.GroupUnit" />
+                        <input type="hidden" name="groupSpecification" value="@Model.GroupSpecification" />
+                        <input type="hidden" name="itemKind" value="@Model.ItemKind" />
+                        <input type="hidden" name="unit" value="@Model.Unit" />
+                        <input type="hidden" name="sourceFile" value="@Model.SourceFile" />
+                        <input type="hidden" name="hasQuantity" value="@BoolValue(Model.HasQuantity)" />
+                        <input type="hidden" name="pageIndex" value="1" />
+                        <input type="hidden" name="pageSize" value="@pageSize" />
+                        <label class="kt-input w-72">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input type="search" name="keyword" value="@Model.Keyword" placeholder="搜尋項次 / 工項代碼 / 工項名稱" onchange="this.form.submit()" autocomplete="off" />
+                        </label>
+                    </form>
+                </div>
+
+                <button type="button"
+                        id="bid_boq_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#bid_boq_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="bid_boq_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+                <div id="bid_boq_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="bid_boq_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="bid_boq_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get" asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="BidBoqDetails" class="grid gap-5">
+                                <input type="hidden" name="projectId" value="@project.Id" />
+                                <input type="hidden" name="formId" value="@Model.FormId" />
+                                <input type="hidden" name="costItemIndex" value="@Model.CostItemIndex" />
+                                <input type="hidden" name="costCategory" value="@Model.CostCategory" />
+                    <input type="hidden" name="viewMode" value="@Model.ViewMode" />
+                    <input type="hidden" name="groupRefItemCode" value="@Model.GroupRefItemCode" />
+                    <input type="hidden" name="groupItemName" value="@Model.GroupItemName" />
+                    <input type="hidden" name="groupUnit" value="@Model.GroupUnit" />
+                    <input type="hidden" name="groupSpecification" value="@Model.GroupSpecification" />
+                                <input type="hidden" name="keyword" value="@Model.Keyword" />
+                                <input type="hidden" name="pageIndex" value="1" />
+                                <input type="hidden" name="pageSize" value="@pageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i><span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">工項類型</label>
+                                        <select name="itemKind" class="kt-select w-full">
+                                            <option value="">全部類型</option>
+                                            @foreach (var option in Model.ItemKindOptions)
+                                            {
+                                                if (string.Equals(option, Model.ItemKind, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@option" selected>@option</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@option">@option</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">單位</label>
+                                        <select name="unit" class="kt-select w-full">
+                                            <option value="">全部單位</option>
+                                            @foreach (var option in Model.UnitOptions)
+                                            {
+                                                if (string.Equals(option, Model.Unit, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@option" selected>@UnitDisplay(option)</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@option">@UnitDisplay(option)</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">來源文件</label>
+                                        <select name="sourceFile" class="kt-select w-full">
+                                            <option value="">全部來源</option>
+                                            @foreach (var option in Model.SourceFileOptions)
+                                            {
+                                                if (string.Equals(option, Model.SourceFile, StringComparison.Ordinal))
+                                                {
+                                                    <option value="@option" selected>@option</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@option">@option</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">數量資料</label>
+                                        <select name="hasQuantity" class="kt-select w-full">
+                                            <option value="">全部</option>
+                                            @if (Model.HasQuantity == true)
+                                            {
+                                                <option value="true" selected>有數量</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="true">有數量</option>
+                                            }
+                                            @if (Model.HasQuantity == false)
+                                            {
+                                                <option value="false" selected>無數量</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="false">無數量</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    @if (hasAdvancedFilter || !string.IsNullOrWhiteSpace(Model.Keyword))
+                                    {
+                                        <a asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="BidBoqDetails" asp-route-projectId="@project.Id" asp-route-formId="@Model.FormId" asp-route-costItemIndex="@Model.CostItemIndex" asp-route-costCategory="@Model.CostCategory" asp-route-pageSize="@pageSize" class="kt-btn kt-btn-outline">清除條件</a>
+                                    }
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-filter-search"></i>套用篩選
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-content px-7 py-4 border-b border-border">
+            @if (Model.HasDocumentExtractedSource)
+            {
+                <div class="text-sm text-secondary-foreground mb-2">本標案未提供可直接建立原始 BOQ 的 XML／ODS；目前明細由 Agent 從招標文件辨識工項建立，保留文件來源、單位與數量供估價使用，不視為原始 BOQ。</div>
+            }
+            else
+            {
+                <div class="text-sm text-secondary-foreground mb-2">完整保存結構化標單來源明細；原始數量不可修改。彙總模式僅合併同代碼、同單位、同工項名稱、同規格且同計價型態的可計價明細，明細模式仍保留每一筆原始來源。</div>
+            }
+            <div class="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                <span>明細筆數：<strong>@Model.TotalCount</strong></span>
+                <span class="text-secondary-foreground">資料來源：@(Model.HasDocumentExtractedSource ? "招標文件解析工項明細" : "招標標單結構化明細")</span>
+                @if (hasAdvancedFilter)
+                {
+                    <span class="kt-badge kt-badge-sm kt-badge-outline">已套用進階篩選</span>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card-table w-full max-w-full min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain" role="region" aria-label="標單明細，可左右捲動檢視全部欄位" tabindex="0">
+                @if (isSummaryMode)
+                {
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:1510px;min-width:1510px;" data-kt-datatable-table="true">
+                        <colgroup><col style="width:170px" /><col style="width:560px" /><col style="width:110px" /><col style="width:140px" /><col style="width:120px" /><col style="width:150px" /><col style="width:170px" /><col style="width:220px" /><col style="width:130px" /></colgroup>
+                        <thead><tr>
+                            <th class="sticky left-0 z-40 bg-white whitespace-nowrap gtec-datatable-sticky-start">工項代碼</th><th>同類工項彙總</th><th>單位</th><th class="text-end">總數量</th><th class="text-end">明細筆數</th><th class="text-end">採用單價</th><th class="text-end">加總金額</th><th>價格來源</th><th class="sticky right-0 z-40 bg-white text-center gtec-datatable-sticky-end">操作</th>
+                        </tr></thead>
+                        <tbody>
+                        @if (!Model.SummaryItems.Any()) { <tr><td colspan="9" class="text-center text-secondary-foreground py-10">目前沒有符合條件的彙總工項。</td></tr> }
+                        else
+                        {
+                            @foreach (var row in Model.SummaryItems)
+                            {
+                                var ids = string.Join(",", row.BoqItemIds);
+                                var detailsUrl = Url.Action("BidBoqDetails", "ProjectWorkflowForms", new { area="Project", projectId=project.Id, formId=Model.FormId, costItemIndex=Model.CostItemIndex, costCategory=Model.CostCategory, viewMode="detail", groupRefItemCode=row.RefItemCode, groupItemName=row.ItemName, groupUnit=row.Unit, groupSpecification=row.Specification, pageIndex=1, pageSize=100 });
+                                var hasAdoptedPrice = (row.AdoptedAmount ?? 0m) > 0m || (row.AdoptedUnitPrice ?? 0m) > 0m;
+                                var isItemized = string.Equals(row.PricingType, "ITEMIZED", StringComparison.OrdinalIgnoreCase) && row.TotalQuantity.HasValue;
+                                <tr class="@(hasAdoptedPrice ? "gtec-boq-priced-row" : string.Empty)">
+                                    <td class="sticky left-0 z-[1] bg-white gtec-datatable-sticky-start text-mono whitespace-nowrap">@(string.IsNullOrWhiteSpace(row.RefItemCode) ? "-" : row.RefItemCode)</td>
+                                    <td><div class="font-medium whitespace-normal break-words">@row.ItemName</div><a href="@detailsUrl" class="inline-block text-xs text-primary hover:underline mt-1">由 @row.ItemCount 筆@(string.Equals(row.ItemKind, "DOCUMENT_EXTRACTED", StringComparison.OrdinalIgnoreCase) ? "文件解析明細" : "原始 BOQ")彙總，不改寫來源數量</a></td>
+                                    <td class="whitespace-nowrap">@UnitDisplay(row.Unit)</td>
+                                    <td class="text-end whitespace-nowrap text-mono font-medium">@(row.TotalQuantity?.ToString("N4").TrimEnd('0').TrimEnd('.') ?? "-")</td>
+                                    <td class="text-end text-mono">@row.ItemCount</td>
+                                    <td class="text-end text-mono">@(row.AdoptedUnitPrice?.ToString("N2") ?? "-")</td>
+                                    <td class="text-end text-mono font-medium">@(row.AdoptedAmount?.ToString("N0") ?? "-")</td>
+                                    <td>@(string.IsNullOrWhiteSpace(row.PriceSourceName) ? "-" : row.PriceSourceName)</td>
+                                    <td class="sticky right-0 z-[1] bg-white gtec-datatable-sticky-end text-center">
+                                        <div class="relative inline-flex" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-end" data-kt-dropdown-trigger="click" data-kt-dropdown-container="body">
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline" data-kt-dropdown-toggle="true" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                                            <div class="kt-dropdown-menu w-48" data-kt-dropdown-menu="true">
+                                                <button type="button" class="kt-dropdown-menu-link" data-kt-dropdown-dismiss="true" data-boq-id="@row.PrimaryBoqItemId" data-boq-group-ids="@(isItemized ? ids : string.Empty)" data-boq-item="@row.ItemName" data-boq-itemno="@row.RefItemCode" data-boq-qty="@(row.TotalQuantity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-unit="@row.Unit" data-boq-unit-display="@UnitDisplay(row.Unit)" data-boq-unitprice="@(row.AdoptedUnitPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-original-spec="@row.Specification" data-boq-source-reference="@row.SourceReference" data-boq-pricing-type="@row.PricingType" onclick="bidBoqAgentPrice(this)"><i class="ki-filled ki-artificial-intelligence"></i><span>Agent 查價</span></button>
+                                                <button type="button" class="kt-dropdown-menu-link" data-kt-dropdown-dismiss="true" data-boq-id="@row.PrimaryBoqItemId" data-boq-group-ids="@(isItemized ? ids : string.Empty)" data-boq-item="@row.ItemName" data-boq-itemno="@row.RefItemCode" data-boq-qty="@(row.TotalQuantity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-unit="@row.Unit" data-boq-unit-display="@UnitDisplay(row.Unit)" data-boq-mode="@(string.Equals(row.PricingType, "ITEMIZED", StringComparison.OrdinalIgnoreCase) && row.TotalQuantity.HasValue ? "UNIT_PRICE" : "TOTAL_PRICE")" data-boq-pricing-type="@row.PricingType" data-boq-unitprice="@(row.AdoptedUnitPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-amount="@(row.AdoptedAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-source-type="MANUAL" data-boq-source-name="@row.PriceSourceName" data-boq-source-file="@(string.Equals(row.ItemKind, "DOCUMENT_EXTRACTED", StringComparison.OrdinalIgnoreCase) ? $"文件解析明細（來源 {row.ItemCount} 筆）" : $"彙總工項（來源 BOQ {row.ItemCount} 筆）")" onclick="bidBoqOpenPrice(this)"><i class="ki-filled ki-dollar"></i><span>編輯價格</span></button>
+                                                <a class="kt-dropdown-menu-link" data-kt-dropdown-dismiss="true" href="@detailsUrl"><i class="ki-filled ki-eye"></i><span>查看來源明細</span></a>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:2040px;min-width:2040px;" data-kt-datatable-table="true">
+                        <colgroup><col style="width:140px" /><col style="width:170px" /><col style="width:610px" /><col style="width:110px" /><col style="width:150px" /><col style="width:150px" /><col style="width:150px" /><col style="width:170px" /><col style="width:260px" /><col style="width:130px" /></colgroup>
+                        <thead><tr><th class="sticky left-0 z-40 bg-white whitespace-nowrap gtec-datatable-sticky-start">項次</th><th>工項代碼</th><th>工項／標單項目</th><th>單位</th><th class="text-end">數量</th><th>類型</th><th class="text-end">採用單價</th><th class="text-end">採用金額</th><th>價格來源</th><th class="sticky right-0 z-40 bg-white text-center gtec-datatable-sticky-end">操作</th></tr></thead>
+                        <tbody>
+                        @if (!Model.Items.Any()) { <tr><td colspan="10" class="text-center text-secondary-foreground py-10">目前沒有符合條件的標單明細。</td></tr> }
+                        else
+                        {
+                            @foreach (var row in Model.Items)
+                            {
+                                var sameIds = Model.SameItemGroupIds.TryGetValue(row.Id, out var idsForRow) ? idsForRow : Array.Empty<long>();
+                                var sameIdsCsv = string.Join(",", sameIds);
+                                var sameCount = sameIds.Count;
+                                var sameTotalQty = Model.SameItemGroupTotalQuantities.TryGetValue(row.Id, out var qtyForRow) ? qtyForRow : (row.Quantity ?? 0m);
+                                var hasAdoptedPrice = (row.AdoptedAmount ?? 0m) > 0m || (row.AdoptedUnitPrice ?? 0m) > 0m;
+                                <tr class="@(hasAdoptedPrice ? "gtec-boq-priced-row" : string.Empty)">
+                                    <td class="sticky left-0 z-[1] bg-white whitespace-nowrap gtec-datatable-sticky-start font-medium">@(string.IsNullOrWhiteSpace(row.ItemNo) ? row.SortOrder.ToString() : row.ItemNo)</td>
+                                    <td class="whitespace-nowrap text-mono">@(string.IsNullOrWhiteSpace(row.RefItemCode) ? "-" : row.RefItemCode)</td><td><span class="block whitespace-normal break-words font-medium text-mono">@row.ItemName</span></td><td class="whitespace-nowrap">@UnitDisplay(row.Unit)</td><td class="text-end whitespace-nowrap text-mono">@(row.Quantity?.ToString("N4").TrimEnd('0').TrimEnd('.') ?? "-")</td><td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm kt-badge-outline">@(string.IsNullOrWhiteSpace(row.ItemKind) ? "-" : row.ItemKind)</span></td><td class="text-end whitespace-nowrap text-mono">@(row.AdoptedUnitPrice?.ToString("N2") ?? "-")</td><td class="text-end whitespace-nowrap text-mono font-medium">@(row.AdoptedAmount?.ToString("N0") ?? "-")</td><td>@(string.IsNullOrWhiteSpace(row.PriceSourceName) ? "-" : row.PriceSourceName)</td>
+                                    <td class="sticky right-0 z-[1] bg-white gtec-datatable-sticky-end text-center"><div class="relative inline-flex" data-kt-dropdown="true" data-kt-dropdown-placement="bottom-end" data-kt-dropdown-trigger="click" data-kt-dropdown-container="body"><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline" data-kt-dropdown-toggle="true" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-dropdown-menu w-44" data-kt-dropdown-menu="true">
+                                        <button type="button" class="kt-dropdown-menu-link" data-kt-dropdown-dismiss="true" data-boq-id="@row.Id" data-boq-group-ids="@sameIdsCsv" data-boq-group-count="@sameCount" data-boq-group-total-qty="@sameTotalQty.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-boq-item="@row.ItemName" data-boq-itemno="@row.ItemNo" data-boq-qty="@(row.Quantity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-unit="@row.Unit" data-boq-unit-display="@UnitDisplay(row.Unit)" data-boq-unitprice="@(row.AdoptedUnitPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-source-file="@row.SourceFile" data-boq-remark="@row.Remark" data-boq-original-spec="@row.Specification" data-boq-source-reference="@row.SourceReference" data-boq-pricing-type="@row.PricingType" onclick="bidBoqAgentPrice(this)"><i class="ki-filled ki-artificial-intelligence"></i><span>Agent 查價</span></button>
+                                        <button type="button" class="kt-dropdown-menu-link" data-kt-dropdown-dismiss="true" data-boq-id="@row.Id" data-boq-item="@row.ItemName" data-boq-itemno="@row.ItemNo" data-boq-qty="@(row.Quantity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-unit="@row.Unit" data-boq-unit-display="@UnitDisplay(row.Unit)" data-boq-mode="@(row.PriceInputMode ?? (string.Equals(row.PricingType, "ITEMIZED", StringComparison.OrdinalIgnoreCase) && row.Quantity.HasValue ? "UNIT_PRICE" : "TOTAL_PRICE"))" data-boq-pricing-type="@row.PricingType" data-boq-unitprice="@(row.AdoptedUnitPrice?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-amount="@(row.AdoptedAmount?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "")" data-boq-source-type="@(row.PriceSourceType ?? "MANUAL")" data-boq-source-name="@row.PriceSourceName" data-boq-source-ref="@row.PriceSourceReference" data-boq-source-file="@row.SourceFile" data-boq-price-remark="@row.PriceRemark" data-boq-original-spec="@row.Specification" data-boq-source-reference="@row.SourceReference" onclick="bidBoqOpenPrice(this)"><i class="ki-filled ki-dollar"></i><span>編輯價格</span></button>
+                                    </div></div></td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                    </table>
+                }
+
+            </div>
+        </div>
+
+        <div class="kt-card-footer flex flex-col md:flex-row items-center justify-between gap-4 py-4 px-7">
+            <form method="get" asp-area="Project" asp-controller="ProjectWorkflowForms" asp-action="BidBoqDetails" class="flex items-center gap-3 order-2 md:order-1">
+                <input type="hidden" name="projectId" value="@project.Id" />
+                <input type="hidden" name="formId" value="@Model.FormId" />
+                <input type="hidden" name="costItemIndex" value="@Model.CostItemIndex" />
+                <input type="hidden" name="costCategory" value="@Model.CostCategory" />
+                <input type="hidden" name="keyword" value="@Model.Keyword" />
+                <input type="hidden" name="itemKind" value="@Model.ItemKind" />
+                <input type="hidden" name="unit" value="@Model.Unit" />
+                <input type="hidden" name="sourceFile" value="@Model.SourceFile" />
+                <input type="hidden" name="hasQuantity" value="@BoolValue(Model.HasQuantity)" />
+                <input type="hidden" name="pageIndex" value="1" />
+                <span class="text-sm text-secondary-foreground">顯示</span>
+                <select name="pageSize" class="kt-select w-24" onchange="this.form.submit()">
+                    @foreach (var size in pageSizeOptions)
+                    {
+                        if (pageSize == size)
+                        {
+                            <option value="@size" selected>@size</option>
+                        }
+                        else
+                        {
+                            <option value="@size">@size</option>
+                        }
+                    }
+                </select>
+                <span class="text-sm text-secondary-foreground">筆 / 頁</span>
+            </form>
+            <div class="flex items-center gap-4 order-1 md:order-2">
+                <span class="text-sm text-secondary-foreground">共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                <div class="kt-datatable-pagination">
+                    @if (pageIndex <= 1)
+                    {
+                        <button type="button" class="kt-datatable-pagination-button disabled" disabled>←</button>
+                    }
+                    else
+                    {
+                        <a class="kt-datatable-pagination-button" href="@BuildUrl(pageIndex - 1)">←</a>
+                    }
+                    @for (var n = pageWindowStart; n <= pageWindowEnd; n++)
+                    {
+                        if (n == pageIndex)
+                        {
+                            <button type="button" class="kt-datatable-pagination-button active disabled" disabled>@n</button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button" href="@BuildUrl(n)">@n</a>
+                        }
+                    }
+                    @if (pageIndex >= totalPages)
+                    {
+                        <button type="button" class="kt-datatable-pagination-button disabled" disabled>→</button>
+                    }
+                    else
+                    {
+                        <a class="kt-datatable-pagination-button" href="@BuildUrl(pageIndex + 1)">→</a>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" id="bid_boq_agent_modal">
+    <div class="kt-modal-content max-w-[760px] top-6 flex flex-col overflow-hidden" style="width:min(760px,calc(100vw - 32px));max-height:calc(100dvh - 48px);">
+        <div class="kt-modal-header shrink-0">
+            <div><h3 class="kt-modal-title">Agent 查價</h3><div id="bid_boq_agent_item" class="text-sm text-secondary-foreground mt-1"></div></div>
+            <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#bid_boq_agent_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div class="kt-modal-body px-5 py-5 grow min-h-0 kt-scrollable-y-auto grid gap-5">
+            <div class="rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
+                請先確認或補充查價規格。Agent 會依規格搜尋並最多提供 3 個最佳候選，由專案經理選擇後才帶入價格。
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">數量</label><input id="bid_boq_agent_quantity" class="kt-input" readonly /></div>
+                <div class="flex flex-col gap-2.5"><label class="kt-form-label">單位</label><input id="bid_boq_agent_unit" class="kt-input" readonly /></div>
+            </div>
+            <div class="flex flex-col gap-2.5">
+                <label class="kt-form-label">規格補充 <span class="text-destructive">*</span></label>
+                <textarea id="bid_boq_agent_spec" class="kt-textarea" rows="4" maxlength="2000" placeholder="例如：M24 × 600mm、ASTM A307、熱浸鍍鋅、含螺帽及墊片。請補充會影響價格的尺寸、型式、材質、品牌／型號或施工條件。"></textarea>
+                <div class="text-xs text-secondary-foreground">若標單名稱已含部分規格，可只補缺少的尺寸、型式或其他關鍵條件。</div>
+            </div>
+            <div id="bid_boq_agent_progress" class="hidden rounded-lg border border-border px-3 py-2 text-sm"></div>
+            <div id="bid_boq_agent_candidates" class="grid grid-cols-1 lg:grid-cols-3 gap-3 items-stretch"></div>
+        </div>
+        <div class="kt-modal-footer shrink-0 flex justify-end gap-2">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#bid_boq_agent_modal">取消</button>
+            <button type="button" class="kt-btn kt-btn-primary" id="bid_boq_agent_search" onclick="bidBoqRunAgentPrice()"><i class="ki-filled ki-magnifier"></i>開始查價</button>
+        </div>
+    </div>
+</div>
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" id="bid_boq_same_item_confirm_modal">
+    <div class="kt-modal-content max-w-[520px] top-[10%]">
+        <div class="kt-modal-header">
+            <h3 class="kt-modal-title">套用相同工項價格</h3>
+            <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#bid_boq_same_item_confirm_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div class="kt-modal-body p-5">
+            <div id="bid_boq_same_item_confirm_text" class="text-sm leading-6"></div>
+            <div class="mt-3 text-xs text-secondary-foreground">判定條件：工項代碼、單位、工項名稱皆相同。原始 XML 數量不會被修改。</div>
+        </div>
+        <div class="kt-modal-footer flex justify-end gap-2">
+            <button type="button" class="kt-btn kt-btn-outline" onclick="bidBoqAdoptSameItemChoice(false)">只套用本筆</button>
+            <button type="button" class="kt-btn kt-btn-primary" onclick="bidBoqAdoptSameItemChoice(true)">套用全部相同工項</button>
+        </div>
+    </div>
+</div>
+
+<div id="bid_boq_price_drawer"
+     class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+     style="width:min(560px,100vw);min-width:min(560px,100vw);max-width:100vw;height:100vh;max-height:100vh;border-radius:0!important;overflow:hidden;"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body">
+    <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-b-border shrink-0">
+        <div class="min-w-0">
+            <h3 class="text-sm font-semibold text-mono">標單明細價格</h3>
+            <div id="bid_boq_price_item" class="text-sm text-secondary-foreground mt-1 whitespace-normal break-words"></div>
+        </div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+    </div>
+    <div class="grow min-h-0 flex flex-col gap-5 p-5 kt-scrollable-y-auto">
+        @Html.AntiForgeryToken()
+        <input type="hidden" id="bid_boq_price_id" />
+        <input type="hidden" id="bid_boq_price_group_ids" />
+        <div id="bid_boq_agent_status" class="hidden rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm"></div>
+
+        <div class="flex flex-col gap-2.5">
+            <label class="kt-form-label">原始文件</label>
+            <div id="bid_boq_price_source_file" class="rounded-lg border border-border px-4 py-3 text-sm whitespace-normal break-all text-secondary-foreground">-</div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">原始數量</label><input id="bid_boq_price_quantity" class="kt-input" readonly /></div>
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">輸入方式</label><select id="bid_boq_price_mode" class="kt-select w-full"><option value="UNIT_PRICE">單價 × 數量</option><option value="TOTAL_PRICE">直接輸入總價</option></select></div>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">採用單價</label><input id="bid_boq_price_unit_price" class="kt-input text-end" type="text" inputmode="decimal" /></div>
+            <div class="flex flex-col gap-2.5"><label class="kt-form-label">採用金額</label><input id="bid_boq_price_amount" class="kt-input text-end" type="text" inputmode="decimal" /></div>
+        </div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">價格來源類型</label><select id="bid_boq_price_source_type" class="kt-select w-full"><option value="MANUAL">人工估價</option><option value="VENDOR_QUOTE">廠商報價</option><option value="HISTORICAL_COST">歷史成本</option><option value="MARKET_PRICE">市場行情</option><option value="AI_ESTIMATE">Agent 建議</option><option value="OTHER">其他</option></select></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">價格來源 <span class="text-destructive">*</span></label><input id="bid_boq_price_source_name" class="kt-input" maxlength="300" placeholder="例如：ABC工程 2026/09/11 報價、人工估價" /></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">來源文件／依據</label><textarea id="bid_boq_price_source_ref" class="kt-textarea" rows="3" maxlength="1000" placeholder="報價單編號、檔名、網址或其他可追溯依據"></textarea></div>
+        <div class="flex flex-col gap-2.5"><label class="kt-form-label">價格備註</label><textarea id="bid_boq_price_remark" class="kt-textarea" rows="3" maxlength="1000"></textarea></div>
+        <div class="text-xs text-secondary-foreground">來源明細的原始數量不會因價格輸入而改變。只有 ITEMIZED 工項可在彙總模式同步套用單價；總價、百分比、暫列款等非單價型工項以各筆總價處理，不互相合併。</div>
+    </div>
+    <div class="flex items-center justify-end gap-2.5 px-5 py-4 border-t border-t-border shrink-0 bg-background">
+        <button type="button" class="kt-btn kt-btn-primary" id="bid_boq_price_save" onclick="bidBoqSavePrice()">儲存</button>
+        <button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button>
+    </div>
+</div>
+
+<script>
+(function(){
+    const num=v=>{ if(v===null||v===undefined||String(v).trim()==='')return null; const n=Number(String(v).replace(/,/g,'')); return Number.isFinite(n)?n:null; };
+    window.bidBoqOpenPrice=function(btn){
+        const d=btn.dataset;
+        document.getElementById('bid_boq_price_id').value=d.boqId||'';
+        document.getElementById('bid_boq_price_group_ids').value=d.boqGroupIds||'';
+        document.getElementById('bid_boq_price_item').textContent=`${d.boqItemno?d.boqItemno+'｜':''}${d.boqItem||''}`;
+        document.getElementById('bid_boq_price_quantity').value=`${fmtQty(d.boqQty)} ${d.boqUnitDisplay||d.boqUnit||''}`.trim();
+        document.getElementById('bid_boq_price_mode').value=d.boqMode||((d.boqPricingType&&d.boqPricingType!=='ITEMIZED')||num(d.boqQty)===null?'TOTAL_PRICE':'UNIT_PRICE');
+        document.getElementById('bid_boq_price_unit_price').value=d.boqUnitprice||'';
+        document.getElementById('bid_boq_price_amount').value=d.boqAmount||'';
+        document.getElementById('bid_boq_price_source_type').value=d.boqSourceType||'MANUAL';
+        document.getElementById('bid_boq_price_source_name').value=d.boqSourceName||'';
+        document.getElementById('bid_boq_price_source_ref').value=d.boqSourceRef||'';
+        document.getElementById('bid_boq_price_source_file').textContent=(d.boqSourceFile||'').trim()||'未提供';
+        document.getElementById('bid_boq_price_remark').value=d.boqPriceRemark||'';
+        syncMode();
+        showKtDrawer('bid_boq_price_drawer');
+    };
+    function syncMode(){
+        const isGroup=!!document.getElementById('bid_boq_price_group_ids').value;
+        if(isGroup) document.getElementById('bid_boq_price_mode').value='UNIT_PRICE';
+        document.getElementById('bid_boq_price_mode').disabled=isGroup;
+        const total=!isGroup && document.getElementById('bid_boq_price_mode').value==='TOTAL_PRICE';
+        document.getElementById('bid_boq_price_unit_price').readOnly=total;
+        document.getElementById('bid_boq_price_amount').readOnly=!total;
+    }
+    document.getElementById('bid_boq_price_mode')?.addEventListener('change',syncMode);
+
+    let bidBoqAgentContext=null;
+    function ensureModalFront(id){
+        const el=document.getElementById(id);
+        if(el && el.parentElement!==document.body) document.body.appendChild(el);
+        if(el) el.style.zIndex='2000';
+        return el;
+    }
+    function showKtModal(id){
+        const el=ensureModalFront(id);
+        const modal=(window.KTModal?.getInstance?.(el)) || (window.KTModal ? new KTModal(el) : null);
+        modal?.show();
+    }
+    function showKtDrawer(id){
+        const el=document.getElementById(id);
+        if(!el) return;
+        const drawer=window.KTDrawer?.getInstance?.(el) || window.KTDrawer?.getOrCreateInstance?.(el);
+        drawer?.show?.();
+    }
+    function fmtQty(v){ const n=num(v); return n==null?'-':n.toLocaleString(undefined,{maximumFractionDigits:4}); }
+    function safeCandidates(result){
+        const list=[];
+        if(result && (result.unitPrice!=null || result.suggestedBrand || result.suggestedModel || result.specification)){
+            list.push({brand:result.suggestedBrand,model:result.suggestedModel,specification:result.specification,complianceStatus:result.complianceStatus,unitPrice:result.unitPrice,sourceName:result.priceSourceName,sourceUrl:result.priceSourceUrl,reason:result.notes});
+        }
+        try{
+            const alt=typeof result?.alternativeProductsJson==='string' ? JSON.parse(result.alternativeProductsJson) : (result?.alternativeProductsJson||[]);
+            if(Array.isArray(alt)) for(const raw of alt){
+                const x={
+                    brand:raw.brand??raw.Brand, model:raw.model??raw.Model, specification:raw.specification??raw.Specification,
+                    complianceStatus:raw.complianceStatus??raw.ComplianceStatus, unitPrice:raw.unitPrice??raw.UnitPrice,
+                    sourceName:raw.sourceName??raw.SourceName, sourceUrl:raw.sourceUrl??raw.SourceUrl, reason:raw.reason??raw.Reason
+                };
+                list.push(x);
+            }
+        }catch{}
+        const seen=new Set();
+        return list.filter(x=>{
+            const k=`${x?.brand||''}|${x?.model||''}|${x?.specification||''}|${x?.unitPrice??''}`.toLowerCase();
+            if(seen.has(k)) return false; seen.add(k); return true;
+        }).slice(0,3);
+    }
+    function esc(v){ return String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function safeHttpUrl(v){
+        try{ const u=new URL(String(v||''),window.location.origin); return /^https?:$/i.test(u.protocol)?u.href:''; }catch{return '';}
+    }
+    function complianceName(v){
+        const s=String(v||'UNKNOWN').toUpperCase();
+        return s==='MATCH'?'符合':s==='PARTIAL'?'部分符合':'待確認';
+    }
+    function complianceBadgeClass(v){
+        const s=String(v||'UNKNOWN').toUpperCase();
+        return s==='MATCH'?'kt-badge-success':s==='PARTIAL'?'kt-badge-warning':'kt-badge-secondary';
+    }
+    function renderCandidates(candidates,data){
+        const host=document.getElementById('bid_boq_agent_candidates'); host.innerHTML='';
+        if(!candidates.length){
+            host.innerHTML='<div class="lg:col-span-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">目前沒有取得可採用價格。請補充更完整規格後再次查價。</div>';
+            return;
+        }
+        candidates.forEach((x,i)=>{
+            const price=num(x.unitPrice);
+            const sourceUrl=safeHttpUrl(x.sourceUrl);
+            const sourceDisplayName=(x.sourceName||'').trim() || (()=>{ try{return sourceUrl?new URL(sourceUrl).hostname.replace(/^www\./i,''):'來源待驗證';}catch{return '查看來源網頁';} })();
+            const title=[x.brand,x.model].filter(Boolean).join(' ') || x.specification || x.sourceName || `候選 ${i+1}`;
+            const card=document.createElement('div');
+            card.className='h-full rounded-lg border border-border p-4 flex flex-col hover:border-primary transition-colors';
+            card.innerHTML=`
+                <div class="flex items-start justify-between gap-3 flex-1">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-semibold">${esc(title)}</span>
+                            ${i===0?'<span class="kt-badge kt-badge-sm kt-badge-primary">Agent 建議</span>':''}
+                            <span class="kt-badge kt-badge-sm ${complianceBadgeClass(x.complianceStatus)}">${esc(complianceName(x.complianceStatus))}</span>
+                            ${sourceUrl?'<span class="kt-badge kt-badge-sm kt-badge-success">來源已驗證</span>':'<span class="kt-badge kt-badge-sm kt-badge-warning">來源待驗證</span>'}
+                        </div>
+                        ${x.specification?`<div class="text-sm text-secondary-foreground mt-2 leading-5">${esc(x.specification)}</div>`:''}
+                        ${x.reason?`<div class="text-xs text-secondary-foreground mt-2 leading-5"><span class="font-medium text-foreground">推薦理由：</span>${esc(x.reason)}</div>`:''}
+                    </div>
+                </div>
+                <div class="grid gap-2 mt-4 pt-3 border-t border-border text-xs text-secondary-foreground min-w-0">
+                    <div><span class="font-medium text-foreground">參考價格：</span>${price!=null?`NT$ ${price.toLocaleString(undefined,{maximumFractionDigits:2})}`:'未取得可靠公開價格'}</div>
+                    <div class="min-w-0"><span class="font-medium text-foreground">來源：</span>${sourceUrl?`<a href="${esc(sourceUrl)}" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline break-words">${esc(sourceDisplayName)}</a>`:esc(sourceDisplayName)}</div>
+                </div>
+                <div class="flex justify-end mt-4">
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-primary" ${price==null?'disabled':''}>採用此方案</button>
+                </div>`;
+            card.querySelector('button')?.addEventListener('click',()=>bidBoqAdoptAgentCandidate(x,data));
+            host.appendChild(card);
+        });
+    }
+    window.bidBoqAgentPrice=function(btn){
+        const d={...btn.dataset}; bidBoqAgentContext=d;
+        document.getElementById('bid_boq_agent_item').textContent=`${d.boqItemno?d.boqItemno+'｜':''}${d.boqItem||''}`;
+        document.getElementById('bid_boq_agent_quantity').value=fmtQty(d.boqQty);
+        document.getElementById('bid_boq_agent_unit').value=d.boqUnitDisplay||d.boqUnit||'-';
+        const hints=[d.boqOriginalSpec||'',(!d.boqOriginalSpec?d.boqRemark:'')].filter(Boolean).join('\n');
+        document.getElementById('bid_boq_agent_spec').value=hints;
+        document.getElementById('bid_boq_agent_progress').classList.add('hidden');
+        document.getElementById('bid_boq_agent_candidates').innerHTML='';
+        showKtModal('bid_boq_agent_modal');
+    };
+    window.bidBoqRunAgentPrice=async function(){
+        const d=bidBoqAgentContext||{};
+        const spec=document.getElementById('bid_boq_agent_spec').value.trim();
+        if(!spec){ alert('請先補充查價規格。'); return; }
+        const btn=document.getElementById('bid_boq_agent_search'); const old=btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="size-4 rounded-full border-2 border-current/30 border-t-current animate-spin"></span> 查價中';
+        const progress=document.getElementById('bid_boq_agent_progress'); progress.classList.remove('hidden'); progress.textContent='Agent 正在依規格搜尋市場價格與可比候選…';
+        try{
+            const token=document.querySelector('#bid_boq_price_drawer input[name="__RequestVerificationToken"]')?.value||document.querySelector('input[name="__RequestVerificationToken"]')?.value||'';
+            const sourceContext=[d.boqItemno?`項次 ${d.boqItemno}`:'', d.boqSourceFile?`來源文件 ${d.boqSourceFile}`:'', d.boqRemark?`備註 ${d.boqRemark}`:''].filter(Boolean).join('；');
+            const payload={projectId:@project.Id,researchMode:'FULL',itemName:d.boqItem||'',unit:d.boqUnit||null,quantity:num(d.boqQty),unitPrice:num(d.boqUnitprice),category:@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.CostCategory)),sourceReference:d.boqSourceReference||sourceContext||null,originalSpecification:d.boqOriginalSpec||d.boqPriceRemark||d.boqItem||'',userSupplementalInstruction:spec,notes:`標單明細 Agent 查價：原始招標規格優先，PM 補充規格疊加後，再提供最多三個最佳候選供 PM 採用。計價型態=${d.boqPricingType||'ITEMIZED'}。`};
+            const r=await fetch('@Url.Action("ResearchCostItem", "BidAgent", new { area = "Project" })',{method:'POST',headers:{'Content-Type':'application/json','RequestVerificationToken':token},body:JSON.stringify(payload)});
+            const data=await r.json().catch(()=>null); if(!r.ok||!data?.ok) throw new Error(data?.message||'Agent 查價失敗。');
+            const candidates=safeCandidates(data.item||{}); renderCandidates(candidates,data);
+            const twd=data?.researchRun?.estimatedTwdCost; progress.textContent=`查價完成｜候選 ${candidates.length} 個${twd!=null?`｜API 約 NT$ ${Number(twd).toLocaleString(undefined,{maximumFractionDigits:2})}`:''}`;
+        }catch(e){ progress.textContent=e?.message||'Agent 查價失敗。'; }finally{ btn.disabled=false; btn.innerHTML=old; }
+    };
+    let bidBoqPendingCandidate=null;
+    window.bidBoqAdoptAgentCandidate=function(x,data){
+        const d=bidBoqAgentContext||{}; const price=num(x.unitPrice); if(price==null) return;
+        bidBoqPendingCandidate={x,data,d,price};
+        const count=Number(d.boqGroupCount||0);
+        if((d.boqId||'') && count>1){
+            const total=num(d.boqGroupTotalQty);
+            document.getElementById('bid_boq_same_item_confirm_text').innerHTML=`此價格可同步套用至 <strong>${count.toLocaleString()}</strong> 筆相同工項${total!=null?`，總數量 <strong>${fmtQty(total)} ${esc(d.boqUnitDisplay||d.boqUnit||'')}</strong>`:''}。<br>請選擇只更新目前明細，或同步更新全部相同工項。`;
+            const agentEl=document.getElementById('bid_boq_agent_modal'); const agentModal=window.KTModal?.getInstance?.(agentEl); agentModal?.hide?.();
+            showKtModal('bid_boq_same_item_confirm_modal');
+            return;
+        }
+        bidBoqAdoptSameItemChoice(Boolean(d.boqGroupIds));
+    };
+    window.bidBoqAdoptSameItemChoice=function(applyAll){
+        const pending=bidBoqPendingCandidate; if(!pending) return;
+        const {x,data,d,price}=pending;
+        const confirmEl=document.getElementById('bid_boq_same_item_confirm_modal'); const confirmModal=window.KTModal?.getInstance?.(confirmEl); confirmModal?.hide?.();
+        const groupIds=applyAll?(d.boqGroupIds||''):'';
+        const qty=applyAll?(num(d.boqGroupTotalQty)??num(d.boqQty)):num(d.boqQty);
+        const useUnitPrice=(d.boqPricingType||'ITEMIZED')==='ITEMIZED' && qty!=null;
+        const proxy={dataset:{boqId:d.boqId||'',boqGroupIds:groupIds,boqItem:d.boqItem||'',boqItemno:d.boqItemno||'',boqQty:qty!=null?String(qty):'',boqUnit:d.boqUnit||'',boqUnitDisplay:d.boqUnitDisplay||d.boqUnit||'',boqMode:useUnitPrice?'UNIT_PRICE':'TOTAL_PRICE',boqPricingType:d.boqPricingType||'ITEMIZED',boqUnitprice:useUnitPrice?String(price):'',boqAmount:useUnitPrice?String(price*Number(qty)):String(price),boqSourceType:'AI_ESTIMATE',boqSourceName:x.sourceName||'Agent 查價建議',boqSourceRef:x.sourceUrl||'',boqSourceFile:d.boqSourceFile||'',boqPriceRemark:[x.reason,data?.researchRun?.summary,applyAll?'同步套用相同工項':'只套用本筆'].filter(Boolean).join('；')}};
+        const agentEl=document.getElementById('bid_boq_agent_modal'); const agentModal=window.KTModal?.getInstance?.(agentEl); agentModal?.hide?.();
+        bidBoqPendingCandidate=null;
+        bidBoqOpenPrice(proxy);
+    };
+
+    window.bidBoqSavePrice=async function(){
+        const sourceName=document.getElementById('bid_boq_price_source_name').value.trim();
+        if(!sourceName){ alert('請填寫價格來源。'); return; }
+        const button=document.getElementById('bid_boq_price_save'); button.disabled=true;
+        try{
+            const token=document.querySelector('#bid_boq_price_drawer input[name="__RequestVerificationToken"]')?.value||'';
+            const groupIds=(document.getElementById('bid_boq_price_group_ids').value||'').split(',').map(x=>Number(x)).filter(x=>Number.isFinite(x)&&x>0);
+            const isGroup=groupIds.length>0;
+            const payload=isGroup ? {
+                projectId:@project.Id, boqItemIds:groupIds, unitPrice:num(document.getElementById('bid_boq_price_unit_price').value),
+                sourceType:document.getElementById('bid_boq_price_source_type').value, sourceName,
+                sourceReference:document.getElementById('bid_boq_price_source_ref').value.trim()||null, remark:document.getElementById('bid_boq_price_remark').value.trim()||null
+            } : {
+                projectId:@project.Id, boqItemId:Number(document.getElementById('bid_boq_price_id').value),
+                priceInputMode:document.getElementById('bid_boq_price_mode').value,
+                unitPrice:num(document.getElementById('bid_boq_price_unit_price').value), amount:num(document.getElementById('bid_boq_price_amount').value),
+                sourceType:document.getElementById('bid_boq_price_source_type').value, sourceName,
+                sourceReference:document.getElementById('bid_boq_price_source_ref').value.trim()||null, remark:document.getElementById('bid_boq_price_remark').value.trim()||null
+            };
+            const endpoint=isGroup ? '@Url.Action("SaveBidBoqGroupPrice", "ProjectWorkflowForms", new { area = "Project" })' : '@Url.Action("SaveBidBoqPrice", "ProjectWorkflowForms", new { area = "Project" })';
+            const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','RequestVerificationToken':token},body:JSON.stringify(payload)});
+            const data=await r.json().catch(()=>null);
+            if(!r.ok||!data?.ok)throw new Error(data?.message||'價格儲存失敗。');
+            location.reload();
+        }catch(e){ alert(e?.message||'價格儲存失敗。'); }finally{ button.disabled=false; }
+    };
+})();
+</script>

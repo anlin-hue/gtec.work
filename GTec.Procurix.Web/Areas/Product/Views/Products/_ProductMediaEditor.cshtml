@@ -1,0 +1,184 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@using GTec.Domain.Entities
+@model Product
+@{
+    var media = Model.Media.OrderBy(x => x.SortOrder).ThenBy(x => x.Id).ToList();
+    var canEdit = true;
+    var tiles = media.Select(item => new GalleryPhoto(item.Id, Url.Action("Media", new { mediaId = item.Id })!,
+        item.Title ?? "預覽媒體", item.IsPrimary, item.FileMaster.ContentType)).ToArray();
+}
+<section class="kt-card scroll-mt-28 min-w-0 max-w-full overflow-hidden" id="master-media">
+    <div class="kt-card-header px-7 py-6 flex-wrap gap-3">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">物料照片</h3>
+            <div class="kt-card-description">支援 JPG、PNG、WebP、GIF、MP4、MOV、WebM；可設定主要媒體與排序。</div>
+        </div>
+        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@media.Count 筆</span>
+    </div>
+
+    <div class="kt-card-content p-7 flex flex-col gap-6 min-w-0 max-w-full overflow-hidden">
+        @if (canEdit)
+        {
+            <div data-media-url="@Url.Action("UploadMedia", new { id = Model.Id })"
+                  class="flex flex-col gap-4"
+                  data-product-media-form="true">
+
+                <div class="kt-form-item flex flex-col gap-2">
+                    <label class="kt-form-label" for="product_media_title">共用標題</label>
+                    <input id="product_media_title"
+                           class="kt-input"
+                           type="text"
+                           data-media-title
+                           maxlength="200"
+                           placeholder="未填寫時使用原始檔名" />
+                </div>
+
+                <div class="file-upload" data-product-media-upload="true">
+                    <input class="hidden"
+                           type="file"
+                           data-media-files
+                           multiple
+                           accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/quicktime,video/webm"
+                           data-product-media-input="true" />
+
+                    <div class="dropzone dropzone-clickable" data-product-media-dropzone="true">
+                        <div class="dropzone-message">
+                            <div class="dropzone-message-icon">
+                                <i class="ki-filled ki-cloud-add"></i>
+                            </div>
+                            <div class="dropzone-message-text">
+                                <span class="dropzone-message-title">拖曳多個照片／影片到這裡，或點擊選擇檔案</span>
+                                <span class="dropzone-message-desc">支援 JPG、PNG、WebP、GIF、MP4、MOV、WebM；單次最多 20 個檔案。</span>
+                            </div>
+                            <button type="button"
+                                    class="kt-btn kt-btn-sm kt-btn-outline"
+                                    data-product-media-browse="true">
+                                選擇檔案
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="hidden mt-3"
+                         data-product-media-list="true">
+                        <div class="gtec-gallery-grid" data-product-media-preview-grid="true"></div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button type="button" data-media-submit class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-cloud-add"></i>
+                        上傳照片／影片
+                    </button>
+                </div>
+            </div>
+        }
+
+        <div id="product-edit-gallery" data-gallery data-gallery-product="true">
+            <p hidden role="alert" class="text-sm text-destructive" data-gallery-error></p>
+            <partial name="~/Views/Shared/_PhotoGalleryTiles.cshtml" model='new PhotoGalleryView("product-edit-gallery", tiles, ChangeUrl: Url.Action("MoveMedia", new { mediaId = 0 }))' />
+        </div>
+    </div>
+</section>
+<script>
+window.gtecInitProductMedia = function(){
+ document.querySelectorAll('[data-product-media-upload="true"]:not([data-ready])').forEach(function(root){
+  root.dataset.ready='1';
+  const input=root.querySelector('[data-product-media-input]');
+  const zone=root.querySelector('[data-product-media-dropzone]');
+  const browse=root.querySelector('[data-product-media-browse]');
+  const list=root.querySelector('[data-product-media-list]');
+  const grid=root.querySelector('[data-product-media-preview-grid]');
+  if(!input||!zone||!browse||!list||!grid)return;
+
+  let objectUrls=[];
+
+  const clearObjectUrls=()=>{
+   objectUrls.forEach(url=>URL.revokeObjectURL(url));
+   objectUrls=[];
+  };
+
+  const render=()=>{
+   const files=Array.from(input.files||[]);
+   clearObjectUrls();
+   grid.innerHTML='';
+   list.classList.toggle('hidden',files.length===0);
+
+   files.forEach((file,index)=>{
+    const card=document.createElement('div');
+    card.className='overflow-hidden rounded-xl border border-border bg-background min-w-0';
+
+    const mediaWrap=document.createElement('div');
+    mediaWrap.className='relative aspect-[4/3] overflow-hidden bg-muted flex items-center justify-center';
+
+    const objectUrl=URL.createObjectURL(file);
+    objectUrls.push(objectUrl);
+
+    let media;
+    if(file.type.startsWith('video/')){
+     media=document.createElement('video');
+     media.muted=true;
+     media.preload='metadata';
+     media.playsInline=true;
+    }else{
+     media=document.createElement('img');
+     media.alt=file.name;
+    }
+    media.src=objectUrl;
+    media.className='h-full w-full object-cover';
+    mediaWrap.appendChild(media);
+
+    const badge=document.createElement('span');
+    badge.className='kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline absolute top-2 start-2 bg-background/90';
+    badge.textContent=String(index+1);
+    mediaWrap.appendChild(badge);
+
+    const meta=document.createElement('div');
+    meta.className='p-3 min-w-0';
+
+    const name=document.createElement('div');
+    name.className='truncate text-sm font-medium text-mono';
+    name.title=file.name;
+    name.textContent=file.name;
+
+    const size=document.createElement('div');
+    size.className='mt-1 text-xs text-secondary-foreground';
+    size.textContent=(file.size/1024/1024).toFixed(2)+' MB';
+
+    meta.appendChild(name);
+    meta.appendChild(size);
+    card.appendChild(mediaWrap);
+    card.appendChild(meta);
+    grid.appendChild(card);
+   });
+  };
+
+  browse.addEventListener('click',e=>{e.stopPropagation();input.click();});
+  zone.addEventListener('click',()=>input.click());
+  input.addEventListener('change',render);
+
+  ['dragenter','dragover'].forEach(n=>zone.addEventListener(n,e=>{
+   e.preventDefault();
+   e.stopPropagation();
+   zone.classList.add('border-primary','bg-primary/5');
+  }));
+
+  ['dragleave','drop'].forEach(n=>zone.addEventListener(n,e=>{
+   e.preventDefault();
+   e.stopPropagation();
+   zone.classList.remove('border-primary','bg-primary/5');
+  }));
+
+  zone.addEventListener('drop',e=>{
+   if(e.dataTransfer?.files?.length){
+    const accepted=Array.from(e.dataTransfer.files).filter(file=>file.type.startsWith('image/')||file.type.startsWith('video/')).slice(0,20);
+    if(accepted.length===0)return;
+    const transfer=new DataTransfer();
+    accepted.forEach(file=>transfer.items.add(file));
+    input.files=transfer.files;
+    input.dispatchEvent(new Event('change',{bubbles:true}));
+   }
+  });
+ });
+};
+window.gtecInitProductMedia();
+</script>

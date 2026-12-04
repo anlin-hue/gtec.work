@@ -1,0 +1,31 @@
+﻿@model GTec.Procurix.Web.Areas.Product.Models.ProductSkuVendorEditViewModel
+@{
+ ViewData["Title"]=Model.Id.HasValue?"編輯品項供應商":"新增品項供應商"; Layout="~/Views/Shared/_Layout.cshtml";
+ var action=Model.Id.HasValue?"EditSkuVendor":"CreateSkuVendor";
+ var routeValue=Model.Id.HasValue?(object)Model.Id.Value:Model.ProductSkuId;
+}
+<div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><p class="text-sm font-normal text-secondary-foreground">@Model.ProductCode｜@Model.ProductName／@Model.SkuCode｜@Model.SkuName</p></div></div>
+@await Html.PartialAsync("~/Areas/Product/Views/Shared/_ProductNavigator.cshtml")
+<form asp-action="@action" asp-route-id="@(Model.Id)" asp-route-skuId="@Model.ProductSkuId" method="post" class="flex flex-col gap-5 lg:gap-7.5" data-product-validation="true" novalidate>
+ <input asp-for="Id" type="hidden"/><input asp-for="ProductSkuId" type="hidden"/><input asp-for="ProductId" type="hidden"/>
+ <div asp-validation-summary="ModelOnly" class="text-sm text-danger"></div>
+ <div class="kt-card"><div class="kt-card-header"><h3 class="kt-card-title">供應商與採購條件</h3></div><div class="kt-card-content p-5 grid grid-cols-1 gap-5">
+  <div><label class="kt-form-label required">供應商</label><div class="flex gap-2"><input asp-for="VendorId" type="hidden"/><input id="VendorDisplayName" value="@Model.VendorDisplayName" class="kt-input flex-1" readonly placeholder="請選擇供應商" data-product-validation-for="VendorId"/><button type="button" class="kt-btn kt-btn-outline" onclick="openVendorPicker()">選擇供應商</button></div><span asp-validation-for="VendorId" class="kt-form-message"></span></div>
+  <div><label asp-for="VendorProductCode" class="kt-form-label"></label><input asp-for="VendorProductCode" class="kt-input"/><span asp-validation-for="VendorProductCode" class="text-xs text-danger"></span></div>
+  <div><label asp-for="VendorProductName" class="kt-form-label"></label><input asp-for="VendorProductName" class="kt-input"/><span asp-validation-for="VendorProductName" class="text-xs text-danger"></span></div>
+  <div><label asp-for="PurchaseUnitId" class="kt-form-label required"></label><select asp-for="PurchaseUnitId" asp-items="Model.Units" class="kt-select"></select><span asp-validation-for="PurchaseUnitId" class="text-xs text-danger"></span></div>
+  <div><label asp-for="MinimumOrderQuantity" class="kt-form-label required"></label><input asp-for="MinimumOrderQuantity" class="kt-input"/><span asp-validation-for="MinimumOrderQuantity" class="text-xs text-danger"></span></div>
+  <div><label asp-for="LeadTimeDays" class="kt-form-label"></label><input asp-for="LeadTimeDays" class="kt-input"/><span asp-validation-for="LeadTimeDays" class="text-xs text-danger"></span></div>
+  <div><label asp-for="DefaultPurchasePrice" class="kt-form-label"></label><input asp-for="DefaultPurchasePrice" class="kt-input"/><span asp-validation-for="DefaultPurchasePrice" class="text-xs text-danger"></span></div>
+  <div><label asp-for="CurrencyId" class="kt-form-label"></label><select asp-for="CurrencyId" asp-items="Model.Currencies" class="kt-select"><option value="">請選擇</option></select><span asp-validation-for="CurrencyId" class="kt-form-message"></span></div>
+  <div class="flex items-center justify-between"><div><div class="font-medium">優先供應商</div><div class="text-xs text-secondary-foreground">同一品項 僅保留一個優先供應商。</div></div><label class="kt-switch"><input asp-for="IsPreferred" type="checkbox"/><span></span></label></div>
+  <div class="flex items-center justify-between"><div><div class="font-medium">啟用</div><div class="text-xs text-secondary-foreground">停用後不提供採購選取。</div></div><label class="kt-switch"><input asp-for="IsActive" type="checkbox"/><span></span></label></div>
+ </div></div>
+ <div class="flex justify-end gap-3"><a asp-action="SkuVendors" asp-route-skuId="@Model.ProductSkuId" class="kt-btn kt-btn-outline">取消</a><button type="submit" class="kt-btn kt-btn-primary">儲存</button></div>
+</form>
+<div id="vendorPicker" class="fixed inset-0 z-[100] hidden bg-black/40 items-center justify-center"><div class="kt-card w-full max-w-2xl mx-4"><div class="kt-card-header"><h3 class="kt-card-title">選擇供應商</h3><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" onclick="closeVendorPicker()"><i class="ki-filled ki-cross"></i></button></div><div class="kt-card-content p-5"><input id="vendorKeyword" class="kt-input mb-4" placeholder="搜尋廠商代碼、名稱或統一編號" oninput="loadVendors()"/><div id="vendorRows" class="max-h-96 overflow-y-auto divide-y"></div></div></div></div>
+@section Scripts{<partial name="_ValidationScriptsPartial"/><partial name="~/Areas/Product/Views/Shared/_ProductValidationPartial.cshtml" /><script>
+const picker=document.getElementById('vendorPicker');function openVendorPicker(){picker.classList.remove('hidden');picker.classList.add('flex');loadVendors()}function closeVendorPicker(){picker.classList.add('hidden');picker.classList.remove('flex')}
+async function loadVendors(){const k=document.getElementById('vendorKeyword').value;const r=await fetch('@Url.Action("Lookup","Products",new{area="Product"})?type=Vendor&keyword='+encodeURIComponent(k));const rows=await r.json();document.getElementById('vendorRows').innerHTML=rows.map(x=>`<button type="button" class="w-full text-left p-3 hover:bg-muted" onclick="pickVendor(${x.id},'${String(x.name).replace(/'/g,"\\'")}')"><div class="font-medium">${x.name}</div><div class="text-xs text-secondary-foreground">${x.code||'-'}</div></button>`).join('')||'<div class="p-6 text-center text-secondary-foreground">查無資料</div>'}
+function pickVendor(id,name){const idField=document.getElementById('VendorId');idField.value=id;idField.dispatchEvent(new Event('change',{bubbles:true}));document.getElementById('VendorDisplayName').value=name;closeVendorPicker()}
+</script>}

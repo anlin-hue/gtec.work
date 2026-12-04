@@ -1,0 +1,333 @@
+﻿@model GTec.Application.Project.Dtos.ProjectPhotoEditDto
+@using GTec.Application.Project.Dtos
+@{
+    ViewData["Title"] = "編輯專案照片";
+    ViewData["ActiveTab"] = "PROJECT_PHOTOS";
+    ViewData["ProjectHeaderModuleName"] = "Project Photos";
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = "照片明細";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-picture";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Details";
+    ViewData["ProjectDetailNavigatorSecondaryActionRouteId"] = Model.Id.ToString();
+    ViewData["ProjectDetailNavigatorSecondaryActionSuppressProjectId"] = "true";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var hasAlbum = Model.ProjectPhotoAlbumId.HasValue;
+}
+@functions {
+    private static string DatePickerText(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+
+<style>
+    .project-photo-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-photo-card-header-padded .kt-card-heading {
+        min-width: 0;
+    }
+
+    .project-photo-edit-page {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+    }
+
+        .project-photo-edit-page #project_photo_edit_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .project-photo-edit-page #project_photo_edit_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            width: 250px;
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            flex-shrink: 0;
+            align-self: flex-start;
+            padding-right: .25rem;
+        }
+
+        .project-photo-edit-page #project_photo_edit_content {
+            min-width: 0;
+        }
+
+        .project-photo-edit-page [id^="photo-edit-"] {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+</style>
+
+@if (project != null)
+{
+    <partial name="_ProjectPhotoProjectHeader" model="project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+}
+
+<form id="project-photo-edit-form" asp-action="Edit" asp-route-id="@Model.Id" method="post" class="flex flex-col gap-5 lg:gap-7.5 min-w-0">
+    @Html.AntiForgeryToken()
+    <input asp-for="Id" type="hidden" />
+    <input asp-for="ProjectId" type="hidden" />
+    <input asp-for="ProjectNo" type="hidden" />
+    <input asp-for="ProjectNameCN" type="hidden" />
+    <input asp-for="ProjectPhotoAlbumId" type="hidden" />
+    <input asp-for="AlbumName" type="hidden" />
+
+    <div id="project_photo_edit_page" class="project-photo-edit-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div id="project_photo_edit_menu_column" class="hidden lg:block w-[250px] shrink-0 self-stretch">
+            <div id="project_photo_edit_inner_menu">
+                <div id="photo-edit-preview" class="kt-card mb-5 overflow-hidden">
+                    <div class="kt-card-content p-2">
+                        <div class="kt-card flex items-center justify-center bg-muted/30 shadow-none overflow-hidden min-h-[180px]">
+                            <img src="@Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = Model.Id })"
+                                 alt="@Model.Title"
+                                 class="w-full h-full object-contain max-h-[260px]"
+                                 onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                            <div class="hidden w-full min-h-[180px] items-center justify-center text-muted-foreground">
+                                <div class="flex flex-col items-center gap-2 text-center p-4">
+                                    <i class="ki-filled ki-picture text-3xl"></i>
+                                    <span class="text-xs text-secondary-foreground">無法預覽，請下載原圖查看。</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="flex flex-col grow min-h-0 relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body">
+
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                        編輯照片
+                    </div>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#photo-edit-basic">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        基本資料
+                    </a>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#photo-edit-image">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        圖片資訊
+                    </a>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#photo-edit-exif">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        EXIF 資訊
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="project_photo_edit_content" class="flex flex-col gap-5 lg:gap-7.5 grow min-w-0">
+            <section id="photo-edit-basic" class="kt-card">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">基本資料</h3>
+                        <div class="kt-card-description">照片分類、照片輯、標題、拍攝日期與地點。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="PhotoCategory" class="kt-form-label"></label>
+                        <select asp-for="PhotoCategory" asp-items="ViewBag.PhotoCategories" class="kt-select w-full"></select>
+                        <span asp-validation-for="PhotoCategory" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="GroupName" class="kt-form-label">照片輯</label>
+                        @if (hasAlbum)
+                        {
+                            <input asp-for="GroupName" class="kt-input w-full" readonly />
+                            <span class="text-xs text-muted-foreground">照片輯名稱請至「編輯照片輯」頁面調整。</span>
+                        }
+                        else
+                        {
+                            <input asp-for="GroupName" class="kt-input w-full" placeholder="例如：工區 A - 施工中、2026-05-29 現場巡檢" />
+                        }
+                        <span asp-validation-for="GroupName" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Title" class="kt-form-label"></label>
+                        <input asp-for="Title" class="kt-input w-full" />
+                        <span asp-validation-for="Title" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="TakenAt" class="kt-form-label"></label>
+                        <div class="kt-input w-full">
+                            <i class="ki-filled ki-calendar text-muted-foreground"></i>
+                            <input id="TakenAt"
+                                   name="TakenAt"
+                                   class="grow"
+                                   type="text"
+                                   value="@DatePickerText(Model.TakenAt)"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="yyyy-MM-dd"
+                                   readonly />
+                        </div>
+                        <span asp-validation-for="TakenAt" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="LocationName" class="kt-form-label"></label>
+                        <input asp-for="LocationName" class="kt-input w-full" placeholder="例如：工區 A、機房、屋頂平台" />
+                        <span asp-validation-for="LocationName" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Latitude" class="kt-form-label"></label>
+                        <input asp-for="Latitude" class="kt-input w-full" type="number" step="0.0000001" />
+                        <span asp-validation-for="Latitude" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Longitude" class="kt-form-label"></label>
+                        <input asp-for="Longitude" class="kt-input w-full" type="number" step="0.0000001" />
+                        <span asp-validation-for="Longitude" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SortOrder" class="kt-form-label"></label>
+                        <input asp-for="SortOrder" class="kt-input w-full" type="number" />
+                        <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Description" class="kt-form-label"></label>
+                        <textarea asp-for="Description" class="kt-textarea w-full" rows="4"></textarea>
+                        <span asp-validation-for="Description" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">照片設定</label>
+                        <div class="flex flex-col sm:flex-row sm:flex-wrap items-start sm:items-center gap-4">
+                            <label class="kt-label">
+                                <input asp-for="IsCover" class="kt-checkbox" type="checkbox" />
+                                <span class="kt-checkbox-label">設為照片輯封面</span>
+                            </label>
+                            <label class="kt-label">
+                                <input asp-for="IsPublic" class="kt-checkbox" type="checkbox" />
+                                <span class="kt-checkbox-label">公開顯示</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="photo-edit-image" class="kt-card">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">圖片資訊</h3>
+                        <div class="kt-card-description">影像尺寸、相機資訊與方向設定。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ImageWidth" class="kt-form-label"></label>
+                        <input asp-for="ImageWidth" class="kt-input w-full" type="number" />
+                        <span asp-validation-for="ImageWidth" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ImageHeight" class="kt-form-label"></label>
+                        <input asp-for="ImageHeight" class="kt-input w-full" type="number" />
+                        <span asp-validation-for="ImageHeight" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="CameraMake" class="kt-form-label"></label>
+                        <input asp-for="CameraMake" class="kt-input w-full" />
+                        <span asp-validation-for="CameraMake" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="CameraModel" class="kt-form-label"></label>
+                        <input asp-for="CameraModel" class="kt-input w-full" />
+                        <span asp-validation-for="CameraModel" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Orientation" class="kt-form-label"></label>
+                        <input asp-for="Orientation" class="kt-input w-full" type="number" />
+                        <span asp-validation-for="Orientation" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="photo-edit-exif" class="kt-card">
+                <div class="kt-card-header project-photo-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">EXIF 資訊</h3>
+                        <div class="kt-card-description">照片原始拍攝時間與定位資訊。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ExifTakenAt" class="kt-form-label"></label>
+                        <div class="kt-input w-full">
+                            <i class="ki-filled ki-calendar text-muted-foreground"></i>
+                            <input id="ExifTakenAt"
+                                   name="ExifTakenAt"
+                                   class="grow"
+                                   type="text"
+                                   value="@DatePickerText(Model.ExifTakenAt)"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="yyyy-MM-dd"
+                                   readonly />
+                        </div>
+                        <span asp-validation-for="ExifTakenAt" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ExifLatitude" class="kt-form-label"></label>
+                        <input asp-for="ExifLatitude" class="kt-input w-full" type="number" step="0.0000001" />
+                        <span asp-validation-for="ExifLatitude" class="kt-form-message"></span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ExifLongitude" class="kt-form-label"></label>
+                        <input asp-for="ExifLongitude" class="kt-input w-full" type="number" step="0.0000001" />
+                        <span asp-validation-for="ExifLongitude" class="kt-form-message"></span>
+                    </div>
+                </div>
+            </section>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-7 flex justify-end gap-2.5">
+                    <button type="submit" class="kt-btn kt-btn-primary">儲存</button>
+                    <a asp-area="Project" asp-controller="ProjectPhotos" asp-action="Details" asp-route-id="@Model.Id" class="kt-btn kt-btn-outline">取消</a>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

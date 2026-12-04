@@ -1,0 +1,164 @@
+@model OperationManualSearchViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "搜尋操作文件";
+    var allResultCount = Model.SystemOptions.Sum(x => x.ResultCount);
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex items-center gap-3">
+            <span class="flex items-center justify-center size-10 rounded-lg bg-primary/10 text-primary">
+                <i class="ki-filled ki-magnifier text-xl"></i>
+            </span>
+            <h1 class="text-xl font-medium leading-none text-mono">搜尋操作文件</h1>
+        </div>
+        <div class="text-sm font-normal text-secondary-foreground">
+            可搜尋系統功能、操作步驟、欄位說明、注意事項與操作畫面名稱。
+        </div>
+    </div>
+</div>
+
+<partial name="_ManualPageTabs" model="string.Empty" />
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+            <div class="kt-card-heading">
+                <h2 class="kt-card-title">全文搜尋</h2>
+                <div class="kt-card-description">輸入一個或多個關鍵字，例如「新增專案」、「資產 維修」或「上傳新版」。</div>
+            </div>
+
+            <form asp-area="OperationManuals"
+                  asp-controller="Manuals"
+                  asp-action="Search"
+                  method="get"
+                  class="flex items-center gap-2 w-full lg:w-auto lg:ms-auto">
+                @if (!string.IsNullOrWhiteSpace(Model.SelectedSystemKey))
+                {
+                    <input type="hidden" name="system" value="@Model.SelectedSystemKey" />
+                }
+                <label class="kt-input grow lg:w-[420px]">
+                    <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                    <input type="search"
+                           name="q"
+                           value="@Model.Query"
+                           autocomplete="off"
+                           autofocus
+                           placeholder="搜尋操作步驟、功能或注意事項" />
+                </label>
+                <button type="submit" class="kt-btn kt-btn-primary shrink-0">搜尋</button>
+            </form>
+        </div>
+
+        @if (Model.HasQuery)
+        {
+            <div class="kt-card-content p-7 border-t border-border">
+                <div class="flex flex-wrap items-center gap-2">
+                    <a class="kt-btn kt-btn-sm @(string.IsNullOrWhiteSpace(Model.SelectedSystemKey) ? "kt-btn-primary" : "kt-btn-outline")"
+                       asp-area="OperationManuals"
+                       asp-controller="Manuals"
+                       asp-action="Search"
+                       asp-route-q="@Model.Query">
+                        全部系統
+                        <span class="text-xs opacity-75">(@allResultCount)</span>
+                    </a>
+                    @foreach (var option in Model.SystemOptions)
+                    {
+                        var isActive = string.Equals(Model.SelectedSystemKey, option.Key, StringComparison.OrdinalIgnoreCase);
+                        <a class="kt-btn kt-btn-sm @(isActive ? "kt-btn-primary" : "kt-btn-outline")"
+                           asp-area="OperationManuals"
+                           asp-controller="Manuals"
+                           asp-action="Search"
+                           asp-route-q="@Model.Query"
+                           asp-route-system="@option.Key">
+                            <i class="@option.IconClass"></i>
+                            @option.Title
+                            <span class="text-xs opacity-75">(@option.ResultCount)</span>
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    @if (!Model.HasQuery)
+    {
+        <div class="kt-card">
+            <div class="kt-card-content p-7">
+                <div class="flex flex-col items-center justify-center text-center gap-3 py-10">
+                    <span class="flex items-center justify-center size-14 rounded-full bg-primary/10 text-primary">
+                        <i class="ki-filled ki-book-open text-2xl"></i>
+                    </span>
+                    <div class="text-base font-semibold text-mono">輸入關鍵字開始搜尋</div>
+                    <div class="text-sm text-secondary-foreground max-w-xl">
+                        搜尋結果會直接連到符合內容的操作章節，不必再從文件開頭逐段尋找。
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else if (Model.Results.Count == 0)
+    {
+        <div class="kt-card">
+            <div class="kt-card-content p-7">
+                <div class="flex flex-col items-center justify-center text-center gap-3 py-10">
+                    <span class="flex items-center justify-center size-14 rounded-full bg-muted text-secondary-foreground">
+                        <i class="ki-filled ki-magnifier text-2xl"></i>
+                    </span>
+                    <div class="text-base font-semibold text-mono">找不到符合「@Model.Query」的操作說明</div>
+                    <div class="text-sm text-secondary-foreground max-w-xl">
+                        請改用較短的功能名稱，或移除部分關鍵字後重新搜尋。
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="kt-card">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading">
+                    <h2 class="kt-card-title">搜尋結果</h2>
+                    <div class="kt-card-description">
+                        找到 @Model.TotalCount 個符合「@Model.Query」的操作章節
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-content p-0">
+                <div class="divide-y divide-border">
+                    @foreach (var result in Model.Results)
+                    {
+                        <article class="flex flex-col gap-3 px-7 py-6 hover:bg-accent/40 transition-colors">
+                            <div class="flex flex-wrap items-center gap-2 text-xs text-secondary-foreground">
+                                <span class="inline-flex items-center gap-1.5 font-medium text-primary">
+                                    <i class="@result.IconClass"></i>
+                                    @result.SystemName
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(result.ParentSectionTitle))
+                                {
+                                    <i class="ki-filled ki-right text-[10px]"></i>
+                                    <span>@result.ParentSectionTitle</span>
+                                }
+                            </div>
+
+                            <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                                <div class="min-w-0">
+                                    <h3 class="text-base font-semibold text-mono mb-2">
+                                        <a href="@result.Url" class="hover:text-primary">@result.SectionTitle</a>
+                                    </h3>
+                                    <p class="text-sm leading-6 text-secondary-foreground m-0">@result.Excerpt</p>
+                                </div>
+                                <a href="@result.Url" class="kt-btn kt-btn-outline kt-btn-sm shrink-0">
+                                    前往操作說明
+                                    <i class="ki-filled ki-right"></i>
+                                </a>
+                            </div>
+                        </article>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>

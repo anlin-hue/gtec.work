@@ -1,0 +1,45 @@
+@model GTec.Procurix.Web.Models.DocumentDashboards.ModuleDashboardViewModel
+@using GTec.Procurix.Web.Models.DocumentDashboards
+@{
+    var f = Model.Filter;
+    var tags = new List<(string Label, string? Value)>();
+    string OptionText(IReadOnlyList<DashboardOption> options, string? value)
+    {
+        var option = options.FirstOrDefault(x => x.Value == value);
+        if (option == null) return value ?? "";
+        if (option.Text != null) return option.Text;
+        var text = SharedText[option.TextKey];
+        return text.ResourceNotFound ? option.Value : text.Value;
+    }
+    if (!string.IsNullOrWhiteSpace(f.Keyword)) tags.Add(("Dashboard.Keyword", f.Keyword));
+    if (!string.IsNullOrWhiteSpace(f.Status)) tags.Add(("Dashboard.Status", OptionText(Model.Statuses, f.Status)));
+    if (f is CompanyDashboardFilter company)
+    {
+        if (company.CategoryId.HasValue) tags.Add(("Dashboard.Category", OptionText(Model.Categories, company.CategoryId.Value.ToString())));
+        if (!string.IsNullOrWhiteSpace(company.DocumentType)) tags.Add(("Dashboard.Type", OptionText(Model.Types, company.DocumentType)));
+    }
+    else if (f is IsoDashboardFilter iso)
+    {
+        if (!string.IsNullOrWhiteSpace(iso.Type)) tags.Add(("Dashboard.Type", OptionText(Model.Types, iso.Type)));
+        if (!string.IsNullOrWhiteSpace(iso.Version)) tags.Add(("Dashboard.Version", iso.Version));
+    }
+    else if (f is FormDashboardFilter forms)
+    {
+        if (!string.IsNullOrWhiteSpace(forms.RequestType)) tags.Add(("Dashboard.Type", OptionText(Model.Types, forms.RequestType)));
+        if (!string.IsNullOrWhiteSpace(forms.Applicant)) tags.Add(("Dashboard.Applicant", forms.Applicant));
+    }
+    var datePrefix = Model.Module == "Forms" ? "Request" : "Updated";
+    if (f.DateFrom.HasValue) tags.Add(("Dashboard." + datePrefix + "From", f.DateFrom.Value.ToString("yyyy/MM/dd")));
+    if (f.DateTo.HasValue) tags.Add(("Dashboard." + datePrefix + "To", f.DateTo.Value.ToString("yyyy/MM/dd")));
+}
+@if (f.HasFilters)
+{
+    <div class="px-7 pb-3 flex flex-wrap items-center gap-2.5 text-sm min-w-0">
+        <span class="font-medium">@SharedText["Dashboard.Applied"]</span>
+        @foreach (var tag in tags)
+        {
+            <span class="kt-badge kt-badge-outline">@SharedText[tag.Label]: @tag.Value</span>
+        }
+        <a class="kt-btn kt-btn-sm kt-btn-outline" href="@Model.LandingUrl">@SharedText["Dashboard.Clear"]</a>
+    </div>
+}

@@ -1,0 +1,876 @@
+﻿@model PagedResult<AssetListItemDto>
+@{
+    ViewData["Title"] = "電腦資產清單";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as AssetListFilterDto ?? new AssetListFilterDto();
+    var companyOptions = ViewBag.CompanyOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var projectOptions = ViewBag.ProjectOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var selectedProjectText = projectOptions.FirstOrDefault(x => x.Value == filter.ProjectId?.ToString())?.Text ?? string.Empty;
+    var departmentOptions = ViewBag.DepartmentOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var employeeOptions = ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var categoryOptions = ViewBag.AssetCategoryOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var statusOptions = ViewBag.AssetStatusOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var locationOptions = ViewBag.AssetLocationOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var selectedCompanyText = companyOptions.FirstOrDefault(x => x.Value == filter.CompanyId?.ToString())?.Text ?? string.Empty;
+    var selectedDepartmentText = departmentOptions.FirstOrDefault(x => x.Value == filter.DepartmentId?.ToString())?.Text ?? string.Empty;
+    var selectedEmployeeText = employeeOptions.FirstOrDefault(x => x.Value == filter.AssignedEmployeeId?.ToString())?.Text ?? string.Empty;
+
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "AssetNo";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    var assetNoSortDirection = ToggleSortDirection("AssetNo");
+
+    string BuildIndexUrl(int pageIndexValue, string? sortFieldValue = null, string? sortDirectionValue = null)
+    {
+        return Url.Action("Index", "Assets", new
+        {
+            area = "GeneralAssets",
+            key = "general_asset_01",
+            Keyword = keyword,
+            CompanyId = filter.CompanyId,
+            ProjectId = filter.ProjectId,
+            DepartmentId = filter.DepartmentId,
+            AssetCategoryId = filter.AssetCategoryId,
+            AssetStatusId = filter.AssetStatusId,
+            AssetLocationId = filter.AssetLocationId,
+            AssignedEmployeeId = filter.AssignedEmployeeId,
+            IsActive = filter.IsActive,
+            PageIndex = pageIndexValue,
+            PageSize = Model.PageSize,
+            SortField = sortFieldValue ?? sortField,
+            SortDirection = sortDirectionValue ?? sortDirection
+        }) ?? "#";
+    }
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+}
+
+<style>
+    .asset-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .asset-index-picker-input-wrap {
+        position: relative;
+    }
+
+    .asset-index-picker-input-wrap .asset-index-picker-clear {
+        position: absolute;
+        inset-inline-end: 0.5rem;
+        top: 50%;
+        transform: translateY(-50%);
+        z-index: 2;
+    }
+</style>
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">電腦資產清單</h1>
+            <div class="text-sm font-normal text-secondary-foreground">總務資產 / 電腦、螢幕與資訊設備</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Index" asp-route-key="general_asset_01">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">電腦資產清單</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+            <a class="kt-btn kt-btn-primary" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Create" asp-route-key="general_asset_01">
+                <i class="ki-filled ki-plus"></i>新增電腦資產
+            </a>
+        </div>
+    </div>
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0">
+        <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-7 px-7 asset-card-header-padded flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">資產清單</h3>
+                        <div class="kt-card-description">查詢財產編號、設備名稱、序號、使用人與主檔關聯資料。</div>
+                    </div>
+
+                    <form method="get" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Index" class="flex items-center ms-auto">
+                        <input type="hidden" name="key" value="general_asset_01" />
+                        <input type="hidden" name="PageIndex" value="1" />
+                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                        <input type="hidden" name="SortField" value="@sortField" />
+                        <input type="hidden" name="SortDirection" value="@sortDirection" />
+                        <input type="hidden" name="CompanyId" value="@filter.CompanyId" />
+                        <input type="hidden" name="ProjectId" value="@filter.ProjectId" />
+                        <input type="hidden" name="DepartmentId" value="@filter.DepartmentId" />
+                        <input type="hidden" name="AssetCategoryId" value="@filter.AssetCategoryId" />
+                        <input type="hidden" name="AssetStatusId" value="@filter.AssetStatusId" />
+                        <input type="hidden" name="AssetLocationId" value="@filter.AssetLocationId" />
+                        <input type="hidden" name="AssignedEmployeeId" value="@filter.AssignedEmployeeId" />
+                        <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                        <label class="kt-input w-[340px] max-w-full">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input type="text" name="Keyword" value="@keyword" placeholder="搜尋編號 / 名稱 / 電腦名稱 / 序號 / 使用人 / 專案" onchange="this.form.submit()" />
+                        </label>
+                    </form>
+
+                    <button type="button" id="asset_advanced_search_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" data-kt-tooltip="#asset_advanced_search_tooltip" data-kt-tooltip-placement="bottom-start" aria-controls="asset_advanced_search_content" aria-label="進階搜尋">
+                        <i class="ki-filled ki-filter-search"></i>
+                    </button>
+
+                    <div id="asset_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                    <div id="asset_advanced_search_content" class="kt-accordion-content hidden basis-full w-full" aria-labelledby="asset_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper">
+                            <div class="border-t border-border pt-5 mt-5">
+                                <form method="get" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Index" class="grid gap-5">
+                                    <input type="hidden" name="key" value="general_asset_01" />
+                                    <input type="hidden" name="Keyword" value="@keyword" />
+                                    <input type="hidden" name="PageIndex" value="1" />
+                                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                    <input type="hidden" name="SortField" value="@sortField" />
+                                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                    <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        <span>進階搜尋</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">所屬公司</label>
+                                            <input type="hidden" id="AssetIndexCompanyId" name="CompanyId" value="@filter.CompanyId" />
+                                            <div class="asset-index-picker-input-wrap">
+                                                <input id="AssetIndexCompanyDisplayName"
+                                                       class="kt-input w-full flex items-center gap-2 h-10 pe-10"
+                                                       value="@selectedCompanyText"
+                                                       placeholder="全部公司"
+                                                       readonly
+                                                       data-asset-index-picker-open="true"
+                                                       data-picker-type="Company"
+                                                       data-picker-title="選擇所屬公司"
+                                                       data-picker-field-id="AssetIndexCompanyId"
+                                                       data-picker-field-name="AssetIndexCompanyDisplayName"
+                                                       data-picker-url="@Url.Action("CompanyLookup", "Assets", new { area = "GeneralAssets" })" />
+                                                <button type="button"
+                                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost asset-index-picker-clear"
+                                                        title="清除公司"
+                                                        aria-label="清除公司"
+                                                        data-asset-index-picker-clear="true"
+                                                        data-picker-field-id="AssetIndexCompanyId"
+                                                        data-picker-field-name="AssetIndexCompanyDisplayName">
+                                                    <i class="ki-filled ki-cross"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">專案編號</label>
+                                            <input type="hidden" name="ProjectId" id="ProjectId" value="@filter.ProjectId" />
+                                            <div class="kt-input w-full flex items-center gap-2 h-10">
+                                                <i class="ki-filled ki-briefcase"></i>
+                                                <input type="text" id="ProjectId_PickerText" class="grow cursor-pointer" value="@selectedProjectText" placeholder="全部專案" readonly
+                                                       data-asset-picker-open="true" data-picker-type="Project" data-picker-title="選取專案"
+                                                       data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText"
+                                                       data-picker-url="@Url.Action("ProjectLookup", "Projects", new { area = "Project" })" />
+                                                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true"
+                                                        data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" aria-label="清除專案">
+                                                    <i class="ki-filled ki-cross"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">保管部門</label>
+                                            <input type="hidden" id="AssetIndexDepartmentId" name="DepartmentId" value="@filter.DepartmentId" />
+                                            <div class="asset-index-picker-input-wrap">
+                                                <input id="AssetIndexDepartmentDisplayName"
+                                                       class="kt-input w-full flex items-center gap-2 h-10 pe-10"
+                                                       value="@selectedDepartmentText"
+                                                       placeholder="全部部門"
+                                                       readonly
+                                                       data-asset-index-picker-open="true"
+                                                       data-picker-type="Department"
+                                                       data-picker-title="選擇保管部門"
+                                                       data-picker-field-id="AssetIndexDepartmentId"
+                                                       data-picker-field-name="AssetIndexDepartmentDisplayName"
+                                                       data-picker-url="@Url.Action("DepartmentLookup", "Assets", new { area = "GeneralAssets" })" />
+                                                <button type="button"
+                                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost asset-index-picker-clear"
+                                                        title="清除部門"
+                                                        aria-label="清除部門"
+                                                        data-asset-index-picker-clear="true"
+                                                        data-picker-field-id="AssetIndexDepartmentId"
+                                                        data-picker-field-name="AssetIndexDepartmentDisplayName">
+                                                    <i class="ki-filled ki-cross"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">資產類別</label>
+                                            <select name="AssetCategoryId" class="kt-select w-full">
+                                                @foreach (var option in categoryOptions)
+                                                {
+                                                    if (option.Value == filter.AssetCategoryId?.ToString())
+                                                    {
+                                                        <option value="@option.Value" selected>@option.Text</option>
+                                                    }
+                                                    else
+                                                    {
+                                                        <option value="@option.Value">@option.Text</option>
+                                                    }
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">資產狀態</label>
+                                            <select name="AssetStatusId" class="kt-select w-full">
+                                                @foreach (var option in statusOptions)
+                                                {
+                                                    if (option.Value == filter.AssetStatusId?.ToString())
+                                                    {
+                                                        <option value="@option.Value" selected>@option.Text</option>
+                                                    }
+                                                    else
+                                                    {
+                                                        <option value="@option.Value">@option.Text</option>
+                                                    }
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">使用人</label>
+                                            <input type="hidden" id="AssetIndexAssignedEmployeeId" name="AssignedEmployeeId" value="@filter.AssignedEmployeeId" />
+                                            <div class="asset-index-picker-input-wrap">
+                                                <input id="AssetIndexAssignedEmployeeDisplayName"
+                                                       class="kt-input w-full flex items-center gap-2 h-10 pe-10"
+                                                       value="@selectedEmployeeText"
+                                                       placeholder="全部使用人"
+                                                       readonly
+                                                       data-asset-index-picker-open="true"
+                                                       data-picker-type="Employee"
+                                                       data-picker-title="選擇使用人"
+                                                       data-picker-field-id="AssetIndexAssignedEmployeeId"
+                                                       data-picker-field-name="AssetIndexAssignedEmployeeDisplayName"
+                                                       data-picker-url="@Url.Action("EmployeeLookup", "Assets", new { area = "GeneralAssets" })" />
+                                                <button type="button"
+                                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost asset-index-picker-clear"
+                                                        title="清除使用人"
+                                                        aria-label="清除使用人"
+                                                        data-asset-index-picker-clear="true"
+                                                        data-picker-field-id="AssetIndexAssignedEmployeeId"
+                                                        data-picker-field-name="AssetIndexAssignedEmployeeDisplayName">
+                                                    <i class="ki-filled ki-cross"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">所在地點</label>
+                                            <select name="AssetLocationId" class="kt-select w-full">
+                                                @foreach (var option in locationOptions)
+                                                {
+                                                    if (option.Value == filter.AssetLocationId?.ToString())
+                                                    {
+                                                        <option value="@option.Value" selected>@option.Text</option>
+                                                    }
+                                                    else
+                                                    {
+                                                        <option value="@option.Value">@option.Text</option>
+                                                    }
+                                                }
+                                            </select>
+                                        </div>
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">啟用狀態</label>
+                                            <select name="IsActive" class="kt-select w-full">
+                                                @if (filter.IsActive == false)
+                                                {
+                                                    <option value="">啟用</option>
+                                                    <option value="false" selected>已封存</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="" selected>啟用</option>
+                                                    <option value="false">已封存</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a class="kt-btn kt-btn-outline" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Index" asp-route-key="general_asset_01">清除條件</a>
+                                        <button type="submit" class="kt-btn kt-btn-primary">套用搜尋</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-table overflow-hidden">
+                <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                    <table id="assets-table" class="kt-table kt-table-border table-fixed" style="width: 1640px; min-width: 1640px;" data-kt-datatable-table="true">
+                        <colgroup>
+                            <col style="width: 320px;" />
+                            <col style="width: 160px;" />
+                            <col style="width: 180px;" />
+                            <col style="width: 160px;" />
+                            <col style="width: 240px;" />
+                            <col style="width: 220px;" />
+                            <col style="width: 140px;" />
+                            <col style="width: 150px;" />
+                            <col style="width: 70px;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-[2] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 320px; min-width: 320px; max-width: 320px;">
+                                    <a class="kt-table-col w-full min-w-0"
+                                       asp-area="GeneralAssets"
+                                       asp-controller="Assets"
+                                       asp-action="Index"
+                                       asp-route-key="general_asset_01"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-CompanyId="@filter.CompanyId"
+                                       asp-route-ProjectId="@filter.ProjectId"
+                                       asp-route-DepartmentId="@filter.DepartmentId"
+                                       asp-route-AssetCategoryId="@filter.AssetCategoryId"
+                                       asp-route-AssetStatusId="@filter.AssetStatusId"
+                                       asp-route-AssetLocationId="@filter.AssetLocationId"
+                                       asp-route-AssignedEmployeeId="@filter.AssignedEmployeeId"
+                                       asp-route-IsActive="@filter.IsActive"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="AssetNo"
+                                       asp-route-SortDirection="@assetNoSortDirection">
+                                        <span class="kt-table-col-label whitespace-nowrap">資產</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">類別</span></span>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">使用人</span></span>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">專案編號</span></span>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 240px; min-width: 240px; max-width: 240px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">廠牌 / 型號</span></span>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">設備序號</span></span>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">狀態</span></span>
+                                </th>
+                                <th class="whitespace-nowrap" style="width: 150px; min-width: 150px; max-width: 150px;">
+                                    <span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">地點</span></span>
+                                </th>
+                                <th class="sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Items.Any())
+                            {
+                                <tr>
+                                    <td colspan="9" class="py-12 text-center text-secondary-foreground">目前沒有符合條件的資產資料。</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr class="hover:bg-muted/50">
+                                        <td class="sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 320px; min-width: 320px; max-width: 320px;">
+                                            <div class="flex items-center gap-3 min-w-0">
+                                                <div class="flex items-center justify-center size-9 rounded-lg bg-accent shrink-0">
+                                                    <i class="ki-filled ki-devices text-lg text-muted-foreground"></i>
+                                                </div>
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <a class="font-medium text-sm text-mono hover:text-primary truncate max-w-[255px]"
+                                                       asp-area="GeneralAssets"
+                                                       asp-controller="Assets"
+                                                       asp-action="Details"
+                                                       asp-route-id="@item.Id"
+                                                       asp-route-key="general_asset_01">@item.AssetName</a>
+                                                    <span class="text-xs text-secondary-foreground truncate max-w-[255px]">@(string.IsNullOrWhiteSpace(item.AssetNo) ? "尚未編號" : item.AssetNo)@(string.IsNullOrWhiteSpace(item.ComputerName) ? "" : $" · {item.ComputerName}")</span>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">@item.AssetCategoryName</td>
+                                        <td class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">@(string.IsNullOrWhiteSpace(item.AssignedEmployeeName) ? "-" : item.AssignedEmployeeName)</td>
+                                        <td class="whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">@(string.IsNullOrWhiteSpace(item.ProjectNo) ? "-" : item.ProjectNo)</td>
+                                        <td style="width: 240px; min-width: 240px; max-width: 240px;">
+                                            <div class="flex flex-col gap-0.5 min-w-0">
+                                                <span class="truncate">@(string.IsNullOrWhiteSpace(item.Brand) ? "-" : item.Brand)</span>
+                                                <span class="text-xs text-secondary-foreground truncate">@(string.IsNullOrWhiteSpace(item.Model) ? "-" : item.Model)</span>
+                                            </div>
+                                        </td>
+                                        <td class="whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">@(string.IsNullOrWhiteSpace(item.SerialNo) ? "-" : item.SerialNo)</td>
+                                        <td class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@item.AssetStatusName</span></td>
+                                        <td class="whitespace-nowrap" style="width: 150px; min-width: 150px; max-width: 150px;">@(string.IsNullOrWhiteSpace(item.AssetLocationName) ? "-" : item.AssetLocationName)</td>
+                                        <td class="sticky right-0 z-[1] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item"
+                                                     data-kt-menu-item-offset="0, 10px"
+                                                     data-kt-menu-item-placement="bottom-end"
+                                                     data-kt-menu-item-toggle="dropdown"
+                                                     data-kt-menu-item-trigger="click|lg:click">
+                                                    <button type="button"
+                                                            class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                            title="操作"
+                                                            aria-label="操作">
+                                                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                    </button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Details" asp-route-id="@item.Id" asp-route-key="general_asset_01">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                                <span class="kt-menu-title">明細</span>
+                                                            </a>
+                                                        </div>
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="AssetMovements" asp-action="Create" asp-route-assetId="@item.Id" asp-route-key="general_asset_01">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-switch"></i></span>
+                                                                <span class="kt-menu-title">資產異動</span>
+                                                            </a>
+                                                        </div>
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="general_asset_01">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                                <span class="kt-menu-title">編輯</span>
+                                                            </a>
+                                                        </div>
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="Assets" asp-action="CopyCreate" asp-route-id="@item.Id" asp-route-key="general_asset_01">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span>
+                                                                <span class="kt-menu-title">複製新增</span>
+                                                            </a>
+                                                        </div>
+                                                        <div class="kt-menu-separator"></div>
+                                                        <div class="kt-menu-item">
+                                                            <a class="kt-menu-link" asp-area="GeneralAssets" asp-controller="Assets" asp-action="Delete" asp-route-id="@item.Id" asp-route-key="general_asset_01">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-archive"></i></span>
+                                                                <span class="kt-menu-title">封存資料</span>
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <form asp-area="GeneralAssets"
+                  asp-controller="Assets"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="general_asset_01" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="CompanyId" value="@filter.CompanyId" />
+                <input type="hidden" name="ProjectId" value="@filter.ProjectId" />
+                <input type="hidden" name="DepartmentId" value="@filter.DepartmentId" />
+                <input type="hidden" name="AssetCategoryId" value="@filter.AssetCategoryId" />
+                <input type="hidden" name="AssetStatusId" value="@filter.AssetStatusId" />
+                <input type="hidden" name="AssetLocationId" value="@filter.AssetLocationId" />
+                <input type="hidden" name="AssignedEmployeeId" value="@filter.AssignedEmployeeId" />
+                <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="上一頁"
+                                    aria-label="上一頁"
+                                    disabled>
+                                ←
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex - 1)'
+                               title="上一頁"
+                               aria-label="上一頁">
+                                ←
+                            </a>
+                        }
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button"
+                                        class="kt-datatable-pagination-button active disabled"
+                                        disabled>
+                                    @pageNumber
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageNumber)'>
+                                    @pageNumber
+                                </a>
+                            }
+                        }
+
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="下一頁"
+                                    aria-label="下一頁"
+                                    disabled>
+                                →
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex + 1)'
+                               title="下一頁"
+                               aria-label="下一頁">
+                                →
+                            </a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#asset_index_picker_drawer"
+        id="asset_index_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="asset_index_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="asset_index_picker_drawer_title">選取資料</span>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div id="asset_index_picker_drawer_body" class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full"></div>
+</div>
+
+<script>
+    (function () {
+        const drawerToggle = document.getElementById('asset_index_picker_drawer_toggle');
+        const drawer = document.getElementById('asset_index_picker_drawer');
+        const drawerTitle = document.getElementById('asset_index_picker_drawer_title');
+        const drawerBody = document.getElementById('asset_index_picker_drawer_body');
+        let pendingSelection = null;
+
+        if (!drawerToggle || !drawer || !drawerTitle || !drawerBody) {
+            return;
+        }
+
+        function closeDrawer() {
+            const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+            if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                drawerInstance.hide();
+                return;
+            }
+
+            const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+            if (closeButton) {
+                closeButton.click();
+            }
+        }
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function renderPrompt(text) {
+            const resultBox = drawerBody.querySelector('[data-asset-index-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            resultBox.innerHTML = `<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                <i class="ki-filled ki-magnifier text-2xl"></i>
+                <span>${escapeHtml(text)}</span>
+            </div>`;
+        }
+
+        function renderResults(items) {
+            const resultBox = drawerBody.querySelector('[data-asset-index-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            if (!Array.isArray(items) || items.length === 0) {
+                resultBox.innerHTML = `<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                    <i class="ki-filled ki-information-2 text-2xl"></i>
+                    <span>沒有符合的資料。</span>
+                </div>`;
+                return;
+            }
+
+            resultBox.innerHTML = items.map(function (item) {
+                const id = String(item.id ?? '');
+                const code = String(item.code ?? '');
+                const text = String(item.text ?? '');
+                const meta = String(item.meta ?? '');
+                const title = code ? `${code} ${text}` : text;
+
+                return `<button type="button" class="w-full shrink-0 text-start rounded-md border border-border bg-background px-4 py-2.5 hover:border-primary/50 hover:bg-muted/30" data-asset-index-picker-item="true" data-id="${escapeHtml(id)}" data-title="${escapeHtml(title)}">
+                    <div class="text-sm font-medium text-mono">${escapeHtml(title)}</div>
+                    <div class="text-xs text-secondary-foreground mt-1">${escapeHtml(meta)}</div>
+                </button>`;
+            }).join('');
+        }
+
+        function updatePending(selection) {
+            pendingSelection = selection;
+            const pendingBox = drawerBody.querySelector('[data-asset-index-picker-pending]');
+            if (!pendingBox) {
+                return;
+            }
+
+            pendingBox.textContent = selection ? `已暫選：${selection.title}` : '尚未暫選資料';
+        }
+
+        function buildDrawerShell() {
+            return `<div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                    <label class="kt-input w-full flex items-center gap-2 h-10">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input type="text"
+                               class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                               data-asset-index-picker-search="true"
+                               placeholder="輸入關鍵字搜尋" />
+                    </label>
+                    <div class="text-xs text-secondary-foreground" data-asset-index-picker-pending>尚未暫選資料</div>
+                </div>
+                <div class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain" data-asset-index-picker-results></div>
+                <div class="flex items-center justify-end gap-2 px-4 py-3 border-t border-border shrink-0">
+                    <button type="button" class="kt-btn kt-btn-primary" data-asset-index-picker-confirm="true">確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-asset-index-picker-cancel="true">取消</button>
+                </div>
+            </div>`;
+        }
+
+        function clearDepartment() {
+            const departmentId = document.getElementById('AssetIndexDepartmentId');
+            const departmentName = document.getElementById('AssetIndexDepartmentDisplayName');
+
+            if (departmentId) {
+                departmentId.value = '';
+                departmentId.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+
+            if (departmentName) {
+                departmentName.value = '';
+                departmentName.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+
+        function openPicker(openButton) {
+            const title = openButton.dataset.pickerTitle || '選取資料';
+            const pickerType = openButton.dataset.pickerType || '';
+            const fieldId = openButton.dataset.pickerFieldId || '';
+            const fieldName = openButton.dataset.pickerFieldName || '';
+            const lookupUrl = openButton.dataset.pickerUrl || '';
+
+            pendingSelection = null;
+            drawerTitle.textContent = title;
+            drawerBody.innerHTML = buildDrawerShell();
+            renderPrompt(pickerType === 'Department' && !document.getElementById('AssetIndexCompanyId')?.value
+                ? '可先選擇公司，再輸入部門關鍵字搜尋。'
+                : '請輸入關鍵字後搜尋。');
+
+            const searchInput = drawerBody.querySelector('[data-asset-index-picker-search]');
+            let searchTimer = null;
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    window.clearTimeout(searchTimer);
+                    const keyword = searchInput.value.trim();
+                    if (!keyword) {
+                        updatePending(null);
+                        renderPrompt('請輸入關鍵字後搜尋。');
+                        return;
+                    }
+
+                    searchTimer = window.setTimeout(function () {
+                        const separator = lookupUrl.includes('?') ? '&' : '?';
+                        let url = `${lookupUrl}${separator}keyword=${encodeURIComponent(keyword)}`;
+
+                        if (pickerType === 'Department') {
+                            const companyId = document.getElementById('AssetIndexCompanyId')?.value || '';
+                            if (companyId) {
+                                url += `&companyId=${encodeURIComponent(companyId)}`;
+                            }
+                        }
+
+                        fetch(url, {
+                            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                        })
+                            .then(function (response) {
+                                if (!response.ok) {
+                                    throw new Error('lookup failed.');
+                                }
+
+                                return response.json();
+                            })
+                            .then(renderResults)
+                            .catch(function () {
+                                renderPrompt('資料載入失敗，請稍後再試。');
+                                window.gtecShowToast?.({
+                                    type: 'destructive',
+                                    title: '資料載入失敗',
+                                    message: '搜尋資料失敗，請稍後再試。'
+                                });
+                            });
+                    }, 250);
+                });
+            }
+
+            drawerBody.addEventListener('click', function (event) {
+                const itemButton = event.target.closest('[data-asset-index-picker-item="true"]');
+                if (!itemButton) {
+                    return;
+                }
+
+                updatePending({
+                    id: itemButton.dataset.id || '',
+                    title: itemButton.dataset.title || ''
+                });
+            });
+
+            drawerBody.querySelector('[data-asset-index-picker-cancel="true"]')?.addEventListener('click', function () {
+                closeDrawer();
+            });
+
+            drawerBody.querySelector('[data-asset-index-picker-confirm="true"]')?.addEventListener('click', function () {
+                if (!pendingSelection) {
+                    closeDrawer();
+                    return;
+                }
+
+                const idInput = document.getElementById(fieldId);
+                const nameInput = document.getElementById(fieldName);
+                const oldValue = idInput?.value || '';
+
+                if (idInput) {
+                    idInput.value = pendingSelection.id;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.title;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (fieldId === 'AssetIndexCompanyId' && oldValue !== pendingSelection.id) {
+                    clearDepartment();
+                }
+
+                closeDrawer();
+            });
+
+            drawerToggle.click();
+            window.setTimeout(function () { searchInput?.focus(); }, 80);
+        }
+
+        document.addEventListener('click', function (event) {
+            const clearButton = event.target.closest('[data-asset-index-picker-clear="true"]');
+            if (clearButton) {
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId || '';
+                const idInput = document.getElementById(fieldId);
+                const nameInput = document.getElementById(clearButton.dataset.pickerFieldName || '');
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (fieldId === 'AssetIndexCompanyId') {
+                    clearDepartment();
+                }
+
+                return;
+            }
+
+            const openButton = event.target.closest('[data-asset-index-picker-open="true"]');
+            if (!openButton || drawer.contains(openButton)) {
+                return;
+            }
+
+            event.preventDefault();
+            openPicker(openButton);
+        });
+    })();
+</script>
+
+
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />

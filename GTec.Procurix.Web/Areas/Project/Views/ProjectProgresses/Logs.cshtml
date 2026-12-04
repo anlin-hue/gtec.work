@@ -1,0 +1,203 @@
+@model IReadOnlyList<GTec.Application.Project.Dtos.ProjectProgressLogListItemDto>
+@using GTec.Application.Project.Dtos
+@using System.Globalization
+
+@functions {
+    private static string DateTimeText(DateTime? value)
+    {
+        return value?.ToString("yyyy/MM/dd HH:mm") ?? "-";
+    }
+
+    private static string DateText(DateTime? value)
+    {
+        return value?.ToString("yyyy/MM/dd") ?? "-";
+    }
+
+    private static string PercentText(decimal? value)
+    {
+        return value.HasValue ? value.Value.ToString("0.##", CultureInfo.InvariantCulture) + "%" : "-";
+    }
+
+    private static string TextOrDash(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value) ? value : "-";
+    }
+
+    private static string BoolText(bool? value)
+    {
+        if (!value.HasValue)
+        {
+            return "-";
+        }
+
+        return value.Value ? "啟用" : "停用";
+    }
+
+    private static string ChangeTypeText(string? value)
+    {
+        return value switch
+        {
+            "CREATE" => "新增",
+            "UPDATE" => "更新",
+            "DELETE" => "刪除",
+            _ => TextOrDash(value)
+        };
+    }
+
+    private static string ChangeTypeBadgeClass(string? value)
+    {
+        return value switch
+        {
+            "CREATE" => "kt-badge-success",
+            "UPDATE" => "kt-badge-primary",
+            "DELETE" => "kt-badge-destructive",
+            _ => "kt-badge-secondary"
+        };
+    }
+}
+
+@{
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var progressItem = ViewBag.ProgressItem as ProjectProgressListItemDto;
+    var isProjectProgressLogList = ViewBag.IsProjectProgressLogList as bool? ?? false;
+    ViewData["Title"] = "專案進度異動紀錄";
+    ViewData["ActiveTab"] = "PROJECT_PROGRESS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@if (project != null)
+{
+    <div class="mb-5 lg:mb-7.5">
+        <partial name="_ProjectProgressProjectHeader" model="project" />
+    </div>
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+<style>
+    .project-progress-log-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-progress-log-table-scope {
+        isolation: isolate;
+        position: relative;
+        z-index: 0;
+    }
+
+    .project-progress-log-sticky-cell {
+        z-index: 5;
+    }
+
+    .project-progress-log-sticky-head {
+        z-index: 10;
+    }
+</style>
+
+<div class="kt-card kt-card-grid min-w-full overflow-hidden project-progress-log-table-scope">
+    <div class="kt-card-header project-progress-log-card-header-padded py-7 px-7 flex-wrap gap-2">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">專案進度異動紀錄</h3>
+            <div class="kt-card-description">
+                @(progressItem != null ? progressItem.Title : "檢視此專案最近的進度異動。")
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card-table">
+        <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+            <table class="kt-table kt-table-border table-auto min-w-[1560px] align-middle">
+                <thead>
+                    <tr>
+                        <th class="sticky left-0 project-progress-log-sticky-head bg-background whitespace-nowrap min-w-[170px] gtec-datatable-sticky-start">異動時間</th>
+                        <th class="whitespace-nowrap min-w-[120px]">異動類型</th>
+                        <th class="whitespace-nowrap min-w-[180px]">異動人員</th>
+                        <th class="whitespace-nowrap min-w-[170px]">完成率</th>
+                        <th class="whitespace-nowrap min-w-[220px]">狀態</th>
+                        <th class="whitespace-nowrap min-w-[170px]">權重</th>
+                        <th class="whitespace-nowrap min-w-[220px]">負責人</th>
+                        <th class="whitespace-nowrap min-w-[240px]">實際期間</th>
+                        <th class="whitespace-nowrap min-w-[140px]">啟用狀態</th>
+                        <th class="whitespace-nowrap min-w-[180px]">備註</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Any())
+                    {
+                        foreach (var item in Model)
+                        {
+                            <tr>
+                                <td class="sticky left-0 project-progress-log-sticky-cell bg-background align-top whitespace-nowrap text-sm text-mono gtec-datatable-sticky-start">@DateTimeText(item.ChangedAt)</td>
+                                <td class="align-top whitespace-nowrap">
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @ChangeTypeBadgeClass(item.ChangeType)">@ChangeTypeText(item.ChangeType)</span>
+                                </td>
+                                <td class="align-top">
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="font-medium text-mono leading-5 break-words">@TextOrDash(item.ChangedByName)</span>
+                                        <span class="text-xs text-secondary-foreground leading-5">@(item.ChangedById?.ToString() ?? "-")</span>
+                                    </div>
+                                </td>
+                                <td class="align-top whitespace-nowrap text-sm text-mono">
+                                    @PercentText(item.OldProgressPercent)
+                                    <span class="text-secondary-foreground mx-1">→</span>
+                                    @PercentText(item.NewProgressPercent)
+                                </td>
+                                <td class="align-top">
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="text-sm text-mono break-words">@TextOrDash(item.OldProgressStatusName ?? item.OldProgressStatusCode)</span>
+                                        <span class="text-xs text-secondary-foreground">→</span>
+                                        <span class="text-sm text-mono break-words">@TextOrDash(item.NewProgressStatusName ?? item.NewProgressStatusCode)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top whitespace-nowrap text-sm text-mono">
+                                    @PercentText(item.OldWeightPercent)
+                                    <span class="text-secondary-foreground mx-1">→</span>
+                                    @PercentText(item.NewWeightPercent)
+                                </td>
+                                <td class="align-top">
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="text-sm text-mono break-words">@TextOrDash(item.OldResponsibleEmployeeName)</span>
+                                        <span class="text-xs text-secondary-foreground">→</span>
+                                        <span class="text-sm text-mono break-words">@TextOrDash(item.NewResponsibleEmployeeName)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top whitespace-nowrap text-sm text-mono">
+                                    <div class="flex flex-col gap-1">
+                                        <span>@DateText(item.OldActualStartDate) - @DateText(item.OldActualEndDate)</span>
+                                        <span class="text-xs text-secondary-foreground">→</span>
+                                        <span>@DateText(item.NewActualStartDate) - @DateText(item.NewActualEndDate)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top whitespace-nowrap text-sm text-mono">
+                                    @BoolText(item.OldIsActive)
+                                    <span class="text-secondary-foreground mx-1">→</span>
+                                    @BoolText(item.NewIsActive)
+                                </td>
+                                <td class="align-top text-sm text-secondary-foreground break-words">@TextOrDash(item.ChangeNote)</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="10" class="text-center text-secondary-foreground py-10">
+                                尚無專案進度異動紀錄。
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="kt-card-footer px-7 py-4 flex items-center justify-between gap-3 flex-wrap">
+        <div class="text-sm text-secondary-foreground">
+            共 @Model.Count 筆異動紀錄
+        </div>
+        <div class="text-sm text-secondary-foreground">
+            @(isProjectProgressLogList ? "專案層級最近異動" : "單一進度項目異動")
+        </div>
+    </div>
+</div>

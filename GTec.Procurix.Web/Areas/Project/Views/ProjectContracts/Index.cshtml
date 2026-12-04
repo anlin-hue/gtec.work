@@ -1,0 +1,1046 @@
+﻿@* Areas/Project/Views/ProjectContracts/Index.cshtml *@
+@model GTec.Application.Common.Models.PagedResult<GTec.Application.Project.Dtos.ProjectContractListItemDto>
+@using GTec.Application.Project.Dtos
+@using System.Globalization
+@using GTec.Procurix.Web.Authorization
+
+@{
+    var filter = ViewBag.Filter as ProjectContractListFilterDto ?? new ProjectContractListFilterDto();
+    var scopeTitle = ViewBag.ScopeTitle as string ?? "合約總覽";
+    var scopeDescription = ViewBag.ScopeDescription as string ?? "集中維護上包、下包、採購與服務合約；專案明細僅提供唯讀檢視。";
+    var createContractTypeCode = ViewBag.CreateContractTypeCode as string ?? string.Empty;
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var isProjectScoped = project != null;
+    var permissionByProjectId = ViewBag.ProjectPermissionByProjectId as IReadOnlyDictionary<int, ProjectPagePermissions>
+        ?? new Dictionary<int, ProjectPagePermissions>();
+    var scopedPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions;
+    var canSortContractAmounts = ViewBag.CanSortContractAmounts as bool? ?? false;
+    var canSortBillingPayments = ViewBag.CanSortBillingPayments as bool? ?? false;
+    var key = Context.Request.Query["key"].ToString();
+
+    ViewData["Title"] = scopeTitle;
+    ViewData["ActiveTab"] = isProjectScoped ? "PROJECT_CONTRACTS" : "Contracts";
+    ViewData["ProjectHeaderModuleName"] = "合約管理";
+    if (isProjectScoped)
+    {
+        ViewData["ProjectDetailNavigatorSecondaryActionText"] = "返回專案";
+        ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-arrow-left";
+        ViewData["ProjectDetailNavigatorSecondaryActionController"] = "Projects";
+        ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Details";
+        ViewData["ProjectDetailNavigatorSecondaryActionRouteId"] = project.Id.ToString();
+        ViewData["ProjectDetailNavigatorPrimaryActionText"] = "新增合約";
+        ViewData["ProjectDetailNavigatorPrimaryActionIcon"] = "ki-plus";
+        ViewData["ProjectDetailNavigatorPrimaryActionController"] = "ProjectContracts";
+        ViewData["ProjectDetailNavigatorPrimaryActionAction"] = "Create";
+        ViewData["ProjectDetailNavigatorPrimaryActionContractTypeCode"] = createContractTypeCode;
+    }
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var keyword = filter.Keyword ?? string.Empty;
+    var selectedContractTypeCode = filter.ContractTypeCode ?? string.Empty;
+    var selectedContractStatusCode = filter.ContractStatusCode ?? string.Empty;
+    var selectedIsActive = filter.IsActive?.ToString().ToLowerInvariant() ?? string.Empty;
+    var sortField = filter.SortField ?? "Id";
+    var sortDirection = (filter.SortDirection ?? "desc").ToLowerInvariant();
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    string DateRangeValue(DateTime? from, DateTime? to)
+    {
+        var fromText = DateValue(from);
+        var toText = DateValue(to);
+
+        if (!string.IsNullOrWhiteSpace(fromText) && !string.IsNullOrWhiteSpace(toText))
+        {
+            return $"{fromText} - {toText}";
+        }
+
+        return fromText + toText;
+    }
+    string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    string MoneyText(decimal? value, string? symbol) => value.HasValue ? $"{symbol}{value.Value.ToString("N0", CultureInfo.InvariantCulture)}" : "-";
+    string PercentText(decimal? value) => value.HasValue ? value.Value.ToString("N2", CultureInfo.InvariantCulture) + "%" : "-";
+    ProjectPagePermissions ItemPermissions(ProjectContractListItemDto item) =>
+        permissionByProjectId.TryGetValue(item.ProjectId, out var permissions) ? permissions : new ProjectPagePermissions();
+    string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    string ContractNoNoWrapText(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        return value.Trim()
+            .Replace("\r", string.Empty)
+            .Replace("\n", string.Empty)
+            .Replace("-", "\u2011");
+    }
+
+    string BuildIndexUrl(int pageIndexValue, string? sortFieldValue = null, string? sortDirectionValue = null)
+    {
+        return Url.Action("Index", "ProjectContracts", new
+        {
+            area = "Project",
+            key,
+            Keyword = keyword,
+            ContractTypeCode = selectedContractTypeCode,
+            ContractStatusCode = selectedContractStatusCode,
+            ProjectId = filter.ProjectId,
+            VendorId = filter.VendorId,
+            SignedDateFrom = DateValue(filter.SignedDateFrom),
+            SignedDateTo = DateValue(filter.SignedDateTo),
+            IsActive = selectedIsActive,
+            PageIndex = pageIndexValue,
+            PageSize = Model.PageSize,
+            SortField = sortFieldValue ?? sortField,
+            SortDirection = sortDirectionValue ?? sortDirection
+        }) ?? "#";
+    }
+
+    string StatusBadge(string code) => code switch
+    {
+        "SIGNED" or "ACTIVE" => "kt-badge-success",
+        "REVIEWING" => "kt-badge-primary",
+        "COMPLETED" => "kt-badge-info",
+        "CANCELLED" or "TERMINATED" => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+
+    string ContractTypeText(string? value) => value switch
+    {
+        "下包合約 / 分包合約" => "下包合約",
+        "上包合約 / 業主合約" => "上包合約",
+        _ => TextOrDash(value)
+    };
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(selectedContractTypeCode)
+        || !string.IsNullOrWhiteSpace(selectedContractStatusCode)
+        || (!isProjectScoped && filter.ProjectId.HasValue)
+        || filter.VendorId.HasValue
+        || filter.SignedDateFrom.HasValue
+        || filter.SignedDateTo.HasValue
+        || filter.IsActive.HasValue;
+    var advancedContentClass = "kt-accordion-content hidden basis-full w-full";
+    var selectedVendor = ViewBag.SelectedVendor as LookupOptionDto;
+    var selectedVendorId = filter.VendorId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+    var selectedVendorText = selectedVendor?.Name ?? string.Empty;
+}
+
+@if (project != null)
+{
+    <partial name="~/Areas/Project/Views/ProjectProgresses/_ProjectProgressProjectHeader.cshtml" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+else
+{
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">
+                @scopeTitle
+            </h1>
+            <div class="text-sm font-normal text-secondary-foreground">
+                @scopeDescription
+            </div>
+        </div>
+    </div>
+
+    <partial name="_ProjectIndexNavigator" />
+}
+
+
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">合約清單</h3>
+                    <div class="kt-card-description">@scopeDescription</div>
+                </div>
+
+                <form asp-area="Project"
+                      asp-controller="ProjectContracts"
+                      asp-action="Index"
+                      method="get"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="@key" />
+                    <input type="hidden" name="ContractTypeCode" value="@selectedContractTypeCode" />
+                    <input type="hidden" name="ContractStatusCode" value="@selectedContractStatusCode" />
+                    <input type="hidden" name="ProjectId" value="@filter.ProjectId" />
+                    <input type="hidden" name="VendorId" value="@filter.VendorId" />
+                    <input type="hidden" name="SignedDateFrom" value="@DateValue(filter.SignedDateFrom)" />
+                    <input type="hidden" name="SignedDateTo" value="@DateValue(filter.SignedDateTo)" />
+                    <input type="hidden" name="IsActive" value="@selectedIsActive" />
+
+                    <label class="kt-input">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋合約編號 / 合約名稱 / 合約廠商"
+                               onchange="this.form.submit()" />
+                    </label>
+
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                </form>
+
+                <button type="button"
+                        id="contract_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#contract_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="contract_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="contract_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+
+                <div id="contract_advanced_search_content"
+                     class="@advancedContentClass"
+                     aria-labelledby="contract_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form asp-area="Project"
+                                  asp-controller="ProjectContracts"
+                                  asp-action="Index"
+                                  method="get"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="@key" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="ProjectId" value="@filter.ProjectId" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">合約類型</label>
+                                        <select name="ContractTypeCode" asp-items="ViewBag.ContractTypeOptions" class="kt-select w-full"></select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">合約狀態</label>
+                                        <select name="ContractStatusCode" asp-items="ViewBag.ContractStatusOptions" class="kt-select w-full"></select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">合約廠商</label>
+                                        <input id="ContractIndexVendorId" type="hidden" name="VendorId" value="@selectedVendorId" />
+                                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                                            <i class="ki-filled ki-shop"></i>
+                                            <input id="ContractIndexVendorId_PickerText"
+                                                   class="grow cursor-pointer"
+                                                   type="text"
+                                                   value="@selectedVendorText"
+                                                   placeholder="請選擇合約廠商"
+                                                   readonly=""
+                                                   data-contract-index-picker-open="true"
+                                                   data-picker-type="Vendor"
+                                                   data-picker-title="選取合約廠商"
+                                                   data-picker-field-id="ContractIndexVendorId"
+                                                   data-picker-field-name="ContractIndexVendorId_PickerText" />
+                                            <button type="button"
+                                                    class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                                    data-contract-index-picker-clear="true"
+                                                    data-picker-field-id="ContractIndexVendorId"
+                                                    data-picker-field-name="ContractIndexVendorId_PickerText"
+                                                    aria-label="清除合約廠商">
+                                                <i class="ki-filled ki-cross"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">簽約期間</label>
+                                        <input type="hidden" name="SignedDateFrom" value="@DateValue(filter.SignedDateFrom)" data-contract-date-range-from />
+                                        <input type="hidden" name="SignedDateTo" value="@DateValue(filter.SignedDateTo)" data-contract-date-range-to />
+                                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input class="grow"
+                                                   type="text"
+                                                   value="@DateRangeValue(filter.SignedDateFrom, filter.SignedDateTo)"
+                                                   data-contract-date-range-input
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-action-buttons="true"
+                                                   data-kt-date-picker-display-months-count="2"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-months-to-switch="1"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   data-kt-date-picker-selection-dates-mode="multiple-ranged"
+                                                   data-kt-date-picker-type="multiple"
+                                                   placeholder="請選擇期間"
+                                                   readonly="" />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select w-full">
+                                            <option value="">全部</option>
+                                            @if (selectedIsActive == "true")
+                                            {
+                                                <option value="true" selected>啟用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="true">啟用</option>
+                                            }
+                                            @if (selectedIsActive == "false")
+                                            {
+                                                <option value="false" selected>停用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="false">停用</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-end gap-2">
+                                    <a asp-area="Project"
+                                       asp-controller="ProjectContracts"
+                                       asp-action="Index"
+                                       asp-route-key="@key"
+                                       asp-route-projectId="@filter.ProjectId"
+                                       asp-route-contractTypeCode="@createContractTypeCode"
+                                       class="kt-btn kt-btn-outline">
+                                        清除條件
+                                    </a>
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table overflow-hidden">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                <table id="project-contracts-table" class="kt-table table-fixed kt-table-border" style="width: 1900px; min-width: 1900px;" data-kt-datatable-table="true">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 170px; min-width: 170px; max-width: 170px; white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">
+                                <a class="kt-table-col" href='@BuildIndexUrl(1, "ContractNo", ToggleSortDirection("ContractNo"))'>
+                                    <span class="kt-table-col-label whitespace-nowrap">合約編號</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 420px; min-width: 420px; max-width: 420px;">
+                                <a class="kt-table-col" href='@BuildIndexUrl(1, "ContractName", ToggleSortDirection("ContractName"))'>
+                                    <span class="kt-table-col-label whitespace-nowrap">合約名稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="whitespace-nowrap" style="width: 120px; min-width: 120px; max-width: 120px;">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label whitespace-nowrap">類型</span>
+                                </span>
+                            </th>
+
+                            <th class="w-[220px] min-w-[220px] whitespace-nowrap">
+                                <a class="kt-table-col" href='@BuildIndexUrl(1, "Vendor", ToggleSortDirection("Vendor"))'>
+                                    <span class="kt-table-col-label whitespace-nowrap">合約廠商</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="w-[150px] min-w-[150px] text-end whitespace-nowrap">
+                                @if (canSortContractAmounts)
+                                {
+                                    <a class="kt-table-col justify-end" href='@BuildIndexUrl(1, "ContractAmount", ToggleSortDirection("ContractAmount"))'>
+                                        <span class="kt-table-col-label whitespace-nowrap">合約金額</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="kt-table-col justify-end"><span class="kt-table-col-label whitespace-nowrap">合約金額</span></span>
+                                }
+                            </th>
+
+                            <th class="w-[140px] min-w-[140px] text-end whitespace-nowrap">
+                                <span class="kt-table-col justify-end">
+                                    <span class="kt-table-col-label whitespace-nowrap">追加減</span>
+                                </span>
+                            </th>
+
+                            <th class="w-[150px] min-w-[150px] text-end whitespace-nowrap">
+                                @if (canSortBillingPayments)
+                                {
+                                    <a class="kt-table-col justify-end" href='@BuildIndexUrl(1, "BilledAmount", ToggleSortDirection("BilledAmount"))'>
+                                        <span class="kt-table-col-label whitespace-nowrap">累計工程款</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <span class="kt-table-col justify-end"><span class="kt-table-col-label whitespace-nowrap">累計工程款</span></span>
+                                }
+                            </th>
+
+                            <th class="w-[120px] min-w-[120px] text-end whitespace-nowrap">
+                                <span class="kt-table-col justify-end">
+                                    <span class="kt-table-col-label whitespace-nowrap">計價執行</span>
+                                </span>
+                            </th>
+
+                            <th class="w-[120px] min-w-[120px] whitespace-nowrap">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label whitespace-nowrap">下次計價</span>
+                                </span>
+                            </th>
+
+                            <th class="w-[120px] min-w-[120px] whitespace-nowrap">
+                                <a class="kt-table-col" href='@BuildIndexUrl(1, "SignedDate", ToggleSortDirection("SignedDate"))'>
+                                    <span class="kt-table-col-label whitespace-nowrap">簽約日</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+
+                            <th class="w-[120px] min-w-[120px] whitespace-nowrap">
+                                <span class="kt-table-col">
+                                    <span class="kt-table-col-label whitespace-nowrap">狀態</span>
+                                </span>
+                            </th>
+
+                            <th class="sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">操作</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="12" class="text-center text-secondary-foreground py-10">
+                                    目前沒有符合條件的合約資料。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                var itemPermissions = ItemPermissions(item);
+                                <tr>
+                                    <td class="sticky left-0 z-10 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 170px; min-width: 170px; max-width: 170px; white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">
+                                        @{
+                                            var contractNoText = ContractNoNoWrapText(item.ContractNo);
+                                            var projectVendorContractNoText = ContractNoNoWrapText(item.ProjectVendorContractNo);
+                                        }
+                                        <div class="flex flex-col gap-1 whitespace-nowrap leading-tight" style="white-space: nowrap !important; word-break: keep-all !important; overflow-wrap: normal !important;">
+                                            @if (!string.IsNullOrWhiteSpace(contractNoText))
+                                            {
+                                                <a asp-area="Project"
+                                                   asp-controller="ProjectContracts"
+                                                   asp-action="Details"
+                                                   asp-route-id="@item.Id"
+                                                   class="block font-medium text-mono whitespace-nowrap hover:text-primary transition-colors">@contractNoText</a>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(projectVendorContractNoText))
+                                            {
+                                                <a asp-area="Project"
+                                                   asp-controller="ProjectContracts"
+                                                   asp-action="Details"
+                                                   asp-route-id="@item.Id"
+                                                   class="block text-xs font-normal text-secondary-foreground whitespace-nowrap hover:text-primary transition-colors">@projectVendorContractNoText</a>
+                                            }
+                                            @if (string.IsNullOrWhiteSpace(contractNoText) && string.IsNullOrWhiteSpace(projectVendorContractNoText))
+                                            {
+                                                <span class="block font-medium text-mono whitespace-nowrap">-</span>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td class="align-top" style="width: 420px; min-width: 420px; max-width: 420px;">
+                                        <a asp-action="Details"
+                                           asp-route-id="@item.Id"
+                                           class="block font-medium text-sm text-mono hover:text-primary leading-5 whitespace-normal break-words">
+                                            @item.ContractName
+                                        </a>
+                                    </td>
+
+                                    <td class="whitespace-nowrap" style="width: 120px; min-width: 120px; max-width: 120px;">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">@ContractTypeText(item.ContractTypeName)</span>
+                                    </td>
+
+                                    <td class="w-[220px] min-w-[220px] whitespace-nowrap">@TextOrDash(item.ContractVendorName ?? item.VendorName)</td>
+                                    <td class="w-[150px] min-w-[150px] text-end font-medium text-mono whitespace-nowrap">@(itemPermissions.CanViewContractAmounts ? MoneyText(item.ContractAmount ?? item.TotalAmount, item.CurrencySymbol) : "未授權")</td>
+                                    <td class="w-[140px] min-w-[140px] text-end text-mono whitespace-nowrap">@(itemPermissions.CanViewContractAmounts ? MoneyText(item.ChangeAmount, item.CurrencySymbol) : "未授權")</td>
+                                    <td class="w-[150px] min-w-[150px] text-end text-mono whitespace-nowrap">@(itemPermissions.CanViewBillingPayments ? MoneyText(item.BilledAmount, item.CurrencySymbol) : "未授權")</td>
+                                    <td class="w-[120px] min-w-[120px] text-end text-mono whitespace-nowrap">@(itemPermissions.CanViewBillingPayments ? PercentText(item.BillingPercent) : "未授權")</td>
+                                    <td class="w-[120px] min-w-[120px] whitespace-nowrap">@DateText(item.NextBillingDate)</td>
+                                    <td class="w-[120px] min-w-[120px] whitespace-nowrap">@DateText(item.SignedDate)</td>
+                                    <td class="w-[120px] min-w-[120px] whitespace-nowrap text-center">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @StatusBadge(item.ContractStatusCode)">@item.ContractStatusName</span>
+                                    </td>
+
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap" style="width: 70px; min-width: 70px; max-width: 70px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageContracts" project-id="@item.ProjectId">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                                            <span class="kt-menu-title">編輯</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Index" asp-route-projectContractId="@item.Id">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-switch"></i></span>
+                                                            <span class="kt-menu-title">變更紀錄</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-separator"></div>
+                                                    <div class="kt-menu-item">
+                                                        <a class="kt-menu-link" asp-action="Delete" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageContracts" project-id="@item.ProjectId">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                                            <span class="kt-menu-title">刪除</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-area="Project"
+                  asp-controller="ProjectContracts"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="@key" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="ContractTypeCode" value="@selectedContractTypeCode" />
+                <input type="hidden" name="ContractStatusCode" value="@selectedContractStatusCode" />
+                <input type="hidden" name="ProjectId" value="@filter.ProjectId" />
+                <input type="hidden" name="VendorId" value="@filter.VendorId" />
+                <input type="hidden" name="SignedDateFrom" value="@DateValue(filter.SignedDateFrom)" />
+                <input type="hidden" name="SignedDateTo" value="@DateValue(filter.SignedDateTo)" />
+                <input type="hidden" name="IsActive" value="@selectedIsActive" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="上一頁"
+                                    aria-label="上一頁"
+                                    disabled>
+                                ←
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex - 1)'
+                               title="上一頁"
+                               aria-label="上一頁">
+                                ←
+                            </a>
+                        }
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button"
+                                        class="kt-datatable-pagination-button active disabled"
+                                        disabled>
+                                    @pageNumber
+                                </button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button" href='@BuildIndexUrl(pageNumber)'>
+                                    @pageNumber
+                                </a>
+                            }
+                        }
+
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button"
+                                    class="kt-datatable-pagination-button disabled"
+                                    title="下一頁"
+                                    aria-label="下一頁"
+                                    disabled>
+                                →
+                            </button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button"
+                               href='@BuildIndexUrl(pageIndex + 1)'
+                               title="下一頁"
+                               aria-label="下一頁">
+                                →
+                            </a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#contract_index_picker_drawer"
+        id="contract_index_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="contract_index_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="contract_index_picker_drawer_title">選取資料</span>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div id="contract_index_picker_drawer_body" class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full"></div>
+</div>
+
+<script>
+    (function () {
+        const contractIndexPickerLookupUrls = {
+            Vendor: '@(Url.Action("VendorLookup", "ProjectContracts", new { area = "Project", projectId = filter.ProjectId }) ?? string.Empty)'
+        };
+        let contractIndexPickerSearchTimer = null;
+
+        function initContractIndexPickerDrawer() {
+            const drawerToggle = document.getElementById('contract_index_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('contract_index_picker_drawer_title');
+            const drawerBody = document.getElementById('contract_index_picker_drawer_body');
+            const drawer = document.getElementById('contract_index_picker_drawer');
+            let pendingSelection = null;
+
+            if (!drawerToggle || !drawerTitle || !drawerBody || !drawer) {
+                return;
+            }
+
+            function closeDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer) || window.KTDrawer?.getOrCreateInstance?.(drawer);
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+                if (closeButton) {
+                    closeButton.click();
+                }
+            }
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-contract-index-picker-clear="true"]');
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId;
+                const fieldName = clearButton.dataset.pickerFieldName;
+                const idInput = fieldId ? document.getElementById(fieldId) : null;
+                const nameInput = fieldName ? document.getElementById(fieldName) : null;
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const openButton = event.target.closest('[data-contract-index-picker-open="true"]');
+                if (!openButton || drawer.contains(openButton)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const pickerType = openButton.dataset.pickerType;
+                const pickerTitle = openButton.dataset.pickerTitle;
+                const fieldId = openButton.dataset.pickerFieldId;
+                const fieldName = openButton.dataset.pickerFieldName;
+
+                pendingSelection = null;
+                drawerTitle.textContent = pickerTitle || '選取資料';
+                drawerBody.innerHTML = buildPickerShell(pickerType, fieldId, fieldName);
+                updatePendingState(null);
+                renderPickerMessage('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-contract-index-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(function () { searchInput.focus(); }, 150);
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-contract-index-picker-select="true"]');
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                };
+
+                updatePendingState(pendingSelection);
+                highlightSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', function (event) {
+                const confirmButton = event.target.closest('[data-contract-index-picker-confirm="true"]');
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(pendingSelection.fieldId);
+                const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.text;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-contract-index-picker-cancel="true"]');
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = null;
+                closeDrawer();
+            });
+
+            document.addEventListener('input', function (event) {
+                const searchInput = event.target.closest('[data-contract-index-picker-search="true"]');
+                if (!searchInput) {
+                    return;
+                }
+
+                const pickerType = searchInput.dataset.pickerType;
+                const fieldId = searchInput.dataset.pickerFieldId;
+                const fieldName = searchInput.dataset.pickerFieldName;
+                const keyword = searchInput.value.trim();
+
+                pendingSelection = null;
+                updatePendingState(null);
+                window.clearTimeout(contractIndexPickerSearchTimer);
+                contractIndexPickerSearchTimer = window.setTimeout(function () {
+                    renderRemotePickerList(pickerType, fieldId, fieldName, keyword);
+                }, 250);
+            });
+        }
+
+        function buildPickerShell(pickerType, fieldId, fieldName) {
+            return `
+                <div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-contract-index-picker-search="true"
+                                   data-picker-type="${escapePickerHtml(pickerType)}"
+                                   data-picker-field-id="${escapePickerHtml(fieldId)}"
+                                   data-picker-field-name="${escapePickerHtml(fieldName)}"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+                        <div id="contract_index_picker_pending" class="text-xs text-secondary-foreground">
+                            尚未暫選資料
+                        </div>
+                    </div>
+                    <div id="contract_index_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain"></div>
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button" class="kt-btn kt-btn-primary" data-contract-index-picker-confirm="true" disabled>確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-contract-index-picker-cancel="true">取消</button>
+                    </div>
+                </div>`;
+        }
+
+        async function renderRemotePickerList(pickerType, fieldId, fieldName, keyword) {
+            const endpoint = contractIndexPickerLookupUrls[pickerType];
+            const normalizedKeyword = (keyword || '').trim();
+
+            if (!normalizedKeyword) {
+                renderPickerMessage('請輸入廠商代碼、廠商名稱、英文名稱或統編搜尋廠商主檔。');
+                return;
+            }
+
+            if (!endpoint) {
+                renderPickerMessage('尚未設定搜尋來源。');
+                return;
+            }
+
+            renderPickerMessage('搜尋中...');
+
+            try {
+                const response = await fetch(endpoint + '?keyword=' + encodeURIComponent(normalizedKeyword), {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Vendor lookup failed.');
+                }
+
+                const data = await response.json();
+                const rows = (Array.isArray(data) ? data : []).map(function (item) {
+                    return {
+                        id: item.id,
+                        code: item.code || item.id,
+                        name: item.text || item.name || '',
+                        meta: item.meta || '廠商主檔'
+                    };
+                });
+
+                renderPickerRows(rows, fieldId, fieldName);
+            } catch (error) {
+                renderPickerMessage('搜尋失敗，請稍後再試。');
+                window.gtecShowToast?.({
+                    type: 'destructive',
+                    title: '資料載入失敗',
+                    message: '搜尋資料失敗，請稍後再試。'
+                });
+            }
+        }
+
+        function renderPickerMessage(message) {
+            const listElement = document.getElementById('contract_index_picker_list');
+            if (!listElement) {
+                return;
+            }
+
+            listElement.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>${escapePickerHtml(message || '')}</span>
+                        </div>`;
+        }
+
+        function renderPickerRows(rows, fieldId, fieldName) {
+            const listElement = document.getElementById('contract_index_picker_list');
+            if (!listElement) {
+                return;
+            }
+
+            if (rows.length === 0) {
+                renderPickerMessage('查無符合資料');
+                return;
+            }
+
+            listElement.innerHTML = rows.map(function (item) {
+                return `
+                    <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-contract-index-picker-row="true" data-picker-row-value="${escapePickerHtml((item.id || '').toString())}">
+                        <div class="px-4 py-2.5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="grid gap-1 min-w-0">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-sm font-medium text-mono truncate">${escapePickerHtml(item.name || '')}</span>
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">${escapePickerHtml(item.code || '')}</span>
+                                    </div>
+                                    <div class="text-xs text-secondary-foreground">${escapePickerHtml(item.meta || '')}</div>
+                                </div>
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                        data-contract-index-picker-select="true"
+                                        data-picker-value="${escapePickerHtml((item.id || '').toString())}"
+                                        data-picker-text="${escapePickerHtml(item.name || '')}"
+                                        data-picker-field-id="${escapePickerHtml(fieldId)}"
+                                        data-picker-field-name="${escapePickerHtml(fieldName)}">
+                                    選取
+                                </button>
+                            </div>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function updatePendingState(selection) {
+            const pendingElement = document.getElementById('contract_index_picker_pending');
+            const confirmButton = document.querySelector('[data-contract-index-picker-confirm="true"]');
+
+            if (pendingElement) {
+                pendingElement.textContent = selection && selection.text
+                    ? '已暫選：' + selection.text
+                    : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function highlightSelection(value) {
+            document.querySelectorAll('[data-contract-index-picker-row="true"]').forEach(function (row) {
+                if (row.dataset.pickerRowValue === value) {
+                    row.classList.add('border-primary');
+                    return;
+                }
+
+                row.classList.remove('border-primary');
+            });
+        }
+
+        function syncContractDateRangeInputs() {
+            document.querySelectorAll('[data-contract-date-range-input]').forEach(function (rangeInput) {
+                const fieldWrapper = rangeInput.closest('.flex.flex-col');
+                const fromInput = fieldWrapper?.querySelector('[data-contract-date-range-from]');
+                const toInput = fieldWrapper?.querySelector('[data-contract-date-range-to]');
+
+                if (!fromInput || !toInput) {
+                    return;
+                }
+
+                const sync = function () {
+                    const value = rangeInput.value.trim();
+
+                    if (!value) {
+                        fromInput.value = '';
+                        toInput.value = '';
+                        return;
+                    }
+
+                    const dates = value.match(/\d{4}-\d{2}-\d{2}/g) || [];
+
+                    if (dates.length === 1) {
+                        fromInput.value = dates[0];
+                        toInput.value = dates[0];
+                        return;
+                    }
+
+                    if (dates.length >= 2) {
+                        fromInput.value = dates[0];
+                        toInput.value = dates[dates.length - 1];
+                    }
+                };
+
+                rangeInput.addEventListener('change', sync);
+                rangeInput.addEventListener('input', sync);
+                rangeInput.closest('form')?.addEventListener('submit', sync);
+            });
+        }
+
+        function escapePickerHtml(value) {
+            return (value || '').toString()
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        initContractIndexPickerDrawer();
+        syncContractDateRangeInputs();
+    })();
+</script>

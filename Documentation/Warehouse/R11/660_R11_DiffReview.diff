@@ -1,0 +1,453 @@
+--- R10/GTec.Infrastructure/Services/Inventory/InventoryOpeningQueryService.cs
++++ R11/GTec.Infrastructure/Services/Inventory/InventoryOpeningQueryService.cs
+@@ -5,6 +5,30 @@
+ namespace GTec.Infrastructure.Services.Inventory;
+ public sealed class InventoryOpeningQueryService(ApplicationDbContext db):IInventoryOpeningQueryService
+ {
++    private async Task<Dictionary<string,string>> PeopleAsync(IEnumerable<string?> actors,CancellationToken ct)
++    {
++        var ids=actors.Where(x=>!string.IsNullOrWhiteSpace(x)).Select(x=>x!).Distinct().ToArray();
++        var profiles=await db.UserProfiles.AsNoTracking().Where(x=>ids.Contains(x.UserId)).Select(x=>new {
++            x.UserId,x.DisplayNameOverride,EmployeeName=x.Employee==null?null:x.Employee.DisplayName }).ToListAsync(ct);
++        static bool Name(string? value)=>!string.IsNullOrWhiteSpace(value)&&!value.Contains('@');
++        var result=new Dictionary<string,string>();
++        foreach(var p in profiles)
++        {
++            var name=Name(p.DisplayNameOverride)?p.DisplayNameOverride:Name(p.EmployeeName)?p.EmployeeName:null;
++            if(name is not null)result[p.UserId]=name;
++        }
++        var employeeIds=ids.Select(x=>int.TryParse(x,out var id)?id:0).Where(x=>x>0).ToArray();
++        var employees=await db.Employees.AsNoTracking().Where(x=>employeeIds.Contains(x.Id)).Select(x=>new{x.Id,x.DisplayName}).ToListAsync(ct);
++        foreach(var employee in employees)if(Name(employee.DisplayName))result.TryAdd(employee.Id.ToString(),employee.DisplayName);
++        return result;
++    }
++    private static string Person(string? actor,Dictionary<string,string> names,bool initial,bool poster=false)
++    {
++        if(actor is not null&&names.TryGetValue(actor,out var name))return name;
++        if(string.IsNullOrWhiteSpace(actor))return poster?"-":initial?"系統開帳":"系統";
++        if(actor.StartsWith("660-DayuanOpening",StringComparison.OrdinalIgnoreCase)||actor.Equals("system",StringComparison.OrdinalIgnoreCase)||actor.StartsWith("system:",StringComparison.OrdinalIgnoreCase))return initial?"系統開帳":"系統";
++        return "未設定姓名";
++    }
+     private async Task<Dictionary<int,string>> QuantitiesAsync(int[] ids,CancellationToken ct)
+     {
+         var groups=await (from i in db.OpeningBalanceItems.AsNoTracking()
+@@ -30,9 +54,11 @@
+             orderby b.Id descending
+             select new OpeningBatchListRow {Id=b.Id,Code=b.BatchCode,Name=b.BatchName,Warehouse=w.WarehouseCode+" / "+w.WarehouseName,
+                 Date=b.OpeningDate,Type=b.BatchType,Status=b.Status,DetailCount=db.OpeningBalanceItems.Count(x=>x.OpeningBalanceBatchId==b.Id),
+-                CreatedBy=creator==null?b.CreatedBy:creator.UserName,CreatedAt=b.CreatedAt,PostedBy=poster==null?b.PostedBy:poster.UserName,PostedAt=b.PostedAt})
++                CreatedBy=b.CreatedBy,CreatedAt=b.CreatedAt,PostedBy=b.PostedBy,PostedAt=b.PostedAt})
+             .Skip((f.PageIndex-1)*f.PageSize).Take(f.PageSize).ToListAsync(ct);
+         var totals=await QuantitiesAsync(list.Select(x=>x.Id).ToArray(),ct);foreach(var row in list)row.QuantitySummary=totals.GetValueOrDefault(row.Id,"0");
++        var people=await PeopleAsync(list.SelectMany(x=>new[]{x.CreatedBy,x.PostedBy}),ct);
++        foreach(var row in list){row.CreatedBy=Person(row.CreatedBy,people,row.Type=="INITIAL");row.PostedBy=Person(row.PostedBy,people,row.Type=="INITIAL",true);}
+         return new() {Items=list,TotalCount=count,PageIndex=f.PageIndex,PageSize=f.PageSize};
+     }
+     public async Task<OpeningBatchDetail?> DetailAsync(int id,int pageIndex=1,int pageSize=20,CancellationToken ct=default)
+@@ -60,8 +86,9 @@
+         var warehouse=await db.Warehouses.Where(x=>x.Id==batch.WarehouseId).Select(x=>x.WarehouseCode+" / "+x.WarehouseName).SingleAsync(ct);
+         var postedLots=db.InventoryTransactions.Where(x=>x.OpeningBalanceBatchId==id && x.TransactionType=="OpeningBalance").Select(x=>x.InventoryLotId);
+         var totals=await QuantitiesAsync([id],ct);
+-        return new() {Batch=batch,Warehouse=warehouse,CreatedBy=await db.Users.Where(x=>x.Id==batch.CreatedBy).Select(x=>x.UserName).FirstOrDefaultAsync(ct)??batch.CreatedBy,
+-            PostedBy=await db.Users.Where(x=>x.Id==batch.PostedBy).Select(x=>x.UserName).FirstOrDefaultAsync(ct)??batch.PostedBy,
++        var people=await PeopleAsync(new[]{batch.CreatedBy,batch.PostedBy},ct);
++        return new() {Batch=batch,Warehouse=warehouse,CreatedBy=Person(batch.CreatedBy,people,batch.BatchType=="INITIAL"),
++            PostedBy=Person(batch.PostedBy,people,batch.BatchType=="INITIAL",true),
+             Items=new() {Items=items,TotalCount=count,PageIndex=pageIndex,PageSize=pageSize},QuantitySummary=totals.GetValueOrDefault(id,"0"),
+             IncludedCount=count-(summary?.Excluded??0),ExcludedCount=summary?.Excluded??0,
+             BlockingCount=summary?.Blocking??0,WarningCount=summary?.Warning??0,PendingReviewCount=summary?.PendingReview??0,
+--- R10/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
++++ R11/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
+@@ -99,6 +99,7 @@
+         }
+         ViewBag.BatchStatus=model.Id==0?"Draft":await db.OpeningBalanceBatches.AsNoTracking().Where(x=>x.Id==model.Id).Select(x=>x.Status).FirstOrDefaultAsync(ct);
+         if(model.Id>0&&(string?)ViewBag.BatchStatus!="Draft")return RedirectToAction(nameof(Details),new{id=model.Id});
++        FormOperationToast();
+         model.NextStep="basic";ModelState.Remove(nameof(model.NextStep));
+         await HeaderLabel(model,ct);return View(model);
+     }
+@@ -122,6 +123,44 @@
+             return Json(new{preview.Code,preview.Name,WarehouseText=warehouseText});
+         }
+         catch(InvalidOperationException){return BadRequest();}
++    }
++    private void FormOperationToast()
++    {
++        if(ModelState.TryGetValue("",out var state)&&state.Errors.Count>0)
++        {
++            TempData["OpeningError"]=string.Join(" ",state.Errors.Select(x=>x.ErrorMessage));ModelState.Remove("");
++        }
++    }
++    [HttpGet]public async Task<IActionResult> Download(int id,CancellationToken ct)
++    {
++        try
++        {
++            var detail=await query.DetailAsync(id,1,100,ct);if(detail is null)return NotFound();
++            using var book=new ClosedXML.Excel.XLWorkbook();var sheet=book.Worksheets.Add("入庫明細");
++            var headers=new[]{"Batch No.","批次名稱","SKU","品名","規格","儲位","箱號","Lot","Serial","可用","待驗","損壞","報廢","Qty","Unit","Cost","狀態","驗證","檢查原因","備註"};
++            for(var col=0;col<headers.Length;col++)sheet.Cell(1,col+1).Value=headers[col];
++            var line=2;
++            for(var page=1;page<=Math.Max(1,detail.Items.TotalPages);page++)
++            {
++                ct.ThrowIfCancellationRequested();
++                var current=page==1?detail:await query.DetailAsync(id,page,100,ct);if(current is null)return NotFound();
++                foreach(var row in current.Items.Items)
++                {
++                    var item=row.Item;string[] textValues={detail.Batch.BatchCode,detail.Batch.BatchName,row.Sku??"",row.Product??"",row.Specification??"",row.Location??"",row.Bin??"",row.Lot??"",item.SerialNumber??""};
++                    for(var col=0;col<textValues.Length;col++)sheet.Cell(line,col+1).Value=textValues[col];
++                    sheet.Cell(line,10).Value=item.AvailableQuantity;sheet.Cell(line,11).Value=item.PendingInspectionQuantity;
++                    sheet.Cell(line,12).Value=item.DamagedQuantity;sheet.Cell(line,13).Value=item.ScrapQuantity;sheet.Cell(line,14).Value=item.CountedQuantity;
++                    sheet.Cell(line,15).Value=row.Unit??"";if(item.UnitCost.HasValue)sheet.Cell(line,16).Value=item.UnitCost.Value;
++                    sheet.Cell(line,17).Value=item.Status;sheet.Cell(line,18).Value=item.ValidationStatus;
++                    sheet.Cell(line,19).Value=item.ValidationMessage??"";sheet.Cell(line,20).Value=item.SourceDescription??"";line++;
++                }
++            }
++            sheet.Row(1).Style.Font.Bold=true;sheet.SheetView.FreezeRows(1);sheet.Columns().Width=20;
++            using var stream=new MemoryStream();book.SaveAs(stream);
++            return File(stream.ToArray(),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",$"{detail.Batch.BatchCode}_明細.xlsx");
++        }
++        catch(Exception ex) when(ex is not OperationCanceledException&&BusinessError(ex))
++        {FormOperationToast();return RedirectToAction(nameof(Details),new{id});}
+     }
+     [HttpGet]public async Task<IActionResult> Item(int batchId,int? id,CancellationToken ct)
+     {
+@@ -153,6 +192,7 @@
+         }
+         var currentStatus=await db.OpeningBalanceBatches.AsNoTracking().Where(x=>x.Id==model.BatchId).Select(x=>x.Status).SingleOrDefaultAsync(ct);
+         if(currentStatus!="Draft")return RedirectToAction(nameof(Details),new{id=model.BatchId});
++        FormOperationToast();
+         await ItemLabels(model,ct);return View(model);
+     }
+     [HttpPost,ValidateAntiForgeryToken]public async Task<IActionResult> Action(int id,string command,int? itemId,string? version,CancellationToken ct)
+--- R10/GTec.Procurix.Web/Areas/Inventory/Models/OpeningPresentation.cs
++++ R11/GTec.Procurix.Web/Areas/Inventory/Models/OpeningPresentation.cs
+@@ -4,6 +4,8 @@
+ /// <summary>Display labels only: database codes and inventory policies remain unchanged.</summary>
+ public static class OpeningPresentation
+ {
++    public static string Time(DateTime? value)=>value.HasValue?TimeZoneInfo.ConvertTimeFromUtc(
++        DateTime.SpecifyKind(value.Value,DateTimeKind.Utc),TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei")).ToString("yyyy/MM/dd HH:mm"):"-";
+     public static string Validation(string status)=>status switch
+     {"Error"=>"需修正","Imported"=>"已匯入","Excluded"=>"已排除","ReadOnly"=>"唯讀",_=>status};
+     public static string Decision(string? value)=>value switch
+--- R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Details.cshtml
++++ R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Details.cshtml
+@@ -1,35 +1,47 @@
+ @model GTec.Application.Inventory.OpeningBatchDetail
+ @using GTec.Application.Inventory
+-@{ViewData["Title"]=InventoryText["Inventory.BatchDetails"].Value;ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft";}
+-<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@b.BatchCode · @b.BatchName</h1><div class="text-sm text-secondary-foreground">@SharedText["Menu.Inventory"] / @InventoryText["Inventory.BatchReceipt"]</div></div><partial name="_Toolbar"/>
+-<div class="kt-alert @(Model.BlockingCount>0 || Model.PendingReviewCount>0 || Model.Items.TotalCount==0?"kt-alert-warning":"kt-alert-info") mb-5" role="status">
+-    <div>目前明細狀態：共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆。</div>
+-    <div>阻擋（Blocking）：@Model.BlockingCount ／ 警告（Warning）：@Model.WarningCount ／ 待人工確認（PendingReview）：@Model.PendingReviewCount。</div>
+-    @if(Model.Items.TotalCount==0){<div>批次沒有明細。</div>}
+-    @if(Model.BlockingCount>0 || Model.PendingReviewCount>0){<div>尚有阻擋或待人工確認項目；請查看下方各頁明細的「狀態 / 檢查」與原因。</div>}
+-</div>
+-<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+-<div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次 Header</h3></div><div class="kt-card-content p-7 grid grid-cols-1 md:grid-cols-2 gap-5">
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Batch No</label><input class="kt-input" value='@b.BatchCode' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.Warehouse"]</label><input class="kt-input" value='@Model.Warehouse' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.ReceiptDate"]</label><input class="kt-input" value='@b.OpeningDate.ToString("yyyy/MM/dd")' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.SourceStatus"]</label><input class="kt-input" value='@InventoryDisplay.Type(b.BatchType) / @InventoryDisplay.Batch(b.Status)' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立人 / 時間</label><input class="kt-input" value='@Model.CreatedBy / @b.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">正式入庫人 / 時間</label><input class="kt-input" value='@Model.PostedBy / @b.PostedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm")' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.TotalQuantity"]</label><input class="kt-input" value='@Model.QuantitySummary' readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Remarks"]</label><input class="kt-input" value='@b.Remarks' readonly/></div>
++@{ViewData["Title"]="批次入庫明細";ViewData["OpeningPage"]="Details";ViewData["OpeningDetails"]=true;ViewData["OpeningReadOnly"]=true;Layout="~/Views/Shared/_Layout.cshtml";ViewData["BatchDetail"]=Model;var b=Model.Batch;var editable=b.Status=="Draft";}
++<div class="container-fixed min-w-0 max-w-full">
++<div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><span class="kt-badge @OpeningPresentation.Badge(b.Status)">@InventoryDisplay.Batch(b.Status)</span></div>
++<partial name="_Toolbar"/>
++@if(b.Status=="Posted"){
++<div class="kt-alert kt-alert-success mb-5" role="status">此批次已於 @OpeningPresentation.Time(b.PostedAt) 完成正式入庫。</div>
++}else if(b.Status is "Draft" or "Reviewing" or "ReadyToPost"){
++<div class="kt-alert kt-alert-info mb-5" role="status">此批次尚未正式入庫。@(b.Status=="Draft"?"可繼續修改基本資料與明細。":"請依目前狀態完成既有審核流程。")</div>
++}else{
++<div class="kt-alert kt-alert-warning mb-5" role="status">此批次目前為 @InventoryDisplay.Batch(b.Status)，依既有規則限制資料操作。</div>
++}
++@if(Model.BlockingCount>0||Model.PendingReviewCount>0||Model.WarningCount>0||Model.Items.TotalCount==0){
++<div class="kt-alert @(Model.BlockingCount>0?"kt-alert-danger":"kt-alert-warning") mb-5" role="alert">明細共 @Model.Items.TotalCount 筆，納入 @Model.IncludedCount 筆，排除 @Model.ExcludedCount 筆；阻擋 @Model.BlockingCount ／ 警告 @Model.WarningCount ／ 待人工確認 @Model.PendingReviewCount。請依明細的檢查原因處理。</div>
++}
++<partial name="_BatchActions" model="Model"/>
++<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full mt-5"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
++<div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次資訊</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Batch No.</label><input class="kt-input" value='@b.BatchCode' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Batch 名稱</label><input class="kt-input" value='@b.BatchName' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">狀態</label><input class="kt-input" value='@InventoryDisplay.Batch(b.Status)' readonly/></div>
+ </div></div>
++<div id="inventory-receipt-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">入庫資訊</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">倉庫</label><input class="kt-input" value='@Model.Warehouse' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">入庫來源</label><input class="kt-input" value='@InventoryDisplay.Type(b.BatchType)' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">入庫日期</label><input class="kt-input" value='@b.OpeningDate.ToString("yyyy/MM/dd")' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">明細筆數</label><input class="kt-input" value='@Model.Items.TotalCount' readonly/></div>
++</div></div>
++<div id="inventory-audit-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">建立／完成資訊</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立人</label><input class="kt-input" value='@Model.CreatedBy' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立時間</label><input class="kt-input" value='@OpeningPresentation.Time(b.CreatedAt)' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">入庫人</label><input class="kt-input" value='@Model.PostedBy' readonly/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">入庫完成時間</label><input class="kt-input" value='@OpeningPresentation.Time(b.PostedAt)' readonly/></div>
++</div></div>
++<div id="inventory-remarks-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">備註</h3></div><div class="kt-card-content p-7 flex flex-col gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="batch-remarks">備註</label><textarea id="batch-remarks" class="kt-textarea" rows="4" readonly>@b.Remarks</textarea></div></div></div>
+ <div id="inventory-detail-card" class="kt-card min-w-0 max-w-full scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">入庫明細 · @Model.Items.TotalCount 筆</h3></div>
+-<div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed min-w-[2650px]" data-kt-datatable-table="true"><colgroup><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[88px]"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">SKU</th><th class="whitespace-nowrap text-left">品名</th><th class="whitespace-nowrap text-left">規格</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.Location"]</th><th class="whitespace-nowrap text-left">Lot</th><th class="whitespace-nowrap text-left">Serial</th><th class="whitespace-nowrap text-left">可用</th><th class="whitespace-nowrap text-left">待驗</th><th class="whitespace-nowrap text-left">損壞</th><th class="whitespace-nowrap text-left">報廢</th><th class="whitespace-nowrap text-left">Qty</th><th class="whitespace-nowrap text-left">Unit</th><th class="whitespace-nowrap text-left">Cost</th><th class="whitespace-nowrap text-left">狀態 / 檢查</th><th class="whitespace-nowrap text-left">Remark</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">@SharedText["Common.Actions"]</th></tr></thead><tbody>
++<div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed text-xs" style="min-width:3000px" data-kt-datatable-table="true"><colgroup><col style="width:240px"/><col style="width:220px"/><col style="width:240px"/><col style="width:280px"/><col style="width:240px"/><col style="width:180px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:90px"/><col style="width:80px"/><col style="width:110px"/><col style="width:320px"/><col style="width:320px"/><col style="width:88px"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">SKU</th><th class="whitespace-nowrap text-left">品名</th><th class="whitespace-nowrap text-left">規格</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.Location"]</th><th class="whitespace-nowrap text-left">Lot</th><th class="whitespace-nowrap text-left">Serial</th><th class="whitespace-nowrap text-left">可用</th><th class="whitespace-nowrap text-left">待驗</th><th class="whitespace-nowrap text-left">損壞</th><th class="whitespace-nowrap text-left">報廢</th><th class="whitespace-nowrap text-left">Qty</th><th class="whitespace-nowrap text-left">Unit</th><th class="whitespace-nowrap text-left">Cost</th><th class="whitespace-nowrap text-left">狀態 / 檢查</th><th class="whitespace-nowrap text-left">Remark</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">@SharedText["Common.Actions"]</th></tr></thead><tbody>
+ @if(Model.Items.TotalCount==0){<tr><td colspan="16" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
+ @foreach(var row in Model.Items.Items){var i=row.Item;<tr>
+-<td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@(row.Sku??"未指定")</td><td>@row.Product</td><td>@row.Specification</td><td>@(row.Location??"未指定") / @(row.Bin??InventoryText["Bin.Loose"].Value)</td><td>@(row.Lot??"入庫時自動建立")</td><td>@i.SerialNumber</td><td class="text-right">@i.AvailableQuantity.ToString("0.####")</td><td class="text-right">@i.PendingInspectionQuantity.ToString("0.####")</td><td class="text-right">@i.DamagedQuantity.ToString("0.####")</td><td class="text-right">@i.ScrapQuantity.ToString("0.####")</td><td class="text-right">@i.CountedQuantity.ToString("0.####")</td><td>@row.Unit</td><td class="text-right">@(i.UnitCost?.ToString("0.####")??"未知")</td><td><span class="kt-badge kt-badge-outline">@InventoryDisplay.Item(i.Status) / @InventoryDisplay.Validation(i.ValidationStatus)</span><div class="text-xs text-secondary-foreground">@i.ValidationMessage</div></td><td>@i.SourceDescription</td><td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+-<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">@if((b.Status is "Draft" or "Reviewing") && (i.Status is "Draft" or "PendingReview")){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-confirm-item-@i.Id">逐筆確認</button></div>}<div class="kt-menu-item"><a asp-controller="MaterialReview" asp-action="Review" asp-route-kind="Draft" asp-route-id="@i.Id" class="kt-menu-link">物料判斷／清理紀錄</a></div>@if(editable && (i.Status is "Draft" or "PendingReview" or "Confirmed")) {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Item" asp-route-batchId="@b.Id" asp-route-id="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">編輯明細</span></a></div><div class="kt-menu-item"><button type="button" class="kt-menu-link text-destructive opening-delete-item" data-kt-modal-toggle="#opening-delete-item-modal" data-item-id="@i.Id" data-item-version="@Convert.ToBase64String(i.RowVersion)">刪除草稿明細</button></div>}<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Trace" asp-route-itemId="@i.Id">Draft／匯入來源追溯</a></div>@if(!editable || i.Status is not ("Draft" or "PendingReview" or "Confirmed")){<div class="kt-menu-item"><span class="kt-menu-link text-secondary-foreground">唯讀明細</span></div>}</div></div></div>
++<td class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@(row.Sku??"未指定")</td><td class="whitespace-normal break-words">@row.Product</td><td class="whitespace-normal break-words">@row.Specification</td><td class="whitespace-nowrap">@(row.Location??"未指定") / @(row.Bin??InventoryText["Bin.Loose"].Value)</td><td class="whitespace-nowrap">@(row.Lot??"入庫時自動建立")</td><td class="whitespace-nowrap">@i.SerialNumber</td><td class="text-right whitespace-nowrap">@i.AvailableQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.PendingInspectionQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.DamagedQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.ScrapQuantity.ToString("0.####")</td><td class="text-right whitespace-nowrap">@i.CountedQuantity.ToString("0.####")</td><td class="whitespace-nowrap">@row.Unit</td><td class="text-right whitespace-nowrap">@(i.UnitCost?.ToString("0.####")??"未知")</td><td class="whitespace-normal break-words"><span class="kt-badge kt-badge-outline @OpeningPresentation.Badge(i.ValidationStatus)">@InventoryDisplay.Item(i.Status) / @InventoryDisplay.Validation(i.ValidationStatus)</span><div class="text-xs text-secondary-foreground whitespace-normal">@i.ValidationMessage</div></td><td class="whitespace-normal break-words">@i.SourceDescription</td><td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
++<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">@if((b.Status is "Draft" or "Reviewing") && (i.Status is "Draft" or "PendingReview")){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-confirm-item-@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span><span class="kt-menu-title">逐筆確認</span></button></div>}<div class="kt-menu-item"><a asp-controller="MaterialReview" asp-action="Review" asp-route-kind="Draft" asp-route-id="@i.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-magnifier"></i></span><span class="kt-menu-title">物料判斷／清理紀錄</span></a></div>@if(editable && (i.Status is "Draft" or "PendingReview" or "Confirmed")) {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Item" asp-route-batchId="@b.Id" asp-route-id="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯明細</span></a></div><div class="kt-menu-item"><button type="button" class="kt-menu-link text-destructive opening-delete-item" data-kt-modal-toggle="#opening-delete-item-modal" data-item-id="@i.Id" data-item-version="@Convert.ToBase64String(i.RowVersion)"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除草稿明細</span></button></div>}<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Trace" asp-route-itemId="@i.Id"><span class="kt-menu-icon"><i class="ki-filled ki-time"></i></span><span class="kt-menu-title">Draft／匯入來源追溯</span></a></div>@if(!editable || i.Status is not ("Draft" or "PendingReview" or "Confirmed")){<div class="kt-menu-item"><span class="kt-menu-link text-secondary-foreground"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">唯讀明細</span></span></div>}</div></div></div>
+ </td></tr>}
+ </tbody></table></div>
+ @if(Model.Items.TotalCount>0){<form method="get" asp-action="Details" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium"><input name="id" value="@b.Id" type="hidden"/><div class="flex items-center gap-2">顯示<select name="pageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.Items.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.Items.TotalCount 筆，顯示 @((Model.Items.PageIndex-1)*Model.Items.PageSize+1) - @(Math.Min(Model.Items.PageIndex*Model.Items.PageSize,Model.Items.TotalCount)) 筆</span><div class="kt-datatable-pagination"><a class="kt-datatable-pagination-button @(Model.Items.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" asp-action="Details" asp-route-id="@b.Id" asp-route-pageIndex="@(Model.Items.PageIndex-1)" asp-route-pageSize="@Model.Items.PageSize">←</a>@for(var number=Math.Max(1,Model.Items.PageIndex-2);number<=Math.Min(Model.Items.TotalPages,Model.Items.PageIndex+2);number++){<a class="kt-datatable-pagination-button @(number==Model.Items.PageIndex?"active":"")" asp-action="Details" asp-route-id="@b.Id" asp-route-pageIndex="@number" asp-route-pageSize="@Model.Items.PageSize">@number</a>}<a class="kt-datatable-pagination-button @(Model.Items.PageIndex>=Model.Items.TotalPages?"disabled pointer-events-none opacity-50":"")" asp-action="Details" asp-route-id="@b.Id" asp-route-pageIndex="@(Model.Items.PageIndex+1)" asp-route-pageSize="@Model.Items.PageSize">→</a></div></div></form>}
+ </div>
+-@if(b.Status=="Posted" || b.Status=="Reversed"){<div class="kt-alert kt-alert-info" role="status">此批次為歷史資料，僅供查看。原入庫 Ledger @Model.LedgerCount 筆，來源 Lot 對應 Balance @Model.BalanceCount 筆。請由明細三點選單追溯流水與目前庫存。</div>}
++
+ </div></div></div>
+ @foreach(var cmd in new[]{"Check","Review","Prepare","Reopen"}){<form id='@("opening-"+cmd.ToLowerInvariant()+"-form")' asp-action="Action" method="post">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="@cmd" type="hidden"/></form>}
+ @if(b.Status is "Draft" or "Reviewing")
+@@ -44,9 +56,9 @@
+         </form>
+     }
+ }
+-<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-post-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="Post" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">正式入庫確認</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-post-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆 / 總數量：@Model.QuantitySummary</div><p>正式入庫後不可直接修改或刪除明細；將寫入不可變庫存流水及正式餘額。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-post-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-primary">確認正式入庫</button></div></form></div>
+-<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-cancel-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="Cancel" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">取消批次入庫</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-cancel-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆 / 總數量：@Model.QuantitySummary</div><p>取消後不再允許編輯或正式入庫，保留原入庫來源。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-cancel-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-outline">確認取消批次</button></div></form></div>
+-<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-delete-batch-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="DeleteBatch" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">刪除空白草稿</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-delete-batch-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆 / 總數量：@Model.QuantitySummary</div><p>只允許刪除沒有明細的 Draft 批次。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-delete-batch-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-outline">確認刪除草稿</button></div></form></div>
+-<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-delete-item-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="DeleteItem" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" id="delete-item-version"/><input name="itemId" id="delete-item-id" type="hidden"/><div class="kt-modal-header"><h3 class="kt-modal-title">刪除草稿明細</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-delete-item-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆 / 總數量：@Model.QuantitySummary</div><p>只允許刪除未入庫且沒有附件／分析來源的入庫明細。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-delete-item-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-outline">確認刪除明細</button></div></form></div>
++<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-post-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="Post" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">正式入庫確認</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-post-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>正式入庫後不可直接修改或刪除明細；將寫入不可變庫存流水及正式餘額。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-post-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-primary">確認正式入庫</button></div></form></div>
++<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-cancel-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="Cancel" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">取消批次入庫</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-cancel-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>取消後不再允許編輯或正式入庫，保留原入庫來源。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-cancel-modal">@SharedText["Common.Cancel"]</button><button type="submit" class="kt-btn kt-btn-outline">確認取消批次</button></div></form></div>
++<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-delete-batch-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="DeleteBatch" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" /><div class="kt-modal-header"><h3 class="kt-modal-title">刪除空白草稿</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-delete-batch-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>批次名稱：@b.BatchName</div><div>狀態：@InventoryDisplay.Batch(b.Status)</div><div>入庫來源：@InventoryDisplay.Type(b.BatchType)</div><div>建立人：@Model.CreatedBy</div><div>建立時間：@OpeningPresentation.Time(b.CreatedAt)</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>只允許刪除沒有明細的 Draft 批次。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-trash"></i>確認刪除草稿</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-delete-batch-modal">@SharedText["Common.Cancel"]</button></div></form></div>
++<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="opening-delete-item-modal"><form asp-action="Action" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">@Html.AntiForgeryToken()<input name="id" value="@b.Id" type="hidden"/><input name="command" value="DeleteItem" type="hidden"/><input name="version" value="@Convert.ToBase64String(b.RowVersion)" type="hidden" id="delete-item-version"/><input name="itemId" id="delete-item-id" type="hidden"/><div class="kt-modal-header"><h3 class="kt-modal-title">刪除草稿明細</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#opening-delete-item-modal" aria-label="@SharedText["Common.Close"]"><i class="ki-filled ki-cross"></i></button></div><div class="kt-modal-body grid gap-3"><div>批次：@b.BatchCode</div><div>批次名稱：@b.BatchName</div><div>狀態：@InventoryDisplay.Batch(b.Status)</div><div>入庫來源：@InventoryDisplay.Type(b.BatchType)</div><div>建立人：@Model.CreatedBy</div><div>建立時間：@OpeningPresentation.Time(b.CreatedAt)</div><div>倉庫：@Model.Warehouse</div><div>明細：@Model.IncludedCount 筆</div><p>只允許刪除未入庫且沒有附件／分析來源的入庫明細。</p></div><div class="kt-modal-footer justify-end gap-2.5"><button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-trash"></i>確認刪除明細</button><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#opening-delete-item-modal">@SharedText["Common.Cancel"]</button></div></form></div>
+ <partial name="_ExcelUpload" model="Model"/>
+-@section Scripts {<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script><script>document.querySelectorAll('.opening-delete-item').forEach(button=>button.addEventListener('click',()=>{document.getElementById('delete-item-id').value=button.dataset.itemId;document.getElementById('delete-item-version').value=button.dataset.itemVersion;}));</script>}
++@section Scripts {<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script><script>document.querySelectorAll('.opening-delete-item').forEach(button=>button.addEventListener('click',()=>{document.getElementById('delete-item-id').value=button.dataset.itemId;document.getElementById('delete-item-version').value=button.dataset.itemVersion;}));window.addEventListener('load',()=>{if(new URLSearchParams(window.location.search).get('confirmDelete')==='true'){document.querySelector('[data-kt-modal-toggle="#opening-delete-batch-modal"]')?.click();}});</script>}
+--- R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Edit.cshtml
++++ R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Edit.cshtml
+@@ -1,21 +1,21 @@
+ @model OpeningBatchEditModel
+-@{ViewData["Title"]=Model.IsCreatePage?InventoryText["Inventory.CreateBatch"].Value:InventoryText["Inventory.EditBatch"].Value;Layout="~/Views/Shared/_Layout.cshtml";ViewData["OpeningCreatePage"]=Model.IsCreatePage;ViewData["OpeningExecuteStep"]=Model.NextStep=="execute";}
+-<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1>@if(Model.IsCreatePage){<span class="kt-badge @OpeningPresentation.Badge("Draft")">@InventoryDisplay.Batch("Draft")</span>}else{<div class="text-sm text-secondary-foreground">@SharedText["Menu.Inventory"] / @InventoryText["Inventory.BatchReceipt"]</div>}</div><partial name="_Toolbar"/>
+-<form method="post" asp-action="Edit" data-opening-create="@(Model.IsCreatePage ? "true" : "false")" data-opening-draft="@Model.Id" data-preview-url="@Url.Action("BatchPreview")" class="flex flex-col gap-5 lg:gap-7.5 min-w-0 max-w-full">@Html.AntiForgeryToken()<input asp-for="Id" type="hidden"/><input asp-for="Version" type="hidden"/><input asp-for="IsCreatePage" type="hidden"/><input asp-for="NameCustomized" type="hidden"/><input asp-for="NextStep" type="hidden"/>
++@{ViewData["Title"]=Model.IsCreatePage?InventoryText["Inventory.CreateBatch"].Value:InventoryText["Inventory.EditBatch"].Value;Layout="~/Views/Shared/_Layout.cshtml";ViewData["OpeningPage"]="Edit";ViewData["OpeningCreatePage"]=Model.IsCreatePage;ViewData["OpeningExecuteStep"]=Model.NextStep=="execute";}
++<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><span class="kt-badge @OpeningPresentation.Badge((string)(ViewBag.BatchStatus??"Draft"))">@InventoryDisplay.Batch((string)(ViewBag.BatchStatus??"Draft"))</span></div><partial name="_Toolbar"/>
++<form method="post" asp-action="Edit" data-opening-create="true" data-opening-draft="@Model.Id" data-preview-url="@Url.Action("BatchPreview")" class="flex flex-col gap-5 lg:gap-7.5 min-w-0 max-w-full">@Html.AntiForgeryToken()<input asp-for="Id" type="hidden"/><input asp-for="Version" type="hidden"/><input asp-for="IsCreatePage" type="hidden"/><input asp-for="NameCustomized" type="hidden"/><input asp-for="NextStep" type="hidden"/>
+ <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2"><div asp-validation-summary="ModelOnly" class="text-sm text-destructive"></div>
+ <div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次基本資料</h3></div><div class="kt-card-content p-7 flex flex-col gap-5">
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Type" class="kt-form-label">@InventoryText["Inventory.ReceiptSource"] <span class="text-destructive">*</span></label><select asp-for="Type" class="kt-select">@foreach(var source in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@source.Code">@source.Name</option>}</select><span asp-validation-for="Type" class="text-sm text-destructive"></span></div>
+ @if(Model.Id==0){
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"] <span class="text-destructive">*</span></label><input asp-for="WarehouseId" type="hidden"/><div class="kt-input cursor-pointer" data-opening-warehouse-field="true"><input id="WarehouseId_Text" class="grow cursor-pointer" value='@Model.WarehouseText' readonly data-opening-warehouse="true" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫" placeholder="@SharedText["Common.Select"]"/><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-clear="true" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" aria-label="清除倉庫" title="清除倉庫"><i class="ki-filled ki-cross" aria-hidden="true"></i></button></div><span asp-validation-for="WarehouseId" class="text-sm text-destructive"></span></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"] <span class="text-destructive">*</span></label><input asp-for="WarehouseId" type="hidden"/><div class="kt-input-group" data-opening-warehouse-field="true"><input id="WarehouseId_Text" class="kt-input cursor-pointer" value='@Model.WarehouseText' readonly data-opening-warehouse="true" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫" placeholder="@SharedText["Common.Select"]"/><button type="button" class="kt-btn kt-btn-outline kt-btn-icon" data-asset-picker-clear="true" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" aria-label="清除倉庫" title="清除倉庫"><i class="ki-filled ki-cross" aria-hidden="true"></i></button></div><span asp-validation-for="WarehouseId" class="text-sm text-destructive"></span></div>
+ 
+-}else{<input asp-for="WarehouseId" type="hidden"/><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.Warehouse"]</label><input class="kt-input" value="@Model.WarehouseText" readonly/></div>}
++}else{<input asp-for="WarehouseId" type="hidden"/><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.Warehouse"]</label><div class="kt-input-group"><input class="kt-input" value="@Model.WarehouseText" readonly/><button type="button" class="kt-btn kt-btn-outline kt-btn-icon" disabled title="批次建立後倉庫固定" aria-label="倉庫固定"><i class="ki-filled ki-cross"></i></button></div></div>}
+ 
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Code" class="kt-form-label">@InventoryText["Inventory.BatchNumber"] <span class="text-destructive">*</span></label>@if(Model.IsCreatePage||Model.Code.StartsWith("RCV-",StringComparison.Ordinal)){<div class="flex items-center gap-2.5"><input id="Code" class="kt-input grow" value="@Model.Code" placeholder="儲存草稿時由系統取號" readonly/>@if(Model.Id==0){<button type="button" class="kt-btn kt-btn-outline shrink-0" data-opening-preview="true" disabled="@(Model.WarehouseId<=0)" title="請先選擇倉庫">預覽編號</button>}</div><span class="text-sm text-secondary-foreground" data-opening-preview-feedback="true" role="status"></span>}else{<input asp-for="Code" class="kt-input" required/>}<span asp-validation-for="Code" class="text-sm text-destructive"></span></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label for="Code" class="kt-form-label">批次編號</label><div class="kt-input-group"><input id="Code" name="@(Model.Id>0 ? "Code" : null)" class="kt-input" value="@Model.Code" placeholder="儲存草稿時由系統取號" readonly/><button type="button" class="kt-btn kt-btn-outline shrink-0" data-opening-preview="true" disabled="@(Model.Id>0||Model.WarehouseId<=0)" title="@(Model.Id>0 ? "已正式取號" : "請先選擇倉庫")">預覽編號</button></div><span asp-validation-for="Code" class="text-sm text-destructive"></span></div>
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Name" class="kt-form-label">@InventoryText["Inventory.BatchName"] <span class="text-destructive">*</span></label><input asp-for="Name" class="kt-input" required maxlength="200"/><span asp-validation-for="Name" class="text-sm text-destructive"></span></div>
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Date" class="kt-form-label">@InventoryText["Inventory.ReceiptDate"] <span class="text-destructive">*</span></label><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="Date" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" readonly required/></div><span asp-validation-for="Date" class="text-sm text-destructive"></span></div>
+-@if(!Model.IsCreatePage){<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Status"]</label><input class="kt-input" value="@InventoryDisplay.Batch((string)(ViewBag.BatchStatus??"Draft"))" readonly/></div>}
++
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remarks" class="kt-form-label">@SharedText["Common.Remarks"]</label><textarea asp-for="Remarks" class="kt-textarea" rows="3" maxlength="1000"></textarea><span asp-validation-for="Remarks" class="text-sm text-destructive"></span></div>
+ @if(Model.IsCreatePage&&Model.Id==0){<p class="text-sm text-secondary-foreground">批次編號由系統取號，以儲存成功的編號為準。</p>}
+-</div></div></div></div><div tabindex="-1" id="inventory-form-actions" class="scroll-mt-28 flex justify-end gap-2.5" data-gtec-page-form-actions="true"><button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-check"></i>@SharedText["Common.SaveDraft"]</button><a asp-action="Index" class="kt-btn kt-btn-outline">@SharedText["Common.Cancel"]</a></div></form></div>
++</div></div></div></div><div tabindex="-1" id="inventory-form-actions" class="scroll-mt-28 flex justify-end gap-2.5" data-gtec-page-form-actions="true"><button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-check"></i>@(Model.Id==0?SharedText["Common.SaveDraft"].Value:SharedText["Common.Save"].Value)</button><a asp-action="Index" class="kt-btn kt-btn-outline">@SharedText["Common.Cancel"]</a></div></form></div>
+ <partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml"/>
+ @section Scripts{<partial name="_ValidationScriptsPartial"/><script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script>}
+--- R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Index.cshtml
++++ R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Index.cshtml
+@@ -1,15 +1,15 @@
+ @model GTec.Application.Common.Models.PagedResult<GTec.Application.Inventory.OpeningBatchListRow>
+ @using GTec.Application.Inventory
+ @{
+-    ViewData["Title"]=InventoryText["Feature.batch"].Value;Layout="~/Views/Shared/_Layout.cshtml";
++    ViewData["Title"]=InventoryText["Feature.batch"].Value;ViewData["OpeningPage"]="Index";Layout="~/Views/Shared/_Layout.cshtml";
+     var f=ViewBag.Filter as OpeningBatchFilter??new();
+     string PageUrl(int page)=>Url.Action("Index",new {f.Keyword,f.WarehouseId,f.Status,f.Type,PageIndex=page,PageSize=Model.PageSize})??"";
+     var first=(Model.PageIndex-1)*Model.PageSize+1;var last=Math.Min(Model.PageIndex*Model.PageSize,Model.TotalCount);
+ }
+ <div class="container-fixed min-w-0 max-w-full">
+-<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">@InventoryText["Feature.batch"]</h1><div class="text-sm text-secondary-foreground">@SharedText["Menu.Inventory"] / @InventoryText["Inventory.BatchReceipt"]</div></div></div>
++<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">@InventoryText["Feature.batch"]</h1></div></div>
+ <partial name="_Toolbar"/>
+-<div class="kt-card kt-card-grid min-w-0 max-w-full">
++<div id="opening-batch-list" class="kt-card kt-card-grid min-w-0 max-w-full">
+ <div class="kt-accordion" data-kt-accordion="true"><div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+ <div class="kt-card-heading"><h3 class="kt-card-title">@InventoryText["Inventory.BatchList"]</h3></div>
+ <form method="get" asp-action="Index" class="flex items-center ms-auto"><input name="PageSize" value="@Model.PageSize" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><label class="kt-input w-[300px]"><i class="ki-filled ki-magnifier"></i><input name="Keyword" value="@f.Keyword" placeholder="搜尋批次編號 / 名稱 / 備註" onchange="this.form.submit()"/></label></form>
+@@ -21,12 +21,13 @@
+ <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.ReceiptSource"]</label><select name="Type" class="kt-select"><option value="">@SharedText["Common.All"]</option>@foreach(var type in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@type.Code" selected="@(f.Type==type.Code)">@type.Name</option>}</select></div>
+ </div><div class="flex justify-end gap-2.5"><a asp-action="Index" class="kt-btn kt-btn-outline">@SharedText["Common.ClearFilters"]</a><button class="kt-btn kt-btn-primary" type="submit">@SharedText["Common.ApplyFilters"]</button></div></form></div></div>
+ </div></div>
+-<div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed min-w-[1850px]" data-kt-datatable-table="true"><colgroup><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[160px]"/><col class="w-[88px]"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">Batch No</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.Warehouse"]</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.ReceiptDate"]</th><th class="whitespace-nowrap text-left">@InventoryText["Inventory.SourceStatus"]</th><th class="whitespace-nowrap text-left">明細筆數</th><th class="whitespace-nowrap text-left">數量（依單位）</th><th class="whitespace-nowrap text-left">@SharedText["Common.CreatedBy"]</th><th class="whitespace-nowrap text-left">@SharedText["Common.CreatedAt"]</th><th class="whitespace-nowrap text-left">入庫人</th><th class="whitespace-nowrap text-left">入庫時間</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">@SharedText["Common.Actions"]</th></tr></thead><tbody>
+-@if(Model.Items.Count==0){<tr><td colspan="11" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
++<div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto"><table class="kt-table kt-table-border table-fixed text-xs" style="min-width:1800px" data-kt-datatable-table="true"><colgroup><col style="width:260px"/><col style="width:300px"/><col style="width:140px"/><col style="width:120px"/><col style="width:90px"/><col style="width:140px"/><col style="width:160px"/><col style="width:140px"/><col style="width:170px"/><col style="width:80px"/></colgroup><thead><tr><th class="whitespace-nowrap sticky left-0 z-20 bg-background gtec-datatable-sticky-start">Batch No.</th><th class="whitespace-nowrap text-left">Batch 名稱</th><th class="whitespace-nowrap text-left">入庫來源</th><th class="whitespace-nowrap text-left">狀態</th><th class="whitespace-nowrap text-left">明細筆數</th><th class="whitespace-nowrap text-left">建立人</th><th class="whitespace-nowrap text-left">建立時間</th><th class="whitespace-nowrap text-left">入庫人</th><th class="whitespace-nowrap text-left">入庫完成時間</th><th class="whitespace-nowrap sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">操作</th></tr></thead><tbody>
++@if(Model.Items.Count==0){<tr><td colspan="10" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>}
+ @foreach(var row in Model.Items){<tr>
+-<td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start"><a class="text-primary hover:underline" asp-action="Details" asp-route-id="@row.Id">@row.Code</a><div class="text-xs text-secondary-foreground">@row.Name</div></td><td>@row.Warehouse</td><td>@row.Date.ToString("yyyy/MM/dd")</td><td>@InventoryDisplay.Type(row.Type) <span class="kt-badge kt-badge-outline @OpeningPresentation.Badge(row.Status)">@InventoryDisplay.Batch(row.Status)</span></td><td>@row.DetailCount</td><td>@row.QuantitySummary</td><td>@row.CreatedBy</td><td>@row.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td><td>@(row.PostedBy??"-")</td><td>@(row.PostedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm")??"-")</td>
++<td class="whitespace-nowrap sticky left-0 z-10 bg-background gtec-datatable-sticky-start"><a class="text-primary hover:underline" asp-action="Details" asp-route-id="@row.Id">@row.Code</a></td>
++<td class="whitespace-normal break-words">@row.Name</td><td class="whitespace-nowrap">@InventoryDisplay.Type(row.Type)</td><td class="whitespace-nowrap"><span class="kt-badge kt-badge-outline @OpeningPresentation.Badge(row.Status)">@InventoryDisplay.Batch(row.Status)</span></td><td class="whitespace-nowrap">@row.DetailCount</td><td class="whitespace-nowrap">@row.CreatedBy</td><td class="whitespace-nowrap">@OpeningPresentation.Time(row.CreatedAt)</td><td class="whitespace-nowrap">@(row.PostedBy??"-")</td><td class="whitespace-nowrap">@OpeningPresentation.Time(row.PostedAt)</td>
+ <td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+-<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Common.View"]</span></a></div>@if(row.Status=="Draft") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">編輯草稿</span></a></div>}@if(row.Status=="ReadyToPost") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">正式入庫確認</span></a></div>}</div></div></div>
++<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Common.View"]</span></a></div>@if(row.Status=="Draft") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">編輯草稿</span></a></div>}@if(row.Status=="Draft"&&row.DetailCount==0){<div class="kt-menu-item"><a class="kt-menu-link text-destructive" asp-action="Details" asp-route-id="@row.Id" asp-route-confirmDelete="true"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除空白草稿</span></a></div>}@if(row.Status=="ReadyToPost") {<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@row.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">正式入庫確認</span></a></div>}</div></div></div>
+ </td></tr>}
+ </tbody></table></div>
+ @if(Model.TotalCount>0){<form method="get" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium"><input name="Keyword" value="@f.Keyword" type="hidden"/><input name="WarehouseId" value="@f.WarehouseId" type="hidden"/><input name="Status" value="@f.Status" type="hidden"/><input name="Type" value="@f.Type" type="hidden"/><div class="flex items-center gap-2">顯示<select name="PageSize" class="kt-select w-20" onchange="this.form.submit()">@foreach(var size in new[]{10,20,50,100}){<option value="@size" selected="@(size==Model.PageSize)">@size</option>}</select>筆 / 頁</div><div class="flex items-center gap-4"><span>共 @Model.TotalCount 筆，顯示 @first - @last 筆</span><div class="kt-datatable-pagination"><a href="@PageUrl(Model.PageIndex-1)" class="kt-datatable-pagination-button @(Model.PageIndex<=1?"disabled pointer-events-none opacity-50":"")" aria-label="上一頁">←</a>@for(var number=Math.Max(1,Model.PageIndex-2);number<=Math.Min(Model.TotalPages,Model.PageIndex+2);number++){<a href="@PageUrl(number)" class="kt-datatable-pagination-button @(number==Model.PageIndex?"active":"")">@number</a>}<a href="@PageUrl(Model.PageIndex+1)" class="kt-datatable-pagination-button @(Model.PageIndex>=Model.TotalPages?"disabled pointer-events-none opacity-50":"")" aria-label="下一頁">→</a></div></div></form>}
+--- R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_BatchActions.cshtml
++++ R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_BatchActions.cshtml
+@@ -3,17 +3,17 @@
+ <div class="flex flex-wrap justify-end gap-2.5 ">
+ <a asp-controller="MaterialReview" asp-action="Index" class="kt-btn kt-btn-outline">物料候選／主檔整理</a>
+ @if(b.Status=="Draft"){<a asp-area="Pwa" asp-controller="OpeningCapture" asp-action="Capture" asp-route-batchId="@b.Id" class="kt-btn kt-btn-outline"><i class="ki-filled ki-camera"></i>現場拍照</a>}
+-<a asp-controller="OpeningImageImport" asp-action="Index" asp-route-batchId="@b.Id" class="kt-btn kt-btn-outline"><i class="ki-filled ki-plus"></i>@(b.Status=="Draft"?"圖片匯入":"圖片來源")</a>
++<a asp-controller="OpeningImageImport" asp-action="Index" asp-route-batchId="@b.Id" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i>圖片來源</a>
+ @if(b.Status=="Draft"){<button type="button" class="kt-btn kt-btn-outline" data-kt-modal-toggle="#opening-excel-upload"><i class="ki-filled ki-plus"></i>@InventoryText["Feature.excel"]</button>}
+ @if(editable){<a asp-action="Edit" asp-route-id="@b.Id" class="kt-btn kt-btn-outline">編輯批次</a><a asp-action="Item" asp-route-batchId="@b.Id" class="kt-btn kt-btn-outline"><i class="ki-filled ki-plus"></i>新增明細</a>}
+ @if(b.Status is "Draft" or "Reviewing" or "ReadyToPost") {
+ <div class="kt-menu" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button class="kt-menu-toggle kt-btn kt-btn-outline" type="button"><i class="ki-filled ki-element-3"></i>批次入庫操作<i class="ki-filled ki-down"></i></button><div class="kt-menu-dropdown kt-menu-default w-[200px]" data-kt-menu-dismiss="true">
+-<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-check-form">執行批次檢查</button></div>
+-@if(editable){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-review-form">開始審核</button></div>}
+-@if(b.Status=="Reviewing"){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-prepare-form">確認明細，待正式入庫</button></div>}
+-@if(b.Status=="ReadyToPost"){<div class="kt-menu-item"><button class="kt-menu-link" type="button" data-kt-modal-toggle="#opening-post-modal">正式入庫確認</button></div>}
+-@if(b.Status is "Reviewing" or "ReadyToPost"){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-reopen-form">撤回確認，返回草稿</button></div>}
+-<div class="kt-menu-item"><button class="kt-menu-link text-destructive" type="button" data-kt-modal-toggle="#opening-cancel-modal">取消批次</button></div>
+-@if(b.Status=="Draft" && Model.Items.TotalCount==0){<div class="kt-menu-item"><button class="kt-menu-link text-destructive" type="button" data-kt-modal-toggle="#opening-delete-batch-modal">刪除空白草稿</button></div>}
++<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-check-form"><span class="kt-menu-icon"><i class="ki-filled ki-magnifier"></i></span><span class="kt-menu-title">執行批次檢查</span></button></div>
++@if(editable){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-review-form"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span><span class="kt-menu-title">開始審核</span></button></div>}
++@if(b.Status=="Reviewing"){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-prepare-form"><span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span><span class="kt-menu-title">確認明細，待正式入庫</span></button></div>}
++@if(b.Status=="ReadyToPost"){<div class="kt-menu-item"><button class="kt-menu-link" type="button" data-kt-modal-toggle="#opening-post-modal"><span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span><span class="kt-menu-title">正式入庫確認</span></button></div>}
++@if(b.Status is "Reviewing" or "ReadyToPost"){<div class="kt-menu-item"><button class="kt-menu-link" type="submit" form="opening-reopen-form"><span class="kt-menu-icon"><i class="ki-filled ki-arrow-left"></i></span><span class="kt-menu-title">撤回確認，返回草稿</span></button></div>}
++<div class="kt-menu-item"><button class="kt-menu-link text-destructive" type="button" data-kt-modal-toggle="#opening-cancel-modal"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">取消批次</span></button></div>
++@if(b.Status=="Draft" && Model.Items.TotalCount==0){<div class="kt-menu-item"><button class="kt-menu-link text-destructive" type="button" data-kt-modal-toggle="#opening-delete-batch-modal"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除空白草稿</span></button></div>}
+ </div></div></div>}
+ </div>
+--- R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_OpeningSidebar.cshtml
++++ R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_OpeningSidebar.cshtml
+@@ -1,30 +1,21 @@
+-@{ var create=ViewData["OpeningCreatePage"] is true;var execute=create&&ViewData["OpeningExecuteStep"] is true;var title = create?"建立入庫批次":ViewData["Title"]?.ToString() ?? "核心基礎"; }
++@{
++    var details=ViewData["OpeningDetails"] is true;
++    var formPage=ViewData["OpeningPage"]?.ToString()=="Edit";
++    var title=ViewData["Title"]?.ToString()??"批次入庫";
++    var links=details?new[]{("inventory-basic-card","批次資訊"),("inventory-receipt-card","入庫資訊"),("inventory-audit-card","建立／完成資訊"),("inventory-remarks-card","備註"),("inventory-detail-card","入庫明細")}
++        :ViewData["OpeningReadOnly"] is true?new[]{("inventory-basic-card","基本資料")}:new[]{("inventory-basic-card","基本資料"),("inventory-form-actions","執行")};
++}
+ <aside class="hidden lg:block w-[230px] shrink-0 self-start" data-gtec-page-sidebar-shell="true">
+     <div class="w-[230px] sticky top-[calc(var(--header-height,80px)+1rem)] self-start" data-gtec-page-sidebar-sticky="true" style="position:sticky;top:calc(var(--header-height,80px) + 1rem);align-self:flex-start;">
+         <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">@title</div>
+-        <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"
+-             data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+-
+-            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(!execute ? "active" : "") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+-               data-kt-scrollspy-anchor="@(create ? null : "true")" data-opening-step="@(create ? "basic" : null)" aria-current="@(!execute&&create ? "step" : null)" href="#inventory-basic-card">
+-                <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+-                基本資料
++        <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
++        @for(var n=0;n<links.Length;n++){
++            var link=links[n];
++            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(n==0?"active":"") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
++               data-kt-scrollspy-anchor="@(formPage?null:"true")" data-opening-step="@(formPage?(n==0?"basic":"execute"):null)" href="#@link.Item1">
++                <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>@link.Item2
+             </a>
+-
+-@if(ViewData["OpeningDetails"] is true) {
+-            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+-               data-kt-scrollspy-anchor="true" href="#inventory-detail-card">
+-                <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+-                入庫明細
+-            </a>
+-}
+-@if(ViewData["OpeningReadOnly"] is not true) {
+-            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(execute ? "active" : "") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+-               data-kt-scrollspy-anchor="@(create ? null : "true")" data-opening-step="@(create ? "execute" : null)" aria-current="@(execute ? "step" : null)" href="#inventory-form-actions">
+-                <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+-                執行
+-            </a>
+-}
++        }
+         </div>
+     </div>
+ </aside>
+--- R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_Toolbar.cshtml
++++ R11/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_Toolbar.cshtml
+@@ -1,13 +1,24 @@
+-@if(ViewData["OpeningCreatePage"] is true){
++@{
++    var page=ViewData["OpeningPage"]?.ToString();
++    var detail=ViewData["BatchDetail"] as GTec.Application.Inventory.OpeningBatchDetail;
++    var title=page=="Index"?"批次入庫清單":page=="Details"?"批次入庫明細":ViewData["OpeningCreatePage"] is true?"建立批次入庫":"編輯批次入庫";
++}
++@if(page is "Index" or "Edit" or "Details"){
+ <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+-    <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item active border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="#inventory-basic-card"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">建立批次入庫</span></a></div></div></div>
+-    <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true"><a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" aria-label="返回清單" title="返回清單"><i class="ki-filled ki-abstract-14"></i></a></div>
++    <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item active border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="@(page=="Index"?"#opening-batch-list":"#inventory-basic-card")"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@title</span></a></div></div></div>
++    <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true">
++    @if(page=="Index"){
++        <a class="kt-btn kt-btn-primary" asp-action="Edit"><i class="ki-filled ki-plus"></i>建立批次入庫</a>
++        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="Preview" asp-action="Index" title="回到總覽" aria-label="回到總覽"><i class="ki-filled ki-element-11"></i></a>
++    }else{
++        @if(page=="Details"&&detail is not null){<a class="kt-btn kt-btn-outline kt-btn-icon" data-opening-details-download="true" asp-action="Download" asp-route-id="@detail.Batch.Id" title="下載明細" aria-label="下載明細"><i class="ki-filled ki-file-down"></i></a>}
++        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" title="返回清單" aria-label="返回清單"><i class="ki-filled ki-abstract-14"></i></a>
++    }
++    </div>
+ </div>
+ }else{
+ <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+     <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-action="Index"><span class="kt-menu-title text-nowrap font-bold text-sm">@InventoryText["Feature.batch"]</span></a></div></div></div>
+-    <div class="flex items-center gap-2.5 pb-2 lg:pb-4">@if(ViewData["BatchDetail"] is GTec.Application.Inventory.OpeningBatchDetail detail){<partial name="_BatchActions" model="detail"/>}else{<a class="kt-btn kt-btn-primary" asp-action="Edit"><i class="ki-filled ki-plus"></i>建立批次入庫</a>}<a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" aria-label="返回清單" title="返回清單"><i class="ki-filled ki-abstract-14"></i></a></div>
++    <div class="flex items-center gap-2.5 pb-2 lg:pb-4">@if(ViewData["BatchDetail"] is GTec.Application.Inventory.OpeningBatchDetail legacyDetail){<partial name="_BatchActions" model="legacyDetail"/>}else{<a class="kt-btn kt-btn-primary" asp-action="Edit"><i class="ki-filled ki-plus"></i>建立批次入庫</a>}<a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" aria-label="返回清單" title="返回清單"><i class="ki-filled ki-abstract-14"></i></a></div>
+ </div>
+ }
+-@if(TempData["OpeningSuccess"] is string success){<div class="kt-alert kt-alert-success mb-5" role="status">@success</div>}
+-@if(TempData["OpeningError"] is string error){<div class="kt-alert kt-alert-danger mb-5" role="alert">@error</div>}
+--- R10/GTec.Procurix.Web/Views/Shared/_Breadcrumbs.cshtml
++++ R11/GTec.Procurix.Web/Views/Shared/_Breadcrumbs.cshtml
+@@ -255,7 +255,16 @@
+ 
+         if (!isHomePage)
+         {
+-            if (string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
++            if (string.Equals(area,"Inventory",System.StringComparison.OrdinalIgnoreCase)
++                && string.Equals(controller,"OpeningBalances",System.StringComparison.OrdinalIgnoreCase))
++            {
++                crumbs[0] = ("首頁", "/");
++                crumbs.Add(("倉儲管理", "/Inventory/Preview"));
++                crumbs.Add(("批次入庫", action == "Index" ? null : Url.Action("Index","OpeningBalances",new{area="Inventory"})));
++                if(action == "Edit")crumbs.Add((ReadInt(ViewData.Model,"Id") is > 0 ? "編輯批次入庫" : "建立批次入庫",null));
++                else if(action != "Index")crumbs.Add((action == "Details" ? "批次明細" : ActionText(action) ?? "批次入庫",null));
++            }
++            else if (string.Equals(area, "Inventory", System.StringComparison.OrdinalIgnoreCase)
+                 && string.Equals(controller, "StockLookup", System.StringComparison.OrdinalIgnoreCase)
+                 && string.Equals(action, "Index", System.StringComparison.OrdinalIgnoreCase))
+             {
+--- R10/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
++++ R11/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
+@@ -1,5 +1,12 @@
+ (function () {
+     'use strict';
++    document.addEventListener('DOMContentLoaded', function () {
++        const download = document.querySelector('[data-opening-details-download]');
++        const toggle = document.querySelector('.gtec-page-navigation [data-gtec-page-sidebar-toggle="true"]');
++        // Keep the existing Layout-created button and its handler; arrange the
++        // Details-only icon group as Toggle / Download / List.
++        if (download && toggle?.parentElement) toggle.parentElement.insertBefore(download, toggle.nextSibling);
++    });
+     document.addEventListener('submit', function (event) {
+         const form = event.target;
+         if (!(form instanceof HTMLFormElement) || form.method.toLowerCase() !== 'post' || event.defaultPrevented) return;
+@@ -51,8 +58,8 @@
+     }
+     function updatePreviewButton() {
+         if (!previewButton) return;
+-        previewButton.disabled = !Number(warehouse.value);
+-        previewButton.title = previewButton.disabled ? '請先選擇倉庫' : '預覽編號，正式編號以儲存成功為準';
++        previewButton.disabled = Number(form.dataset.openingDraft) > 0 || !Number(warehouse.value);
++        previewButton.title = Number(form.dataset.openingDraft) > 0 ? '已正式取號' : previewButton.disabled ? '請先選擇倉庫' : '預覽編號，正式編號以儲存成功為準';
+     }
+     function refreshDefaultName() {
+         if (customized.value.toLowerCase() === 'true') return;
+@@ -81,7 +88,7 @@
+             document.getElementById('WarehouseId_Text').value = result.warehouseText;
+             if (customized.value.toLowerCase() !== 'true') name.value = result.name;
+         } catch (_) {
+-            if (version === generation && previewFeedback) previewFeedback.textContent = '無法取得編號預覽，請稍後再試。';
++            if (version === generation) window.gtecShowToast?.({ type: 'destructive', message: '無法取得編號預覽，請稍後再試。' });
+         } finally {
+             if (version === generation) updatePreviewButton();
+         }

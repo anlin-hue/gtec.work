@@ -1,0 +1,214 @@
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "系統完整測試";
+
+    var scenarios = new[]
+    {
+        new { No="S01", Category="基本流程", Name="一般請購 1 對 1 採購", Test="建立非專案請購 1 筆，完成紙本核准、採購接手、詢價、比價、採購建議、PO、到貨驗收、請款、財務付款。", Expected="PO、採購案件、請購單皆進入正確終態並可完整追溯。" },
+        new { No="S02", Category="基本流程", Name="專案請購 1 對 1 採購", Test="以專案歸屬建立請購 1 筆，完成一般 PO 履約、驗收、請款與付款。", Expected="專案權限、金額顯示與採購案件結案皆正確。" },
+        new { No="S03", Category="基本流程", Name="專案請購 1 對 1 轉下包合約", Test="請購完成選商後建立 PO，轉下包合約，完成估驗、付款與合約結案。", Expected="合約、PO、採購案件、請購單同步進入終態。" },
+        new { No="S04", Category="詢比議價", Name="第一輪詢價直接定案", Test="建立第一輪詢價、輸入報價並直接完成本輪定案。", Expected="可直接進採購建議，不強迫建立第二輪。" },
+        new { No="S05", Category="詢比議價", Name="二輪詢價", Test="第一輪完成但不定案，建立第二輪並於第二輪完成選商。", Expected="第二輪正確承接未定案品項，歷程完整。" },
+        new { No="S06", Category="詢比議價", Name="三輪詢價", Test="第一輪、第二輪皆不定案，第三輪完成選商。", Expected="最多三輪限制正確，第三輪可完成採購建議。" },
+        new { No="S07", Category="詢比議價", Name="部分品項先定案", Test="同一請購多品項，第一輪先定案部分品項，其餘品項進下一輪。", Expected="已定案品項不可再次詢價，未定案品項可續作。" },
+        new { No="S08", Category="分拆採購", Name="多廠商分拆採購", Test="同一請購依品項或數量拆給不同廠商。", Expected="建立多張 PO，各 PO 數量與來源品項正確。" },
+        new { No="S09", Category="分拆採購", Name="同案件多張一般 PO", Test="同一採購案件建立多張一般採購 PO，各自完成履約與付款。", Expected="最後一張 PO 完成前，採購案件不可提前結案。" },
+        new { No="S10", Category="分拆採購", Name="一般 PO＋下包合約混合", Test="同一案件部分採一般 PO，部分 PO 轉下包合約。", Expected="所有履約物件均完成後才允許整案結案。" },
+        new { No="S11", Category="退回／例外", Name="請購送簽退回", Test="請購送簽後退回，修改內容並再次送簽。", Expected="退回原因與歷程保留，原資料不遺失、不重複。" },
+        new { No="S12", Category="退回／例外", Name="採購建議退回", Test="採購建議送核後退回，修正後再次核准。", Expected="不產生重複正式 PO，狀態歷程正確。" },
+        new { No="S13", Category="PO 履約", Name="PO 草稿", Test="建立 PO 草稿但不完成紙本核准。", Expected="不可進正式下單、驗收或付款流程。" },
+        new { No="S14", Category="PO 履約", Name="PO 正式下單", Test="PO 紙本核准後正式下單，執行到貨與驗收。", Expected="正式文件與後續請款入口正確開放。" },
+        new { No="S15", Category="下包合約", Name="PO 轉下包合約", Test="符合條件的 PO 執行轉下包合約。", Expected="後續改走合約估驗流程，不再走一般 PO 履約。" },
+        new { No="S16", Category="退回／例外", Name="已正式下單後嘗試轉合約", Test="一般 PO 已正式下單後再嘗試轉下包合約。", Expected="系統阻擋不合法轉換並保留既有 PO 狀態。" },
+        new { No="S17", Category="PO 履約", Name="部分到貨", Test="採購數量未一次全部到貨，分批紀錄到貨。", Expected="未到貨數量仍保留，PO 不提前完成。" },
+        new { No="S18", Category="PO 履約", Name="部分驗收", Test="到貨後僅完成部分數量驗收。", Expected="剩餘待驗收量正確，不能提前請完整款或結案。" },
+        new { No="S19", Category="請款付款", Name="已請款未付款", Test="完成驗收與請款，但不執行財務確認已付款。", Expected="PO 保持未結案，付款相關操作仍可用。" },
+        new { No="S20", Category="請款付款", Name="一般 PO 已付款", Test="財務確認一般 PO 請款已付款並輸入實際付款日期。", Expected="付款狀態、PaidAmount、PaidAt 與 PO 終態一致。" },
+        new { No="S21", Category="下包合約", Name="下包第一次估驗", Test="下包合約建立第一期估驗，完成核准與付款。", Expected="合約仍維持履約中，可建立後續估驗。" },
+        new { No="S22", Category="下包合約", Name="下包多次估驗", Test="第一期完成後建立第二期至第 N 期估驗。", Expected="累計工程款、前期累計與本期金額計算正確。" },
+        new { No="S23", Category="下包合約", Name="完工／尾款估驗", Test="最後一期標記完工／尾款並完成付款。", Expected="合約結案檢查中的完工／尾款條件通過。" },
+        new { No="S24", Category="結案", Name="合約結案條件未滿", Test="保留至少一個未付款、保留款、暫扣款或金額不足條件。", Expected="結案 Modal 顯示未通過項目，確定結案 Disabled。" },
+        new { No="S25", Category="結案", Name="合約正式結案", Test="所有結案 Checklist 通過後執行確定結案。", Expected="合約轉為已結案，主要資料與後續交易進入唯讀。" },
+        new { No="S26", Category="結案", Name="合約結案但同案仍有其他 PO", Test="先結案其中一份下包合約，但同案件仍有未完成 PO。", Expected="只結案該合約，採購案件與請購不提前結案。" },
+        new { No="S27", Category="結案", Name="最後一個履約物件結案", Test="完成同案件最後一張 PO 或最後一份下包合約。", Expected="採購案件、相關 PO 與請購單同步結案。" },
+        new { No="S28", Category="結案", Name="保留款未結清", Test="估驗已付款但 RetentionAmount 仍大於 0。", Expected="合約結案被阻擋並顯示尚未結清金額。" },
+        new { No="S29", Category="結案", Name="暫扣款未結清", Test="估驗已付款但 WithholdingAmount 仍大於 0。", Expected="合約結案被阻擋並顯示尚未結清金額。" },
+        new { No="S30", Category="資料一致性", Name="PAID 但 PaidAmount=0", Test="建立或模擬 Status=PAID 但 PaidAmount 為 0／NULL 的資料。", Expected="程式不得形成矛盾終態；既有異常資料可被補正並通過一致性檢查。" },
+        new { No="S31", Category="結案", Name="已結案資料唯讀", Test="PO、合約、案件、請購已結案後嘗試修改、刪除或新增後續交易。", Expected="UI 隱藏／停用異動操作，Backend 也必須阻擋。" },
+        new { No="S32", Category="結案", Name="已結案查閱", Test="結案後查看附件、估驗、付款、合約變更與流程歷程。", Expected="所有唯讀查閱入口仍正常，不出現空白操作 Dropdown。" },
+        new { No="S33", Category="退回／例外", Name="尚未付款前作廢", Test="符合權限與狀態時執行作廢並輸入原因。", Expected="資料不實體刪除，StatusLog 完整保留。" },
+        new { No="S34", Category="退回／例外", Name="已付款後嘗試作廢", Test="付款完成後嘗試取消、退回或作廢。", Expected="系統拒絕操作，不得破壞財務終態。" },
+        new { No="S35", Category="權限", Name="多角色權限", Test="以採購、財務、PM、PA、SITE、管理員分別查看同一案件。", Expected="可見欄位、金額、預算、毛利與操作權限符合角色規則。" },
+        new { No="S36", Category="權限", Name="身分／公司切換", Test="切換可用公司／身分後建立請購。", Expected="申請公司、部門、專案與後續文件公司別正確。" },
+        new { No="S37", Category="基本流程", Name="非專案成本中心請購", Test="以成本中心歸屬建立請購，不指定專案。", Expected="成本中心正確帶入，完整請採購流程可正常結案。" },
+        new { No="S38", Category="基本流程", Name="專案請購", Test="以 Project 歸屬建立請購並完成後續採購。", Expected="專案成員與資料範圍權限正確，專案關聯完整。" },
+        new { No="S39", Category="請款付款", Name="同 PO 多次請款", Test="同一 PO 建立兩次以上請款，分次付款。", Expected="第一筆付款後 PO 不提前結案，最後應付款完成才可終結。" },
+        new { No="S40", Category="下包合約", Name="同合約多次請款／估驗", Test="同一合約建立多期估驗並分期付款。", Expected="每期與累計金額正確，最後一期前不可結案。" },
+        new { No="S41", Category="分拆採購", Name="請購 10，先採 8 再採 2", Test="請購 Qty=10，第一次採購 Qty=8，第二次再採 Qty=2。", Expected="第一次後剩餘可採 2；第二次後剩餘 0，總量正好 10。" },
+        new { No="S42", Category="分拆採購", Name="分批採購超量", Test="請購 Qty=10，已採 8，再嘗試採購 3。", Expected="系統阻擋，提示剩餘最多只能採 2。" },
+        new { No="S43", Category="分拆採購", Name="多廠商分批採購", Test="請購 Qty=10，A 廠商採 8、B 廠商採 2。", Expected="兩張 PO 正確分流，合計不得超過請購量。" },
+        new { No="S44", Category="分拆採購", Name="分批 PO 作廢後釋放數量", Test="請購 Qty=10，已採 8，將該有效 PO 作廢。", Expected="已採購量扣回，對應數量重新變成可採購。" },
+        new { No="S45", Category="分拆採購", Name="部分品項分批採購", Test="多品項請購中，各品項分不同批次採購。", Expected="每個品項獨立計算請購量、已採量與剩餘量。" },
+        new { No="S46", Category="分拆採購", Name="同請購不同品項不同廠商", Test="品項 A 給廠商 1、品項 B 給廠商 2。", Expected="採購建議與 PO 正確拆分且來源品項可追溯。" },
+        new { No="S47", Category="分拆採購", Name="部分品項轉合約", Test="同一請購部分品項走一般 PO，另一部分轉下包合約。", Expected="一般履約與合約履約各自獨立，但整案終態一致。" },
+        new { No="S48", Category="結案", Name="採購數量未滿即嘗試結案", Test="請購 Qty=10，但有效採購累計只有 8 時嘗試結案。", Expected="不可整案結案，應顯示尚有未採購數量。" },
+        new { No="S49", Category="資料一致性", Name="採購金額與請購預估不同", Test="成交價分別測試低於與高於請購預估金額。", Expected="實際採購金額正確保存，預估金額不被覆寫，差異可追蹤。" },
+        new { No="S50", Category="詢比議價", Name="多輪詢價後分批定案", Test="第一輪定案部分品項，第二輪再定案剩餘品項。", Expected="已定案品項不重複進下一輪，所有品項最後皆有定案來源。" },
+        new { No="S51", Category="請款付款", Name="PO 有請款但付款未完成", Test="PO 已有請款，但財務付款狀態保持待處理／未完成。", Expected="PO 與採購案件不得顯示已結案。" },
+        new { No="S52", Category="下包合約", Name="合約估驗累計超額", Test="嘗試新增使累計估驗金額超過最終合約金額的估驗。", Expected="系統阻擋超額估驗並提示可估驗餘額。" },
+        new { No="S53", Category="結案", Name="合約估驗累計不足但標記完工", Test="完工／尾款估驗已建立，但累計未稅金額仍低於最終合約金額。", Expected="結案 Checklist 金額條件未通過。" },
+        new { No="S54", Category="下包合約", Name="合約變更未完成", Test="存在尚未完成／核准的合約變更時嘗試結案。", Expected="不可結案，先完成或處理未完成合約變更。" },
+        new { No="S55", Category="結案", Name="結案後再新增估驗", Test="下包合約已結案後直接呼叫新增估驗入口或 POST。", Expected="UI 不提供入口，Backend 亦拒絕新增。" },
+        new { No="S56", Category="結案", Name="結案後再新增請款", Test="一般 PO／合約已結案後嘗試建立新請款。", Expected="UI 與 Backend 均禁止新增後續請款。" },
+        new { No="S57", Category="結案", Name="案件結案同步 PO 終態", Test="完成一般 PO 最後付款並使採購案件正式結案。", Expected="一般 PO 顯示已結案，不再被最新請款 PAID 顯示覆蓋。" },
+        new { No="S58", Category="結案", Name="合約 PO 終態顯示", Test="PO 已轉下包合約且下包合約完成結案。", Expected="PO 清單顯示合約已結案或既定合約終態，不顯示中間付款狀態。" },
+        new { No="S59", Category="資料一致性", Name="最終 StatusLog 驗證", Test="完整走完一筆請購至結案後，檢查 PR、Case、PO、Contract、Payment 各層歷程。", Expected="時間、操作者、前後狀態與連動結案紀錄完整且順序合理。" },
+        new { No="S60", Category="綜合測試", Name="完整混合壓力案例", Test="多品項、多廠商、分批採購、一般 PO、下包合約、多輪詢價、多次請款與多期估驗混合執行。", Expected="所有數量、金額、狀態與上游／下游關聯最終一致，不提前結案、不重複採購。" }
+    };
+
+    var categories = scenarios.Select(x => x.Category).Distinct().ToArray();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">系統完整測試</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            請採購完整 UAT Scenario；目前為人工測試清單，不寫入測試結果資料表。
+        </div>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <a href="/test" class="kt-btn kt-btn-outline">
+            <i class="ki-filled ki-left"></i>
+            返回功能測試
+        </a>
+    </div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div id="overview" class="kt-card">
+        <div class="kt-card-header">
+            <div>
+                <h2 class="kt-card-title">測試基準</h2>
+                <div class="kt-card-description">60 個 Scenario，涵蓋基本流程、詢比議價、分拆採購、PO 履約、下包合約、請款付款、結案、權限與資料一致性。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-5 lg:p-7.5">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">Scenario 總數</span>
+                    <span class="text-2xl font-semibold text-mono">@scenarios.Length</span>
+                </div>
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">核心基準</span>
+                    <span class="text-base font-medium text-mono">S01 / S02 / S03</span>
+                    <span class="text-xs text-secondary-foreground">一般 1 對 1、專案 1 對 1、轉下包合約</span>
+                </div>
+                <div class="flex flex-col gap-1">
+                    <span class="text-sm text-secondary-foreground">分批採購基準</span>
+                    <span class="text-base font-medium text-mono">S41 / S42 / S43</span>
+                    <span class="text-xs text-secondary-foreground">請 10 採 8+2、超採阻擋、多廠商分拆</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="scenario-list" class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h2 class="kt-card-title">Scenario 與測試內容</h2>
+                <div class="kt-card-description">依實際流程逐項執行，並以預期結果判定是否通過。</div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5">
+                <div class="kt-input w-full sm:w-72">
+                    <i class="ki-filled ki-magnifier"></i>
+                    <input id="scenario-search" type="text" placeholder="搜尋 Scenario / 測試內容" autocomplete="off" />
+                </div>
+                <select id="scenario-category" class="kt-select w-full sm:w-48">
+                    <option value="">全部類型</option>
+                    @foreach (var category in categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="kt-card-table gtec-datatable-scope">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                <table class="kt-table align-middle text-sm min-w-[1320px]">
+                    <thead>
+                        <tr>
+                            <th class="w-[80px] whitespace-nowrap">Scenario</th>
+                            <th class="w-[130px] whitespace-nowrap">類型</th>
+                            <th class="min-w-[250px]">情境</th>
+                            <th class="min-w-[430px]">測試內容</th>
+                            <th class="min-w-[390px]">預期結果</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scenario-body">
+                    @foreach (var s in scenarios)
+                    {
+                        <tr data-scenario-row data-category="@s.Category" data-search="@(s.No + " " + s.Category + " " + s.Name + " " + s.Test + " " + s.Expected)">
+                            <td class="font-semibold text-mono whitespace-nowrap">@s.No</td>
+                            <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm kt-badge-outline">@s.Category</span></td>
+                            <td class="font-medium text-mono">@s.Name</td>
+                            <td class="leading-6 text-secondary-foreground">@s.Test</td>
+                            <td class="leading-6">@s.Expected</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="kt-card-footer justify-between items-center gap-3">
+            <span id="scenario-count" class="text-sm text-secondary-foreground">顯示 @scenarios.Length / @scenarios.Length 筆</span>
+            <span class="text-xs text-secondary-foreground">此頁僅提供測試導覽，不變更正式資料。</span>
+        </div>
+    </div>
+
+    <div id="rules" class="kt-card">
+        <div class="kt-card-header">
+            <div>
+                <h2 class="kt-card-title">測試執行規則</h2>
+                <div class="kt-card-description">每個 Scenario 建議至少驗證 UI、資料庫狀態與流程歷程三個層級。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-5 lg:p-7.5">
+            <div class="grid gap-4 text-sm leading-6">
+                <div><span class="font-medium text-mono">1. UI：</span><span class="text-secondary-foreground">操作按鈕、Badge、唯讀狀態、Drawer / Modal 與權限顯示符合流程。</span></div>
+                <div><span class="font-medium text-mono">2. 資料：</span><span class="text-secondary-foreground">請購量、已採量、剩餘量、金額、PaidAmount、PaidAt 與各層 Status 保持一致。</span></div>
+                <div><span class="font-medium text-mono">3. 歷程：</span><span class="text-secondary-foreground">StatusLog 的操作者、時間、狀態轉換、退回／作廢原因與連動結案紀錄完整。</span></div>
+                <div><span class="font-medium text-mono">4. 終態：</span><span class="text-secondary-foreground">已付款不等於已結案；最後履約物件完成後才同步檢查 PO、合約、採購案件與請購終態。</span></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(() => {
+    const search = document.getElementById('scenario-search');
+    const category = document.getElementById('scenario-category');
+    const rows = Array.from(document.querySelectorAll('[data-scenario-row]'));
+    const count = document.getElementById('scenario-count');
+
+    const apply = () => {
+        const q = (search?.value || '').trim().toLowerCase();
+        const c = category?.value || '';
+        let visible = 0;
+
+        rows.forEach(row => {
+            const matchText = !q || (row.dataset.search || '').toLowerCase().includes(q);
+            const matchCategory = !c || row.dataset.category === c;
+            const show = matchText && matchCategory;
+            row.hidden = !show;
+            if (show) visible++;
+        });
+
+        if (count) count.textContent = `顯示 ${visible} / ${rows.length} 筆`;
+    };
+
+    search?.addEventListener('input', apply);
+    category?.addEventListener('change', apply);
+})();
+</script>
+}

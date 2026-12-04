@@ -1,0 +1,625 @@
+﻿@model GTec.Application.Project.Dtos.ProjectMemberEditDto
+@using GTec.Application.Project.Dtos
+@using Microsoft.AspNetCore.Mvc.Rendering
+@using System.Text.Json
+
+@functions {
+    private bool HasError(string field)
+    {
+        return ViewData.ModelState.TryGetValue(field, out var entry) && entry.Errors.Count > 0;
+    }
+
+    private string Invalid(string field)
+    {
+        return HasError(field) ? "true" : "false";
+    }
+
+    private string DateValue(DateTime? value)
+    {
+        return value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    }
+
+    private string SelectedText(IEnumerable<SelectListItem>? items, object? value)
+    {
+        var valueText = value?.ToString() ?? string.Empty;
+
+        var selected = items?.FirstOrDefault(x =>
+            x.Selected ||
+            (!string.IsNullOrWhiteSpace(valueText) && string.Equals(x.Value, valueText, StringComparison.OrdinalIgnoreCase)));
+
+        return selected?.Text ?? string.Empty;
+    }
+}
+
+@{
+    var employeeOptions = ViewBag.EmployeeOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var memberRoleOptions = ViewBag.MemberRoleOptions as IEnumerable<LookupOptionDto> ?? Enumerable.Empty<LookupOptionDto>();
+    var selectedRoleIds = (Model.MemberRoleIds ?? new List<int>()).ToHashSet();
+    var primaryRoleIds = (Model.PrimaryMemberRoleIds ?? new List<int>()).ToHashSet();
+    var selectedEmployeeText = SelectedText(employeeOptions, Model.EmployeeId);
+
+    var employeePickerItems = employeeOptions
+        .Where(x => !string.IsNullOrWhiteSpace(x.Value))
+        .Select(x => new
+        {
+            id = x.Value,
+            code = x.Value,
+            name = x.Text,
+            meta = "專案成員"
+        })
+        .ToList();
+
+    var employeePickerDataJson = JsonSerializer.Serialize(employeePickerItems);
+}
+
+<input asp-for="Id" type="hidden" />
+<input asp-for="ProjectId" type="hidden" />
+
+<div id="project-member-basic-card" class="kt-card scroll-mt-28">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">成員資料</h3>
+            <div class="kt-card-description">維護員工於此專案中的角色、參與期間與狀態。</div>
+        </div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="成員資料">
+            <i class="ki-filled ki-user-tick text-base text-muted-foreground"></i>
+        </button>
+    </div>
+
+    <div class="kt-card-content p-7">
+        <div class="kt-form flex flex-col gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="EmployeeId" class="kt-form-label"></label>
+                <div class="kt-form-control grow w-full">
+                    <input asp-for="EmployeeId" type="hidden" aria-invalid="@Invalid(nameof(Model.EmployeeId))" />
+
+                    <div class="kt-input" aria-invalid="@Invalid(nameof(Model.EmployeeId))">
+                        <i class="ki-filled ki-user"></i>
+
+                        <input type="text"
+                               id="ProjectMemberEmployeeId_PickerText"
+                               class="grow cursor-pointer"
+                               value="@selectedEmployeeText"
+                               placeholder="請選擇員工"
+                               readonly=""
+                               data-project-member-picker-open="true"
+                               data-picker-title="選取員工"
+                               data-picker-field-id="EmployeeId"
+                               data-picker-field-name="ProjectMemberEmployeeId_PickerText" />
+
+                        <button type="button"
+                                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                data-project-member-picker-clear="true"
+                                data-picker-field-id="EmployeeId"
+                                data-picker-field-name="ProjectMemberEmployeeId_PickerText"
+                                aria-label="清除">
+                            <i class="ki-filled ki-cross"></i>
+                        </button>
+                    </div>
+                </div>
+                <span asp-validation-for="EmployeeId" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <div class="flex flex-col gap-1">
+                    <label asp-for="MemberRoleIds" class="kt-form-label"></label>
+                    <div class="text-xs text-secondary-foreground">可同時指派多個專案角色；「主要負責人」只代表該角色的主要窗口，不影響角色權限。專案至少須保留一位有效專案經理，主要負責人需先完成轉移才能刪除。</div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3" aria-invalid="@Invalid(nameof(Model.MemberRoleIds))">
+                    @foreach (var role in memberRoleOptions)
+                    {
+                        var roleId = (int)role.Id;
+                        var isSelected = selectedRoleIds.Contains(roleId);
+                        var isPrimary = primaryRoleIds.Contains(roleId);
+
+                        <div class="rounded-lg border border-border bg-background p-4 min-w-0 transition-colors hover:border-primary/50 hover:bg-primary/10"
+                             data-project-member-role-card="true">
+                            <label class="flex items-start gap-3 cursor-pointer min-w-0">
+                                <input type="checkbox"
+                                       name="MemberRoleIds"
+                                       value="@roleId"
+                                       class="kt-checkbox kt-checkbox-sm mt-0.5 shrink-0"
+                                       checked='@(isSelected ? "checked" : null)'
+                                       data-project-member-role-checkbox="true" />
+                                <span class="flex flex-col gap-1 min-w-0">
+                                    <span class="text-sm font-medium text-mono">@role.Name</span>
+                                    <span class="text-xs text-secondary-foreground break-all">@role.Code</span>
+                                </span>
+                            </label>
+
+                            <div class="mt-3 flex justify-end">
+                                <label class="flex items-center justify-end gap-2 cursor-pointer min-w-0">
+                                    <input type="checkbox"
+                                           name="PrimaryMemberRoleIds"
+                                           value="@roleId"
+                                           class="kt-switch kt-switch-sm shrink-0"
+                                           checked='@(isPrimary ? "checked" : null)'
+                                           disabled='@(isSelected ? null : "disabled")'
+                                           data-project-member-primary-role-checkbox="true" />
+                                    <span class="min-w-7 text-xs font-medium text-secondary-foreground"
+                                          data-project-member-primary-role-state="true">@(isPrimary ? "ON" : "OFF")</span>
+                                    <span class="text-xs text-secondary-foreground">主要負責人</span>
+                                </label>
+                            </div>
+                        </div>
+                    }
+                </div>
+                <span asp-validation-for="MemberRoleIds" class="kt-form-message"></span>
+            </div>
+
+            <div class="flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="StartDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.StartDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="StartDate"
+                                   type="text"
+                                   value="@DateValue(Model.StartDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇開始日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="StartDate" class="kt-form-message"></span>
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="EndDate" class="kt-form-label"></label>
+                    <div class="kt-form-control grow w-full">
+                        <div class="kt-input" aria-invalid="@Invalid(nameof(Model.EndDate))">
+                            <i class="ki-filled ki-calendar"></i>
+                            <input asp-for="EndDate"
+                                   type="text"
+                                   value="@DateValue(Model.EndDate)"
+                                   class="grow"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇結束日期"
+                                   readonly="" />
+                        </div>
+                    </div>
+                    <span asp-validation-for="EndDate" class="kt-form-message"></span>
+                </div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="SortOrder" class="kt-form-label"></label>
+                <div class="kt-form-control grow w-full">
+                    <input asp-for="SortOrder"
+                           type="number"
+                           min="0"
+                           class="kt-input w-full flex items-center gap-2 h-10"
+                           aria-invalid="@Invalid(nameof(Model.SortOrder))" />
+                </div>
+                <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Description" class="kt-form-label"></label>
+                <div class="kt-form-control grow w-full">
+                    <textarea asp-for="Description"
+                              rows="4"
+                              class="kt-textarea w-full"
+                              placeholder="可記錄職責範圍、分工說明或交接備註"
+                              aria-invalid="@Invalid(nameof(Model.Description))"></textarea>
+                </div>
+                <span asp-validation-for="Description" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="IsActive" class="kt-form-label"></label>
+                <div class="kt-form-control grow w-full">
+                    <label class="kt-label flex items-center gap-3">
+                        <input asp-for="IsActive" class="kt-checkbox" />
+                        <span>啟用此專案成員與其角色指派</span>
+                    </label>
+                </div>
+                <span asp-validation-for="IsActive" class="kt-form-message"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#project_member_employee_picker_drawer"
+        id="project_member_employee_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="project_member_employee_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; overflow: hidden;">
+
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="project_member_employee_picker_drawer_title">
+            選取員工
+        </span>
+
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div id="project_member_employee_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+    </div>
+</div>
+
+<script>
+    (function () {
+        const projectMemberEmployeePickerData = @Html.Raw(employeePickerDataJson);
+
+        function initProjectMemberEmployeePickerDrawer() {
+            const drawerToggle = document.getElementById('project_member_employee_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('project_member_employee_picker_drawer_title');
+            const drawerBody = document.getElementById('project_member_employee_picker_drawer_body');
+            const drawer = document.getElementById('project_member_employee_picker_drawer');
+            let pendingSelection = null;
+
+            if (!drawerToggle || !drawerTitle || !drawerBody || !drawer) {
+                return;
+            }
+
+            function closeProjectMemberEmployeePickerDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+
+                if (closeButton) {
+                    closeButton.dispatchEvent(new MouseEvent('click', {
+                        bubbles: true,
+                        cancelable: true,
+                        view: window
+                    }));
+                }
+            }
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-project-member-picker-clear="true"]');
+
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const fieldId = clearButton.dataset.pickerFieldId;
+                const fieldName = clearButton.dataset.pickerFieldName;
+                const idInput = fieldId ? document.getElementById(fieldId) : null;
+                const nameInput = fieldName ? document.getElementById(fieldName) : null;
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = '';
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const openButton = event.target.closest('[data-project-member-picker-open="true"]');
+
+                if (!openButton || drawer.contains(openButton)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const pickerTitle = openButton.dataset.pickerTitle;
+                const fieldId = openButton.dataset.pickerFieldId;
+                const fieldName = openButton.dataset.pickerFieldName;
+
+                pendingSelection = null;
+                drawerTitle.textContent = pickerTitle || '選取員工';
+                drawerBody.innerHTML = buildProjectMemberEmployeePickerShell(fieldId, fieldName);
+                updateProjectMemberEmployeePickerPendingState(null);
+                renderProjectMemberEmployeePickerList(fieldId, fieldName, '');
+
+                drawerToggle.click();
+
+                const searchInput = drawerBody.querySelector('[data-project-member-picker-search="true"]');
+                if (searchInput) {
+                    window.setTimeout(function () {
+                        searchInput.focus();
+                    }, 150);
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-project-member-picker-select="true"]');
+
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || '',
+                    fieldId: selectButton.dataset.pickerFieldId || '',
+                    fieldName: selectButton.dataset.pickerFieldName || ''
+                };
+
+                updateProjectMemberEmployeePickerPendingState(pendingSelection);
+                highlightProjectMemberEmployeePickerSelection(pendingSelection.value);
+            });
+
+            document.addEventListener('click', function (event) {
+                const confirmButton = event.target.closest('[data-project-member-picker-confirm="true"]');
+
+                if (!confirmButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(pendingSelection.fieldId);
+                const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (nameInput) {
+                    nameInput.value = pendingSelection.text;
+                    nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeProjectMemberEmployeePickerDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-project-member-picker-cancel="true"]');
+
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = null;
+                closeProjectMemberEmployeePickerDrawer();
+            });
+
+            document.addEventListener('input', function (event) {
+                const searchInput = event.target.closest('[data-project-member-picker-search="true"]');
+
+                if (!searchInput) {
+                    return;
+                }
+
+                const fieldId = searchInput.dataset.pickerFieldId;
+                const fieldName = searchInput.dataset.pickerFieldName;
+                const keyword = searchInput.value.trim();
+
+                pendingSelection = null;
+                updateProjectMemberEmployeePickerPendingState(null);
+                renderProjectMemberEmployeePickerList(fieldId, fieldName, keyword);
+            });
+        }
+
+        function buildProjectMemberEmployeePickerShell(fieldId, fieldName) {
+            return `
+                <div class="flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-project-member-picker-search="true"
+                                   data-picker-field-id="${escapeProjectMemberEmployeePickerHtml(fieldId)}"
+                                   data-picker-field-name="${escapeProjectMemberEmployeePickerHtml(fieldName)}"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                        <div id="project_member_employee_picker_pending" class="text-xs text-secondary-foreground">
+                            尚未暫選資料
+                        </div>
+                    </div>
+
+                    <div id="project_member_employee_picker_list" class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                    </div>
+
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        <button type="button"
+                                class="kt-btn kt-btn-primary"
+                                data-project-member-picker-confirm="true"
+                                disabled>
+                            確定
+                        </button>
+                        <button type="button"
+                                class="kt-btn kt-btn-outline"
+                                data-project-member-picker-cancel="true">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderProjectMemberEmployeePickerList(fieldId, fieldName, keyword) {
+            const normalizedKeyword = (keyword || '').toLowerCase();
+
+            const rows = projectMemberEmployeePickerData.filter(function (item) {
+                const code = (item.code || '').toString().toLowerCase();
+                const name = (item.name || '').toString().toLowerCase();
+                const meta = (item.meta || '').toString().toLowerCase();
+
+                if (!normalizedKeyword) {
+                    return true;
+                }
+
+                return code.includes(normalizedKeyword)
+                    || name.includes(normalizedKeyword)
+                    || meta.includes(normalizedKeyword);
+            });
+
+            renderProjectMemberEmployeePickerRows(rows, fieldId, fieldName);
+        }
+
+        function renderProjectMemberEmployeePickerRows(rows, fieldId, fieldName) {
+            const listElement = document.getElementById('project_member_employee_picker_list');
+
+            if (!listElement) {
+                return;
+            }
+
+            if (rows.length === 0) {
+                listElement.innerHTML = `
+                    <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>查無符合資料</span>
+                        </div>
+                `;
+                return;
+            }
+
+            listElement.innerHTML = rows.map(function (item) {
+                return `
+                    <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-project-member-picker-row="true" data-picker-row-value="${escapeProjectMemberEmployeePickerHtml((item.id || '').toString())}">
+                        <div class="px-4 py-2.5">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="grid gap-1 min-w-0">
+                                    <div class="flex items-center gap-2 min-w-0">
+                                        <span class="text-sm font-medium text-mono truncate">
+                                            ${escapeProjectMemberEmployeePickerHtml(item.name || '')}
+                                        </span>
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">
+                                            ${escapeProjectMemberEmployeePickerHtml(item.code || '')}
+                                        </span>
+                                    </div>
+
+                                    <div class="text-xs text-secondary-foreground truncate">
+                                        ${escapeProjectMemberEmployeePickerHtml(item.meta || '')}
+                                    </div>
+                                </div>
+
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                        data-project-member-picker-select="true"
+                                        data-picker-value="${escapeProjectMemberEmployeePickerHtml((item.id || '').toString())}"
+                                        data-picker-text="${escapeProjectMemberEmployeePickerHtml(item.name || '')}"
+                                        data-picker-field-id="${escapeProjectMemberEmployeePickerHtml(fieldId)}"
+                                        data-picker-field-name="${escapeProjectMemberEmployeePickerHtml(fieldName)}">
+                                    選取
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateProjectMemberEmployeePickerPendingState(selection) {
+            const pendingElement = document.getElementById('project_member_employee_picker_pending');
+            const confirmButton = document.querySelector('[data-project-member-picker-confirm="true"]');
+
+            if (pendingElement) {
+                pendingElement.textContent = selection && selection.text
+                    ? '已暫選：' + selection.text
+                    : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function highlightProjectMemberEmployeePickerSelection(value) {
+            document.querySelectorAll('[data-project-member-picker-row="true"]').forEach(function (row) {
+                const button = row.querySelector('[data-project-member-picker-select="true"]');
+                const isSelected = row.dataset.pickerRowValue === value;
+
+                row.classList.toggle('border-primary', isSelected);
+
+                if (button) {
+                    button.classList.toggle('kt-btn-primary', isSelected);
+                    button.classList.toggle('kt-btn-outline', !isSelected);
+                    button.textContent = isSelected ? '已選取' : '選取';
+                }
+            });
+        }
+
+        function escapeProjectMemberEmployeePickerHtml(value) {
+            return value
+                .toString()
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function initProjectMemberRoleSelection() {
+            document.querySelectorAll('[data-project-member-role-card="true"]').forEach(function (card) {
+                const roleCheckbox = card.querySelector('[data-project-member-role-checkbox="true"]');
+                const primaryCheckbox = card.querySelector('[data-project-member-primary-role-checkbox="true"]');
+                const primaryState = card.querySelector('[data-project-member-primary-role-state="true"]');
+
+                if (!roleCheckbox || !primaryCheckbox) {
+                    return;
+                }
+
+                function syncPrimaryStateLabel() {
+                    if (primaryState) {
+                        primaryState.textContent = primaryCheckbox.checked ? 'ON' : 'OFF';
+                    }
+                }
+
+                function syncPrimaryState() {
+                    primaryCheckbox.disabled = !roleCheckbox.checked;
+                    if (!roleCheckbox.checked) {
+                        primaryCheckbox.checked = false;
+                    }
+                    syncPrimaryStateLabel();
+                    card.classList.toggle('border-primary/50', roleCheckbox.checked);
+                    card.classList.toggle('bg-primary/10', roleCheckbox.checked);
+                }
+
+                roleCheckbox.addEventListener('change', syncPrimaryState);
+                primaryCheckbox.addEventListener('change', syncPrimaryStateLabel);
+                syncPrimaryState();
+            });
+        }
+
+        initProjectMemberRoleSelection();
+        initProjectMemberEmployeePickerDrawer();
+    })();
+</script>

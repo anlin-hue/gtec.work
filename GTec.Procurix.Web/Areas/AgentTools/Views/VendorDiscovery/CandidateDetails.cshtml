@@ -1,0 +1,444 @@
+﻿@model GTec.Procurix.Web.Areas.AgentTools.Models.VendorDiscoveryCandidateDetailsViewModel
+@using System.Globalization
+@{
+    ViewData["Title"] = "候選供應商調查明細";
+    var c = Model.Candidate;
+    var s = Model.Search;
+    var score = c.Score;
+    var name = c.FullName ?? c.ShortName ?? c.AgentOriginalName;
+    var radarValues = score == null ? "" : string.Join(",", new[] { score.SpecificationScore, score.ExistingVendorScore, score.SourceReliabilityScore, score.QualificationScore, score.ServiceAreaScore, score.BrandAuthorizationScore }.Select(x => x.ToString(CultureInfo.InvariantCulture)));
+    string DecisionText(string value) => value switch { "Undecided" => "待確認", "Considering" => "列入考慮", "Rejected" => "不採用", _ => value };
+    string DecisionClass(string value) => value switch { "Considering" => "kt-badge-success", "Rejected" => "kt-badge-destructive", _ => "kt-badge-secondary" };
+    string MatchText(string value) => value switch { "Matched" => "符合", "Partial" => "部分符合", "Pending" => "待確認", "NotMatched" => "不符合", _ => value };
+    (string Label, decimal Score, decimal Weight)[] dimensions = score == null || Model.WeightSnapshot == null ? Array.Empty<(string Label, decimal Score, decimal Weight)>() : new (string Label, decimal Score, decimal Weight)[] {
+        ("規格符合度", score.SpecificationScore, Model.WeightSnapshot.SpecificationWeight),
+        ("既有供應商", score.ExistingVendorScore, Model.WeightSnapshot.ExistingVendorWeight),
+        ("來源可信度", score.SourceReliabilityScore, Model.WeightSnapshot.SourceReliabilityWeight),
+        ("資格能力", score.QualificationScore, Model.WeightSnapshot.QualificationWeight),
+        ("服務地區", score.ServiceAreaScore, Model.WeightSnapshot.ServiceAreaWeight),
+        ("品牌／授權", score.BrandAuthorizationScore, Model.WeightSnapshot.BrandAuthorizationWeight)
+    };
+}
+
+
+<div class="mb-7">
+    <div class="mb-2"><span class="kt-badge kt-badge-sm kt-badge-outline @DecisionClass(c.DecisionStatus)">人工決策：@DecisionText(c.DecisionStatus)</span></div>
+    <h1 class="text-xl font-medium leading-none text-mono">@name</h1>
+    <p class="text-sm font-normal text-secondary-foreground mt-2">@s.SearchNo</p>
+    @if (Model.LinkedVendor != null)
+    {
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+            <span class="kt-badge kt-badge-sm kt-badge-outline kt-badge-primary">既有供應商@(string.IsNullOrWhiteSpace(Model.LinkedVendor.VendorCode) ? "" : $" {Model.LinkedVendor.VendorCode}")</span>
+            <span class="text-sm text-secondary-foreground">@Model.LinkedVendor.VendorName</span>
+            <a class="text-primary hover:underline text-sm" asp-area="Masters" asp-controller="Vendors" asp-action="Details" asp-route-id="@Model.LinkedVendor.Id">前往廠商主檔</a>
+        </div>
+    }
+    else
+    {
+        <div class="mt-3"><span class="kt-badge kt-badge-sm kt-badge-outline kt-badge-secondary">新候選</span></div>
+    }
+</div>
+
+<div class="gtec-page-navigation flex items-center flex-wrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0 overflow-hidden">
+    <div class="grid min-w-0 max-w-full flex-1">
+        <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item active border-b-2 border-b-primary">
+                    <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-primary">調查明細</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center shrink-0 pb-2 lg:pb-3 gap-2" data-gtec-page-tools="true">
+        <div class="kt-menu shrink-0" data-kt-menu="true">
+            <div class="kt-menu-item" data-kt-menu-item-trigger="click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end">
+                <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary"><i class="ki-filled ki-setting-2"></i>候選供應商操作 <i class="ki-filled ki-down"></i></button>
+                <div class="kt-menu-dropdown kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                    <div class="kt-menu-item"><a class="kt-menu-link" asp-action="CandidatePdf" asp-route-id="@s.Id" asp-route-candidateId="@c.Id"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title">PDF 檢視</span></a></div>
+                    <div class="kt-menu-item"><a class="kt-menu-link" href="#candidate-decision"><span class="kt-menu-icon"><i class="ki-filled ki-user-tick"></i></span><span class="kt-menu-title">人工決策</span></a></div>
+                    @if (Model.LinkedVendor == null && c.SourceType == "External")
+                    {
+                        <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Convert" asp-route-candidateId="@c.Id"><span class="kt-menu-icon"><i class="ki-filled ki-plus-squared"></i></span><span class="kt-menu-title">連結／轉為 Vendor</span></a></div>
+                    }
+                </div>
+            </div>
+        </div>
+        @if (Model.PreviousCandidateId.HasValue)
+        {
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="CandidateDetails" asp-route-candidateId="@Model.PreviousCandidateId.Value" title="上一筆候選" aria-label="上一筆候選"><i class="ki-filled ki-left"></i></a>
+        }
+        else
+        {
+            <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="已是第一筆" aria-label="已是第一筆" disabled><i class="ki-filled ki-left"></i></button>
+        }
+        @if (Model.NextCandidateId.HasValue)
+        {
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="CandidateDetails" asp-route-candidateId="@Model.NextCandidateId.Value" title="下一筆候選" aria-label="下一筆候選"><i class="ki-filled ki-right"></i></a>
+        }
+        else
+        {
+            <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="已是最後一筆" aria-label="已是最後一筆" disabled><i class="ki-filled ki-right"></i></button>
+        }
+        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Details" asp-route-id="@s.Id" title="返回探索案件" aria-label="返回探索案件"><i class="ki-filled ki-abstract-14"></i></a>
+    </div>
+</div>
+
+<style>
+    .vendor-candidate-detail-layout {
+        align-items: stretch;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        min-height: 0;
+    }
+
+    .vendor-candidate-detail-layout [data-gtec-page-sidebar-shell="true"] {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .vendor-candidate-detail-layout [data-gtec-page-sidebar-sticky="true"] {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1.5rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 3rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .vendor-candidate-detail-layout [id^="candidate-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div class="vendor-candidate-detail-layout flex grow gap-5 lg:gap-7.5">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+        <div class="w-[230px] sticky top-[calc(var(--header-height,80px)+1.5rem)] self-start" data-gtec-page-sidebar-sticky="true" style="position:sticky;top:calc(var(--header-height,80px) + 1.5rem);align-self:flex-start;max-height:calc(100vh - var(--header-height,80px) - 3rem);overflow-y:auto;overscroll-behavior:contain;">
+            <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">候選供應商調查</div>
+            <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                @foreach (var item in new[] { ("candidate-basic", "公司基本資料"), ("candidate-registry", "公司登記資料"), ("candidate-score", "評分分析"), ("candidate-specifications", "規格符合明細"), ("candidate-evidence", "來源與佐證"), ("candidate-contact", "聯絡資料"), ("candidate-decision", "人工決策"), ("candidate-actions", "執行") }.Select((item, index) => (item, index)))
+                {
+                    <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(item.index == 0 ? "active" : "") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true"
+                       href="#@item.item.Item1">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        @item.item.Item2
+                    </a>
+                }
+            </div>
+        </div>
+    </aside>
+    <main class="w-0 min-w-0 flex-1 grid gap-6">
+        <section id="candidate-basic" class="gtec-page-section kt-card scroll-mt-28"><div class="kt-card-header"><h2 class="kt-card-title">公司基本資料（探索資料）</h2></div><div class="kt-card-content p-5"><div class="kt-form grid grid-cols-1 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">完整公司名稱</label><input class="kt-input w-full" value="@name" readonly /></div>
+            @if (!string.IsNullOrWhiteSpace(c.ShortName)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">簡稱</label><input class="kt-input w-full" value="@c.ShortName" readonly /></div> }
+            @if (!string.IsNullOrWhiteSpace(c.TaxId)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">統編</label><input class="kt-input w-full" value="@c.TaxId" readonly /></div> }
+            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">候選來源</label><input class="kt-input w-full" value="@c.SourceType" readonly /></div>
+            @if (!string.IsNullOrWhiteSpace(c.Address)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">地址</label><input class="kt-input w-full" value="@c.Address" readonly /></div> }
+            @if (!string.IsNullOrWhiteSpace(c.MainProductsServices)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">主要產品／服務</label><textarea class="kt-textarea w-full" rows="3" readonly>@c.MainProductsServices</textarea></div> }
+            @if (!string.IsNullOrWhiteSpace(c.QualificationStatus)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">資格狀態</label><textarea class="kt-textarea w-full" rows="2" readonly>@c.QualificationStatus</textarea></div> }
+            @if (!string.IsNullOrWhiteSpace(c.AgentReason)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">服務能力／品牌授權</label><textarea class="kt-textarea w-full" rows="4" readonly>@c.AgentReason</textarea></div> }
+        </div></div></section>
+
+        <section id="candidate-registry" class="gtec-page-section kt-card scroll-mt-28">
+            <div class="kt-card-header flex-wrap gap-3">
+                <h2 class="kt-card-title">公司登記資料</h2>
+                <div class="kt-card-toolbar">
+                    <form asp-action="LookupRegistry" asp-route-candidateId="@c.Id" method="post" data-vendor-registry-lookup-form="true">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="kt-btn kt-btn-sm kt-btn-primary" title="啟動調閱經濟部資料 Agent">
+                            <i class="ki-filled ki-search-list"></i>
+                            <span>調閱經濟部資料 Agent</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+            <div class="kt-card-content p-5 grid gap-5">
+            @if (Model.LatestRegistrySnapshot == null) { <div class="kt-alert kt-alert-info">尚未人工調閱經濟部公司登記公開資料。進入本頁不會自動呼叫外部服務。</div> }
+            else { var r = Model.LatestRegistrySnapshot; <div class="kt-form grid grid-cols-1 gap-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">查證狀態</label><input class="kt-input w-full" value="@r.VerificationStatus" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">登記名稱</label><input class="kt-input w-full" value="@r.RegisteredName" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">統一編號</label><input class="kt-input w-full" value="@r.BusinessNo" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">公司狀況／類型</label><input class="kt-input w-full" value="@($"{r.CompanyStatus} / {r.CompanyType}")" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">負責人</label><input class="kt-input w-full" value="@r.ResponsiblePerson" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">登記地址</label><input class="kt-input w-full" value="@r.RegisteredAddress" readonly /></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">比對說明</label><textarea class="kt-textarea w-full" rows="3" readonly>@r.MatchReason</textarea></div></div>
+                <div class="kt-scrollable-x-auto"><table class="kt-table"><thead><tr><th>比對欄位</th><th>探索資料</th><th>登記資料</th><th>結果</th></tr></thead><tbody>@foreach (var item in Model.RegistryComparisons) { <tr><td>@item.Label</td><td>@(item.ExploredValue ?? "-")</td><td>@(item.RegisteredValue ?? "-")</td><td><span class="kt-badge kt-badge-xs kt-badge-outline">@item.Status</span></td></tr> }</tbody></table></div>
+                <div class="flex flex-wrap items-center gap-3"><p class="text-xs text-secondary-foreground">最新調閱：@r.RetrievedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</p><button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-kt-drawer-toggle="#vendor_registry_history_drawer">查看歷程（@Model.RegistrySnapshots.Count）</button>@if (r.IsHumanConfirmed) { <span class="kt-badge kt-badge-sm kt-badge-success">已由 @r.ConfirmedByName 人工確認</span> } else if (r.VerificationStatus is not "Error" and not "NotFound") { <form asp-action="ConfirmRegistrySnapshot" asp-route-candidateId="@c.Id" asp-route-snapshotId="@r.Id" method="post">@Html.AntiForgeryToken()<button type="submit" class="kt-btn kt-btn-sm kt-btn-outline">確認為 Vendor 建立依據</button></form> }</div> }
+        </div></section>
+
+        <section id="candidate-score" class="gtec-page-section kt-card scroll-mt-28"><div class="kt-card-header"><h2 class="kt-card-title">評分分析</h2></div><div class="kt-card-content p-5 grid lg:grid-cols-2 gap-6"><div id="candidate_detail_radar" data-values="@radarValues"></div><div class="kt-scrollable-x-auto"><table class="kt-table"><thead><tr><th>構面</th><th>原始分數</th><th>權重</th><th>加權結果</th></tr></thead><tbody>@foreach (var d in dimensions) { <tr><td>@d.Label</td><td>@d.Score.ToString("N2")</td><td>@d.Weight.ToString("N2")%</td><td>@((d.Score*d.Weight/100m).ToString("N2"))</td></tr> }<tr><th colspan="3">Total Score</th><th>@(score?.TotalScore.ToString("N2") ?? "-")</th></tr></tbody></table></div></div></section>
+
+        <section id="candidate-specifications" class="gtec-page-section kt-card scroll-mt-28">
+            <div class="kt-card-header"><h2 class="kt-card-title">規格符合明細</h2></div>
+            <div class="kt-card-table w-full max-w-full min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain" role="region" aria-label="規格符合明細，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:1280px;min-width:1280px;" data-kt-datatable-table="true">
+                        <colgroup>
+                            <col style="width:390px" />
+                            <col style="width:120px" />
+                            <col style="width:100px" />
+                            <col style="width:300px" />
+                            <col style="width:370px" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>規格內容</th>
+                                <th class="whitespace-nowrap">符合狀態</th>
+                                <th class="text-end whitespace-nowrap">分數</th>
+                                <th>判定理由</th>
+                                <th>佐證摘要</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var m in c.SpecificationMatches.OrderBy(x => x.Specification.SortOrder))
+                            {
+                                <tr>
+                                    <td><div class="whitespace-normal break-words">@m.Specification.Specification</div></td>
+                                    <td class="whitespace-nowrap">@MatchText(m.Status)</td>
+                                    <td class="text-end whitespace-nowrap text-mono">@m.Score.ToString("N2")</td>
+                                    <td><div class="whitespace-normal break-words">@(m.Reason ?? "-")</div></td>
+                                    <td><div class="whitespace-normal break-words">@(m.EvidenceSummary ?? "-")</div></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="candidate-evidence" class="gtec-page-section kt-card scroll-mt-28">
+            <div class="kt-card-header"><h2 class="kt-card-title">來源與佐證</h2></div>
+            <div class="kt-card-content p-5 grid gap-5">
+                <div class="grid gap-3">
+                    <div>
+                        <div class="font-semibold text-mono">搜尋來源追蹤</div>
+                        <div class="text-sm text-secondary-foreground mt-1">顯示本候選由哪些 Search Source 找到或驗證；同一供應商可同時具有多個來源。</div>
+                    </div>
+                    @if (c.Sources.Count == 0)
+                    {
+                        <div class="kt-alert kt-alert-info">此候選尚無 Provider Source Trace；舊執行結果可能沒有 601 之後的來源追蹤資料。</div>
+                    }
+                    else
+                    {
+                        <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain" role="region" aria-label="搜尋來源追蹤，可左右捲動檢視全部欄位" tabindex="0">
+                            <table class="kt-table kt-table-border table-fixed text-sm" style="width:1120px;min-width:1120px;">
+                                <colgroup><col style="width:110px"/><col style="width:190px"/><col style="width:340px"/><col style="width:270px"/><col style="width:90px"/><col style="width:120px"/></colgroup>
+                                <thead><tr><th>來源代碼</th><th>來源名稱</th><th>來源 / URL</th><th>來源佐證</th><th class="text-center">主要來源</th><th>取得時間</th></tr></thead>
+                                <tbody>
+                                @foreach (var source in c.Sources.OrderByDescending(x => x.IsPrimary).ThenBy(x => x.SourceCode).ThenByDescending(x => x.RetrievedAt))
+                                {
+                                    <tr>
+                                        <td class="whitespace-nowrap text-mono"><span class="kt-badge kt-badge-xs kt-badge-outline">@source.SourceCode</span></td>
+                                        <td><div class="whitespace-normal break-words">@source.SourceName</div></td>
+                                        <td>
+                                            @if (!string.IsNullOrWhiteSpace(source.SourceUrl))
+                                            {
+                                                <a class="text-primary hover:underline break-all" href="@source.SourceUrl" target="_blank" rel="noopener">@source.SourceUrl</a>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-secondary-foreground">-</span>
+                                            }
+                                            @if (!string.IsNullOrWhiteSpace(source.ExternalReference))
+                                            {
+                                                <div class="text-xs text-secondary-foreground mt-1 break-all">Reference：@source.ExternalReference</div>
+                                            }
+                                        </td>
+                                        <td><div class="whitespace-normal break-words">@(source.EvidenceText ?? "-")</div></td>
+                                        <td class="text-center whitespace-nowrap">@(source.IsPrimary ? "是" : "否")</td>
+                                        <td class="whitespace-nowrap text-mono">@source.RetrievedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+                <div class="border-t border-border pt-5 grid gap-3">
+                    <div>
+                        <div class="font-semibold text-mono">公開來源與佐證</div>
+                        <div class="text-sm text-secondary-foreground mt-1">保留 Agent 搜尋時取得的公開網頁 Evidence。</div>
+                    </div>
+            <div class="kt-card-table w-full max-w-full min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain" role="region" aria-label="公開來源與佐證，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:1320px;min-width:1320px;" data-kt-datatable-table="true">
+                        <colgroup>
+                            <col style="width:220px" />
+                            <col style="width:420px" />
+                            <col style="width:410px" />
+                            <col style="width:110px" />
+                            <col style="width:160px" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th>來源名稱</th>
+                                <th>來源類型 / URL</th>
+                                <th>摘要</th>
+                                <th class="text-center whitespace-nowrap">主要來源</th>
+                                <th class="whitespace-nowrap">查證時間</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var e in c.Evidence.OrderByDescending(x => x.IsPrimary).ThenByDescending(x => x.VerifiedAt))
+                            {
+                                <tr>
+                                    <td><div class="whitespace-normal break-words">@(e.PageTitle ?? e.Url)</div></td>
+                                    <td>
+                                        <div class="font-medium whitespace-normal break-words">@(string.IsNullOrWhiteSpace(e.SourceType) ? "-" : e.SourceType)</div>
+                                        <a class="block mt-1 text-primary hover:underline break-all" href="@e.Url" target="_blank" rel="noopener">@e.Url</a>
+                                    </td>
+                                    <td><div class="whitespace-normal break-words">@(e.EvidenceSummary ?? "-")</div></td>
+                                    <td class="text-center whitespace-nowrap">@(e.IsPrimary ? "是" : "否")</td>
+                                    <td class="whitespace-nowrap text-mono">@e.VerifiedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="candidate-contact" class="gtec-page-section kt-card scroll-mt-28"><div class="kt-card-header"><h2 class="kt-card-title">聯絡資料</h2></div><div class="kt-card-content p-5"><div class="kt-form grid grid-cols-1 gap-5">@if (!string.IsNullOrWhiteSpace(c.Phone)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">電話</label><input class="kt-input w-full" value="@c.Phone" readonly /></div> }@if (!string.IsNullOrWhiteSpace(c.Email)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">Email</label><a class="text-primary hover:underline" href="mailto:@c.Email">@c.Email</a></div> }@if (!string.IsNullOrWhiteSpace(c.Website)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">官網</label><a class="text-primary hover:underline break-all" href="@c.Website" target="_blank" rel="noopener">@c.Website</a></div> }@if (!string.IsNullOrWhiteSpace(c.Address)) { <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">地址</label><input class="kt-input w-full" value="@c.Address" readonly /></div> }</div></div></section>
+
+        <section id="candidate-decision" class="gtec-page-section kt-card scroll-mt-28"><div class="kt-card-header"><h2 class="kt-card-title">人工決策</h2></div><div class="kt-card-content p-5 grid gap-6">
+            <form asp-action="Decision" asp-route-candidateId="@c.Id" method="post" class="kt-form grid grid-cols-1 gap-5">@Html.AntiForgeryToken()<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">人工決策</label><select name="status" class="kt-select" data-kt-select="true"><option value="Undecided" selected="@(c.DecisionStatus == "Undecided")">待確認</option><option value="Considering" selected="@(c.DecisionStatus == "Considering")">列入考慮</option><option value="Rejected" selected="@(c.DecisionStatus == "Rejected")">不採用</option></select></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea name="note" class="kt-textarea" rows="4">@c.DecisionNote</textarea></div><div id="candidate-actions" class="flex items-center justify-between gap-3 flex-wrap scroll-mt-28">
+                <div class="flex items-center gap-2" aria-label="候選供應商明細切換">
+                    @if (Model.PreviousCandidateId.HasValue)
+                    {
+                        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="CandidateDetails" asp-route-candidateId="@Model.PreviousCandidateId.Value" title="上一筆候選" aria-label="上一筆候選"><i class="ki-filled ki-left"></i></a>
+                    }
+                    else
+                    {
+                        <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="已是第一筆" aria-label="已是第一筆" disabled><i class="ki-filled ki-left"></i></button>
+                    }
+                    <span class="text-sm text-secondary-foreground whitespace-nowrap">第 @Model.CandidateIndex 項 / @Model.CandidateCount</span>
+                    @if (Model.NextCandidateId.HasValue)
+                    {
+                        <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="CandidateDetails" asp-route-candidateId="@Model.NextCandidateId.Value" title="下一筆候選" aria-label="下一筆候選"><i class="ki-filled ki-right"></i></a>
+                    }
+                    else
+                    {
+                        <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="已是最後一筆" aria-label="已是最後一筆" disabled><i class="ki-filled ki-right"></i></button>
+                    }
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="submit" class="kt-btn kt-btn-primary">儲存人工決策</button>
+                    <a class="kt-btn kt-btn-outline" asp-action="Details" asp-route-id="@s.Id">取消</a>
+                </div>
+            </div></form>
+            @if (c.DecisionAudits.Count > 0) { <div class="kt-scrollable-x-auto"><table class="kt-table"><thead><tr><th>時間</th><th>異動</th><th>人員</th><th>備註</th></tr></thead><tbody>@foreach (var a in c.DecisionAudits.OrderByDescending(x => x.ChangedAt)) { <tr><td>@a.ChangedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td><td>@DecisionText(a.OldStatus) → @DecisionText(a.NewStatus)</td><td>@a.ChangedByName</td><td>@(a.Note ?? "-")</td></tr> }</tbody></table></div> }
+        </div></section>
+    </main>
+</div>
+
+
+@if (Model.RegistrySnapshots.Count > 0)
+{
+    <div id="vendor_registry_history_drawer" class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden" style="width:min(640px,100vw);min-width:min(640px,100vw);max-width:100vw;" data-kt-drawer="true" data-kt-drawer-container="body">
+        <div class="flex items-start justify-between gap-2.5 px-5 py-4 border-b border-border shrink-0">
+            <div class="grid gap-1"><h3 class="text-base font-semibold text-mono">公司登記調閱歷程</h3><div class="text-sm text-secondary-foreground">每次調閱皆保留 Snapshot，最新資料不會覆蓋先前紀錄。</div></div>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-kt-drawer-dismiss="true" aria-label="取消"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div class="kt-drawer-content grow min-h-0 overflow-auto overscroll-contain p-5">
+            <div class="grid" data-kt-datatable="true" data-kt-datatable-page-size="10" id="vendor_registry_history_datatable">
+                <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain" role="region" aria-label="公司登記調閱歷程，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:960px;min-width:960px;" data-kt-datatable-table="true">
+                        <colgroup><col style="width:150px"/><col style="width:120px"/><col style="width:230px"/><col style="width:120px"/><col style="width:140px"/><col style="width:200px"/></colgroup>
+                        <thead><tr>
+                            <th><span class="kt-table-col"><span class="kt-table-col-label">調閱時間</span><span class="kt-table-col-sort"></span></span></th>
+                            <th><span class="kt-table-col"><span class="kt-table-col-label">查證結果</span><span class="kt-table-col-sort"></span></span></th>
+                            <th><span class="kt-table-col"><span class="kt-table-col-label">公司名稱</span><span class="kt-table-col-sort"></span></span></th>
+                            <th><span class="kt-table-col"><span class="kt-table-col-label">統一編號</span><span class="kt-table-col-sort"></span></span></th>
+                            <th><span class="kt-table-col"><span class="kt-table-col-label">公司狀態</span><span class="kt-table-col-sort"></span></span></th>
+                            <th><span class="kt-table-col"><span class="kt-table-col-label">人工確認</span><span class="kt-table-col-sort"></span></span></th>
+                        </tr></thead>
+                        <tbody>
+                        @foreach (var snapshot in Model.RegistrySnapshots)
+                        {
+                            <tr>
+                                <td class="whitespace-nowrap text-mono">@snapshot.RetrievedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                <td class="whitespace-nowrap"><span class="kt-badge kt-badge-xs kt-badge-outline">@snapshot.VerificationStatus</span></td>
+                                <td><div class="whitespace-normal break-words">@(snapshot.RegisteredName ?? "-")</div></td>
+                                <td class="whitespace-nowrap text-mono">@(snapshot.BusinessNo ?? "-")</td>
+                                <td><div class="whitespace-normal break-words">@(snapshot.CompanyStatus ?? "-")</div></td>
+                                <td><div class="whitespace-normal break-words">@(snapshot.IsHumanConfirmed ? $"已確認｜{snapshot.ConfirmedByName}" : "未確認")</div></td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+                <div class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <div class="flex items-center gap-2 order-2 md:order-1">顯示<select class="kt-select w-20" data-kt-datatable-size="true" data-kt-select="" name="perpage"></select>筆 / 頁</div>
+                    <div class="flex items-center gap-4 order-1 md:order-2"><span data-kt-datatable-info="true"></span><div class="kt-datatable-pagination" data-kt-datatable-pagination="true"></div></div>
+                </div>
+            </div>
+        </div>
+        <div class="flex justify-end px-5 py-4 border-t border-border shrink-0"><button type="button" class="kt-btn kt-btn-outline" data-kt-drawer-dismiss="true">取消</button></div>
+    </div>
+}
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" data-kt-modal-backdrop-static="true" data-kt-modal-keyboard="false" id="vendor_registry_loading_modal">
+    <div class="kt-modal-content max-w-[520px] top-6 flex flex-col overflow-hidden" style="width:min(520px,calc(100vw - 32px));max-width:520px;max-height:calc(100dvh - 48px);">
+        <div class="kt-modal-header shrink-0">
+            <div>
+                <h3 class="kt-modal-title">公司登記調閱 Agent</h3>
+                <div class="text-sm text-secondary-foreground mt-1">正在查詢經濟部公司登記公開資料。</div>
+            </div>
+        </div>
+        <div class="kt-modal-body px-5 py-6 grow min-h-0 overflow-y-auto">
+            <div class="flex items-start gap-4">
+                <span class="size-7 shrink-0 rounded-full border-2 border-primary/30 border-t-primary animate-spin" aria-hidden="true"></span>
+                <div class="grow min-w-0 grid gap-4">
+                    <div>
+                        <div class="text-sm text-secondary-foreground">目前工作</div>
+                        <div class="font-medium mt-1">調閱經濟部公司登記資料</div>
+                    </div>
+                    <div class="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3">
+                        <span class="text-sm text-secondary-foreground">已耗用時間</span>
+                        <span class="font-medium text-mono" id="vendor_registry_elapsed">00:00:00</span>
+                    </div>
+                    <div class="text-sm text-secondary-foreground">請稍候，完成後會自動回到候選供應商明細。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('[data-vendor-registry-lookup-form="true"]').forEach(form => {
+        let submitting = false;
+        form.addEventListener('submit', event => {
+            if (submitting) return;
+            event.preventDefault();
+            const modalEl = document.getElementById('vendor_registry_loading_modal');
+            const modal = modalEl && window.KTModal ? (window.KTModal.getInstance?.(modalEl) || new KTModal(modalEl)) : null;
+            const elapsedEl = document.getElementById('vendor_registry_elapsed');
+            const startedAt = Date.now();
+            if (elapsedEl) elapsedEl.textContent = '00:00:00';
+            const formatElapsed = milliseconds => {
+                const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000));
+                const hours = Math.floor(totalSeconds / 3600);
+                const minutes = Math.floor((totalSeconds % 3600) / 60);
+                const seconds = totalSeconds % 60;
+                return [hours, minutes, seconds].map(value => String(value).padStart(2, '0')).join(':');
+            };
+            const elapsedTimer = window.setInterval(() => {
+                if (elapsedEl) elapsedEl.textContent = formatElapsed(Date.now() - startedAt);
+            }, 1000);
+            form.dataset.vendorRegistryElapsedTimer = String(elapsedTimer);
+            modal?.show();
+            submitting = true;
+            requestAnimationFrame(() => window.setTimeout(() => HTMLFormElement.prototype.submit.call(form), 60));
+        });
+    });
+    const el = document.getElementById('candidate_detail_radar');
+    if (!el || typeof ApexCharts === 'undefined') return;
+    const values = (el.dataset.values || '').split(',').map(Number);
+    if (values.length !== 6) return;
+    new ApexCharts(el, { series:[{name:'候選供應商',data:values}], chart:{type:'radar',height:360,toolbar:{show:false}}, xaxis:{categories:['規格符合度','既有供應商','來源可信度','資格能力','服務地區','品牌／授權']}, yaxis:{min:0,max:100,tickAmount:5}, stroke:{width:2}, fill:{opacity:.2}, markers:{size:4}, legend:{show:false} }).render();
+});
+</script>
+}

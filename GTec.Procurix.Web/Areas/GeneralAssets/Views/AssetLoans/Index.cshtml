@@ -1,0 +1,248 @@
+﻿@model PagedResult<AssetLoanListItemDto>
+@{
+    ViewData["Title"] = "資產借用管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var filter = ViewBag.Filter as AssetLoanListFilterDto ?? new AssetLoanListFilterDto();
+    var requestKey = ViewBag.RequestKey?.ToString() ?? "general_asset_00";
+    var keyword = filter.Keyword ?? string.Empty;
+    var domain = filter.AssetDomainCode ?? string.Empty;
+    var status = filter.StatusCode ?? string.Empty;
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageStart = Math.Max(1, pageIndex - 2);
+    var pageEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizes = new[] { 10, 20, 50, 100 };
+
+    string BuildUrl(int page) => Url.Action("Index", "AssetLoans", new
+    {
+        area = "GeneralAssets",
+        key = requestKey,
+        Keyword = keyword,
+        AssetDomainCode = domain,
+        StatusCode = status,
+        AssetId = filter.AssetId,
+        PageIndex = page,
+        PageSize = Model.PageSize
+    }) ?? "#";
+
+    string StatusBadge(AssetLoanListItemDto item) => item.IsOverdue
+        ? "kt-badge-destructive"
+        : item.StatusCode switch
+        {
+            AssetLoanStatusCodes.Borrowed => "kt-badge-primary",
+            AssetLoanStatusCodes.Returned => "kt-badge-success",
+            _ => "kt-badge-outline"
+        };
+
+    string AssetMenuKey(string domainCode) => domainCode == AssetDomainCodes.General ? "general_asset_03" : "general_asset_01";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">資產借用管理</h1>
+            <div class="text-sm font-normal text-secondary-foreground">資產管理 / 借出、預計歸還、逾期追蹤與歸還稽核</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-action="Index" asp-route-key="@requestKey">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary">借用管理</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4">
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="返回資產儀表板" aria-label="返回資產儀表板" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 min-h-0 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">借用單清單</h3>
+                    <div class="kt-card-description">借用中資料優先依預計歸還日排序，方便追蹤即將到期與逾期項目。</div>
+                </div>
+
+                <form method="get" asp-action="Index" class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="@requestKey" />
+                    <input type="hidden" name="AssetId" value="@filter.AssetId" />
+                    <input type="hidden" name="AssetDomainCode" value="@domain" />
+                    <input type="hidden" name="StatusCode" value="@status" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <label class="kt-input w-[340px] max-w-full">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋資產 / 借用人 / 用途"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="asset_loan_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#asset_loan_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="asset_loan_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="asset_loan_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="asset_loan_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="asset_loan_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get" asp-action="Index" class="grid gap-5">
+                                <input type="hidden" name="key" value="@requestKey" />
+                                <input type="hidden" name="AssetId" value="@filter.AssetId" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">資產類型</label>
+                                        <select class="kt-select w-full" name="AssetDomainCode" data-kt-select="true">
+                                            <option value="">全部類型</option>
+                                            @if (domain == AssetDomainCodes.It)
+                                            {
+                                                <option value="@AssetDomainCodes.It" selected>電腦資產</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@AssetDomainCodes.It">電腦資產</option>
+                                            }
+                                            @if (domain == AssetDomainCodes.General)
+                                            {
+                                                <option value="@AssetDomainCodes.General" selected>總務資產</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@AssetDomainCodes.General">總務資產</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">借用狀態</label>
+                                        <select class="kt-select w-full" name="StatusCode" data-kt-select="true">
+                                            <option value="">全部狀態</option>
+                                            @if (status == AssetLoanStatusCodes.Borrowed)
+                                            {
+                                                <option value="@AssetLoanStatusCodes.Borrowed" selected>借用中</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@AssetLoanStatusCodes.Borrowed">借用中</option>
+                                            }
+                                            @if (status == AssetLoanStatusCodes.OverdueFilter)
+                                            {
+                                                <option value="@AssetLoanStatusCodes.OverdueFilter" selected>已逾期</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@AssetLoanStatusCodes.OverdueFilter">已逾期</option>
+                                            }
+                                            @if (status == AssetLoanStatusCodes.Returned)
+                                            {
+                                                <option value="@AssetLoanStatusCodes.Returned" selected>已歸還</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="@AssetLoanStatusCodes.Returned">已歸還</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-action="Index"
+                                       asp-route-key="@requestKey"
+                                       asp-route-AssetId="@filter.AssetId"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize">
+                                        清除條件
+                                    </a>
+                                    <button type="submit" class="kt-btn kt-btn-primary">套用搜尋</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-card-content p-0 min-w-0">
+            <div class="gtec-datatable-scroll-wrap kt-scrollable-x-auto min-w-0">
+                <table class="kt-table table-auto kt-table-border align-middle text-sm w-full min-w-[1480px]">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start min-w-[280px]">資產</th>
+                            <th class="min-w-[180px]">借用人</th>
+                            <th class="min-w-[120px]">借出日期</th>
+                            <th class="min-w-[130px]">預計歸還</th>
+                            <th class="min-w-[120px] text-center">狀態</th>
+                            <th class="min-w-[320px]">借用用途</th>
+                            <th class="min-w-[120px]">實際歸還</th>
+                            <th class="min-w-[140px]">借出經手人</th>
+                            <th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end w-[88px] min-w-[88px] max-w-[88px]">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (!Model.Items.Any())
+                    {
+                        <tr><td colspan="9" class="text-center py-12 text-secondary-foreground">目前沒有符合條件的借用單。</td></tr>
+                    }
+                    else
+                    {
+                        @foreach (var item in Model.Items)
+                        {
+                            <tr>
+                                <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start">
+                                    <a class="font-medium text-mono hover:text-primary" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@AssetMenuKey(item.AssetDomainCode)">@item.AssetName</a>
+                                    <div class="text-xs text-secondary-foreground mt-1">@(string.IsNullOrWhiteSpace(item.AssetNo) ? "-" : item.AssetNo)@(!string.IsNullOrWhiteSpace(item.ComputerName) ? $" / {item.ComputerName}" : string.Empty)</div>
+                                </td>
+                                <td><div class="font-medium text-mono">@item.BorrowerEmployeeName</div><div class="text-xs text-secondary-foreground mt-1">@(item.BorrowerDepartmentCode ?? "-")</div></td>
+                                <td class="whitespace-nowrap">@item.LoanDate.ToString("yyyy/MM/dd")</td>
+                                <td class="whitespace-nowrap"><span class="@(item.IsOverdue ? "text-destructive font-semibold" : string.Empty)">@item.ExpectedReturnDate.ToString("yyyy/MM/dd")</span>@if(item.IsOverdue){<div class="text-xs text-destructive mt-1">逾期 @item.DaysOverdue 天</div>}</td>
+                                <td class="text-center"><span class="kt-badge kt-badge-sm gtec-icon-badge @StatusBadge(item)">@item.StatusName</span></td>
+                                <td><div class="whitespace-normal break-words line-clamp-2">@item.Purpose</div></td>
+                                <td class="whitespace-nowrap">@(item.ReturnedDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                <td class="whitespace-nowrap">@(item.LoanedByName ?? item.LoanedBy?.ToString() ?? "-")</td>
+                                <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end">
+                                    <div class="kt-menu" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown kt-menu-default w-[190px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id" asp-route-key="@AssetMenuKey(item.AssetDomainCode)"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">借用明細</span></a></div>@if(item.StatusCode == AssetLoanStatusCodes.Borrowed){<div class="kt-menu-item"><a class="kt-menu-link" asp-action="Return" asp-route-id="@item.Id" asp-route-key="@AssetMenuKey(item.AssetDomainCode)"><span class="kt-menu-icon"><i class="ki-filled ki-entrance-right"></i></span><span class="kt-menu-title">歸還資產</span></a></div>}</div></div></div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <form method="get" asp-action="Index" class="kt-card-footer flex flex-col md:flex-row md:justify-between items-center gap-4 py-5 px-7">
+            <input type="hidden" name="key" value="@requestKey" /><input type="hidden" name="Keyword" value="@keyword" /><input type="hidden" name="AssetDomainCode" value="@domain" /><input type="hidden" name="StatusCode" value="@status" /><input type="hidden" name="AssetId" value="@filter.AssetId" /><input type="hidden" name="PageIndex" value="1" />
+            <div class="flex items-center gap-2 text-sm text-secondary-foreground"><span>每頁</span><select class="kt-select w-[90px]" name="PageSize" onchange="this.form.submit()">@foreach (var size in pageSizes){if(Model.PageSize == size){<option value="@size" selected>@size</option>}else{<option value="@size">@size</option>}}</select><span>筆，共 @Model.TotalCount 筆</span>@if(Model.TotalCount > 0){<span class="hidden sm:inline">（@startRow–@endRow）</span>}</div>
+            <div class="flex items-center gap-1">@if(pageIndex <= 1){<button type="button" class="kt-datatable-pagination-button disabled" disabled>←</button>}else{<a class="kt-datatable-pagination-button" href="@BuildUrl(pageIndex - 1)">←</a>}@for(var p = pageStart; p <= pageEnd; p++){if(p == pageIndex){<button type="button" class="kt-datatable-pagination-button active disabled" disabled>@p</button>}else{<a class="kt-datatable-pagination-button" href="@BuildUrl(p)">@p</a>}}@if(pageIndex >= totalPages){<button type="button" class="kt-datatable-pagination-button disabled" disabled>→</button>}else{<a class="kt-datatable-pagination-button" href="@BuildUrl(pageIndex + 1)">→</a>}</div>
+        </form>
+    </div>
+</div>

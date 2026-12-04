@@ -1,0 +1,118 @@
+﻿@model SoftwareAssetImportBatchDto
+@{
+    ViewData["Title"] = "軟體資產匯入預覽";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var canImport = Model.StatusCode == SoftwareAssetImportBatchStatusCodes.Validated
+                    && Model.InvalidRows == 0
+                    && Model.ReadyRows > 0;
+    var canCancel = Model.StatusCode != SoftwareAssetImportBatchStatusCodes.Completed
+                    && Model.StatusCode != SoftwareAssetImportBatchStatusCodes.Cancelled;
+    string RowStatusName(string code) => code switch
+    {
+        "READY" => "可匯入",
+        "INVALID" => "資料錯誤",
+        "IMPORTED" => "已匯入",
+        "SKIPPED" => "已略過",
+        _ => "待驗證"
+    };
+    string RowStatusClass(string code) => code switch
+    {
+        "READY" => "kt-badge-info",
+        "INVALID" => "kt-badge-danger",
+        "IMPORTED" => "kt-badge-success",
+        "SKIPPED" => "kt-badge-warning",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">軟體資產匯入預覽</h1>
+            <div class="text-sm font-normal text-secondary-foreground">@Model.SourceFileName｜@Model.StatusName</div>
+        </div>
+    </div>
+
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">匯入驗證結果</span></span></div></div></div>
+        <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true">
+            <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Import" asp-route-key="general_asset_04" title="返回匯入" aria-label="返回匯入" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a>
+            @if (canCancel)
+            {
+                <form asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="CancelImport" asp-route-id="@Model.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <button class="kt-btn kt-btn-outline" type="submit" onclick="return confirm('確定要取消此匯入批次嗎？');">取消批次</button>
+                </form>
+            }
+            @if (canImport)
+            {
+                <form asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="ConfirmImport" asp-route-id="@Model.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <button class="kt-btn kt-btn-primary" type="submit" onclick="return confirm('確定要將所有可匯入資料轉入正式軟體資產嗎？');"><i class="ki-filled ki-check"></i>確認正式匯入</button>
+                </form>
+            }
+            else
+            {
+                <button class="kt-btn kt-btn-primary" type="button" disabled><i class="ki-filled ki-check"></i>確認正式匯入</button>
+            }
+        </div>
+    </div>
+
+    <partial name="_Alerts" />
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-5 lg:mb-7.5">
+        <div class="kt-card"><div class="kt-card-content p-7"><div class="text-sm text-secondary-foreground">總筆數</div><div class="text-3xl font-semibold mt-2">@Model.TotalRows</div></div></div>
+        <div class="kt-card"><div class="kt-card-content p-7"><div class="text-sm text-secondary-foreground">可匯入</div><div class="text-3xl font-semibold text-primary mt-2">@Model.ReadyRows</div></div></div>
+        <div class="kt-card"><div class="kt-card-content p-7"><div class="text-sm text-secondary-foreground">資料錯誤</div><div class="text-3xl font-semibold @(Model.InvalidRows > 0 ? "text-danger" : string.Empty) mt-2">@Model.InvalidRows</div></div></div>
+    </div>
+
+    @if (Model.InvalidRows > 0)
+    {
+        <div class="kt-alert kt-alert-danger mb-5"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content">目前仍有 @Model.InvalidRows 筆資料錯誤。請修正來源檔後重新上傳；本批次不會轉入正式資料。</div></div>
+    }
+    else if (canImport)
+    {
+        <div class="kt-alert kt-alert-info mb-5"><i class="ki-filled ki-information-2"></i><div class="kt-alert-content">所有資料已通過前置驗證。確認匯入後才會建立正式軟體資產、授權主檔及使用分配。</div></div>
+    }
+
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+        <div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">匯入資料明細</h3><div class="kt-card-description">授權序號僅顯示末五碼；完整序號已加密存放於暫存資料。</div></div></div>
+        <div class="kt-card-content p-0 w-full min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto w-full min-w-0 overflow-x-auto">
+                <table class="kt-table kt-table-border table-auto w-full min-w-[1800px] align-middle">
+                    <thead><tr><th class="min-w-[70px] text-center sticky start-0 z-20 bg-background">項次</th><th class="min-w-[160px]">電腦名稱</th><th class="min-w-[120px]">廠牌</th><th class="min-w-[220px]">軟體名稱</th><th class="min-w-[140px]">序號末五碼</th><th class="min-w-[180px]">購買廠商</th><th class="min-w-[150px]">使用者</th><th class="min-w-[130px]">所在地點</th><th class="min-w-[250px]">管理員 Email</th><th class="min-w-[110px]">專案編號</th><th class="min-w-[130px]">授權期間</th><th class="min-w-[110px]">狀態</th><th class="min-w-[320px] sticky end-0 z-20 bg-background">驗證結果</th></tr></thead>
+                    <tbody>
+                        @foreach (var row in Model.Rows)
+                        {
+                            <tr>
+                                <td class="text-center sticky start-0 z-10 bg-background">@row.RowNumber</td>
+                                <td>@(row.ComputerName ?? "—")</td>
+                                <td>@(row.Brand ?? "—")</td>
+                                <td>
+                                    @if (row.ImportedAssetId.HasValue)
+                                    {
+                                        <a class="font-medium text-foreground hover:text-primary" asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Details" asp-route-id="@row.ImportedAssetId" asp-route-key="general_asset_04">@(row.ProductName ?? "—")</a>
+                                    }
+                                    else
+                                    {
+                                        <span>@(row.ProductName ?? "—")</span>
+                                    }
+                                </td>
+                                <td class="font-mono">@(row.LicenseKeyLast5 ?? "—")</td>
+                                <td>@(row.VendorName ?? "—")</td>
+                                <td>@(row.AssignedUserText ?? "—")</td>
+                                <td>@(row.LocationText ?? "—")</td>
+                                <td>@(row.AdministratorEmail ?? "—")</td>
+                                <td>@(row.ProjectNo ?? "—")</td>
+                                <td><div class="flex flex-col gap-1"><span>@(row.LicenseStartDate?.ToString("yyyy/MM/dd") ?? "—")</span><span class="text-xs text-secondary-foreground">至 @(row.LicenseEndDate?.ToString("yyyy/MM/dd") ?? "—")</span></div></td>
+                                <td><span class="kt-badge kt-badge-sm gtec-icon-badge @RowStatusClass(row.RowStatusCode)">@RowStatusName(row.RowStatusCode)</span></td>
+                                <td class="whitespace-pre-line sticky end-0 z-10 bg-background">@(row.ValidationMessage ?? "通過驗證")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>

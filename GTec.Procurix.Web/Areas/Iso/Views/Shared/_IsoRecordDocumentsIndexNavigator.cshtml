@@ -1,0 +1,217 @@
+﻿@{
+    var dashboardReturnUrl = ViewBag.DashboardReturnUrl as string;
+    var activeTab = ViewData["ActiveTab"]?.ToString() ?? "RecordDocuments";
+    var navigatorMode = ViewData["IsoRecordDocumentsNavigatorMode"]?.ToString() ?? "Index";
+    var recordDocumentId = ViewData["IsoRecordDocumentId"];
+    var defaultPermissionId = ViewData["IsoRecordDocumentDefaultPermissionId"];
+    var canDownload = ViewData["IsoRecordDocumentCanDownload"]?.ToString() == "true";
+    var canEdit = ViewData["IsoRecordDocumentCanEdit"]?.ToString() != "false";
+    var canManagePermission = ViewData["IsoRecordDocumentCanManagePermission"]?.ToString() == "true";
+    var canVoid = ViewData["IsoRecordDocumentCanVoid"]?.ToString() == "true";
+    var isActive = ViewData["IsoRecordDocumentIsActive"]?.ToString() != "false";
+    var isVoided = ViewData["IsoRecordDocumentIsVoided"]?.ToString() == "true";
+}
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+    <div class="grid">
+        <div class="kt-scrollable-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "RecordDocuments" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">記錄文件清單</span>
+                    </a>
+                </div>
+
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "RecordArchives" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordArchives" asp-action="Create" asp-route-key="iso_record_03">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">記錄文件歸檔</span>
+                    </a>
+                </div>
+
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "RecordDocumentDefaultPermissions" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Index" asp-route-key="iso_record_04">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">預設權限</span>
+                    </a>
+                </div>
+
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary @(activeTab == "RecordDocumentDownloadLogs" ? "active" : string.Empty)">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Iso" asp-controller="RecordDocumentDownloadLogs" asp-action="Index" asp-route-key="iso_record_05">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">下載紀錄</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+        <a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary"
+           asp-area="Iso"
+           asp-controller="RecordDashboard"
+           asp-action="Index"
+           asp-route-key="iso_record_01"
+           title="ISO 記錄總覽"
+           aria-label="ISO 記錄總覽" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;">
+            <i class="ki-filled ki-status"></i>
+        </a>
+        @if (activeTab == "RecordArchives")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "RecordDocuments", new { area = "Iso", key = "iso_record_02" }))" class="kt-btn kt-btn-outline kt-btn-icon" title="返回記錄文件維護" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+        }
+        else if (activeTab == "RecordDocumentDefaultPermissions")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Index" asp-route-key="iso_record_04" title="返回清單" aria-label="返回清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Details" asp-route-id="@defaultPermissionId" asp-route-key="iso_record_04">
+                    <i class="ki-filled ki-eye"></i>
+                    查看明細
+                </a>
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Index" asp-route-key="iso_record_04" title="返回清單" aria-label="返回清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Details")
+            {
+                <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Edit" asp-route-id="@defaultPermissionId" asp-route-key="iso_record_04">
+                    <i class="ki-filled ki-pencil"></i>
+                    編輯
+                </a>
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Index" asp-route-key="iso_record_04" title="返回清單" aria-label="返回清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Delete")
+            {
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Index" asp-route-key="iso_record_04" title="返回清單" aria-label="返回清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else
+            {
+                <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordDocumentDefaultPermissions" asp-action="Create" asp-route-key="iso_record_04">
+                    <i class="ki-filled ki-plus"></i>
+                    新增預設權限
+                </a>
+            }
+        }
+        else if (activeTab == "RecordDocumentDownloadLogs")
+        {
+            <a href="@(dashboardReturnUrl ?? Url.Action("Index", "RecordDocuments", new { area = "Iso", key = "iso_record_02" }))" class="kt-btn kt-btn-outline kt-btn-icon" title="返回記錄文件清單" aria-label="返回記錄文件清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                <i class="ki-filled ki-abstract-14"></i>
+            </a>
+        }
+        else if (activeTab == "RecordDocuments")
+        {
+            if (navigatorMode == "Create")
+            {
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "RecordDocuments", new { area = "Iso", key = "iso_record_02" }))" class="kt-btn kt-btn-outline kt-btn-icon" title="返回清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Edit")
+            {
+                <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@recordDocumentId" asp-route-key="iso_record_02">
+                    <i class="ki-filled ki-eye"></i>
+                    查看明細
+                </a>
+                <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Index" asp-route-recordDocumentId="@recordDocumentId" asp-route-key="iso_record_02">
+                    <i class="ki-filled ki-document"></i>
+                    版本管理
+                </a>
+                <a href="@(dashboardReturnUrl ?? Url.Action("Index", "RecordDocuments", new { area = "Iso", key = "iso_record_02" }))" class="kt-btn kt-btn-outline kt-btn-icon" title="返回清單" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (navigatorMode == "Details")
+            {
+                <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                    返回清單
+                </a>
+                @if (canEdit)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Edit" asp-route-id="@recordDocumentId" asp-route-key="iso_record_02">
+                        <i class="ki-filled ki-pencil"></i>
+                        紀錄編輯
+                    </a>
+                }
+                @if (canDownload)
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Download" asp-route-id="@recordDocumentId" asp-route-key="iso_record_02" title="下載目前版本" aria-label="下載目前版本" data-gtec-download="true">
+                        <i class="ki-filled ki-file-down"></i>
+                    </a>
+                }
+                else
+                {
+                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" disabled title="尚無可下載版本" aria-label="尚無可下載版本">
+                        <i class="ki-filled ki-file-down"></i>
+                    </button>
+                }
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item"
+                         data-kt-menu-item-offset="0, 10px"
+                         data-kt-menu-item-placement="bottom-end"
+                         data-kt-menu-item-toggle="dropdown"
+                         data-kt-menu-item-trigger="click|lg:click">
+                        <button class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon" type="button" aria-label="開啟記錄文件工具選單">
+                            <i class="ki-filled ki-dots-vertical"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-44">
+                            @if (canManagePermission)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocumentPermissions" asp-action="Index" asp-route-recordDocumentId="@recordDocumentId" asp-route-key="iso_record_02">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-shield-tick"></i></span>
+                                        <span class="kt-menu-title">權限設定</span>
+                                    </a>
+                                </div>
+                            }
+                            @if (canEdit)
+                            {
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Edit" asp-route-id="@recordDocumentId" asp-route-key="iso_record_02" asp-fragment="record-version-card">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-cloud-add"></i></span>
+                                        <span class="kt-menu-title">上傳新版檔案</span>
+                                    </a>
+                                </div>
+                            }
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocumentVersions" asp-action="Index" asp-route-recordDocumentId="@recordDocumentId" asp-route-key="iso_record_02">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                    <span class="kt-menu-title">版本管理</span>
+                                </a>
+                            </div>
+                            @if (canVoid && isActive && !isVoided)
+                            {
+                                <div class="kt-menu-separator"></div>
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Delete" asp-route-id="@recordDocumentId" asp-route-key="iso_record_02">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span>
+                                        <span class="kt-menu-title">作廢 / 停用</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <a class="kt-btn kt-btn-primary" asp-area="Iso" asp-controller="RecordArchives" asp-action="Create" asp-route-key="iso_record_03">
+                    <i class="ki-filled ki-plus"></i>
+                    記錄文件歸檔
+                </a>
+            }
+        }
+    </div>
+</div>

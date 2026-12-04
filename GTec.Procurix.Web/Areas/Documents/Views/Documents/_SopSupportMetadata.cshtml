@@ -1,0 +1,20 @@
+@model InternalDocumentListItemDto
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@inject IInternalDocumentAccessService DocumentAccess
+@using System.Security.Claims
+@if (Model.DocumentType == InternalDocumentConstants.SopSupport)
+{
+    <div class="grid gap-2 text-sm py-3">
+        <div>@SharedText["Documents.SopSupport.Type"]: @Model.SupportTypeName</div>
+        <div>@SharedText["Documents.SopSupport.Parent"]: @Model.ParentInternalDocumentCode @Model.ParentInternalDocumentName
+            @if (Model.ParentLifecycle is "Deleted" or "Inactive" or "Archived") { <span class="kt-badge kt-badge-outline">@SharedText["Documents.SopSupport.Parent." + Model.ParentLifecycle]</span> }
+        </div>
+        <div>@SharedText["Documents.SopSupport.Applicable"]: @(Model.ApplicableParentVersionNo ?? "—") | @SharedText["Documents.SopSupport.ParentCurrent"]: @(Model.ParentCurrentVersionNo ?? "—")</div>
+        @if (Model.NeedsParentVersionReview) { <span class="kt-badge kt-badge-warning">@SharedText["Documents.SopSupport.NeedsReview"]</span> }
+        @if (Model.CurrentFileMasterId.HasValue && (await AuthorizationService.AuthorizeAsync(User,null,"Documents.Documents.Download")).Succeeded
+            && await DocumentAccess.CanDownloadAsync(Model.Id,User.FindFirstValue(ClaimTypes.NameIdentifier))) {
+            <a class="text-primary" asp-area="Pwa" asp-controller="Attachments" asp-action="Preview" asp-route-id="@Model.CurrentFileMasterId">@SharedText["Documents.SopSupport.Preview"]</a>
+        }
+        @if (Model.ParentCanView) { <a class="text-primary" asp-area="Documents" asp-controller="Documents" asp-action="Details" asp-route-id="@Model.ParentInternalDocumentId">@SharedText["Documents.SopSupport.Back"]</a> }
+    </div>
+}

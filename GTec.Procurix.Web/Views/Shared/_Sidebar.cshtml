@@ -1,0 +1,1356 @@
+@inject GTec.Application.Documents.IInternalDocumentCategoryService InternalDocumentCategoryService
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebHostEnvironment
+@{
+    var key = Context.Request.Path.StartsWithSegments("/Documents/Dashboard") ? "document_center_dashboard"
+        : Context.Request.Path.StartsWithSegments("/Iso/Dashboard") ? "iso_dashboard"
+        : Context.Request.Query["key"].ToString();
+    var currentDocumentRoot=ViewBag.RootNavigation as GTec.Application.Documents.Dtos.InternalDocumentRootNavigationDto;
+    if (currentDocumentRoot?.DocumentType == GTec.Application.Documents.InternalDocumentConstants.Sop
+        || currentDocumentRoot?.DocumentType == GTec.Application.Documents.InternalDocumentConstants.SopSupport) key=currentDocumentRoot.NavigationKey;
+    var internalDocumentRootNavigationItems = await InternalDocumentCategoryService.GetRootNavigationItemsAsync();
+    var contractTypeCode = Context.Request.Query["contractTypeCode"].ToString();
+    if (string.IsNullOrWhiteSpace(contractTypeCode))
+    {
+        contractTypeCode = Context.Request.Query["ContractTypeCode"].ToString();
+    }
+    var currentPath = Context.Request.Path.ToString();
+    var canViewUsers = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Admin.Users.View")).Succeeded;
+    var canViewRoles = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Admin.Roles.View")).Succeeded;
+    var canViewPermissions = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Admin.Permissions.View")).Succeeded;
+    var canViewSystemSettings = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Admin.SystemSettings.View")).Succeeded;
+    var canViewErrorLogs = canViewSystemSettings;
+    var canViewProducts = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Product.Products.View")).Succeeded;
+    var canManageProductTypes = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Product.Types.Manage")).Succeeded;
+    var canManageProductCategories = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Product.Categories.Manage")).Succeeded;
+    var canManageProductBrands = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Product.Brands.Manage")).Succeeded;
+    var canStockLookup = (await AuthorizationService.AuthorizeAsync(User, null, "Inventory.StockLookup.Use")).Succeeded;
+    var canManageInventoryFoundation = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Inventory.Foundation.Manage")).Succeeded;
+    var canUseCapture = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Inventory.Capture.Use")).Succeeded || (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Inventory.Capture.Admin")).Succeeded;
+    var canViewProductManagement = canViewProducts || canManageProductTypes || canManageProductCategories || canManageProductBrands;
+    // 請採購入口與功能一致依 Permission 控制，不再以「只要登入」決定 Sidebar。
+    var canViewPurchaseRequests = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Procurement.PurchaseRequests.View")).Succeeded;
+    var canCreatePurchaseRequests = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Procurement.PurchaseRequests.Create")).Succeeded;
+    var canViewProcurementCases = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Procurement.Cases.View")).Succeeded;
+    var canViewProcurementAndInventory = canStockLookup || canUseCapture || canManageInventoryFoundation || canViewProductManagement || canViewPurchaseRequests || canCreatePurchaseRequests || canViewProcurementCases;
+    var canManageProjectRolePermissions = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Admin.Roles.AssignPermissions")).Succeeded;
+    var canViewSystemManagement = canViewUsers || canViewRoles || canViewPermissions || canViewSystemSettings || canManageProjectRolePermissions;
+
+    var canViewHomeAnnouncementsManagement = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Portal.HomeAnnouncements.View")).Succeeded;
+    var canViewHomeQuickLinksManagement = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Portal.HomeQuickLinks.View")).Succeeded;
+    var canViewPageManagement = canViewHomeAnnouncementsManagement || canViewHomeQuickLinksManagement;
+    var canViewCompanies = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.Companies.View")).Succeeded;
+    var canViewDepartments = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.Departments.View")).Succeeded;
+    var canViewEmployees = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.Employees.View")).Succeeded;
+    var canViewVendors = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.Vendors.View")).Succeeded;
+    var canViewCodeLists = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.CodeLists.View")).Succeeded;
+    var canViewCurrencies = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.Currencies.View")).Succeeded;
+    var canViewUnits = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Masters.Units.View")).Succeeded;
+    var canUseSmartImport = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Contracts.Create")).Succeeded;
+    var canViewOfficeExtensions = canViewEmployees;
+    var canViewMasterData = canViewCompanies || canViewDepartments || canViewEmployees || canViewOfficeExtensions || canViewVendors || canViewCodeLists || canViewCurrencies || canViewUnits || canUseSmartImport;
+    var canViewProjectList = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Projects.View")).Succeeded;
+    var canViewProjectDetails = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Projects.Details")).Succeeded;
+    var canViewProjectContracts = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Project.Contracts.View")).Succeeded;
+    var canViewProjectManagement = canViewProjectList || canViewProjectDetails || canViewProjectContracts;
+    var canUseVendorDiscovery = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "AgentTools.VendorDiscovery.Use")).Succeeded;
+    var canViewGeneralAssets = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "GeneralAssets.Assets.View")).Succeeded;
+
+    var canViewInternalDocuments = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Documents.View")).Succeeded;
+    var canViewInternalDocumentCategories = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Categories.View")).Succeeded;
+
+    var canViewIsoLibrary = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Library.View")).Succeeded;
+    var canViewIsoDocuments = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.Documents.View")).Succeeded;
+    var canViewIsoRecordDocuments = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Iso.RecordDocuments.View")).Succeeded;
+    var canViewIsoManagement = canViewIsoLibrary || canViewIsoDocuments || canViewIsoRecordDocuments;
+    var canViewTesting = User.IsInRole("SYSTEM_ADMINISTRATOR");
+    var canViewSystemCompleteTesting = canViewTesting && GTec.Procurix.Web.Infrastructure.SystemCompleteTestEnvironment.CanView(User);
+    var canViewOperationManuals = User.Identity?.IsAuthenticated == true;
+    var canViewElectronicForms = User.Identity?.IsAuthenticated == true;
+    // 611: 收發文管理目前先建立導覽架構；第一階段對已登入使用者顯示，後續模組實作時再收斂為正式 Permission。
+    var canViewCorrespondenceManagement = User.Identity?.IsAuthenticated == true;
+
+    bool ParentOn(params string[] keys) => keys.Contains(key, StringComparer.OrdinalIgnoreCase);
+    string On(string k) => string.Equals(key, k, StringComparison.OrdinalIgnoreCase) ? "active" : "";
+    bool InternalDocumentRootOn() => GTec.Application.Documents.InternalDocumentConstants.TryGetRootCategoryIdFromNavigationKey(key, out _);
+    bool PathOn(string path)
+    {
+        var current = currentPath.TrimEnd('/');
+        var target = path.TrimEnd('/');
+
+        if (string.IsNullOrEmpty(target))
+        {
+            return string.IsNullOrEmpty(current) || current == "/";
+        }
+
+        return current.Equals(target, StringComparison.OrdinalIgnoreCase)
+            || current.StartsWith(target + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    bool OverviewOn()
+    {
+        var current = currentPath.TrimEnd('/');
+
+        return string.Equals(key, "overview", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrEmpty(current)
+            || current == "/"
+            || current.Equals("/Home", StringComparison.OrdinalIgnoreCase)
+            || current.Equals("/Home/Index", StringComparison.OrdinalIgnoreCase);
+    }
+
+    string OnPath(string path) => PathOn(path) ? "active" : "";
+    bool ContractOverviewOn() => PathOn("/Project/ProjectContracts");
+}
+
+
+
+
+
+<div class="kt-sidebar bg-background border-e border-e-border fixed top-0 bottom-0 z-[45] hidden lg:flex flex-col items-stretch shrink-0 [--kt-drawer-enable:true] lg:[--kt-drawer-enable:false]" data-kt-drawer="true" data-kt-drawer-class="kt-drawer kt-drawer-start top-0 bottom-0" id="sidebar">
+    <div class="kt-sidebar-header hidden lg:flex items-center relative justify-between px-3 lg:px-6 shrink-0" id="sidebar_header">
+        <a class="dark:hidden" href="#">
+            <img class="default-logo h-[28px] max-w-none" src="/images/default-logo.svg" />
+            <img class="small-logo h-[28px] max-w-none" src="/images/mini-logo.svg" />
+        </a>
+        <a class="hidden dark:block" href="#">
+            <img class="default-logo h-[28px] max-w-none" src="/images/default-logo-dark.svg" />
+            <img class="small-logo h-[28px] max-w-none" src="/images/mini-logo.svg" />
+        </a>
+        <button class="kt-btn kt-btn-outline kt-btn-icon size-[30px] absolute z-[46] start-full top-2/4 -translate-x-2/4 -translate-y-2/4 rtl:translate-x-2/4" data-kt-toggle="body" data-kt-toggle-class="kt-sidebar-collapse" id="sidebar_toggle">
+            <i class="ki-filled ki-black-left-line kt-toggle-active:rotate-180 transition-all duration-300 rtl:translate rtl:rotate-180 rtl:kt-toggle-active:rotate-0">
+            </i>
+        </button>
+    </div>
+    <div class="kt-sidebar-content flex grow shrink-0 py-5 pe-2" id="sidebar_content">
+        <div class="kt-scrollable-y-hover grow shrink-0 flex ps-2 lg:ps-5 pe-1 lg:pe-3" data-kt-scrollable="true" data-kt-scrollable-dependencies="#sidebar_header" data-kt-scrollable-height="auto" data-kt-scrollable-offset="0px" data-kt-scrollable-wrappers="#sidebar_content" id="sidebar_scrollable">
+            <div class="kt-menu flex flex-col grow gap-1" data-kt-menu="true" data-kt-menu-accordion-expand-all="false" id="sidebar_menu">
+
+                @* --- 首頁 Dashboard --- *@
+                <div class="kt-menu-item @(OverviewOn() ? "active" : "")">
+                    <a class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px] kt-menu-item-active:bg-accent/60 kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg"
+                       asp-area="" asp-controller="Home" asp-action="Index" asp-route-key="overview" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]">
+                            <i class="ki-filled ki-element-11 text-lg"></i>
+                        </span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-item-active:text-primary kt-menu-link-hover:!text-primary kt-menu-item-active:font-semibold">
+                            首頁 Dashboard
+                        </span>
+                    </a>
+                </div>
+
+                @* --- Site Sidebar Theme 切換：預設 Dark，文字顯示下一個可切換模式 --- *@
+                <div class="kt-menu-item">
+                    <a id="sidebar_theme_toggle"
+                       href="javascript:void(0);"
+                       onclick="toggleSidebarTheme()"
+                       aria-label="切換 Light Mode"
+                       title="切換 Light Mode"
+                       class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px] hover:bg-accent/60 hover:rounded-lg" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]">
+                            <i id="sidebar_theme_toggle_icon" class="ki-filled ki-sun text-lg"></i>
+                        </span>
+                        <span id="sidebar_theme_toggle_text" class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">
+                            切換 Light Mode
+                        </span>
+                    </a>
+                </div>
+
+                @* --- 首頁管理 --- *@
+                @if (canViewPageManagement)
+                {
+                <div class="kt-menu-item @(ParentOn("portal_01", "portal_03") || PathOn("/Portal/HomeAnnouncements") || PathOn("/Portal/HomeQuickLinks") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]">
+                            <i class="ki-filled ki-home-2 text-lg"></i>
+                        </span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">
+                            @SharedText["Menu.HomeManagement"]
+                        </span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        @if (canViewHomeAnnouncementsManagement)
+                        {
+                        <div class="kt-menu-item @(On("portal_01") == "active" || PathOn("/Portal/HomeAnnouncements") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Portal" asp-controller="HomeAnnouncements" asp-action="Index" asp-route-key="portal_01" tabindex="0">
+                                <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">公佈欄維護</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewHomeQuickLinksManagement)
+                        {
+                        <div class="kt-menu-item @(On("portal_03") == "active" || PathOn("/Portal/HomeQuickLinks") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Portal" asp-controller="HomeQuickLinks" asp-action="Index" asp-route-key="portal_03" tabindex="0">
+                                <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">資源下載維護</span>
+                            </a>
+                        </div>
+                        }
+                    </div>
+                </div>
+                }
+
+                <div class="border-t border-border my-2 mx-[10px]"></div>
+
+                <!-- Procurix 選單 Start-->
+
+                @if (canUseVendorDiscovery)
+                {
+                <!-- Agent 小工具：606 起改為 Site Sidebar Drill-down，子功能於下一層顯示。 -->
+                <div class="kt-menu-item @(PathOn("/AgentTools/") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-technology-4 text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">@SharedText["Menu.Tools"]</span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        <div class="kt-menu-item @OnPath("/AgentTools/AgentDashboard")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="AgentTools" asp-controller="AgentDashboard" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">Agent 小工具總覽</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @OnPath("/AgentTools/VendorDiscovery")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="AgentTools" asp-controller="VendorDiscovery" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-technology-4 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">供應商探索</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                }
+
+                @if (canViewProjectManagement || canStockLookup || canManageInventoryFoundation || canViewProductManagement || canViewPurchaseRequests || canCreatePurchaseRequests || canViewProcurementCases)
+                {
+                <!-- 615：Root Site Sidebar 業務群組，沿用 Metronic 9 原生 Accordion。 -->
+                <div class="kt-menu-item @(PathOn("/Project/") || PathOn("/Product/") || PathOn("/Inventory/") || PathOn("/Procurement/") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-briefcase text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">@SharedText["Menu.Operations"]</span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                <!-- 專案管理：依專案生命週期 SOP 排列。需要專案內容的階段先回到專案清單選取案件。 -->
+                <div class="kt-menu-item @(PathOn("/Project/") || ParentOn("project_overview", "project_bid_agent", "project_bid_management", "project_bid_quotation", "project_bid_cost", "project_bid_final", "project_formal_management", "project_sop_04", "project_sop_05", "project_sop_06", "project_sop_07", "project_sop_08", "project_sop_09", "project_sop_10") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">
+                            @SharedText["Menu.Project"]
+                        </span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        @if (canViewProjectDetails)
+                        {
+                        <!-- 專案總覽：跨專案統計與近期專案入口。 -->
+                        <div class="kt-menu-item @(ParentOn("project_overview") || PathOn("/Project/ProjectOverview") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Project" asp-controller="ProjectOverview" asp-action="Index" asp-route-key="project_overview" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">專案總覽</span>
+                            </a>
+                        </div>
+                        }
+
+                        <!-- 備標專案：清單入口；備標作業移至案件內 Page Tab / Megamenu。 -->
+                        @if (canViewProjectList)
+                        {
+                        <div class="kt-menu-item @(ParentOn("project_bid_agent", "project_bid_management", "project_bid_quotation", "project_bid_cost", "project_bid_final") || PathOn("/Project/BidAgent") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Project" asp-controller="Projects" asp-action="Index" asp-route-ProjectKindCode="BID" asp-route-key="project_bid_management" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-briefcase text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">備標專案</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewProjectList)
+                        {
+                        <!-- 得標專案：正式專案清單入口；專案內容由案件內 Page Tab / Megamenu 管理。 -->
+                        <div class="kt-menu-item @(ParentOn("project_sop_04", "project_sop_05", "project_sop_06", "project_sop_07", "project_sop_08", "project_sop_09", "project_sop_10", "project_formal_management") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Project" asp-controller="Projects" asp-action="Index" asp-route-ProjectKindCode="FORMAL" asp-route-key="project_formal_management" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-briefcase text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">得標專案</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewProjectContracts)
+                        {
+                        <!-- 合約總覽：集中檢視上包、下包、採購與服務合約。 -->
+                        <div class="kt-menu-item @(ContractOverviewOn() ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Project" asp-controller="ProjectContracts" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-document text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">合約總覽</span>
+                            </a>
+                        </div>
+                        }
+                    </div>
+                </div>
+                <!-- 644: Warehouse module reuses the existing drill-down and native KTMenu groups. -->
+                @if(canStockLookup || canUseCapture || canManageInventoryFoundation || canManageProductCategories || canManageProductBrands || canManageProductTypes)
+                {
+                <div class="kt-menu-item @((PathOn("/Inventory/") || PathOn("/Pwa/OpeningCapture") || PathOn("/Pwa/StockLookup")) ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true" data-module="inventory">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full kt-menu-item-active:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Menu.Inventory"]</span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px]">
+                        @await Html.PartialAsync("_WarehouseSidebar",new GTec.Procurix.Web.Areas.Inventory.Models.WarehouseNavigationState
+                        {
+                            Selected=GTec.Procurix.Web.Areas.Inventory.Models.WarehouseNavigation.Selected(currentPath,Context.Request.RouteValues["key"]?.ToString(),Context.Request.Query["mode"].ToString(),string.Equals(Context.Request.Query["onlySuspected"].ToString(),"true",StringComparison.OrdinalIgnoreCase)),
+                            Permissions=new Dictionary<string,bool>
+                            {
+                                ["Inventory.StockLookup.Use"]=canStockLookup, ["Inventory.Capture.Use"]=canUseCapture, ["Inventory.Foundation.Manage"]=canManageInventoryFoundation,["Product.Products.View"]=canViewProducts,
+                                ["Product.Categories.Manage"]=canManageProductCategories,["Product.Brands.Manage"]=canManageProductBrands,
+                                ["Product.Types.Manage"]=canManageProductTypes,["Masters.Units.View"]=canViewUnits
+                            }
+                        })
+                    </div>
+                </div>
+                }
+                @if (canViewProductManagement)
+                {
+                    <div class="kt-menu-item @(PathOn("/Product/") ? "here show" : "")"
+                         data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click"
+                         data-sidebar-drilldown-module="true" data-module="product">
+                        <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                            <span class="kt-menu-bullet flex w-[6px] -start-[3px] relative before:absolute before:top-0 before:size-[6px] before:rounded-full kt-menu-item-active:before:bg-primary"></span>
+                            <span class="kt-menu-title text-2sm font-normal text-foreground">@InventoryText["Navigation.Materials"]</span>
+                        </div>
+                        <div class="kt-menu-accordion gap-1 ps-[10px]">
+                            @if (canViewProducts)
+                            {
+                                <div class="kt-menu-item @(PathOn("/Product/Products") ? "active" : "")">
+                                    <a href="/Product/Products/Index" aria-current="@(PathOn("/Product/Products") ? "page" : null)" class="kt-menu-link">
+                                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-category text-lg" aria-hidden="true"></i></span>
+                                        <span class="kt-menu-title">@InventoryText["Feature.items"]</span>
+                                    </a>
+                                </div>
+                            }
+                            @if (canManageProductCategories)
+                            {
+                                <div class="kt-menu-item @(PathOn("/Product/ProductCategories") ? "active" : "")">
+                                    <a asp-area="Product" asp-controller="ProductCategories" asp-action="Index"
+                                       aria-current="@(PathOn("/Product/ProductCategories") ? "page" : null)" class="kt-menu-link">
+                                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-category text-lg" aria-hidden="true"></i></span>
+                                        <span class="kt-menu-title">品項分類</span>
+                                    </a>
+                                </div>
+                            }
+                            @if (canManageProductBrands)
+                            {
+                                <div class="kt-menu-item @(PathOn("/Product/ProductBrands") ? "active" : "")">
+                                    <a asp-area="Product" asp-controller="ProductBrands" asp-action="Index"
+                                       aria-current="@(PathOn("/Product/ProductBrands") ? "page" : null)" class="kt-menu-link">
+                                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-briefcase text-lg" aria-hidden="true"></i></span>
+                                        <span class="kt-menu-title">品牌管理</span>
+                                    </a>
+                                </div>
+                            }
+                            @if (canManageProductTypes)
+                            {
+                                <div class="kt-menu-item @(PathOn("/Product/ProductTypes") ? "active" : "")">
+                                    <a asp-area="Product" asp-controller="ProductTypes" asp-action="Index"
+                                       aria-current="@(PathOn("/Product/ProductTypes") ? "page" : null)" class="kt-menu-link">
+                                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-element-11 text-lg" aria-hidden="true"></i></span>
+                                        <span class="kt-menu-title">品項類型</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                <!-- 採購管理：請購單 + 採購案件 + 採購單；專案內仍保留依專案範圍進入的作業入口 -->
+                <div class="kt-menu-item @((PathOn("/Procurement/PR") || PathOn("/Procurement/Cases") || PathOn("/Procurement/PurchaseOrders")) ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">請採購</span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        @if (canViewPurchaseRequests)
+                        {
+                        <div class="kt-menu-item @((PathOn("/Procurement/PR") && !PathOn("/Procurement/PR/Create")) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-clipboard text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">請購單總覽</span>
+                            </a>
+                        </div>
+                        }
+                        @if (canCreatePurchaseRequests)
+                        {
+                        <div class="kt-menu-item @(PathOn("/Procurement/PR/Create") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Create" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-note-2 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">新增請購單</span>
+                            </a>
+                        </div>
+                        }
+                        @if (canViewProcurementCases)
+                        {
+                        <div class="kt-menu-item @(PathOn("/Procurement/Cases") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-briefcase text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">採購案件</span>
+                            </a>
+                        </div>
+                        }
+                        @if (canViewProcurementCases)
+                        {
+                        <div class="kt-menu-item @(PathOn("/Procurement/PurchaseOrders") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Procurement" asp-controller="PurchaseOrders" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-document text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">採購單總覽</span>
+                            </a>
+                        </div>
+                        }
+                        @if (canViewVendors)
+                        {
+                        <div class="kt-menu-item @((On("procurement_vendor_shortcut") == "active" && PathOn("/Masters/Vendors")) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Vendors" asp-action="Index" asp-route-key="procurement_vendor_shortcut" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-briefcase text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">供應商管理</span>
+                            </a>
+                        </div>
+                        }
+                    </div>
+                </div>
+                    </div>
+                </div>
+                }
+
+                @if (canViewCorrespondenceManagement || canViewInternalDocuments || canViewInternalDocumentCategories || canViewIsoManagement || canViewElectronicForms)
+                {
+                <!-- 615：Root Site Sidebar 業務群組，沿用 Metronic 9 原生 Accordion。 -->
+                <div id="document_center_accordion" class="kt-menu-item @(PathOn("/Correspondence/") || PathOn("/Documents/") || PathOn("/Iso/") || PathOn("/ElectronicForms") || InternalDocumentRootOn() ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-folder text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">@SharedText["Menu.DocumentCenter"]</span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                @if (canViewCorrespondenceManagement)
+                {
+                <!-- Correspondence dashboard is formal; business workflows are not implemented in 651. -->
+                <div class="kt-menu-item @(PathOn("/Correspondence/") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-link-hover:!text-primary">@SharedText["Sidebar.Correspondence"]</span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px]">
+                        <div class="kt-menu-item @(PathOn("/Correspondence/Dashboard") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" asp-area="Correspondence" asp-controller="Dashboard" asp-action="Index">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold">@SharedText["Dashboard.CorrespondenceTitle"]</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                }
+                @if (canViewInternalDocuments)
+                {
+                <!-- 公司文件中心：根目錄由 doc.InternalDocumentCategory 動態產生 -->
+                <div class="kt-menu-item @((InternalDocumentRootOn() || ParentOn("doc_category") || PathOn("/Documents/Documents") || PathOn("/Documents/DocumentVersions") || PathOn("/Documents/Categories") || PathOn("/Documents/Dashboard")) ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Documents.Center"]</span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        @if (canViewInternalDocuments)
+                        {
+                        <div class="kt-menu-item @(PathOn("/Documents/Dashboard") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" asp-area="Documents" asp-controller="Dashboard" asp-action="Index" asp-route-key="document_center_dashboard" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Sidebar.CompanyOverview"]</span>
+                            </a>
+                        </div>
+                        }
+                        @foreach (var rootItem in internalDocumentRootNavigationItems)
+                        {
+                            if (rootItem.DocumentType == GTec.Application.Documents.InternalDocumentConstants.SopSupport) { continue; }
+                            if (rootItem.DocumentType == GTec.Application.Documents.InternalDocumentConstants.Sop)
+                            {
+                                var sopRoots=internalDocumentRootNavigationItems.Where(x=>x.DocumentType == GTec.Application.Documents.InternalDocumentConstants.Sop || x.DocumentType == GTec.Application.Documents.InternalDocumentConstants.SopSupport).ToList();
+                                var sopDocumentType = currentDocumentRoot?.DocumentType
+                                    ?? internalDocumentRootNavigationItems.FirstOrDefault(x => On(GTec.Application.Documents.InternalDocumentConstants.GetRootNavigationKey(x.Id)) == "active")?.DocumentType;
+                                var sopActive = (PathOn("/Documents/Documents") || PathOn("/Documents/DocumentVersions"))
+                                    && (sopDocumentType == GTec.Application.Documents.InternalDocumentConstants.Sop
+                                        || sopDocumentType == GTec.Application.Documents.InternalDocumentConstants.SopSupport);
+                                <div class="kt-menu-item @(sopActive ? "here show" : "")"
+                                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                                    <div class="kt-menu-link @(sopActive ? "bg-accent/60 rounded-lg" : "") border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                                        <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-clipboard text-base"></i></span>
+                                        <span class="kt-menu-title @(sopActive ? "text-primary font-semibold" : "text-foreground font-normal") text-2sm kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Documents.Type.SOP"]</span>
+                                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                                        </span>
+                                    </div>
+                                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                                        @foreach (var sopRoot in sopRoots)
+                                        {
+                                            var sopKey=GTec.Application.Documents.InternalDocumentConstants.GetRootNavigationKey(sopRoot.Id);
+                                            <div class="kt-menu-item @(sopActive && sopRoot.DocumentType == sopDocumentType ? "active" : "")">
+                                                <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                                                   asp-area="Documents" asp-controller="Documents" asp-action="Index"
+                                                   asp-route-RootCategoryId="@sopRoot.Id" asp-route-key="@sopKey" tabindex="0">
+                                                    <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                                                    <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@(sopRoot.DocumentType == GTec.Application.Documents.InternalDocumentConstants.Sop ? SharedText["Documents.SopSupport.Main"].Value : SharedText["Documents.Type.SOP_SUPPORT"].Value)</span>
+                                                </a>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                                continue;
+                            }
+                            var rootKey = GTec.Application.Documents.InternalDocumentConstants.GetRootNavigationKey(rootItem.Id);
+                            var rootIcon = rootItem.CategoryName switch
+                            {
+                                "人事管理規章" => "ki-people",
+                                "財務辦法" => "ki-wallet",
+                                "公司簡報" => "ki-chart",
+                                "公司表單" => "ki-clipboard",
+                                "一般文件" => "ki-document",
+                                "標準作業程序" => "ki-clipboard",
+                                _ => "ki-folder"
+                            };
+                            <div class="kt-menu-item @(On(rootKey) == "active" ? "active" : "")">
+                                <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                                   asp-area="Documents"
+                                   asp-controller="Documents"
+                                   asp-action="Index"
+                                   asp-route-RootCategoryId="@rootItem.Id"
+                                   asp-route-key="@rootKey"
+                                   tabindex="0">
+                                    <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled @rootIcon text-base"></i></span>
+                                    <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@InternalDocumentDisplay.Root(rootItem, SharedText)</span>
+                                </a>
+                            </div>
+                        }
+                    </div>
+                </div>
+                }
+                @if (canViewIsoManagement)
+                {
+                <!-- ISO 文件管理 -->
+                <div class="kt-menu-item @(ParentOn("iso_dashboard", "iso_02", "iso_03", "iso_04", "iso_record_02") || PathOn("/Iso/Dashboard") || PathOn("/Iso/Documents") || PathOn("/Iso/Forms") || PathOn("/Iso/FormDownloads") || PathOn("/Iso/RecordDocuments") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">
+                            @SharedText["Sidebar.Iso"]
+                        </span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        @if (canViewIsoManagement)
+                        {
+                        <div class="kt-menu-item @(On("iso_dashboard") == "active" || PathOn("/Iso/Dashboard") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Iso" asp-controller="Dashboard" asp-action="Index" asp-route-key="iso_dashboard" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-files text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Sidebar.IsoOverview"]</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewIsoDocuments)
+                        {
+                        <div class="kt-menu-item @(On("iso_02") == "active" || PathOn("/Iso/Documents") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Iso" asp-controller="Documents" asp-action="Index" asp-route-key="iso_02" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-setting-3 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Sidebar.IsoStandards"]</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewIsoRecordDocuments)
+                        {
+                        <div class="kt-menu-item @(On("iso_record_02") == "active" || PathOn("/Iso/RecordDocuments") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-files text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Sidebar.IsoRecords"]</span>
+                            </a>
+                        </div>
+                        }
+                    </div>
+                </div>
+                }
+                @if (canViewElectronicForms)
+                {
+                <!-- 電子表單 -->
+                <div class="kt-menu-item @(PathOn("/ElectronicForms") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Sidebar.Forms"]</span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        <div class="kt-menu-item @(PathOn("/ElectronicForms/Home") || currentPath.Equals("/ElectronicForms", StringComparison.OrdinalIgnoreCase) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" asp-area="ElectronicForms" asp-controller="Home" asp-action="Index">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-clipboard text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold">@SharedText["Sidebar.FormOverview"]</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @(PathOn("/ElectronicForms/PaymentRequests") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" asp-area="ElectronicForms" asp-controller="PaymentRequests" asp-action="Index">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-document text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold">@SharedText["Sidebar.PaymentRequests"]</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                }
+                    </div>
+                </div>
+                }
+
+                @if (canViewGeneralAssets)
+                {
+                <!-- 資產管理：Root 直接進入第二層 Site Sidebar -->
+                <div class="kt-menu-item @(ParentOn("general_asset_00", "general_asset_01", "general_asset_02", "general_asset_03", "general_asset_04") || PathOn("/GeneralAssets/AssetDashboard") || PathOn("/GeneralAssets/Assets") || PathOn("/GeneralAssets/SoftwareAssets") || PathOn("/GeneralAssets/GeneralAssets") || PathOn("/GeneralAssets/AssetFiles") || PathOn("/GeneralAssets/AssetMovements") || PathOn("/GeneralAssets/AssetInventories") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-shield-tick text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">@SharedText["Menu.Assets"]</span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        <div class="kt-menu-item @(On("general_asset_00") == "active" || PathOn("/GeneralAssets/AssetDashboard") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">資產儀表板</span>
+                            </a>
+                        </div>
+
+                        <div class="kt-menu-item @(On("general_asset_01") == "active" || PathOn("/GeneralAssets/Assets") || (PathOn("/GeneralAssets/AssetFiles") && !ParentOn("general_asset_03")) || (PathOn("/GeneralAssets/AssetMovements") && !ParentOn("general_asset_02", "general_asset_03")) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="GeneralAssets" asp-controller="Assets" asp-action="Index" asp-route-key="general_asset_01" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-devices text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">電腦資產</span>
+                            </a>
+                        </div>
+
+                        <div class="kt-menu-item @(On("general_asset_04") == "active" || PathOn("/GeneralAssets/SoftwareAssets") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="GeneralAssets" asp-controller="SoftwareAssets" asp-action="Index" asp-route-key="general_asset_04" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-package text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">軟體資產</span>
+                            </a>
+                        </div>
+
+                        <div class="kt-menu-item @(On("general_asset_03") == "active" || PathOn("/GeneralAssets/GeneralAssets") || (PathOn("/GeneralAssets/AssetFiles") && ParentOn("general_asset_03")) || (PathOn("/GeneralAssets/AssetMovements") && ParentOn("general_asset_03")) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="GeneralAssets" asp-controller="GeneralAssets" asp-action="Index" asp-route-key="general_asset_03" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-package text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">總務資產</span>
+                            </a>
+                        </div>
+
+                        <div class="kt-menu-item @(On("general_asset_02") == "active" || PathOn("/GeneralAssets/AssetInventories") || (PathOn("/GeneralAssets/AssetMovements") && ParentOn("general_asset_02")) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="GeneralAssets" asp-controller="AssetInventories" asp-action="Index" asp-route-key="general_asset_02" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-clipboard text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">資產盤點</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                }
+
+                @if (canViewMasterData)
+                {
+                <!-- 主檔管理：Root 直接進入第二層 Site Sidebar -->
+                <div class="kt-menu-item @(ParentOn("master_data_01", "master_data_02", "master_data_03", "master_data_04", "master_data_05", "master_data_06", "master_data_07", "master_data_08", "master_data_import") || PathOn("/Masters") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-category text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">@SharedText["Menu.MasterManagement"]</span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+
+                        @if (canViewCompanies)
+                        {
+                        <div class="kt-menu-item @(On("master_data_01") == "active" || PathOn("/Masters/Companies") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Companies" asp-action="Index" asp-route-key="master_data_01" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-briefcase text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">公司主檔維護</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewDepartments)
+                        {
+                        <div class="kt-menu-item @(On("master_data_02") == "active" || PathOn("/Masters/Departments") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Departments" asp-action="Index" asp-route-key="master_data_02" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-category text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">部門主檔維護</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewEmployees)
+                        {
+                        <div class="kt-menu-item @(On("master_data_03") == "active" || PathOn("/Masters/Employees") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Employees" asp-action="Index" asp-route-key="master_data_03" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">員工主檔維護</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewOfficeExtensions)
+                        {
+                        <div class="kt-menu-item @(On("master_data_07") == "active" || PathOn("/Masters/OfficeExtensions") || PathOn("/Masters/OfficeExtension") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Index" asp-route-key="master_data_07" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-devices text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">分機表管理</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewVendors)
+                        {
+                        <div class="kt-menu-item @(On("master_data_04") == "active" || PathOn("/Masters/Vendors") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Vendors" asp-action="Index" asp-route-key="master_data_04" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-briefcase text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">廠商主檔維護</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewCodeLists)
+                        {
+                        <div class="kt-menu-item @(On("master_data_05") == "active" || PathOn("/Masters/CodeLists") || PathOn("/Masters/CodeList") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="CodeLists" asp-action="Index" asp-route-key="master_data_05" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-note-2 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">代碼清單維護</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewCurrencies)
+                        {
+                        <div class="kt-menu-item @(On("master_data_06") == "active" || PathOn("/Masters/Currencies") || PathOn("/Masters/Currency") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Currencies" asp-action="Index" asp-route-key="master_data_06" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-note-2 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">幣別主檔維護</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewUnits)
+                        {
+                        <div class="kt-menu-item @(On("master_data_08") == "active" || PathOn("/Masters/Units") || PathOn("/Masters/Unit") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="Units" asp-action="Index" asp-route-key="master_data_08" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-note-2 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Units.Title"]</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canUseSmartImport)
+                        {
+                        <div class="kt-menu-item @(On("master_data_import") == "active" || PathOn("/Masters/SmartImports") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Masters" asp-controller="SmartImports" asp-action="Index" asp-route-key="master_data_import" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-flask text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">智慧資料匯入（開發中）</span>
+                            </a>
+                        </div>
+                        }
+
+                    </div>
+                </div>
+                }
+
+                @if (canViewSystemManagement || canViewOperationManuals)
+                {
+                <!-- 615：系統管理群組 -->
+                <div class="kt-menu-item @(PathOn("/Admin/") || PathOn("/operation-manuals") || ParentOn("system_config_01", "system_config_02", "system_config_03", "system_config_04", "system_config_05", "system_config_06", "system_config_07", "system_config_08", "system_config_09", "system_config_10") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-setting-3 text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">系統管理</span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                @if (canViewSystemManagement)
+                {
+                <!-- 系統管理 -->
+                <div class="kt-menu-item @(ParentOn("system_config_01", "system_config_02", "system_config_03", "system_config_04", "system_config_05", "system_config_06", "system_config_07") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">系統管理</span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        @if (canViewUsers)
+                        {
+                        <div class="kt-menu-item @On("system_config_01")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="Users" asp-action="Index" asp-route-key="system_config_01" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-element-11 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">使用者管理</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewRoles)
+                        {
+                        <div class="kt-menu-item @On("system_config_02")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="Roles" asp-action="Index" asp-route-key="system_config_02" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-category text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">角色管理</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewPermissions)
+                        {
+                        <div class="kt-menu-item @On("system_config_03")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="Permissions" asp-action="Index" asp-route-key="system_config_03" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-setting-3 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">權限管理</span>
+                            </a>
+                        </div>
+
+                        }
+
+                        @if (canViewSystemSettings)
+                        {
+                        <div class="kt-menu-item @On("system_config_04")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="SystemSettings" asp-action="Index" asp-route-key="system_config_04" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-setting-3 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">系統參數設定</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewSystemSettings)
+                        {
+                        <div class="kt-menu-item @(PathOn("/Admin/Notifications") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="Notifications" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-note-2 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">通知管理</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canManageProjectRolePermissions)
+                        {
+                        <div class="kt-menu-item @(On("system_config_05") == "active" || PathOn("/Admin/ProjectRolePermissions") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="ProjectRolePermissions" asp-action="Index" asp-route-key="system_config_05" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-setting-3 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">專案角色權限</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewErrorLogs)
+                        {
+                        <div class="kt-menu-item @(On("system_config_06") == "active" || PathOn("/Admin/ErrorLogs") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index" asp-route-key="system_config_06" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-note-2 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">錯誤紀錄</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewSystemSettings)
+                        {
+                        <div class="kt-menu-item @(On("system_config_07") == "active" || PathOn("/Admin/AiUsageLogs") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="AiUsageLogs" asp-action="Index" asp-route-key="system_config_07" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-technology-4 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">AI 使用紀錄</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewSystemSettings)
+                        {
+                        <div class="kt-menu-item @(On("system_config_09") == "active" || PathOn("/Admin/AiProviders") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="AiProviders" asp-action="Index" asp-route-key="system_config_09" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-technology-4 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">AI Provider 管理</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewSystemSettings)
+                        {
+                        <div class="kt-menu-item @(On("system_config_10") == "active" || PathOn("/Admin/SearchSources") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Admin" asp-controller="SearchSources" asp-action="Index" asp-route-key="system_config_10" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-technology-4 text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">搜尋來源管理</span>
+                            </a>
+                        </div>
+                        }
+
+                        @if (canViewSystemSettings)
+                        {
+                        <div class="kt-menu-item @(On("system_config_08") == "active" || PathOn("/Admin/TemporaryStorage") ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" asp-area="Admin" asp-controller="TemporaryStorage" asp-action="Index" asp-route-key="system_config_08" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-files text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">暫存檔管理</span>
+                            </a>
+                        </div>
+                        }
+
+                    </div>
+                </div>
+
+                }
+
+                @if (canViewOperationManuals)
+                {
+                <!-- 操作文件：所有登入使用者可閱讀 -->
+                <div class="kt-menu-item @(PathOn("/operation-manuals") ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">
+                            操作文件
+                        </span>
+                    </div>
+
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        <div class="kt-menu-item @OnPath("/operation-manuals/search")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="OperationManuals" asp-controller="Manuals" asp-action="Search" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-book-open text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">搜尋操作文件</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @((PathOn("/operation-manuals/basic") || currentPath.TrimEnd('/').Equals("/operation-manuals", StringComparison.OrdinalIgnoreCase)) ? "active" : "")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="OperationManuals" asp-controller="Manuals" asp-action="Basic" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-book-open text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">系統基本操作</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @OnPath("/operation-manuals/projects")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="OperationManuals" asp-controller="Manuals" asp-action="Projects" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-book-open text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Menu.Project"]</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @OnPath("/operation-manuals/documents")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="OperationManuals" asp-controller="Manuals" asp-action="Documents" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-book-open text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Documents.Center"]</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @OnPath("/operation-manuals/iso")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="OperationManuals" asp-controller="Manuals" asp-action="Iso" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-book-open text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">ISO 文件管理</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @OnPath("/operation-manuals/assets")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="OperationManuals" asp-controller="Manuals" asp-action="Assets" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-book-open text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">@SharedText["Menu.Assets"]</span>
+                            </a>
+                        </div>
+                    </div>
+                </div>
+                }
+
+                    </div>
+                </div>
+                }
+
+                @if (canViewSystemCompleteTesting)
+                {
+                <!-- 615：測試與維運群組 -->
+                <div class="kt-menu-item @((PathOn("/test") || PathOn("/Project/ProjectModuleLab")) ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                    <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled ki-flask text-lg"></i></span>
+                        <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">測試與維運</span>
+                        <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]">
+                            <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                            <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                        </span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                @if (canViewSystemCompleteTesting)
+                {
+                <!-- 系統完整測試：僅 Local / 指定測試站 -->
+                <div class="kt-menu-item @((PathOn("/test/system-complete") || PathOn("/Project/ProjectModuleLab")) ? "here show" : "")"
+                     data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click" data-sidebar-drilldown-module="true">
+                    <div class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">
+                            系統完整測試
+                        </span>
+                    </div>
+                    <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                        <div class="kt-menu-item @OnPath("/test/system-complete/procurement")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               href="/test/system-complete/procurement" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-flask text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">請採購全流程測試</span>
+                            </a>
+                        </div>
+                        <div class="kt-menu-item @OnPath("/Project/ProjectModuleLab")">
+                            <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                               asp-area="Project" asp-controller="ProjectModuleLab" asp-action="Index" tabindex="0">
+                                <span class="kt-menu-icon items-center text-muted-foreground w-[20px] shrink-0"><i class="ki-filled ki-flask text-base"></i></span>
+                                <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">專案完整流程測試</span>
+                            </a>
+                        </div>
+
+                    </div>
+                </div>
+                }
+
+                @if (canViewSystemCompleteTesting)
+                {
+                <!-- 功能測試 -->
+                <div class="kt-menu-item @(currentPath.Equals("/test", StringComparison.OrdinalIgnoreCase) ? "active" : "")">
+                    <a class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 dark:menu-item-active:border-border kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg gap-[14px] ps-[10px] pe-[10px] py-[8px]"
+                       href="/test" tabindex="0">
+                        <span class="kt-menu-bullet flex w-[6px] -start-[3px] rtl:start-0 relative before:absolute before:top-0 before:size-[6px] before:rounded-full rtl:before:translate-x-1/2 before:-translate-y-1/2 kt-menu-item-active:before:bg-primary kt-menu-item-hover:before:bg-primary"></span>
+                        <span class="kt-menu-title text-2sm font-normal text-foreground kt-menu-item-active:text-primary kt-menu-item-active:font-semibold kt-menu-link-hover:!text-primary">
+                            功能測試
+                        </span>
+                    </a>
+                </div>
+                }
+
+                    </div>
+                </div>
+                }
+
+                <!-- Procurix 選單 End-->
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const initSidebarDrilldown = () => {
+        const menu = document.getElementById('sidebar_menu');
+        if (!menu || menu.dataset.drilldownReady === 'true') return;
+
+        const roots = Array.from(menu.querySelectorAll('[data-sidebar-drilldown-module="true"]')).filter((item) =>
+            item.classList.contains('kt-menu-item') &&
+            item.getAttribute('data-kt-menu-item-toggle') === 'accordion' &&
+            item.querySelector(':scope > .kt-menu-accordion'));
+
+        if (!roots.length) return;
+        menu.dataset.drilldownReady = 'true';
+
+        const originalChildren = Array.from(menu.children); // Root business groups remain Metronic accordions; module roots may be nested inside them.
+        let activeRoot = null;
+        const moduleItems = new Map();
+
+        // 609：第二層 Header 直接複製 Root Menu 的 DOM 層級與 class 規則。
+        // 返回列與分隔標題都成為 #sidebar_menu 的直接子項，讓 Metronic 原生 collapse/hover
+        // 行為完整接管：收合時只留 icon / heading 顯示 ...，mouse over 展開時自動恢復文字。
+        const backItem = document.createElement('div');
+        backItem.className = 'kt-menu-item hidden';
+        backItem.setAttribute('data-sidebar-drilldown-header', 'back');
+        backItem.innerHTML = `
+            <button type="button"
+                    class="kt-menu-link flex items-center grow w-full cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px] hover:bg-accent/60 hover:rounded-lg"
+                    data-sidebar-drilldown-back
+                    aria-label="@SharedText["Menu.BackToMain"]">
+                <span class="kt-menu-icon items-start text-muted-foreground w-[20px]">
+                    <i class="ki-filled ki-abstract-14 text-lg"></i>
+                </span>
+                <span class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">@SharedText["Menu.BackToMain"]</span>
+            </button>`;
+
+        const headerDivider = document.createElement('div');
+        headerDivider.className = 'border-t border-border my-2 mx-[10px] hidden';
+        headerDivider.setAttribute('data-sidebar-drilldown-header', 'divider');
+
+        const titleItem = document.createElement('div');
+        titleItem.className = 'kt-menu-item pt-2.25 pb-px hidden';
+        titleItem.setAttribute('data-sidebar-drilldown-header', 'title');
+        titleItem.innerHTML = `
+            <span class="kt-menu-heading uppercase text-xs font-medium text-muted-foreground ps-[10px] pe-[10px]" data-sidebar-drilldown-title></span>`;
+
+        menu.insertBefore(titleItem, menu.firstChild);
+        menu.insertBefore(headerDivider, titleItem);
+        menu.insertBefore(backItem, headerDivider);
+
+        const drilldownHeaderItems = [backItem, headerDivider, titleItem];
+        const backButton = backItem.querySelector('[data-sidebar-drilldown-back]');
+        const headerTitle = titleItem.querySelector('[data-sidebar-drilldown-title]');
+
+        const getParts = (root) => ({
+            link: root.querySelector(':scope > .kt-menu-link'),
+            panel: root.querySelector(':scope > .kt-menu-accordion'),
+            title: root.querySelector(':scope > .kt-menu-link .kt-menu-title')?.textContent?.trim() || '功能選單'
+        });
+
+        // 607：Drill-down 第二層採共用版型：返回上一層列 + 模組小分隔標題 + Root Menu items。
+        // 第二層不是「子選單」，因此移除 accordion child 的縮排/導引線/小字級。
+        const normalizePanelAsRootMenu = (panel) => {
+            if (!panel || panel.dataset.rootMenuViewReady === 'true') return;
+
+            panel.className = 'kt-menu-accordion flex flex-col gap-1';
+            panel.style.display = 'none';
+
+            Array.from(panel.children).forEach((item) => {
+                if (!item.classList.contains('kt-menu-item')) return;
+
+                const itemLink = item.querySelector(':scope > .kt-menu-link');
+                if (!itemLink) return;
+
+                itemLink.className = 'kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px] kt-menu-item-active:bg-accent/60 kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg';
+
+                const icon = itemLink.querySelector(':scope > .kt-menu-icon');
+                if (icon) {
+                    icon.className = 'kt-menu-icon items-start text-muted-foreground w-[20px]';
+                    const glyph = icon.querySelector('i');
+                    if (glyph) {
+                        glyph.classList.remove('text-base', 'text-sm', 'text-2sm');
+                        glyph.classList.add('text-lg');
+                    }
+                }
+
+                const title = itemLink.querySelector(':scope > .kt-menu-title');
+                if (title) {
+                    title.className = 'kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary kt-menu-item-active:text-primary kt-menu-item-active:font-semibold';
+                }
+            });
+
+            panel.dataset.rootMenuViewReady = 'true';
+        };
+
+        const showRoot = () => {
+            activeRoot = null;
+            drilldownHeaderItems.forEach((item) => item.classList.add('hidden'));
+
+            // Module Menu item 在展開時會被移到 kt-menu 第一層，
+            // 回 Root Menu 時放回原本 panel，讓 Metronic 原生 Sidebar collapse selector 完整接管。
+            roots.forEach((root) => {
+                const { link, panel } = getParts(root);
+                const items = moduleItems.get(root) || [];
+                items.forEach((item) => {
+                    item.style.display = '';
+                    panel?.appendChild(item);
+                });
+                if (link) link.style.display = '';
+                if (panel) panel.style.display = 'none';
+                root.setAttribute('aria-expanded', 'false');
+            });
+
+            originalChildren.forEach((item) => { item.style.display = ''; });
+            menu.dataset.drilldownLevel = 'root';
+        };
+
+        const openRoot = (root, focusFirst = false) => {
+            if (!root) return;
+            if (activeRoot && activeRoot !== root) showRoot();
+            activeRoot = root;
+            const { panel, title } = getParts(root);
+            if (!panel) return;
+
+            originalChildren.forEach((item) => { item.style.display = 'none'; });
+
+            // 第二層不是 child-menu，而是另一組 Root Menu。
+            // 將項目實際提升成 #sidebar_menu 的第一層子項，這樣 Sidebar 收合時
+            // Metronic 9 原生的 kt-sidebar-collapse 規則會自動只保留 icon、隱藏文字。
+            const items = moduleItems.get(root) || [];
+            items.forEach((item) => {
+                item.style.display = '';
+                menu.appendChild(item);
+            });
+
+            root.setAttribute('aria-expanded', 'true');
+            headerTitle.textContent = title;
+            drilldownHeaderItems.forEach((item) => item.classList.remove('hidden'));
+            menu.dataset.drilldownLevel = 'child';
+
+            if (focusFirst) {
+                window.requestAnimationFrame(() => {
+                    const target = items.find((item) => item.classList.contains('active'))?.querySelector('.kt-menu-link')
+                        || items[0]?.querySelector('.kt-menu-link');
+                    target?.focus({ preventScroll: true });
+                });
+            }
+        };
+
+        roots.forEach((root) => {
+            const { link, panel } = getParts(root);
+            normalizePanelAsRootMenu(panel);
+            moduleItems.set(root, panel ? Array.from(panel.children).filter((item) => item.classList.contains('kt-menu-item')) : []);
+            root.removeAttribute('data-kt-menu-item-toggle');
+            root.removeAttribute('data-kt-menu-item-trigger');
+            root.setAttribute('data-sidebar-drilldown-root', 'true');
+            if (panel) panel.style.display = 'none';
+            if (!link) return;
+
+            const oldArrow = link.querySelector('.kt-menu-arrow');
+            oldArrow?.remove();
+
+            link.setAttribute('role', 'button');
+            link.setAttribute('aria-haspopup', 'true');
+            link.setAttribute('aria-expanded', 'false');
+
+            // Root 模組入口：優先前往該模組第一個有效頁面（總覽 / Dashboard / 主要清單）。
+            // 頁面載入後會由 routeRoot 自動切換到該模組第二層 Site Sidebar。
+            const getModuleLandingUrl = () => {
+                const landingLink = (moduleItems.get(root) || [])
+                    .map((item) => item.querySelector(':scope > .kt-menu-link[href]'))
+                    .find((itemLink) => itemLink && itemLink.getAttribute('href') && itemLink.getAttribute('href') !== '#');
+
+                return landingLink?.href || null;
+            };
+
+            const enterModule = () => {
+                // All four document modules enter their second Sidebar without changing the page.
+                // Other modules retain their existing landing-page behavior.
+                if (root.dataset.sidebarDrilldownNavigation === 'menu') {
+                    openRoot(root, true);
+                    return;
+                }
+                const landingUrl = getModuleLandingUrl();
+                if (!landingUrl) {
+                    openRoot(root, true);
+                    return;
+                }
+
+                const target = new URL(landingUrl, window.location.href);
+                const current = new URL(window.location.href);
+
+                // 已經位於該 Landing Page 時，不重整頁面，直接切到第二層 Menu。
+                if (target.pathname === current.pathname && target.search === current.search) {
+                    openRoot(root, true);
+                    return;
+                }
+
+                // Module landing opens the second Sidebar level. Notify the shared
+                // temporary hold before programmatic navigation (mouse or keyboard).
+                document.dispatchEvent(new CustomEvent('gtec:sidebar-module-navigation', {
+                    detail: { href: target.href }
+                }));
+                window.location.assign(target.href);
+            };
+
+            link.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                enterModule();
+            }, true);
+            link.addEventListener('keydown', (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                event.stopImmediatePropagation();
+                enterModule();
+            }, true);
+        });
+
+        backButton?.addEventListener('click', (event) => {
+            event.preventDefault();
+            const previousRoot = activeRoot;
+            showRoot();
+            window.requestAnimationFrame(() => {
+                getParts(previousRoot)?.link?.focus?.({ preventScroll: true });
+            });
+        });
+
+        // 目前頁面若屬於某一模組，重新載入後直接維持在該模組的第二層。
+        // Document Center remains a native Root accordion; only its modules enter a second Sidebar.
+        const routeRoot = roots.find((root) =>
+            root.querySelector(':scope > .kt-menu-accordion .kt-menu-item.active'))
+            || roots.find((root) => root.classList.contains('here'));
+
+        if (routeRoot) openRoot(routeRoot, false);
+        else showRoot();
+    };
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initSidebarDrilldown, { once: true });
+    } else {
+        initSidebarDrilldown();
+    }
+})();
+</script>
+

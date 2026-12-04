@@ -1,0 +1,149 @@
+@using System.Text.Json
+@using GTec.Procurix.Web.Areas.Product.Models
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@model MaterialCatalogDetailViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var product = Model.Product;
+    var sku = Model.SelectedSku;
+    ViewData["Title"] = product.ProductName;
+    var canEditProduct = (await AuthorizationService.AuthorizeAsync(User, "Product.Products.Edit")).Succeeded;
+    var canEditSku = sku != null && (await AuthorizationService.AuthorizeAsync(User, "Product.Skus.Edit")).Succeeded;
+    var detailUrl = Url.Action("Details", new { id = product.Id, skuId = sku?.Id, returnUrl = Model.ListUrl });
+    var photos = Model.ProductPhotos.Select(photo => new
+    {
+        url = Url.Action("Media", new { mediaId = photo.Id }),
+        caption = photo.Title ?? product.ProductName
+    }).ToArray();
+}
+<div id="product_detail_page" class="container-fixed min-w-0 max-w-full">
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-end gap-3 mb-7.5">
+        <div class="flex flex-wrap items-center justify-end gap-2 ms-auto" data-gtec-page-tools="true">
+            @if (canEditProduct || canEditSku)
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click"
+                         data-kt-menu-item-placement="bottom-end">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary" data-catalog-tools>
+                            物料管理<i class="ki-filled ki-down" aria-hidden="true"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-40" data-kt-menu-dismiss="true">
+                            @if (canEditProduct)
+                            {
+                                <div class="kt-menu-item" data-catalog-edit-product>
+                                    <a class="kt-menu-link" asp-action="Edit" asp-route-id="@product.Id"
+                                       asp-route-sourceSkuId="@sku?.Id" asp-route-returnUrl="@detailUrl"><span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit" aria-hidden="true"></i></span><span class="kt-menu-title">編輯物料</span></a>
+                                </div>
+                            }
+                            @if (canEditSku)
+                            {
+                                <div class="kt-menu-item" data-catalog-edit-sku>
+                                    <a class="kt-menu-link" asp-action="EditSku" asp-route-skuId="@sku!.Id"
+                                       asp-route-returnUrl="@detailUrl"><span class="kt-menu-icon"><i class="ki-filled ki-pencil" aria-hidden="true"></i></span><span class="kt-menu-title">編輯品項</span></a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+            <div class="kt-toggle-group" data-gtec-page-icon-group="true" role="group" aria-label="頁面工具">
+                <a class="kt-btn kt-btn-outline kt-btn-icon" href="@Model.ListUrl" data-product-list-return aria-label="返回物料清單" title="返回物料清單">
+                    <i class="ki-filled ki-abstract-14" aria-hidden="true"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+    @if (TempData["ProductSuccess"] is string success)
+    {
+        <p class="kt-alert kt-alert-success mb-5" role="status">@success</p>
+    }
+    <section class="gtec-item-hero" aria-label="物料明細">
+            <div class="min-w-0" data-item-gallery aria-busy="@((photos.Length > 0).ToString().ToLowerInvariant())">
+                <div class="gtec-item-main-photo relative rounded-lg border border-border bg-muted">
+                    @if (photos.Length > 0)
+                    {
+                        <button type="button" class="gtec-item-photo-open" data-item-photo-open hidden
+                                data-kt-modal-toggle="#item-photo-preview" aria-label="預覽物料照片">
+                            <img data-item-main alt="" />
+                        </button>
+                    }
+                    <div data-item-photo-status role="status" class="absolute top-0 bottom-0 start-0 end-0 flex flex-col items-center justify-center gap-3 text-secondary-foreground">
+                        <i class="ki-filled ki-picture text-3xl" aria-hidden="true"></i>
+                        <span>@(photos.Length > 0 ? "載入中" : "尚無物料照片")</span>
+                    </div>
+                </div>
+                <div class="flex flex-wrap gap-2.5 mt-3" data-item-thumbnails hidden></div>
+            </div>
+        <div class="min-w-0 flex flex-col gap-3" data-catalog-summary>
+            <div class="flex flex-wrap items-center gap-2 text-sm">
+                <span>@product.ProductCode</span>
+                <span class="kt-badge kt-badge-sm kt-badge-outline @(product.IsActive ? "kt-badge-success" : "kt-badge-destructive")">@(product.IsActive ? "啟用" : "停用")</span>
+            </div>
+            <h2 class="text-2xl font-semibold break-words">@product.ProductName</h2>
+            <dl class="gtec-item-description text-sm">
+                @if (sku == null)
+                {
+                    <div><dt>分類</dt><dd>@product.ProductCategory.CategoryName</dd></div>
+                    <div><dt>品牌</dt><dd>@(product.ProductBrand?.BrandName ?? "—")</dd></div>
+                    <div><dt>物料類型</dt><dd>@product.ProductType.TypeName</dd></div>
+                    <div><dt>物料單位</dt><dd>@product.BaseUnit.UnitName</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(product.SpecificationSummary))
+                    {
+                        <div><dt>物料共通規格</dt><dd>@product.SpecificationSummary</dd></div>
+                    }
+                }
+                else
+                {
+                    <div><dt>SKU Code</dt><dd data-catalog-sku-code>@sku.SkuCode</dd></div>
+                    <div><dt>品項名稱</dt><dd data-catalog-sku-name>@(sku.SkuName ?? "—")</dd></div>
+                    <div><dt>單位</dt><dd>@sku.BaseUnit.UnitName</dd></div>
+                    <div><dt>品項狀態</dt><dd>@(sku.IsActive ? "啟用" : "停用")</dd></div>
+                    @if (!string.IsNullOrWhiteSpace(sku.ManufacturerPartNumber))
+                    {
+                        <div><dt>製造商料號</dt><dd>@sku.ManufacturerPartNumber</dd></div>
+                    }
+                    @foreach (var group in Model.Specifications)
+                    {
+                        foreach (var entry in group.Values)
+                        {
+                            <div><dt>@entry.Label</dt><dd>@entry.Value @entry.Unit</dd></div>
+                        }
+                    }
+                }
+            </dl>
+            @if (sku == null && !string.IsNullOrWhiteSpace(product.ShortDescription ?? product.Description))
+            {
+                <p class="text-sm whitespace-pre-wrap break-words">@(product.ShortDescription ?? product.Description)</p>
+            }
+        </div>
+    </section>
+    <div class="pt-7.5">
+        <partial name="_SelectedSku" model="Model" />
+    </div>
+</div>
+
+@if (photos.Length > 0)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" id="item-photo-preview" role="dialog" aria-label="物料照片">
+        <div class="kt-modal-content gtec-item-preview">
+            <div class="kt-modal-header">
+                <span class="kt-modal-title">物料照片</span>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body"><img data-item-preview alt="" /></div>
+            <div class="kt-modal-footer justify-between gap-3">
+                <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" data-item-prev hidden aria-label="上一張"><i class="ki-filled ki-left"></i></button>
+                <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" data-item-next hidden aria-label="下一張"><i class="ki-filled ki-right"></i></button>
+            </div>
+        </div>
+    </div>
+    <script type="application/json" id="product-photo-boot">@Html.Raw(JsonSerializer.Serialize(new { model = new { photos }, noPhoto = "尚無物料照片" }))</script>
+}
+<partial name="~/Views/Shared/_PhotoGalleryDialogs.cshtml" />
+@section Styles { <link rel="stylesheet" href="~/css/photo-gallery.css" asp-append-version="true" /> <link rel="stylesheet" href="~/css/stock-item-detail.css" asp-append-version="true" /> }
+@section Scripts {
+    <script src="~/js/photo-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/product/product-photo-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/product/catalog-sku-selection.js" asp-append-version="true"></script>
+}

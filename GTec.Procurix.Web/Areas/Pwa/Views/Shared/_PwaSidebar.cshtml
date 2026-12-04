@@ -1,0 +1,166 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@inject GTec.Application.Documents.IInternalDocumentCategoryService Categories
+@{
+    var path = Context.Request.Path;
+    if (path.StartsWithSegments("/Pwa/Attachments", StringComparison.OrdinalIgnoreCase)
+        && ViewData["ReturnUrl"] is string returnUrl && returnUrl.StartsWith("/Pwa/", StringComparison.OrdinalIgnoreCase))
+        path = new PathString(returnUrl.Split('?', '#')[0]);
+
+    bool At(string route) => path.StartsWithSegments(route, StringComparison.OrdinalIgnoreCase);
+    async Task<bool> Can(string policy) => (await AuthorizationService.AuthorizeAsync(User, null, policy)).Succeeded;
+    var materials = await Can("Product.Products.View");
+    var capture = await Can("Inventory.Capture.Use");
+    var stock = await Can("Inventory.StockLookup.Use");
+    var warehouseItem = At("/Pwa/Materials/Item") && bool.TryParse(Context.Request.Query["warehouse"], out var source) && source;
+    var company = await Can("Documents.Documents.View");
+    var iso = await Can("Iso.Library.View");
+    var sop = company ? (await Categories.GetRootNavigationItemsAsync(Context.RequestAborted))
+        .FirstOrDefault(root => root.DocumentType == GTec.Application.Documents.InternalDocumentConstants.Sop) : null;
+    var atSop = At("/Pwa/CompanyDocuments") && (ViewData["PwaSopDocument"] is true
+        || (sop != null && int.TryParse(Context.Request.Query["rootCategoryId"], out var category) && category == sop.Id));
+
+    (string Label, string Icon, string? Url, bool Active)[] documents = [
+        ("公司文件", "ki-files", company ? "/Pwa/CompanyDocuments" : null, At("/Pwa/CompanyDocuments") && !atSop),
+        ("ISO 文件", "ki-document", iso ? "/Pwa/Iso?tab=overview" : null, At("/Pwa/Iso")),
+        ("標準作業程序", "ki-clipboard", sop != null ? $"/Pwa/CompanyDocuments?rootCategoryId={sop.Id}" : null, atSop),
+        ("收發文管理", "ki-note-2", null, false)
+    ];
+    (string Label, string Icon, string? Url, bool Active)[] field = [
+        ("現場作業首頁", "ki-briefcase", "/Pwa/FieldOperations", At("/Pwa/FieldOperations")),
+        ("物料查詢", "ki-magnifier", materials ? "/Pwa/Materials" : null, At("/Pwa/Materials") && !warehouseItem),
+        ("我的領料", "ki-note-2", null, false), ("線上刷卡", "ki-time", null, false),
+        ("現場回報", "ki-information-2", null, false), ("領料單", "ki-document", null, false)
+    ];
+    (string Label, string Icon, string? Url, bool Active)[] warehouse = [
+        ("總覽", "ki-element-11", stock ? "/Pwa/StockLookup/Overview" : null, At("/Pwa/StockLookup/Overview")),
+        ("庫存查詢", "ki-magnifier", stock ? "/Pwa/StockLookup" : null, warehouseItem || (At("/Pwa/StockLookup") && !At("/Pwa/StockLookup/Overview"))),
+        ("一般入庫", "ki-package", null, false), ("盤點", "ki-clipboard", null, false), ("異常通報", "ki-information-2", null, false)
+    ];
+    (string Label, string Icon, string? Url, bool Active)[] more = [
+        ("更多功能", "ki-element-11", "/Pwa/More", At("/Pwa/More")),
+        ("公告", "ki-notification-status", "/Pwa/Announcements", At("/Pwa/Announcements")),
+        ("通知", "ki-notification-status", "/Pwa/Notifications", At("/Pwa/Notifications")),
+        ("供應商查詢", "ki-shop", await Can("Masters.Vendors.View") ? "/Pwa/Vendors" : null, At("/Pwa/Vendors")),
+        (InventoryText["Capture.Mobile.Title"].Value, "ki-camera", capture ? "/Pwa/Capture" : null, At("/Pwa/Capture") || At("/Pwa/Warehouse")),
+        ("個人資料", "ki-profile-circle", "/Pwa/Profile", At("/Pwa/Profile")),
+        ("設定", "ki-setting-2", "/Pwa/Settings", At("/Pwa/Settings"))
+    ];
+    var groups = new[] {
+        (Label: "文件", Icon: "ki-files", Current: At("/Pwa/Documents"), Items: documents),
+        (Label: "現場作業", Icon: "ki-briefcase", Current: false, Items: field),
+        (Label: "倉管", Icon: "ki-package", Current: false, Items: warehouse),
+        (Label: "更多", Icon: "ki-element-11", Current: false, Items: more.Where(item => item.Url != null).ToArray())
+    };
+}
+
+<div class="kt-sidebar bg-background border-e border-e-border fixed top-0 bottom-0 z-[45] hidden flex-col items-stretch shrink-0 [--kt-drawer-enable:true]"
+     data-kt-drawer="true"
+     data-kt-drawer-class="kt-drawer kt-drawer-start top-0 bottom-0"
+     id="sidebar">
+    <div class="kt-sidebar-header hidden items-center relative justify-between px-3 shrink-0" id="sidebar_header">
+        <a class="dark:hidden" asp-area="Pwa" asp-controller="Home" asp-action="Index">
+            <img class="default-logo h-[28px] max-w-none" src="/images/default-logo.svg" alt="GTec Hub" />
+            <img class="small-logo h-[28px] max-w-none" src="/images/mini-logo.svg" alt="GTec Hub" />
+        </a>
+        <a class="hidden dark:block" asp-area="Pwa" asp-controller="Home" asp-action="Index">
+            <img class="default-logo h-[28px] max-w-none" src="/images/default-logo-dark.svg" alt="GTec Hub" />
+            <img class="small-logo h-[28px] max-w-none" src="/images/mini-logo.svg" alt="GTec Hub" />
+        </a>
+        <button class="kt-btn kt-btn-outline kt-btn-icon size-[30px] absolute z-[46] start-full top-2/4 -translate-x-2/4 -translate-y-2/4 rtl:translate-x-2/4"
+                data-kt-toggle="body"
+                data-kt-toggle-class="kt-sidebar-collapse"
+                id="sidebar_toggle"
+                type="button">
+            <i class="ki-filled ki-black-left-line kt-toggle-active:rotate-180 transition-all duration-300 rtl:translate rtl:rotate-180 rtl:kt-toggle-active:rotate-0"></i>
+        </button>
+    </div>
+
+    <div class="flex shrink-0 justify-end px-3 pt-3">
+        <button type="button" class="kt-btn kt-btn-icon kt-btn-ghost size-9"
+                data-kt-drawer-dismiss="true" aria-label="關閉主選單">
+            <i class="ki-filled ki-cross" aria-hidden="true"></i>
+        </button>
+    </div>
+    <div class="kt-sidebar-content flex grow shrink-0 py-5 pe-2" id="sidebar_content">
+        <div class="kt-scrollable-y-hover grow shrink-0 flex ps-2 lg:ps-5 pe-1 lg:pe-3"
+             data-kt-scrollable="true"
+             data-kt-scrollable-dependencies="#sidebar_header"
+             data-kt-scrollable-height="auto"
+             data-kt-scrollable-offset="0px"
+             data-kt-scrollable-wrappers="#sidebar_content"
+             id="sidebar_scrollable">
+            <div class="kt-menu flex flex-col grow gap-1"
+                 data-kt-menu="true"
+                 data-kt-menu-accordion-expand-all="false"
+                 id="sidebar_menu">
+
+                <div class="kt-menu-item @(At("/Pwa/Home") ? "active" : "")">
+                    <a asp-area="Pwa" asp-controller="Home" asp-action="Index" data-kt-drawer-dismiss="true"
+                       class="kt-menu-link flex items-center grow gap-[10px] ps-[10px] pe-[10px] py-[6px]"
+                       aria-current="@(At("/Pwa/Home") ? "page" : null)">
+                        <span class="kt-menu-icon w-[20px]"><i class="ki-filled ki-home text-lg" aria-hidden="true"></i></span>
+                        <span class="kt-menu-title text-sm font-medium kt-menu-item-active:text-primary">首頁</span>
+                    </a>
+                </div>
+                @foreach (var group in groups)
+                {
+                    var current = group.Current || group.Items.Any(item => item.Active);
+                    <div class="kt-menu-item @(current ? "here show" : "")" data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+                        <button type="button" class="kt-menu-link flex items-center grow gap-[10px] ps-[10px] pe-[10px] py-[6px] w-full text-start">
+                            <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled @group.Icon text-lg" aria-hidden="true"></i></span>
+                            <span class="kt-menu-title text-sm font-medium @(current ? "text-primary" : "text-foreground")">@group.Label</span>
+                            <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1" aria-hidden="true">
+                                <span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span>
+                                <span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span>
+                            </span>
+                        </button>
+                        <div class="kt-menu-accordion gap-1 ps-[10px]">
+                            @foreach (var item in group.Items)
+                            {
+                                <div class="kt-menu-item @(item.Active ? "active" : "")">
+                                    @if (item.Url != null)
+                                    {
+                                        <a href="@item.Url" data-kt-drawer-dismiss="true" aria-current="@(item.Active ? "page" : null)"
+                                           class="kt-menu-link flex items-center grow gap-[10px] ps-[10px] pe-[10px] py-[6px]">
+                                            <span class="kt-menu-icon w-[20px]"><i class="ki-filled @item.Icon" aria-hidden="true"></i></span>
+                                            <span class="kt-menu-title text-sm kt-menu-item-active:text-primary">@item.Label</span>
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <button type="button" disabled aria-disabled="true" class="kt-menu-link flex items-center gap-[10px] ps-[10px] pe-[10px] py-[6px] text-muted-foreground opacity-60 cursor-default">
+                                            <span class="kt-menu-icon w-[20px]"><i class="ki-filled @item.Icon" aria-hidden="true"></i></span>
+                                            <span class="kt-menu-title text-sm">@item.Label</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+
+            </div>
+        </div>
+    </div>
+    <div class="border-t border-border p-2">
+                @* --- Site Sidebar Theme 切換 --- *@
+                <div class="kt-menu-item">
+                    <a id="sidebar_theme_toggle"
+                       href="javascript:void(0);"
+                       onclick="toggleSidebarTheme()"
+                       aria-label="切換 Light Mode"
+                       title="切換 Light Mode"
+                       class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px] hover:bg-accent/60 hover:rounded-lg"
+                       tabindex="0">
+                        <span class="kt-menu-icon items-start text-muted-foreground w-[20px]">
+                            <i id="sidebar_theme_toggle_icon" class="ki-filled ki-sun text-lg"></i>
+                        </span>
+                        <span id="sidebar_theme_toggle_text" class="kt-menu-title text-sm font-medium text-foreground kt-menu-link-hover:!text-primary">
+                            切換 Light Mode
+                        </span>
+                    </a>
+                </div>
+
+    </div>
+</div>

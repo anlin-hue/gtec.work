@@ -1,0 +1,206 @@
+﻿@model GTec.Procurix.Web.Areas.Pwa.Models.PwaAttachmentInfoViewModel
+@{
+    ViewData["Title"] = "附件檢視";
+    var returnUrl = ViewData["ReturnUrl"]?.ToString() ?? "/Pwa/Home";
+    ViewData["PwaFullBleed"] = true;
+    var attachmentIcon = (Model.Extension ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        ".pdf" => Url.Content("~/pwa/media/file-icons/pdf.svg"),
+        ".doc" or ".docx" => Url.Content("~/pwa/media/file-icons/word.svg"),
+        ".xls" or ".xlsx" or ".csv" => Url.Content("~/pwa/media/file-icons/excel.svg"),
+        ".ppt" or ".pptx" => Url.Content("~/pwa/media/file-icons/powerpoint.svg"),
+        ".zip" or ".rar" or ".7z" => Url.Content("~/pwa/media/file-icons/archive.svg"),
+        _ => Url.Content("~/pwa/media/file-icons/file.svg")
+    };
+}
+
+<form class="hidden" aria-hidden="true">@Html.AntiForgeryToken()</form>
+<div class="flex flex-col min-h-0 h-full w-full" data-pwa-attachment-preview-page>
+    <div class="border-b border-border bg-background px-4 py-3 sm:px-6 safe-area-top">
+        <div class="flex items-center gap-3 min-w-0">
+            <a href="@returnUrl" class="kt-btn kt-btn-outline kt-btn-icon shrink-0" aria-label="返回">
+                <i class="ki-filled ki-arrow-left"></i>
+            </a>
+            <div class="grow min-w-0">
+                <h1 class="text-base font-semibold text-foreground truncate">附件檢視</h1>
+                <p class="text-xs text-secondary-foreground truncate">@Model.FileName</p>
+            </div>
+            <button type="button" class="kt-btn kt-btn-primary kt-btn-icon shrink-0" data-pwa-shortlink-share data-pwa-shortlink-ready="false" aria-disabled="true" aria-label="分享附件" title="分享準備中">
+                <i class="ki-filled ki-loading animate-spin" data-pwa-shortlink-share-icon></i>
+            </button>
+            <div class="kt-menu shrink-0" data-kt-menu="true" data-pwa-attachment-menu
+                 data-attachment-id="@Model.Id" data-file-name="@Model.FileName"
+                 data-file-extension="@Model.Extension" data-file-size="@Model.DisplayFileSize"
+                 data-file-updated="@Model.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")"
+                 data-can-preview="@Model.CanPreview.ToString().ToLowerInvariant()">
+                <div class="kt-menu-item" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon" title="附件操作" aria-label="附件操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                    <div class="kt-menu-dropdown kt-menu-default w-full max-w-[250px]" data-kt-menu-dismiss="true">
+                        <div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-start" data-pwa-attachment-action="copy"><span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span><span class="kt-menu-title">複製附件連結</span></button></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grow min-h-0 overflow-hidden bg-muted/30"
+         data-pwa-preview-host
+         data-content-url="@Url.Action("Content", "Attachments", new { area = "Pwa", id = Model.Id })"
+         data-external-share-url="@Url.Action("CreateExternalShare", "Attachments", new { area = "Pwa", id = Model.Id })"
+         data-download-url="@Url.Action("Download", "Attachments", new { area = "Pwa", id = Model.Id })"
+         data-preview-kind="@Model.PreviewKind"
+         data-file-name="@Model.FileName"
+         data-file-extension="@Model.Extension"
+         data-content-type="@Model.ContentType">
+
+        <div class="h-full w-full" data-pwa-preview-loading>
+            <div class="h-full flex flex-col items-center justify-center gap-4 py-12 text-center">
+                <span class="size-10 rounded-full border-2 border-primary border-t-transparent animate-spin" aria-hidden="true"></span>
+                <div><h2 class="text-base font-semibold text-foreground">正在準備檔案</h2><p class="mt-1 text-sm text-secondary-foreground">完成後即可預覽或直接分享。</p></div>
+            </div>
+        </div>
+
+        <div class="hidden h-full w-full min-h-0 flex flex-col" data-pwa-preview-content>
+            <div class="hidden shrink-0 border-b border-border bg-background px-3 py-2 sm:px-4" data-pwa-pdf-toolbar>
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1">
+                        <button type="button" class="kt-btn kt-btn-ghost kt-btn-icon size-9" data-pwa-pdf-zoom-out aria-label="縮小 PDF"><i class="ki-filled ki-minus"></i></button>
+                        <span class="min-w-[64px] text-center text-sm font-medium" data-pwa-pdf-zoom-label>100%</span>
+                        <button type="button" class="kt-btn kt-btn-ghost kt-btn-icon size-9" data-pwa-pdf-zoom-in aria-label="放大 PDF"><i class="ki-filled ki-plus"></i></button>
+                        <button type="button" class="kt-btn kt-btn-ghost kt-btn-icon size-9" data-pwa-pdf-fit-width aria-label="符合寬度"><i class="ki-filled ki-arrows-h"></i></button>
+                    </div>
+                    <div class="text-xs text-secondary-foreground whitespace-nowrap" data-pwa-pdf-page-count></div>
+                </div>
+            </div>
+            <div class="grow min-h-0 w-full overflow-hidden" data-pwa-preview-viewer></div>
+        </div>
+
+        <div class="hidden h-full w-full p-4 sm:p-6" data-pwa-preview-nonpdf>
+            <div class="kt-card h-full"><div class="kt-card-content h-full flex flex-col items-center justify-center px-5 py-10 text-center">
+                <button type="button" class="group flex flex-col items-center gap-5" data-pwa-shortlink-share data-pwa-shortlink-ready="false" aria-disabled="true" aria-label="分享附件">
+                    <span class="flex size-24 items-center justify-center rounded-2xl bg-muted/60 transition group-hover:bg-muted">
+                        <img src="@attachmentIcon" alt="@Model.Extension.TrimStart('.').ToUpperInvariant() 檔案" class="size-16 object-contain" data-pwa-preview-file-icon />
+                    </span>
+                    <span class="max-w-xl">
+                        <span class="block text-lg font-semibold text-mono break-words">@Model.FileName</span>
+                        <span class="mt-2 block text-sm leading-7 text-secondary-foreground">此檔案格式無法於系統內預覽。分享準備完成後，可點選圖示或右上角按鈕分享給其他人。PWA 分享連結；GTec Hub Mobile 會改走原生檔案分享。</span>
+                    </span>
+                    <span class="kt-btn kt-btn-primary"><i class="ki-filled ki-paper-plane"></i>分享附件</span>
+                </button>
+            </div></div>
+        </div>
+
+        <div class="hidden h-full w-full p-4 sm:p-6" data-pwa-preview-error>
+            <div class="kt-card h-full"><div class="kt-card-content h-full flex flex-col items-center justify-center gap-5 px-5 py-10 text-center">
+                <i class="ki-filled ki-information-2 text-5xl text-destructive"></i>
+                <div><h2 class="text-xl font-semibold" data-pwa-preview-error-title>檔案準備失敗</h2><p class="mt-2 text-sm leading-7 text-secondary-foreground" data-pwa-preview-error-message>請確認網路連線後重新載入。</p></div>
+                <button type="button" class="kt-btn kt-btn-primary" data-pwa-preview-retry><i class="ki-filled ki-arrows-circle"></i>重新載入</button>
+            </div></div>
+        </div>
+    </div>
+</div>
+
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+
+    const host = document.querySelector('[data-pwa-preview-host]');
+    const triggers = Array.from(document.querySelectorAll('[data-pwa-shortlink-share]'));
+    if (!host || triggers.length === 0) return;
+
+    let shareUrl = '';
+    let preparing = false;
+
+    function setReady(ready) {
+        triggers.forEach(function (button) {
+            button.dataset.pwaShortlinkReady = ready ? 'true' : 'false';
+            button.setAttribute('aria-disabled', ready ? 'false' : 'true');
+            button.title = ready ? '分享附件連結' : '分享連結準備中';
+        });
+        document.querySelectorAll('[data-pwa-shortlink-share-icon]').forEach(function (icon) {
+            icon.className = ready
+                ? 'ki-filled ki-paper-plane'
+                : 'ki-filled ki-loading animate-spin';
+        });
+    }
+
+    function showMessage(message) {
+        if (window.KTToast && typeof window.KTToast.show === 'function') {
+            window.KTToast.show({ message: message });
+            return;
+        }
+        alert(message);
+    }
+
+    async function prepareShareUrl() {
+        if (shareUrl || preparing) return;
+        preparing = true;
+        setReady(false);
+        try {
+            const token = document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+            const response = await fetch(host.dataset.externalShareUrl, {
+                method: 'POST',
+                credentials: 'same-origin',
+                cache: 'no-store',
+                headers: token ? { 'RequestVerificationToken': token } : {}
+            });
+            if (!response.ok) {
+                let detail = `HTTP ${response.status}`;
+                try { detail = (await response.json())?.message || detail; } catch { }
+                throw new Error(detail);
+            }
+            const result = await response.json();
+            if (!result?.shareUrl) throw new Error('伺服器未回傳分享連結。');
+            shareUrl = result.shareUrl;
+            setReady(true);
+        } catch (error) {
+            console.error('[PWA Short URL Share] prepare failed', error);
+            shareUrl = '';
+            setReady(false);
+            showMessage(`分享連結準備失敗：${error?.message || '未知錯誤'}`);
+        } finally {
+            preparing = false;
+        }
+    }
+
+    function shareShortUrl(event) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+
+        if (!shareUrl) {
+            showMessage('分享連結仍在準備中，請稍候。');
+            prepareShareUrl();
+            return;
+        }
+
+        const fileName = host.dataset.fileName || '附件';
+        const contentType = host.dataset.contentType || 'application/octet-stream';
+
+        if (!window.gtecShare) {
+            showMessage('分享模組尚未載入，請重新整理後再試。');
+            return;
+        }
+
+        const promise = window.gtecShare.isNative()
+            ? window.gtecShare.shareExternalFile({ shareUrl, fileName, contentType, title: fileName })
+            : window.gtecShare.shareUrl({ title: fileName, text: `附件：${fileName}`, url: shareUrl });
+
+        promise?.catch(function (error) {
+            if (error?.name !== 'AbortError') {
+                showMessage(`分享失敗：${error?.name || 'Error'} - ${error?.message || '未知錯誤'}`);
+            }
+        });
+    }
+
+    triggers.forEach(function (button) {
+        button.removeAttribute('disabled');
+        button.addEventListener('click', shareShortUrl, true);
+    });
+
+    setReady(false);
+    prepareShareUrl();
+})();
+</script>
+}

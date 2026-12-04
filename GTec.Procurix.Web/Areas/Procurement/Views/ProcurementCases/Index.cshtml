@@ -1,0 +1,228 @@
+﻿@using GTec.Application.Procurement.PR
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model List<ProcurementCaseListItemViewModel>
+@{
+    ViewData["Title"] = "採購案件";
+    ViewData["ActiveTab"] = "INDEX";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var keyword = ViewBag.Keyword as string ?? string.Empty;
+    var status = ViewBag.Status as string ?? string.Empty;
+    var pageIndex = ViewBag.PageIndex is int pi ? pi : 1;
+    var pageSize = ViewBag.PageSize is int ps ? ps : 20;
+    var totalCount = ViewBag.TotalCount is int tc ? tc : 0;
+    var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)Math.Max(1, pageSize)));
+    var startRow = totalCount == 0 ? 0 : ((pageIndex - 1) * pageSize) + 1;
+    var endRow = Math.Min(pageIndex * pageSize, totalCount);
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(status);
+    var advancedContentClass = hasAdvancedFilter
+        ? "kt-accordion-content basis-full w-full"
+        : "kt-accordion-content hidden basis-full w-full";
+    string PageUrl(int p) => Url.Action("Index", new { pageIndex = p, pageSize, keyword, status }) ?? "#";
+    string CaseStatusBadgeClass(string? caseStatus) => caseStatus?.Trim().ToUpperInvariant() switch
+    {
+        ProcurementCaseStatusCodes.Completed => "kt-badge-success",
+        ProcurementCaseStatusCodes.Accepted => "kt-badge-success",
+        ProcurementCaseStatusCodes.Approved => "kt-badge-success",
+        ProcurementCaseStatusCodes.Cancelled => "kt-badge-destructive",
+        ProcurementCaseStatusCodes.Receiving => "kt-badge-warning",
+        ProcurementCaseStatusCodes.Contracting => "kt-badge-warning",
+        ProcurementCaseStatusCodes.Quotation => "kt-badge-info",
+        ProcurementCaseStatusCodes.Comparison => "kt-badge-info",
+        ProcurementCaseStatusCodes.Proposal => "kt-badge-info",
+        ProcurementCaseStatusCodes.Ordered => "kt-badge-primary",
+        _ => "kt-badge-outline"
+    };
+    string ResultBadgeClass(string? resultType) => resultType?.Trim().ToUpperInvariant() switch
+    {
+        ProcurementResultTypes.PurchaseOrder => "kt-badge-primary",
+        ProcurementResultTypes.Subcontract => "kt-badge-info",
+        _ => "kt-badge-outline"
+    };
+}
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">採購案件</h1>
+        <p class="text-sm font-normal text-secondary-foreground">管理已由採購接手的案件，後續串接詢價、比價、採購核定、PO 或專案下包合約。</p>
+    </div>
+</div>
+@await Html.PartialAsync("_ProcurementCaseNavigator")
+<div class="kt-card min-w-0 max-w-full">
+    <div class="kt-accordion" data-kt-accordion="true">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : string.Empty)" data-kt-accordion-item="true">
+            <h3 class="kt-card-title">採購案件清單</h3>
+            <form method="get" class="flex items-center ms-auto">
+                <input type="hidden" name="status" value="@status">
+                <label class="kt-input min-w-[280px]">
+                    <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                    <input type="text" name="keyword" value="@keyword" placeholder="全文檢索" onchange="this.form.submit()">
+                </label>
+                <input type="hidden" name="pageIndex" value="1">
+                <input type="hidden" name="pageSize" value="@pageSize">
+            </form>
+            <button type="button" id="procurement_case_advanced_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" data-kt-tooltip="#procurement_case_advanced_tooltip" data-kt-tooltip-placement="bottom-start" aria-controls="procurement_case_advanced_content" aria-label="篩選">
+                <i class="ki-filled ki-filter-search"></i>
+            </button>
+            <div id="procurement_case_advanced_tooltip" class="kt-tooltip">篩選</div>
+            <div id="procurement_case_advanced_content" class="@advancedContentClass" aria-labelledby="procurement_case_advanced_toggle">
+                <div class="kt-accordion-wrapper">
+                    <div class="border-t border-border pt-5 mt-5">
+                        <form method="get" class="grid gap-5">
+                            <input type="hidden" name="keyword" value="@keyword">
+                            <input type="hidden" name="pageIndex" value="1">
+                            <input type="hidden" name="pageSize" value="@pageSize">
+                            <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                <i class="ki-filled ki-filter-search"></i>
+                                <span>篩選條件</span>
+                            </div>
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                <div class="flex flex-col gap-2.5">
+                                    <label class="kt-form-label">採購狀態</label>
+                                    <select name="status" class="kt-select">
+                                        <option value="">全部狀態</option>
+                                        <option value="@ProcurementCaseStatusCodes.Open" selected="@(status == ProcurementCaseStatusCodes.Open)">採購辦理中</option>
+                                        <option value="@ProcurementCaseStatusCodes.Quotation" selected="@(status == ProcurementCaseStatusCodes.Quotation)">詢價 / 報價</option>
+                                        <option value="@ProcurementCaseStatusCodes.Comparison" selected="@(status == ProcurementCaseStatusCodes.Comparison)">比價 / 議價</option>
+                                        <option value="@ProcurementCaseStatusCodes.Proposal" selected="@(status == ProcurementCaseStatusCodes.Proposal)">採購建議</option>
+                                        <option value="@ProcurementCaseStatusCodes.Approved" selected="@(status == ProcurementCaseStatusCodes.Approved)">採購已核定</option>
+                                        <option value="@ProcurementCaseStatusCodes.Ordered" selected="@(status == ProcurementCaseStatusCodes.Ordered)">已建立採購單</option>
+                                        <option value="@ProcurementCaseStatusCodes.Contracting" selected="@(status == ProcurementCaseStatusCodes.Contracting)">下包合約辦理中</option>
+                                        <option value="@ProcurementCaseStatusCodes.Receiving" selected="@(status == ProcurementCaseStatusCodes.Receiving)">到貨驗收中</option>
+                                        <option value="@ProcurementCaseStatusCodes.Accepted" selected="@(status == ProcurementCaseStatusCodes.Accepted)">驗收完成</option>
+                                        <option value="@ProcurementCaseStatusCodes.Completed" selected="@(status == ProcurementCaseStatusCodes.Completed)">已結案</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex justify-end gap-2.5">
+                                <a asp-action="Index" asp-route-keyword="@keyword" asp-route-pageSize="@pageSize" class="kt-btn kt-btn-outline">清除篩選</a>
+                                <button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-filter-search"></i>套用篩選</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="kt-card-table gtec-datatable-scope min-w-0">
+        <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+            <table class="kt-table kt-table-border table-fixed min-w-[1540px] text-sm">
+                <colgroup>
+                    <col style="width:180px">
+                    <col style="width:130px">
+                    <col style="width:205px">
+                    <col style="width:120px">
+                    <col style="width:270px">
+                    <col style="width:210px">
+                    <col style="width:210px">
+                    <col style="width:135px">
+                    <col style="width:145px">
+                    <col style="width:115px">
+                    <col style="width:72px">
+                </colgroup>
+                <thead><tr><th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width:180px; min-width:180px; max-width:180px;">採購案件編號</th><th class="whitespace-nowrap">案件狀態</th><th class="whitespace-nowrap">請購單</th><th class="whitespace-nowrap">專案編號</th><th class="whitespace-nowrap">專案名稱</th><th class="whitespace-nowrap">申請人</th><th class="whitespace-nowrap">採購承辦</th><th class="text-end whitespace-nowrap">預估金額</th><th class="whitespace-nowrap">採購結果</th><th class="whitespace-nowrap">接手日期</th><th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px; min-width:72px; max-width:72px;">操作</th></tr></thead>
+                <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="11" class="py-10 text-center text-secondary-foreground">目前沒有採購案件。</td></tr>
+                }
+                else
+                {
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td class="sticky left-0 z-10 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width:180px; min-width:180px; max-width:180px;">
+                                <a asp-action="Details" asp-route-id="@item.Id" class="font-medium text-primary hover:underline whitespace-nowrap" title="@item.PurchaseRequestNo">@item.ProcurementNo</a>
+                            </td>
+                            <td class="whitespace-nowrap"><span class="kt-badge kt-badge-xs gtec-icon-badge @CaseStatusBadgeClass(item.Status)" data-badge-code="@item.Status">@item.StatusDisplayName</span></td>
+                            <td><a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Details" asp-route-id="@item.PurchaseRequestId" class="text-primary hover:underline whitespace-nowrap">@item.PurchaseRequestNo</a></td>
+                            <td class="whitespace-nowrap">@(item.ProjectNo ?? "-")</td>
+                            <td><span class="line-clamp-2">@(item.ProjectName ?? "非專案採購")</span></td>
+                            <td class="min-w-[210px] max-w-[210px]"><span class="block overflow-hidden text-ellipsis whitespace-nowrap" title="@(item.RequesterName ?? "-")">@(item.RequesterName ?? "-")</span></td>
+                            <td class="min-w-[210px] max-w-[210px]"><span class="block overflow-hidden text-ellipsis whitespace-nowrap" title="@(item.BuyerName ?? "-")">@(item.BuyerName ?? "-")</span></td>
+                            <td class="text-end whitespace-nowrap">@(item.TotalAmount.HasValue ? $"{item.CurrencyCode} {item.TotalAmount.Value:N0}" : "-")</td>
+                            <td class="whitespace-nowrap"><span class="kt-badge kt-badge-xs gtec-icon-badge @ResultBadgeClass(item.ResultType)" data-badge-code="@item.ResultType">@item.ResultTypeDisplayName</span></td>
+                            <td class="whitespace-nowrap">@item.StartedAt.AddHours(8).ToString("yyyy/MM/dd")</td>
+                            <td class="sticky right-0 z-10 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px; min-width:72px; max-width:72px;">
+                                <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                    <div class="kt-menu-item"
+                                         data-kt-menu-item-toggle="dropdown"
+                                         data-kt-menu-item-trigger="click|lg:click"
+                                         data-kt-menu-item-placement="bottom-end"
+                                         data-kt-menu-item-offset="0, 10px">
+                                        <button type="button"
+                                                class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                title="操作"
+                                                aria-label="操作">
+                                            <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                        </button>
+                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[175px]" data-kt-menu-dismiss="true">
+                                            <div class="kt-menu-item">
+                                                <a asp-action="Details" asp-route-id="@item.Id" class="kt-menu-link">
+                                                    <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                    <span class="kt-menu-title">查看明細</span>
+                                                </a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @if (totalCount > 0)
+    {
+        <div class="kt-card-footer">
+            <form method="get" class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 w-full text-sm text-secondary-foreground">
+                <input type="hidden" name="keyword" value="@keyword" />
+                <input type="hidden" name="status" value="@status" />
+                <input type="hidden" name="pageIndex" value="1" />
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="pageSize" onchange="this.form.submit()">
+                        <option value="10" selected="@(pageSize == 10)">10</option>
+                        <option value="20" selected="@(pageSize == 20)">20</option>
+                        <option value="50" selected="@(pageSize == 50)">50</option>
+                    </select>
+                    筆 / 頁
+                </div>
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @totalCount 筆，顯示 @startRow - @endRow 筆</span>
+                    <div class="kt-datatable-pagination">
+                        @if (pageIndex <= 1)
+                        {
+                            <button type="button" class="kt-datatable-pagination-button disabled" title="上一頁" aria-label="上一頁" disabled>←</button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button" href="@PageUrl(pageIndex - 1)" title="上一頁" aria-label="上一頁">←</a>
+                        }
+                        @for (var pageNumber = Math.Max(1, pageIndex - 2); pageNumber <= Math.Min(totalPages, pageIndex + 2); pageNumber++)
+                        {
+                            if (pageNumber == pageIndex)
+                            {
+                                <button type="button" class="kt-datatable-pagination-button active disabled" disabled>@pageNumber</button>
+                            }
+                            else
+                            {
+                                <a class="kt-datatable-pagination-button" href="@PageUrl(pageNumber)">@pageNumber</a>
+                            }
+                        }
+                        @if (pageIndex >= totalPages)
+                        {
+                            <button type="button" class="kt-datatable-pagination-button disabled" title="下一頁" aria-label="下一頁" disabled>→</button>
+                        }
+                        else
+                        {
+                            <a class="kt-datatable-pagination-button" href="@PageUrl(pageIndex + 1)" title="下一頁" aria-label="下一頁">→</a>
+                        }
+                    </div>
+                </div>
+            </form>
+        </div>
+    }
+</div>
+
+@await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")

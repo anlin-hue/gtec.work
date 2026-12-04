@@ -1,0 +1,772 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractListItemDto
+@using GTec.Application.Project.Dtos
+@using System.Globalization
+@using GTec.Procurix.Web.Authorization
+@{
+    var contractFiles = ViewBag.ContractFiles as IReadOnlyList<ProjectContractFileListItemDto> ?? Array.Empty<ProjectContractFileListItemDto>();
+    var contractFileGroups = contractFiles
+        .GroupBy(x => new { x.FileCategory, x.FileCategoryName })
+        .OrderBy(x => x.Min(file => file.SortOrder))
+        .ThenBy(x => x.Key.FileCategoryName)
+        .ToList();
+    var contractChanges = ViewBag.ContractChanges as IReadOnlyList<ProjectContractChangeListItemDto> ?? Array.Empty<ProjectContractChangeListItemDto>();
+    var contractBillings = ViewBag.ContractBillings as IReadOnlyList<ProjectContractBillingListItemDto> ?? Array.Empty<ProjectContractBillingListItemDto>();
+    var contractValuations = ViewBag.ContractValuations as IReadOnlyList<ProjectContractValuationListItemDto> ?? Array.Empty<ProjectContractValuationListItemDto>();
+    var projectPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions ?? new ProjectPagePermissions();
+    var canViewContractAmounts = projectPermissions.CanViewContractAmounts;
+    var canViewBudgetCosts = projectPermissions.CanViewBudgetCosts;
+    var canViewBillingPayments = projectPermissions.CanViewBillingPayments;
+    var normalizedContractTypeCode = (Model.ContractTypeCode ?? string.Empty).Trim().ToUpperInvariant();
+    var isOwnerContract = normalizedContractTypeCode == "OWNER";
+    var isSubcontractContract = normalizedContractTypeCode == "SUBCONTRACT";
+    ViewData["Title"] = "合約明細";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    ViewData["ProjectIndexNavigatorHideAction"] = "false";
+    ViewData["ProjectIndexNavigatorActionMode"] = "CONTRACT_DETAILS";
+    ViewData["ContractDetailsId"] = Model.Id;
+    ViewData["ContractDetailsContractTypeCode"] = Model.ContractTypeCode;
+    var canCancelPurchaseOrderConversion = ViewBag.CanCancelPurchaseOrderConversion is bool canCancel && canCancel;
+    var canCloseContract = ViewBag.CanCloseContract is bool canClose && canClose;
+    var closeContractCheck = ViewBag.CloseContractCheck as ProjectContractCloseCheckDto ?? new ProjectContractCloseCheckDto();
+    ViewData["ContractDetailsIsSourcePurchaseOrder"] = Model.SourcePurchaseOrderId.HasValue;
+    ViewData["ContractDetailsCanCancelPurchaseOrderConversion"] = canCancelPurchaseOrderConversion;
+    ViewData["ContractDetailsCanClose"] = canCloseContract;
+    ViewData["ContractDetailsShowClose"] = isSubcontractContract && !string.Equals(Model.ContractStatusCode, "COMPLETED", StringComparison.OrdinalIgnoreCase);
+    ViewData["ContractDetailsIsCompleted"] = string.Equals(Model.ContractStatusCode, "COMPLETED", StringComparison.OrdinalIgnoreCase);
+    ViewData["ContractProjectId"] = Model.ProjectId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string DateRangeText(DateTime? from, DateTime? to)
+    {
+        if (!from.HasValue && !to.HasValue) return "-";
+        if (from.HasValue && to.HasValue) return $"{from:yyyy/MM/dd} ～ {to:yyyy/MM/dd}";
+        return from?.ToString("yyyy/MM/dd") ?? to?.ToString("yyyy/MM/dd") ?? "-";
+    }
+    private static string MoneyText(decimal? value, string? symbol) => value.HasValue ? $"{symbol}{value.Value.ToString("N0", CultureInfo.InvariantCulture)}" : "-";
+    private static string PercentText(decimal? value) => value.HasValue ? value.Value.ToString("N2", CultureInfo.InvariantCulture) + "%" : "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string YesNo(bool value) => value ? "已備齊" : "未備齊";
+    private static string ChangeBadge(string code) => code switch
+    {
+        "ADD" => "kt-badge-success",
+        "DEDUCT" => "kt-badge-warning",
+        _ => "kt-badge-secondary"
+    };
+    private static string BillingStatusBadge(string code) => code switch
+    {
+        "PAID" => "kt-badge-success",
+        "APPROVED" => "kt-badge-info",
+        "INVOICED" => "kt-badge-primary",
+        "SUBMITTED" => "kt-badge-warning",
+        "CANCELLED" => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+    private static string ValuationStatusBadge(string code) => code switch
+    {
+        "PAID" => "kt-badge-success",
+        "APPROVED" => "kt-badge-info",
+        "PAYABLE" => "kt-badge-primary",
+        "SUBMITTED" => "kt-badge-warning",
+        "CANCELLED" => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+}
+
+<style>
+    .project-contract-detail-page {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+        .project-contract-detail-page #contract_detail_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .project-contract-detail-page #contract_detail_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            width: 230px;
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            flex-shrink: 0;
+            align-self: flex-start;
+        }
+
+        .project-contract-detail-page #contract_detail_content {
+            min-width: 0;
+        }
+
+        .project-contract-detail-page [id^="contract-"] {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+
+        .project-contract-detail-page .kt-input[readonly],
+        .project-contract-detail-page .kt-textarea[readonly] {
+            cursor: default !important;
+            user-select: text;
+        }
+
+            .project-contract-detail-page .kt-input[readonly]:focus,
+            .project-contract-detail-page .kt-textarea[readonly]:focus {
+                box-shadow: none !important;
+            }
+</style>
+
+
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@Model.ContractName</h1>
+        <p class="text-sm font-normal text-secondary-foreground">
+            @Model.ContractNo｜@Model.ProjectNo @Model.ProjectNameCN
+        </p>
+    </div>
+</div>
+
+<partial name="_ProjectIndexNavigator" />
+
+@if (isSubcontractContract && !string.Equals(Model.ContractStatusCode, "COMPLETED", StringComparison.OrdinalIgnoreCase))
+{
+    <div class="kt-modal" data-kt-modal="true" id="close-project-contract-modal">
+        <div class="kt-modal-content max-w-[600px] top-[15%]">
+            <div class="kt-modal-header">
+                <div class="flex flex-col justify-center gap-2">
+                    <h3 class="kt-modal-title">結案下包合約</h3>
+                    <div class="text-sm text-secondary-foreground">請確認下列結案條件。全部通過後才可執行正式結案。</div>
+                </div>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-modal-dismiss="#close-project-contract-modal" aria-label="關閉">
+                    <i class="ki-filled ki-cross"></i>
+                </button>
+            </div>
+            <form asp-area="Project" asp-controller="ProjectContracts" asp-action="Close" method="post">
+                <input type="hidden" name="id" value="@Model.Id" />
+                <div class="kt-modal-body grid gap-5 px-0 py-5">
+                    <div class="flex flex-col px-5 gap-5">
+                        <div class="rounded-lg border border-border bg-muted/30 p-4 text-sm">
+                            <div class="font-medium text-mono">@Model.ContractNo</div>
+                            <div class="mt-1 text-secondary-foreground">@Model.ContractName</div>
+                        </div>
+
+                        <div class="flex flex-col gap-3">
+                            @foreach (var item in closeContractCheck.Items)
+                            {
+                                <div class="flex items-start gap-3 rounded-lg border border-border p-3.5">
+                                    <i class="ki-filled @(item.IsPassed ? "ki-check-circle text-success" : "ki-cross-circle text-destructive") text-lg mt-0.5 shrink-0"></i>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="text-sm font-medium text-mono">@item.Label</div>
+                                        <div class="mt-1 text-xs @(item.IsPassed ? "text-secondary-foreground" : "text-destructive")">@item.Message</div>
+                                    </div>
+                                    <span class="kt-badge kt-badge-sm @(item.IsPassed ? "kt-badge-success" : "kt-badge-destructive") kt-badge-outline shrink-0">
+                                        @(item.IsPassed ? "通過" : "未通過")
+                                    </span>
+                                </div>
+                            }
+                        </div>
+
+                        <div class="rounded-lg border border-warning/30 bg-warning/10 p-4">
+                            <div class="flex items-start gap-3">
+                                <i class="ki-filled ki-information-2 text-warning text-lg mt-0.5 shrink-0"></i>
+                                <div class="text-sm text-foreground leading-6">
+                                    <span class="font-semibold">結案後不可修改。</span>
+                                    合約主要資料、估驗及相關付款紀錄將進入唯讀狀態，不可再新增、修改、刪除或作廢。若所屬請採購流程已無其他未完成履約項目，系統會同步結案採購案件與請購單。
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5">
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#close-project-contract-modal">取消</button>
+                    @if (closeContractCheck.AllPassed)
+                    {
+                        <button type="submit" class="kt-btn kt-btn-primary">
+                            <i class="ki-filled ki-check-circle"></i>
+                            確定結案
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="kt-btn kt-btn-primary opacity-50 cursor-not-allowed" disabled aria-disabled="true" title="仍有結案條件未通過">
+                            <i class="ki-filled ki-check-circle"></i>
+                            確定結案
+                        </button>
+                    }
+                </div>
+            </form>
+        </div>
+    </div>
+}
+
+<div id="contract_detail_page" class="project-contract-detail-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="contract_detail_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="contract_detail_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">合約明細</div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-party">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    對象資料
+                </a>
+                @if (canViewContractAmounts || canViewBudgetCosts || canViewBillingPayments)
+                {
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-amount">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        金額與計價
+                    </a>
+                }
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-date">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    日期資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-terms">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    合約條件
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-document">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    文件檢核
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-files">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    合約附件
+                </a>
+                @if (isOwnerContract && canViewBillingPayments)
+                {
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-billing">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        上包請款
+                    </a>
+                }
+                @if (isSubcontractContract && canViewBillingPayments)
+                {
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-valuation">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        下包估驗
+                    </a>
+                }
+                @if (canViewContractAmounts)
+                {
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-change">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        合約變更
+                    </a>
+                }
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#contract-project">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    所屬專案
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="contract_detail_content" class="grow w-full min-w-0 max-w-full pe-2">
+        <div class="flex flex-col gap-6">
+            <section id="contract-basic" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">基本資料</h3>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">合約類型</label>
+                            <input class="kt-input w-full" value="@Model.ContractTypeName" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">合約狀態</label>
+                            <input class="kt-input w-full" value="@Model.ContractStatusName" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">合約編號</label>
+                            <input class="kt-input w-full" value="@TextOrDash(Model.ContractNo)" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">專案廠商編號</label>
+                            <input class="kt-input w-full" value="@TextOrDash(Model.ProjectVendorContractNo)" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">合約名稱</label>
+                            <input class="kt-input w-full" value="@TextOrDash(Model.ContractName)" readonly />
+                        </div>
+                        @if (Model.SourcePurchaseOrderId.HasValue)
+                        {
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">來源採購單</label>
+                                <div class="kt-form-control">
+                                    <a asp-area="Procurement" asp-controller="PurchaseOrders" asp-action="Index" asp-route-keyword="@Model.SourcePurchaseOrderNo" class="text-primary hover:underline">@TextOrDash(Model.SourcePurchaseOrderNo)</a>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </section>
+
+            <section id="contract-party" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">對象資料</h3>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">業主 / 客戶</label>
+                            <input class="kt-input w-full" value="@TextOrDash(Model.OwnerVendorName)" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">合約廠商</label>
+                            <input class="kt-input w-full" value="@TextOrDash(Model.ContractVendorName ?? Model.VendorName)" readonly />
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">幣別</label>
+                            <input class="kt-input w-full" value="@TextOrDash(Model.CurrencyName)" readonly />
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            @if (canViewContractAmounts || canViewBudgetCosts || canViewBillingPayments)
+            {
+            <section id="contract-amount" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">金額與計價</h3>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">原預算（未稅）</label><input class="kt-input w-full" value="@(canViewBudgetCosts ? MoneyText(Model.BudgetAmount, Model.CurrencySymbol) : "未授權")" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">合約金額（未稅）</label><input class="kt-input w-full" value="@(canViewContractAmounts ? MoneyText(Model.ContractAmount ?? Model.TotalAmount, Model.CurrencySymbol) : "未授權")" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">追加減金額合計（未稅／系統計算）</label><input class="kt-input w-full" value="@(canViewContractAmounts ? MoneyText(Model.ChangeAmount, Model.CurrencySymbol) : "未授權")" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更後合約金額（未稅／系統計算）</label><input class="kt-input w-full" value="@(canViewContractAmounts ? MoneyText(Model.FinalContractAmount, Model.CurrencySymbol) : "未授權")" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@(isOwnerContract ? "累計工程款（含稅／系統計算）" : isSubcontractContract ? "累計工程款（未稅／系統計算）" : "累計工程款（系統計算）")</label><input class="kt-input w-full" value="@(canViewBillingPayments ? MoneyText(Model.BilledAmount, Model.CurrencySymbol) : "未授權")" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">計價執行率（系統計算）</label><input class="kt-input w-full" value="@(canViewBillingPayments ? PercentText(Model.BillingPercent) : "未授權")" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">發票數量（系統計算）</label><input class="kt-input w-full" value='@(canViewBillingPayments ? (Model.InvoiceCount?.ToString() ?? "-") : "未授權")' readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">請款總期數（系統計算）</label><input class="kt-input w-full" value='@(canViewBillingPayments ? (Model.BillingPeriodCount?.ToString() ?? "-") : "未授權")' readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">保證款</label><input class="kt-input w-full" value="@(canViewContractAmounts ? MoneyText(Model.GuaranteeAmount, Model.CurrencySymbol) : "未授權")" readonly /></div>
+                    </div>
+                </div>
+            </section>
+
+            }
+
+            <section id="contract-date" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">日期資料</h3>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">簽約日期</label><input class="kt-input w-full" value="@DateText(Model.SignedDate)" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">下次計價日</label><input class="kt-input w-full" value="@DateText(Model.NextBillingDate)" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">估驗日</label><input class="kt-input w-full" value="@DateText(Model.ValuationDate)" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">完工日</label><input class="kt-input w-full" value="@DateText(Model.CompletionDate)" readonly /></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="contract-terms" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">合約條件</h3>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">工期</label><input class="kt-input w-full" value="@(Model.ContractStartDate.HasValue || Model.ContractEndDate.HasValue ? DateRangeText(Model.ContractStartDate, Model.ContractEndDate) : TextOrDash(Model.ConstructionPeriodText))" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">計價日</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.BillingDayText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">付款條件</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.PaymentTermText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">履約票</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.PerformanceBondText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">預付款</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.AdvancePaymentText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">進度款</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.ProgressPaymentText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">尾款</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.RetentionPaymentText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">保固</label><textarea class="kt-textarea w-full min-h-20" readonly>@TextOrDash(Model.WarrantyText)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">保固期間</label><input class="kt-input w-full" value="@DateRangeText(Model.WarrantyStartDate, Model.WarrantyEndDate)" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">條件說明</label><textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.TermDescription)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">說明</label><textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.Description)</textarea></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">備註</label><textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.Remark)</textarea></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="contract-document" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">文件檢核</h3>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">文件項目</label>
+                            <div class="flex flex-wrap items-center" style="column-gap: 2rem; row-gap: 1rem;">
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasPurchaseOrder" disabled /><span>請採購單</span></label>
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasContractDocument" disabled /><span>合約</span></label>
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasValuationDocument" disabled /><span>估驗單</span></label>
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasChangeOrderDocument" disabled /><span>變更申請單</span></label>
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasRetentionDocument" disabled /><span>尾款文件</span></label>
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasWarrantyBond" disabled /><span>保固票</span></label>
+                                <label class="kt-label inline-flex items-center gap-2 whitespace-nowrap"><input type="checkbox" class="kt-checkbox" checked="@Model.HasPerformanceBond" disabled /><span>履約票</span></label>
+                            </div>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">文件備註</label>
+                            <textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.DocumentRemark)</textarea>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div id="contract-files" class="scroll-mt-28">
+                @await Html.PartialAsync("~/Areas/Project/Views/Shared/_ProjectBusinessAttachmentsPartial.cshtml", new GTec.Application.Project.Dtos.ProjectBusinessAttachmentSectionDto
+                {
+                    ReferenceId = Model.Id,
+                    ProjectContractId = Model.Id,
+                    ProjectId = Model.ProjectId,
+                    ReferenceType = "PROJECT_CONTRACT",
+                    ControllerName = "ProjectContractFiles",
+                    Title = "合約附件",
+                    DefaultCategory = "CONTRACT_DOCUMENT",
+                    Files = (IReadOnlyList<GTec.Application.Project.Dtos.ProjectBusinessAttachmentDto>)(ViewBag.BusinessAttachments ?? Array.Empty<GTec.Application.Project.Dtos.ProjectBusinessAttachmentDto>())
+                })
+            </div>
+
+            @if (isOwnerContract && canViewBillingPayments)
+            {
+                <section id="contract-billing" class="kt-card kt-card-grid min-w-0 overflow-hidden">
+                    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                        <div class="kt-card-heading">
+                            <h3 class="kt-card-title">上包請款 / 計價紀錄</h3>
+                            <div class="kt-card-description">管理此上包合約的請款期別、發票、收款與入帳追蹤。</div>
+                        </div>
+                        <div class="kt-card-toolbar flex gap-2">
+                            <a asp-area="Project" asp-controller="ProjectContractBillings" asp-action="Index" asp-route-projectContractId="@Model.Id" class="kt-btn kt-btn-outline">查看全部</a>
+                            <a asp-area="Project" asp-controller="ProjectContractBillings" asp-action="Create" asp-route-projectContractId="@Model.Id" project-permission="@ProjectPermissionCodes.ManageContractBillings" project-id="@Model.ProjectId" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i>新增上包請款</a>
+                        </div>
+                    </div>
+                    <div class="kt-card-table overflow-hidden">
+                        <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto">
+                            <table class="kt-table kt-table-border table-auto min-w-[1220px] align-middle">
+                                <thead>
+                                    <tr>
+                                        <th class="w-[150px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">請款編號</th>
+                                        <th class="w-[220px] whitespace-nowrap">請款名稱</th>
+                                        <th class="w-[90px] min-w-[90px] whitespace-nowrap">期別</th>
+                                        <th class="w-[120px] whitespace-nowrap">請款日期</th>
+                                        <th class="w-[140px] text-end whitespace-nowrap">請款金額</th>
+                                        <th class="w-[120px] text-end whitespace-nowrap">稅額</th>
+                                        <th class="w-[140px] text-end whitespace-nowrap">含稅金額</th>
+                                        <th class="w-[140px] whitespace-nowrap">發票號碼</th>
+                                        <th class="w-[120px] whitespace-nowrap">請款狀態</th>
+                                        <th class="w-[64px] min-w-[64px] max-w-[64px] px-1 whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell text-center">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (contractBillings.Any())
+                                    {
+                                        foreach (var billing in contractBillings.Take(5))
+                                        {
+                                            <tr>
+                                                <td class="font-medium text-mono whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">@billing.BillingNo</td>
+                                                <td class="font-medium whitespace-nowrap">@billing.BillingName</td>
+                                                <td class="whitespace-nowrap">@(billing.BillingPeriodNo?.ToString() ?? "-")</td>
+                                                <td class="whitespace-nowrap">@DateText(billing.BillingDate)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(billing.BillingAmount, billing.CurrencySymbol)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(billing.TaxAmount, billing.CurrencySymbol)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(billing.TotalAmount, billing.CurrencySymbol)</td>
+                                                <td class="whitespace-nowrap">@(string.IsNullOrWhiteSpace(billing.InvoiceNo) ? "-" : billing.InvoiceNo)</td>
+                                                <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @BillingStatusBadge(billing.BillingStatusCode)">@billing.BillingStatusName</span></td>
+                                                <td class="whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[64px] min-w-[64px] max-w-[64px] px-1">
+                                                    <div class="kt-menu flex items-center justify-center w-full" data-kt-menu="true">
+                                                        <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]">
+                                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractBillings" asp-action="Details" asp-route-id="@billing.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractBillings" asp-action="Edit" asp-route-id="@billing.Id" project-permission="@ProjectPermissionCodes.ManageContractBillings" project-id="@Model.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractBillings" asp-action="Delete" asp-route-id="@billing.Id" project-permission="@ProjectPermissionCodes.ManageContractBillings" project-id="@Model.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <tr><td colspan="10" class="text-center text-muted-foreground py-10">目前沒有上包請款 / 計價紀錄。</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            }
+
+            @if (isSubcontractContract && canViewBillingPayments)
+            {
+                <section id="contract-valuation" class="kt-card kt-card-grid min-w-0 overflow-hidden">
+                    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                        <div class="kt-card-heading">
+                            <h3 class="kt-card-title">下包估驗 / 計價紀錄</h3>
+                            <div class="kt-card-description">管理此下包合約的估驗、計價、扣款、保留款與付款追蹤。</div>
+                        </div>
+                        <div class="kt-card-toolbar">
+                            <div class="kt-menu" data-kt-menu="true">
+                                <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="下包估驗操作">
+                                        <i class="ki-filled ki-dots-vertical"></i>
+                                    </button>
+                                    <div class="kt-menu-dropdown kt-menu-default w-[190px]">
+                                        <div class="kt-menu-item">
+                                            <a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractValuations" asp-action="Index" asp-route-projectContractId="@Model.Id">
+                                                <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                <span class="kt-menu-title">查看全部</span>
+                                            </a>
+                                        </div>
+                                        @if ((string.Equals(Model.ContractStatusCode, "SIGNED", StringComparison.OrdinalIgnoreCase) || string.Equals(Model.ContractStatusCode, "ACTIVE", StringComparison.OrdinalIgnoreCase))
+                                            && (ViewBag.CanCreateNextValuation as bool? ?? false))
+                                        {
+                                            <div class="kt-menu-item">
+                                                <a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractValuations" asp-action="Create" asp-route-projectContractId="@Model.Id" project-permission="@ProjectPermissionCodes.ManageContractValuations" project-id="@Model.ProjectId">
+                                                    <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                                    <span class="kt-menu-title">新增下包估驗</span>
+                                                </a>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="kt-card-table overflow-hidden">
+                        <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto">
+                            <table class="kt-table kt-table-border table-auto min-w-[1320px] align-middle">
+                                <thead>
+                                    <tr>
+                                        <th class="w-[150px] min-w-[150px] max-w-[150px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">估驗編號</th>
+                                        <th class="w-[220px] min-w-[220px] whitespace-nowrap">估驗名稱</th>
+                                        <th class="w-[90px] min-w-[90px] whitespace-nowrap">期別</th>
+                                        <th class="w-[120px] min-w-[120px] whitespace-nowrap">估驗日期</th>
+                                        <th class="w-[150px] min-w-[150px] text-end whitespace-nowrap">估驗金額</th>
+                                        <th class="w-[130px] min-w-[130px] text-end whitespace-nowrap">扣款</th>
+                                        <th class="w-[130px] min-w-[130px] text-end whitespace-nowrap">保留款</th>
+                                        <th class="w-[150px] min-w-[150px] text-end whitespace-nowrap">應付金額</th>
+                                        <th class="w-[110px] min-w-[110px] whitespace-nowrap">狀態</th>
+                                        <th class="w-[64px] min-w-[64px] max-w-[64px] px-1 whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell text-center">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (contractValuations.Any())
+                                    {
+                                        foreach (var valuation in contractValuations.Take(5))
+                                        {
+                                            <tr>
+                                                <td class="whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">
+                                                    <a asp-area="Project"
+                                                       asp-controller="ProjectContractValuations"
+                                                       asp-action="Details"
+                                                       asp-route-id="@valuation.Id"
+                                                       class="block font-medium text-sm text-mono text-foreground hover:text-primary leading-5 whitespace-nowrap transition-colors">
+                                                        @valuation.ValuationNo
+                                                    </a>
+                                                </td>
+                                                <td class="font-medium whitespace-nowrap">
+                                                    <a asp-area="Project"
+                                                       asp-controller="ProjectContractValuations"
+                                                       asp-action="Details"
+                                                       asp-route-id="@valuation.Id"
+                                                       class="block font-medium text-sm text-mono text-foreground hover:text-primary leading-5 whitespace-nowrap transition-colors">
+                                                        @valuation.ValuationName
+                                                    </a>
+                                                </td>
+                                                <td class="whitespace-nowrap">@(valuation.ValuationPeriodNo?.ToString() ?? "-")</td>
+                                                <td class="whitespace-nowrap">@DateText(valuation.ValuationDate)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(valuation.ValuationAmount, valuation.CurrencySymbol)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(valuation.DeductionAmount, valuation.CurrencySymbol)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(valuation.RetentionAmount, valuation.CurrencySymbol)</td>
+                                                <td class="text-end text-mono whitespace-nowrap">@MoneyText(valuation.PayableAmount, valuation.CurrencySymbol)</td>
+                                                <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @ValuationStatusBadge(valuation.ValuationStatusCode)">@valuation.ValuationStatusName</span></td>
+                                                <td class="whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[64px] min-w-[64px] max-w-[64px] px-1">
+                                                    <div class="kt-menu flex items-center justify-center w-full" data-kt-menu="true">
+                                                        <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]">
+                                                                <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractValuations" asp-action="Details" asp-route-id="@valuation.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                                @if (string.Equals(valuation.ValuationStatusCode, "DRAFT", StringComparison.OrdinalIgnoreCase) || string.Equals(valuation.ValuationStatusCode, "SUBMITTED", StringComparison.OrdinalIgnoreCase))
+                                                                {
+                                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractValuations" asp-action="Edit" asp-route-id="@valuation.Id" project-permission="@ProjectPermissionCodes.ManageContractValuations" project-id="@Model.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                                }
+                                                                @if (string.Equals(valuation.ValuationStatusCode, "DRAFT", StringComparison.OrdinalIgnoreCase))
+                                                                {
+                                                                    <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractValuations" asp-action="Delete" asp-route-id="@valuation.Id" project-permission="@ProjectPermissionCodes.ManageContractValuations" project-id="@Model.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                                }
+                                                                @if ((string.Equals(valuation.ValuationStatusCode, "APPROVED", StringComparison.OrdinalIgnoreCase) || string.Equals(valuation.ValuationStatusCode, "PAYABLE", StringComparison.OrdinalIgnoreCase)) && valuation.PaidAmount.GetValueOrDefault() <= 0m && !valuation.PaymentDate.HasValue)
+                                                                {
+                                                                    <div class="kt-menu-item">
+                                                                        <button type="button" class="kt-menu-link w-full text-start text-destructive" project-permission="@ProjectPermissionCodes.ManageContractValuations" project-id="@Model.ProjectId" data-kt-modal-toggle="#cancel-approved-valuation-modal-@valuation.Id">
+                                                                            <span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">作廢估驗</span>
+                                                                        </button>
+                                                                    </div>
+                                                                }
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <tr><td colspan="10" class="text-center text-muted-foreground py-10">目前沒有下包估驗 / 計價紀錄。</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            }
+
+            @if (canViewContractAmounts)
+            {
+            <section id="contract-change" class="kt-card kt-card-grid min-w-0 overflow-hidden">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading">
+                        <h3 class="kt-card-title">合約變更紀錄</h3>
+                        <div class="kt-card-description">管理此合約的追加、追減與其他合約金額異動。</div>
+                    </div>
+                    <div class="kt-card-toolbar">
+                        <div class="kt-menu" data-kt-menu="true">
+                            <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="合約變更操作">
+                                    <i class="ki-filled ki-dots-vertical"></i>
+                                </button>
+                                <div class="kt-menu-dropdown kt-menu-default w-[180px]">
+                                    <div class="kt-menu-item">
+                                        <a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Index" asp-route-projectContractId="@Model.Id">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                            <span class="kt-menu-title">查看全部</span>
+                                        </a>
+                                    </div>
+                                    <div class="kt-menu-item">
+                                        <a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Create" asp-route-projectContractId="@Model.Id" project-permission="@ProjectPermissionCodes.ManageContractChanges" project-id="@Model.ProjectId">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                            <span class="kt-menu-title">新增變更</span>
+                                        </a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-card-table overflow-hidden">
+                    <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto">
+                        <table class="kt-table kt-table-border table-auto min-w-[1060px] align-middle">
+                            <thead>
+                                <tr>
+                                    <th class="w-[150px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">變更編號</th>
+                                    <th class="w-[120px] whitespace-nowrap">類型</th>
+                                    <th class="w-[120px] whitespace-nowrap">變更日期</th>
+                                    <th class="w-[140px] text-end whitespace-nowrap">變更金額</th>
+                                    <th class="w-[150px] text-end whitespace-nowrap">變更前金額</th>
+                                    <th class="w-[150px] text-end whitespace-nowrap">變更後金額</th>
+                                    <th class="w-[120px] whitespace-nowrap">申請單</th>
+                                    <th class="w-[64px] min-w-[64px] max-w-[64px] px-1 whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell text-center">操作</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (contractChanges.Any())
+                                {
+                                    foreach (var change in contractChanges.Take(5))
+                                    {
+                                        <tr>
+                                            <td class="font-medium text-mono whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">
+                                                <a asp-area="Project"
+                                                   asp-controller="ProjectContractChanges"
+                                                   asp-action="Details"
+                                                   asp-route-id="@change.Id"
+                                                   class="hover:text-primary transition-colors">
+                                                    @change.ChangeNo
+                                                </a>
+                                            </td>
+                                            <td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @ChangeBadge(change.ChangeTypeCode)">@change.ChangeTypeName</span></td>
+                                            <td class="whitespace-nowrap">@DateText(change.ChangeDate)</td>
+                                            <td class="text-end text-mono whitespace-nowrap">@(canViewContractAmounts ? MoneyText(change.SignedChangeAmount, change.CurrencySymbol) : "未授權")</td>
+                                            <td class="text-end text-mono whitespace-nowrap">@(canViewContractAmounts ? MoneyText(change.OriginalContractAmount, change.CurrencySymbol) : "未授權")</td>
+                                            <td class="text-end text-mono whitespace-nowrap">@(canViewContractAmounts ? MoneyText(change.NewContractAmount, change.CurrencySymbol) : "未授權")</td>
+                                            <td class="whitespace-nowrap">@(change.HasChangeApplication ? "已備齊" : "未備齊")</td>
+                                            <td class="text-end whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[64px] min-w-[64px] max-w-[64px] px-1 text-center">
+                                                <div class="kt-menu" data-kt-menu="true">
+                                                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]">
+                                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Details" asp-route-id="@change.Id"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Edit" asp-route-id="@change.Id" project-permission="@ProjectPermissionCodes.ManageContractChanges" project-id="@Model.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractChanges" asp-action="Delete" asp-route-id="@change.Id" project-permission="@ProjectPermissionCodes.ManageContractChanges" project-id="@Model.ProjectId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                }
+                                else
+                                {
+                                    <tr><td colspan="8" class="text-center text-muted-foreground py-10">目前沒有合約變更紀錄。</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            }
+
+            <section id="contract-project" class="kt-card">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                    <h3 class="kt-card-title">所屬專案</h3>
+                    <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="kt-btn kt-btn-outline kt-btn-sm">查看專案</a>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案編號</label><input class="kt-input w-full" value="@Model.ProjectNo" readonly /></div>
+                        <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案名稱</label><input class="kt-input w-full" value="@Model.ProjectNameCN" readonly /></div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+@if (canCancelPurchaseOrderConversion)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="cancel-po-contract-conversion-modal">
+        <form asp-area="Project" asp-controller="ProjectContracts" asp-action="CancelPurchaseOrderConversion" asp-route-id="@Model.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-header"><div class="flex items-center gap-3"><span class="flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive"><i class="ki-filled ki-cross-circle text-xl"></i></span><div><h3 class="kt-modal-title">取消轉下包合約</h3><div class="text-sm text-secondary-foreground mt-1">來源採購單：@Model.SourcePurchaseOrderNo</div></div></div><button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#cancel-po-contract-conversion-modal"><i class="ki-filled ki-cross"></i></button></div>
+            <div class="kt-modal-body py-5"><div class="kt-alert kt-alert-warning"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">取消後不影響來源 PO</div><div class="kt-alert-description">取消後會移除 PO 與這份下包合約的轉換關聯；來源 PO 的核准狀態維持不變，後續仍可重新轉換。若已有估驗、請款或合約變更紀錄，系統不允許取消。</div></div></div></div>
+            <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#cancel-po-contract-conversion-modal">返回</button><button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-cross-circle"></i>確認取消轉換</button></div>
+        </form>
+    </div>
+}
+
+@if (contractValuations.Any())
+{
+    foreach (var valuation in contractValuations.Where(x => (string.Equals(x.ValuationStatusCode, "APPROVED", StringComparison.OrdinalIgnoreCase) || string.Equals(x.ValuationStatusCode, "PAYABLE", StringComparison.OrdinalIgnoreCase)) && x.PaidAmount.GetValueOrDefault() <= 0m && !x.PaymentDate.HasValue))
+    {
+        <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="cancel-approved-valuation-modal-@valuation.Id">
+            <form asp-area="Project" asp-controller="ProjectContractValuations" asp-action="CancelApproved" asp-route-id="@valuation.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="projectContractId" value="@Model.Id" />
+                <div class="kt-modal-header">
+                    <div class="flex items-center gap-3"><span class="flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive"><i class="ki-filled ki-cross-circle text-xl"></i></span><div><h3 class="kt-modal-title">作廢已核准估驗</h3><div class="text-sm text-secondary-foreground mt-1">@valuation.ValuationNo｜@valuation.ValuationName</div></div></div>
+                    <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#cancel-approved-valuation-modal-@valuation.Id" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+                </div>
+                <div class="kt-modal-body py-5">
+                    <div class="kt-alert kt-alert-warning mb-5"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content">原估驗與核准紀錄會保留，作廢後請重新建立新的估驗單；原編號不會重複使用。</div></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="cancel-reason-@valuation.Id">作廢原因 <span class="text-destructive">*</span></label><textarea id="cancel-reason-@valuation.Id" name="reason" class="kt-textarea min-h-28" required maxlength="500" placeholder="請輸入作廢原因"></textarea></div>
+                </div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#cancel-approved-valuation-modal-@valuation.Id">取消</button><button type="submit" class="kt-btn kt-btn-destructive">確認作廢</button></div>
+            </form>
+        </div>
+    }
+}

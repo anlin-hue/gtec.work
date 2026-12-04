@@ -1,0 +1,98 @@
+@model GTec.Application.Inventory.OpeningBatchDetail
+<section id="inventory-source-card" class="kt-card min-w-0 scroll-mt-28">
+    <div class="kt-card-header py-7 px-7">
+        <h3 class="kt-card-title">來源文件</h3>
+        @if(Model.Batch.Status=="Draft" && Model.CanEdit)
+        {
+            <div class="flex flex-wrap justify-end gap-2">
+                <button type="button" class="kt-btn kt-btn-outline kt-btn-sm" data-kt-modal-toggle="#opening-excel-upload">上傳 Excel／PDF</button>
+                <a class="kt-btn kt-btn-outline kt-btn-sm" asp-controller="OpeningImageImport" asp-action="Index" asp-route-batchId="@Model.Batch.Id">上傳及辨識圖片</a>
+            </div>
+        }
+    </div>
+    <div class="kt-card-content p-7">
+        @if (Model.SourceDocuments.Count == 0)
+        {
+            <p class="text-sm text-secondary-foreground">目前沒有已保存的批次來源文件。</p>
+        }
+        else
+        {
+            <ul class="grid gap-3">
+                @foreach (var source in Model.SourceDocuments)
+                {
+                    <li class="flex flex-wrap items-center justify-between gap-2">
+                        @if (source.CleanupPending)
+                        {
+                            <span class="break-all">@source.FileName · 待清理</span>
+                            @if(Model.CanDelete)
+                            {
+                                <form asp-action="RetrySourceCleanup" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id" method="post">
+                                    <button class="kt-btn kt-btn-outline kt-btn-sm" type="submit">重試清理</button>
+                                </form>
+                            }
+                        }
+                        else
+                        {
+                            <a class="text-primary break-all hover:underline" asp-action="SourceDocument" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id">@source.FileName</a>
+                            @if(source.Type=="PDF")
+                            {
+                                <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PreviewSourcePdf" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id" target="_blank" rel="noopener">預覽 PDF</a>
+                            }
+                            @if(source.Type=="Excel")
+                            {
+                                <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PreviewSourceExcel" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id" target="_blank" rel="noopener">檢視工作表</a>
+                            }
+                            @if(source.ImageId is int imageId)
+                            {
+                                <a class="kt-btn kt-btn-outline kt-btn-sm" asp-controller="OpeningImageImport" asp-action="Image"
+                                   asp-route-batchId="@Model.Batch.Id" asp-route-imageId="@imageId" target="_blank" rel="noopener">檢視原圖</a>
+                            }
+                            <span class="text-sm text-secondary-foreground">@source.Type · @OpeningPresentation.Time(source.UploadedAt) · @source.DraftCount 筆明細 · @source.ParseStatus</span>
+                            @if (!string.IsNullOrWhiteSpace(source.ParseError))
+                            {
+                                <p class="text-sm text-destructive">@source.ParseError</p>
+                            }
+                            @if (Model.Batch.Status == "Draft" && Model.CanEdit)
+                            {
+                                @if (source.Type == "Image")
+                                {
+                                    <a class="kt-btn kt-btn-outline kt-btn-sm" asp-controller="OpeningImageImport" asp-action="Index" asp-route-batchId="@Model.Batch.Id">圖片辨識</a>
+                                }
+                                else if (source.PreviewToken is string token)
+                                {
+                                    <a class="kt-btn kt-btn-outline kt-btn-sm" asp-controller="OpeningExcelImport" asp-action="Mapping" asp-route-token="@token">繼續匯入</a>
+                                }
+                                else if (source.ParseStatus is "Uploaded" or "Failed" or "Cancelled" or "Preview")
+                                {
+                                    <form asp-controller="OpeningExcelImport" asp-action="RetrySource" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id" method="post">
+                                        @if(source.Type=="PDF" && Model.DocumentVisionProviders.Count>0)
+                                        {
+                                            <select class="kt-select" name="provider" aria-label="掃描頁辨識服務">
+                                                <option value="">自動選擇辨識服務</option>
+                                                @foreach(var provider in Model.DocumentVisionProviders)
+                                                {
+                                                    <option value="@provider.Code">@provider.Name</option>
+                                                }
+                                            </select>
+                                        }
+                                        <button class="kt-btn kt-btn-outline kt-btn-sm" type="submit">重新解析</button>
+                                    </form>
+                                }
+                                @if (source.Type is ("Excel" or "PDF") && source.ParseStatus is ("Uploaded" or "Parsing"))
+                                {
+                                    <form asp-controller="OpeningExcelImport" asp-action="CancelSourceParse" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id" method="post">
+                                        <button class="kt-btn kt-btn-outline kt-btn-sm" type="submit">取消解析</button>
+                                    </form>
+                                }
+                            }
+                            @if(Model.Batch.Status=="Draft" && Model.CanDelete)
+                            {
+                                <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="ConfirmSourceDeletion" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@source.Id">刪除來源</a>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+</section>

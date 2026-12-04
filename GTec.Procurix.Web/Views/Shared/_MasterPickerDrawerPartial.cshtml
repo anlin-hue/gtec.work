@@ -1,0 +1,513 @@
+@{
+    var skuPicker = ViewData["SkuMasterPicker"] is true;
+    var paged = skuPicker || ViewData["ReceiveDraft"] is true || ViewData["OpeningPagedPicker"] is true;
+}
+﻿<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#asset_master_picker_drawer"
+        id="asset_master_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="asset_master_picker_drawer" data-picker-paged="@(paged ? "true" : null)" data-sku-master-picker="@(skuPicker ? "true" : null)" aria-labelledby="asset_master_picker_drawer_title"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw; height: 100vh; max-height: 100vh; overflow: hidden;">
+    <div class="@(paged ? "flex items-center justify-between p-5 border-b border-border gap-3 shrink-0" : "flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0")">
+        <span id="asset_master_picker_drawer_title" class="@(paged ? "text-lg font-medium" : null)">選取資料</span>
+        <button type="button" class="@(paged ? "kt-btn kt-btn-icon kt-btn-ghost" : "kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0")" data-kt-drawer-dismiss="true" aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div id="asset_master_picker_drawer_body" class="kt-drawer-content flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden @(paged ? "p-0" : null)"></div>
+</div>
+
+<script>
+    (function () {
+        const drawerToggle = document.getElementById('asset_master_picker_drawer_toggle');
+        const drawer = document.getElementById('asset_master_picker_drawer');
+        const drawerTitle = document.getElementById('asset_master_picker_drawer_title');
+        const drawerBody = document.getElementById('asset_master_picker_drawer_body');
+        let pendingSelection = null;
+        let currentPicker = null;
+        let searchTimer = null;
+        let searchGeneration = 0;
+
+
+        if (!drawerToggle || !drawer || !drawerTitle || !drawerBody) {
+            return;
+        }
+
+        const defaultPaged = drawer.dataset.pickerPaged === 'true';
+        let paged = defaultPaged;
+        let request, opener, term = '', cursor = null, loading = false, createOnClose = false;
+        const seen = new Set();
+        const list = () => drawerBody.querySelector('[data-asset-picker-results]');
+        const status = () => drawerBody.querySelector('[data-asset-picker-pending]');
+        const more = () => drawerBody.querySelector('[data-asset-picker-more]');
+        drawer.addEventListener('hide', () => {
+            searchGeneration++;
+            clearTimeout(searchTimer);
+            request?.abort();
+        });
+        drawer.addEventListener('hidden', () => {
+            searchGeneration++;
+            clearTimeout(searchTimer);
+            request?.abort();
+            const trigger = opener;
+            opener = null;
+            currentPicker = null;
+            if (drawer.dataset.skuMasterPicker === 'true') {
+                pendingSelection = null;
+                request = null;
+                cursor = null;
+                loading = false;
+                seen.clear();
+                drawerBody.replaceChildren();
+                setPickerOpenState(false);
+            }
+            if (!paged || !trigger) return;
+            if (trigger.getClientRects().length) trigger.focus({ preventScroll: true });
+            if (drawer.dataset.skuMasterPicker === 'true')
+                trigger.dispatchEvent(new CustomEvent('gtec:picker-closed', { bubbles: true }));
+            if (createOnClose) {
+                createOnClose = false;
+                trigger.dispatchEvent(new CustomEvent('gtec:picker-create', { bubbles: true }));
+            }
+        });
+        drawer.addEventListener('shown', () => {
+            if (paged) drawerBody.querySelector('[data-asset-picker-search]')?.focus({ preventScroll: true });
+        });
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function setPickerOpenState(isOpen) {
+            document.body.classList.toggle('gtec-master-picker-open', isOpen);
+
+        }
+
+        function isDrawerActuallyVisible() {
+            if (drawer.classList.contains('hidden')) {
+                return false;
+            }
+
+            const style = window.getComputedStyle(drawer);
+            if (style.display === 'none' || style.visibility === 'hidden') {
+                return false;
+            }
+
+            const rect = drawer.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.left < window.innerWidth && rect.right > 0;
+        }
+
+        function syncPickerOpenState() {
+            window.requestAnimationFrame(function () {
+                setPickerOpenState(isDrawerActuallyVisible());
+            });
+        }
+
+        const drawerStateObserver = new MutationObserver(syncPickerOpenState);
+        drawerStateObserver.observe(drawer, {
+            attributes: true,
+            attributeFilter: ['class', 'style', 'aria-hidden', 'data-kt-drawer-open']
+        });
+
+        function closeDrawer() {
+            const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+            if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                drawerInstance.hide();
+                window.setTimeout(syncPickerOpenState, 0);
+                return;
+            }
+
+            drawer.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+            window.setTimeout(syncPickerOpenState, 0);
+        }
+
+        function buildDrawerShell() {
+            return `
+                <div class="flex flex-col min-h-0 grow h-full max-h-full w-full overflow-hidden">
+                    <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                        <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                   data-asset-picker-search="true" maxlength="200" autocomplete="off" aria-label="搜尋資料"
+                                   placeholder="輸入關鍵字搜尋" />
+                        </label>
+                        <div class="text-xs text-secondary-foreground" data-asset-picker-current ${paged ? '' : 'hidden'}></div>
+                        <div class="text-xs text-secondary-foreground" role="status" data-asset-picker-pending></div>
+                    </div>
+                    <div class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain" data-asset-picker-results></div>
+                    <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                        ${!paged ? '<button type="button" class="kt-btn kt-btn-primary" data-asset-picker-confirm="true" disabled>確定</button>' : ''}
+                        ${paged && currentPicker.type === 'sku' && opener?.dataset.pickerExistingOnly !== 'true' ? '<button type="button" class="kt-btn kt-btn-primary" data-asset-picker-create><i class="ki-filled ki-plus" aria-hidden="true"></i>建立新品項</button>' : ''}
+                        <button type="button" class="kt-btn kt-btn-outline" data-asset-picker-cancel="true">取消</button>
+                    </div>
+                </div>`;
+        }
+
+        function renderMessage(icon, text) {
+            const resultBox = drawerBody.querySelector('[data-asset-picker-results]');
+            if (!resultBox) {
+                return;
+            }
+
+            resultBox.innerHTML = `
+                <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5">
+                    <i class="ki-filled ${escapeHtml(icon)} text-2xl"></i>
+                    <span>${escapeHtml(text)}</span>
+                </div>`;
+        }
+
+        function updatePending(selection) {
+            pendingSelection = selection;
+            const pendingBox = drawerBody.querySelector('[data-asset-picker-pending]');
+            const confirmButton = drawerBody.querySelector('[data-asset-picker-confirm="true"]');
+
+            if (pendingBox) {
+                pendingBox.textContent = selection ? `已暫選：${selection.text}` : '尚未暫選資料';
+            }
+
+            if (confirmButton) {
+                confirmButton.disabled = !selection;
+            }
+        }
+
+        function renderRow(item) {
+            const id = String(item.id ?? '');
+            const code = String(item.code ?? '');
+            const text = String(item.text ?? '');
+            const title = paged || !code ? text : `${code} ${text}`;
+            const meta = (paged ? [code, item.meta] : [item.meta]).filter(Boolean).join(' / ');
+            const details = [item.brand, item.specification, item.unit].filter(Boolean).join(' · ');
+            const selected = paged && id === document.getElementById(currentPicker.fieldId)?.value;
+            return `
+                <button type="button"
+                        class="w-full shrink-0 text-start rounded-md border ${selected ? 'border-primary bg-primary/5' : 'border-border bg-background'} px-4 py-2.5 hover:border-primary/50 hover:bg-muted/30 break-words disabled:opacity-60"
+                        data-asset-picker-select="true" data-picker-value="${escapeHtml(id)}"
+                        data-picker-text="${escapeHtml(title)}" aria-pressed="${selected}" ${item.selectable === false ? 'disabled' : ''}>
+                    <div class="text-sm font-medium text-mono">${escapeHtml(title)}</div>
+                    <div class="text-xs text-secondary-foreground mt-1">${escapeHtml(meta)}</div>
+                    ${details ? `<div class="text-xs text-secondary-foreground mt-1">${escapeHtml(details)}</div>` : ''}
+                    ${item.status ? `<span class="kt-badge kt-badge-xs kt-badge-outline mt-1">${escapeHtml(item.status)}</span>` : ''}
+                </button>`;
+        }
+
+        function renderResults(items) {
+            if (!Array.isArray(items) || !items.length) {
+                renderMessage('ki-information-2', '沒有符合的資料。');
+                return;
+            }
+            list().innerHTML = items.map(renderRow).join('');
+        }
+
+        function resetPagedSearch(keyword, debounce) {
+            clearTimeout(searchTimer);
+            request?.abort();
+            searchGeneration++;
+            term = keyword;
+            cursor = currentPicker.pageIndex ? 1 : 0;
+            loading = false;
+            seen.clear();
+            list().scrollTop = 0;
+            list().setAttribute('aria-busy', 'true');
+            status().textContent = '載入中…';
+            renderMessage('ki-loading', '載入中…');
+            if (debounce) searchTimer = setTimeout(loadPage, 300);
+            else void loadPage();
+        }
+
+        async function loadPage() {
+            if (!currentPicker || loading || cursor === null) return;
+            loading = true;
+            const generation = searchGeneration;
+            const currentCursor = cursor;
+            const controller = new AbortController();
+            request = controller;
+            list().setAttribute('aria-busy', 'true');
+            status().textContent = '載入中…';
+            more()?.remove();
+            try {
+                const url = new URL(currentPicker.url, location.origin);
+                url.searchParams.set('keyword', term);
+                url.searchParams.set(currentPicker.pageIndex ? 'pageIndex' : 'after', String(currentCursor));
+                for (const binding of currentPicker.query.split(',').filter(Boolean)) {
+                    const [key, id] = binding.split(':');
+                    url.searchParams.set(key, document.getElementById(id)?.value || '');
+                }
+                const response = await fetch(url, { headers: { Accept: 'application/json' }, signal: controller.signal });
+                if (!response.ok) throw new Error('Lookup failed');
+                const page = await response.json();
+                if (generation !== searchGeneration || controller.signal.aborted) return;
+                if (currentCursor === (currentPicker.pageIndex ? 1 : 0)) list().replaceChildren();
+                for (const row of page.items) {
+                    if (seen.has(row.id)) continue;
+                    seen.add(row.id);
+                    list().insertAdjacentHTML('beforeend', renderRow(row));
+                }
+                cursor = Number.isInteger(page.next) && page.next > currentCursor ? page.next : null;
+                status().textContent = seen.size ? `已載入 ${seen.size} 筆` : '沒有符合的資料。';
+                if (!seen.size) renderMessage('ki-information-2', '沒有符合的資料。');
+                if (cursor !== null) addMore('載入更多');
+            } catch (error) {
+                if (generation !== searchGeneration || controller.signal.aborted) return;
+                if (currentCursor === (currentPicker.pageIndex ? 1 : 0)) renderMessage('ki-information-2', '載入失敗，請稍後再試。');
+                status().textContent = '載入失敗';
+                addMore('重試');
+            } finally {
+                if (generation === searchGeneration) {
+                    loading = false;
+                    list().setAttribute('aria-busy', 'false');
+                }
+            }
+        }
+
+        function addMore(text) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'kt-btn kt-btn-outline self-center shrink-0';
+            button.dataset.assetPickerMore = '';
+            button.textContent = text;
+            list().append(button);
+        }
+
+        drawerBody.addEventListener('scroll', event => {
+            if (!paged || event.target !== list() || !more() || more().textContent === '重試') return;
+            const body = event.target;
+            if (body.scrollHeight - body.scrollTop - body.clientHeight < 80) void loadPage();
+        }, true);
+
+        async function searchPicker(keyword) {
+            if (!currentPicker || !currentPicker.url) {
+                renderMessage('ki-information-2', '尚未設定搜尋來源。');
+                return;
+            }
+
+            const generation = ++searchGeneration;
+            const pickerContext = currentPicker;
+            const isCurrent = () => searchGeneration === generation && currentPicker === pickerContext;
+            const normalizedKeyword = (keyword || '').trim();
+            if (!normalizedKeyword && !currentPicker.preview) {
+                renderMessage('ki-magnifier', '請輸入關鍵字後搜尋。');
+                return;
+            }
+
+            renderMessage('ki-loading', '搜尋中...');
+
+            try {
+                let url = currentPicker.url + '?keyword=' + encodeURIComponent(normalizedKeyword);
+                if (currentPicker.type === 'Department') {
+                    const companyId = document.getElementById('CompanyId')?.value || '';
+                    if (companyId) {
+                        url += '&companyId=' + encodeURIComponent(companyId);
+                    }
+                }
+
+                const response = await fetch(url, {
+                    method: 'GET',
+                    headers: { 'Accept': 'application/json' },
+                    credentials: 'same-origin'
+                });
+
+                if (!response.ok) {
+                    throw new Error('Lookup failed.');
+                }
+
+                const rows = await response.json();
+                if (isCurrent()) renderResults(rows);
+            } catch (error) {
+                if (isCurrent()) renderMessage('ki-information-2', '搜尋失敗，請稍後再試。');
+            }
+        }
+
+        document.addEventListener('click', function (event) {
+            const clearButton = event.target.closest('[data-asset-picker-clear="true"]');
+            if (!clearButton) {
+                return;
+            }
+
+            event.preventDefault();
+            const fieldId = clearButton.dataset.pickerFieldId || '';
+            const fieldName = clearButton.dataset.pickerFieldName || '';
+            const idInput = document.getElementById(fieldId);
+            const nameInput = document.getElementById(fieldName);
+
+            if (idInput) {
+                idInput.value = '';
+                idInput.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (nameInput) {
+                nameInput.value = '';
+            }
+
+            if (fieldId === 'CompanyId') {
+                const departmentId = document.getElementById('DepartmentId');
+                const departmentText = document.getElementById('DepartmentId_PickerText');
+                if (departmentId) departmentId.value = '';
+                if (departmentText) departmentText.value = '';
+            }
+        });
+
+        document.addEventListener('click', function (event) {
+            const openButton = event.target.closest('[data-asset-picker-open="true"]');
+            if (!openButton || drawer.contains(openButton)) {
+                return;
+            }
+
+            event.preventDefault();
+            const pageIndex = openButton.dataset.pickerPageIndex === 'true';
+            const usePaging = defaultPaged || pageIndex;
+            if (usePaging && (openButton.disabled || currentPicker || !openButton.dispatchEvent(
+                new CustomEvent('gtec:picker-opening', { bubbles: true, cancelable: true })))) return;
+            paged = usePaging;
+            opener = openButton;
+            currentPicker = {
+                pageIndex,
+                type: openButton.dataset.pickerType || '',
+                preview: openButton.dataset.pickerPreview === 'true',
+                title: openButton.dataset.pickerTitle || '選取資料',
+                fieldId: openButton.dataset.pickerFieldId || '',
+                fieldName: openButton.dataset.pickerFieldName || '',
+                url: openButton.dataset.pickerUrl || '',
+                query: openButton.dataset.pickerQuery || ''
+            };
+            updatePending(null);
+            drawerTitle.textContent = currentPicker.title;
+            drawerBody.innerHTML = buildDrawerShell();
+            renderMessage('ki-magnifier', currentPicker.type === 'Department' && !document.getElementById('CompanyId')?.value
+                ? '可先選擇公司，再輸入部門關鍵字搜尋。'
+                : '請輸入關鍵字後搜尋。');
+            setPickerOpenState(true);
+            drawerToggle.click();
+            window.setTimeout(syncPickerOpenState, 0);
+
+            if (paged) {
+                const current = document.getElementById(currentPicker.fieldName)?.value;
+                drawerBody.querySelector('[data-asset-picker-current]').textContent = current ? '目前選取：' + current : '';
+                resetPagedSearch('', false);
+            } else {
+                if (currentPicker.preview) {
+                    searchPicker('');
+                }
+                window.setTimeout(function () {
+                    drawerBody.querySelector('[data-asset-picker-search="true"]')?.focus();
+                }, 150);
+            }
+        });
+
+        document.addEventListener('input', function (event) {
+            const searchInput = event.target.closest('[data-asset-picker-search="true"]');
+            if (!searchInput) {
+                return;
+            }
+
+            if (paged) {
+                const keyword = searchInput.value.trim();
+                if (keyword !== term) resetPagedSearch(keyword, true);
+                return;
+            }
+            searchGeneration++;
+            updatePending(null);
+            window.clearTimeout(searchTimer);
+            searchTimer = window.setTimeout(function () {
+                searchPicker(searchInput.value);
+            }, 250);
+        });
+
+        document.addEventListener('click', function (event) {
+            if (paged && currentPicker && drawerBody.contains(event.target)) {
+                if (event.target.closest('[data-asset-picker-more]')) { void loadPage(); return; }
+                if (event.target.closest('[data-asset-picker-create]')) { createOnClose = true; closeDrawer(); return; }
+            }
+            const selectButton = event.target.closest('[data-asset-picker-select="true"]');
+            if (!selectButton || selectButton.disabled || !currentPicker || paged && !drawer.classList.contains('open')) {
+                return;
+            }
+
+            event.preventDefault();
+            updatePending({
+                value: selectButton.dataset.pickerValue || '',
+                text: selectButton.dataset.pickerText || ''
+            });
+
+            if (paged) { applySelection(); return; }
+            drawerBody.querySelectorAll('[data-asset-picker-select="true"]').forEach(function (row) {
+                row.classList.toggle('border-primary', row === selectButton);
+                row.classList.toggle('bg-primary/5', row === selectButton);
+            });
+        });
+
+        document.addEventListener('click', function (event) {
+            if (!event.target.closest('[data-asset-picker-confirm="true"]') || !pendingSelection || !currentPicker) return;
+            event.preventDefault();
+            applySelection();
+        });
+
+        function applySelection() {
+            const idInput = document.getElementById(currentPicker.fieldId);
+            const nameInput = document.getElementById(currentPicker.fieldName);
+
+            if (paged && nameInput) nameInput.value = pendingSelection.text;
+            if (idInput) {
+                const oldValue = idInput.value;
+                idInput.value = pendingSelection.value;
+                idInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+                if (currentPicker.fieldId === 'CompanyId' && oldValue !== pendingSelection.value) {
+                    const departmentId = document.getElementById('DepartmentId');
+                    const departmentText = document.getElementById('DepartmentId_PickerText');
+                    if (departmentId) departmentId.value = '';
+                    if (departmentText) departmentText.value = '';
+                }
+            }
+
+            if (!paged && nameInput) {
+                nameInput.value = pendingSelection.text;
+            }
+
+            pendingSelection = null;
+            closeDrawer();
+        }
+
+        document.addEventListener('click', function (event) {
+            if (!event.target.closest('[data-asset-picker-cancel="true"]')) {
+                return;
+            }
+
+            event.preventDefault();
+            pendingSelection = null;
+            closeDrawer();
+        });
+
+        drawer.addEventListener('click', function (event) {
+            if (!event.target.closest('[data-kt-drawer-dismiss="true"]')) {
+                return;
+            }
+
+            window.setTimeout(syncPickerOpenState, 0);
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if ((defaultPaged || event.target.dataset?.pickerPageIndex === 'true') && (event.key === 'Enter' || event.key === ' ') &&
+                event.target.matches('input[data-asset-picker-open="true"]:not(:disabled)')) {
+                event.preventDefault();
+                event.target.click();
+            }
+            if (event.key === 'Escape') {
+                window.setTimeout(syncPickerOpenState, 0);
+            }
+        });
+
+        syncPickerOpenState();
+    })();
+</script>

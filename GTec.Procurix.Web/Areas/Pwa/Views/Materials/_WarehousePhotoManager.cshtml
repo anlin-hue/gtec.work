@@ -1,0 +1,208 @@
+@model GTec.Procurix.Web.Areas.Pwa.Models.WarehousePhotoGallery
+@{ var inlineUpload = ViewData["WarehousePhotoInlineUpload"] is true; }
+<form asp-area="Pwa" asp-controller="Materials" asp-action="Upload" asp-route-id="@Model.SkuId" asp-route-warehouseId="@Model.WarehouseId" method="post"
+      id="warehouse-photo-manager" class="grid gap-3"
+      data-change-url="@Url.Action("ChangePhoto", "Materials", new { area = "Pwa", id = Model.SkuId, warehouseId = Model.WarehouseId })">
+    @if (Model.CanUpload)
+    {
+        <input type="file" id="warehouse-photo-files" accept="image/jpeg,image/png,image/webp" multiple hidden />
+        @if (inlineUpload)
+        {
+            <input type="file" id="warehouse-photo-camera-file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden />
+            <div class="file-upload min-w-0" data-warehouse-inline-upload hidden="@(Model.WarehousePhotos.Count >= 5)">
+                <div class="dropzone dropzone-clickable" data-warehouse-dropzone>
+                    <div class="dropzone-message">
+                        <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add" aria-hidden="true"></i></div>
+                        <div class="dropzone-message-text">
+                            <span class="dropzone-message-title">拖曳照片到這裡，或選擇照片</span>
+                            <span class="dropzone-message-desc">JPG、PNG、WebP，每張最多 10 MB，最多五張。</span>
+                        </div>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-warehouse-inline-browse>選擇照片</button>
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline lg:hidden" data-warehouse-inline-camera>
+                                <i class="ki-filled ki-camera" aria-hidden="true"></i>拍照
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        <p data-warehouse-status role="status" class="text-sm text-secondary-foreground"></p>
+    }
+    <div data-warehouse-gallery>
+        @foreach (var group in Model.Groups)
+        {
+            @if (!Model.WarehouseId.HasValue) { <h3 class="mb-2 mt-3 font-medium">@group.Warehouse.Name</h3> }
+            <ul class="flex flex-wrap gap-3" aria-label="倉庫物料照片">
+                @foreach (var photo in group.Photos.OrderByDescending(p => p.IsPrimary).ThenBy(p => p.SortOrder))
+                {
+                    var url = Url.Action("WarehousePhoto", "Materials", new { area = "Pwa", warehouseId = group.Warehouse.Id, skuId = Model.SkuId, photoId = photo.Id });
+                    <li class="@(inlineUpload ? "stock-warehouse-tile flex flex-col gap-1" : "flex w-16 flex-col items-start gap-1")" data-warehouse-saved="@photo.Id">
+                        <span data-photo-unavailable hidden class="text-xs text-secondary-foreground">照片無法載入</span>
+                        <button type="button" data-photo-preview="@url"
+                                aria-label="放大倉庫實拍 @photo.SortOrder"
+                                class="relative flex @(inlineUpload ? "stock-warehouse-thumbnail" : "size-16") shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted">
+                            <img class="size-full @(inlineUpload ? "object-contain" : "object-cover")" src="@url" alt="" loading="lazy" />
+                        </button>
+                        @if (inlineUpload)
+                        {
+                            @if (photo.IsPrimary)
+                            {
+                                <span class="stock-warehouse-primary" role="img" aria-label="主圖" title="主圖">
+                                    <i class="ki-solid ki-star" aria-hidden="true"></i>
+                                </span>
+                            }
+                            @if (Model.CanUpload)
+                            {
+                                <div class="stock-warehouse-overlay">
+                                    @if (!photo.IsPrimary)
+                                    {
+                                        <button type="button" class="kt-btn kt-btn-icon kt-btn-sm" data-photo-action="primary" aria-label="設為主圖" title="設為主圖">
+                                            <i class="ki-outline ki-star" aria-hidden="true"></i>
+                                        </button>
+                                    }
+                                    <button type="button" class="kt-btn kt-btn-icon kt-btn-sm" data-photo-action="delete" aria-label="刪除照片" title="刪除照片">
+                                        <i class="ki-filled ki-trash" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="flex justify-center gap-1">
+                                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon kt-btn-xs" data-photo-action="up" aria-label="上移" title="上移"><i class="ki-filled ki-up" aria-hidden="true"></i></button>
+                                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon kt-btn-xs" data-photo-action="down" aria-label="下移" title="下移"><i class="ki-filled ki-down" aria-hidden="true"></i></button>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            @if (photo.IsPrimary) { <span class="kt-badge kt-badge-xs kt-badge-primary">主圖</span> }
+                            @if (Model.CanUpload)
+                            {
+                                <div class="grid grid-cols-2 gap-1">
+                                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon kt-btn-xs" data-photo-action="primary" disabled="@photo.IsPrimary" aria-label="設為主圖" title="設為主圖"><i class="ki-filled ki-star" aria-hidden="true"></i></button>
+                                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon kt-btn-xs" data-photo-action="up" aria-label="上移" title="上移"><i class="ki-filled ki-up"></i></button>
+                                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon kt-btn-xs" data-photo-action="down" aria-label="下移" title="下移"><i class="ki-filled ki-down"></i></button>
+                                    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon kt-btn-xs" data-photo-action="delete" aria-label="移除" title="移除"><i class="ki-filled ki-trash" aria-hidden="true"></i></button>
+                                </div>
+                            }
+                        }
+                    </li>
+                }
+                @if (!inlineUpload && Model.CanUpload && Model.WarehouseId.HasValue && group.Photos.Count < 5)
+                {
+                    <li>
+                        <button type="button" data-photo-add aria-label="新增照片" title="新增照片"
+                                class="kt-btn kt-btn-outline kt-btn-icon size-16 rounded-lg border-dashed">
+                            <i class="ki-filled ki-plus text-xl" aria-hidden="true"></i>
+                        </button>
+                    </li>
+                }
+            </ul>
+        }
+        @if (Model.Groups.Count == 0 || (Model.WarehousePhotos.Count == 0 && !Model.CanUpload))
+        {
+            <p class="text-sm text-secondary-foreground">@(inlineUpload ? "尚無照片" : "目前沒有倉庫照片。")</p>
+        }
+    </div>
+</form>
+@if (Model.WarehousePhotos.Count > 0 || Model.CanUpload)
+{
+    <button type="button" hidden id="warehouse-photo-preview-open" data-kt-modal-toggle="#warehouse-photo-preview"></button>
+    <div class="kt-modal @(inlineUpload ? "kt-modal-center stock-warehouse-preview" : null)" data-kt-modal="true" id="warehouse-photo-preview"
+         aria-label="@(inlineUpload ? "倉庫照片預覽" : null)">
+        <div class="kt-modal-content @(inlineUpload ? null : "max-w-[520px] top-[10%]")">
+            @if (inlineUpload)
+            {
+                <button type="button" class="kt-modal-close stock-warehouse-preview-close" data-kt-modal-dismiss="true" aria-label="關閉">
+                    <i class="ki-filled ki-cross" aria-hidden="true"></i>
+                </button>
+            }
+            else
+            {
+                <div class="kt-modal-header">
+                    <h2 class="kt-modal-title">倉庫照片預覽</h2>
+                    <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+                </div>
+            }
+            <div class="kt-modal-body @(inlineUpload ? "stock-warehouse-preview-stage bg-muted" : null)">
+                <p data-preview-unavailable hidden class="text-sm text-secondary-foreground" role="status">照片無法載入。</p>
+                <img class="pwa-warehouse-photo-preview @(inlineUpload ? null : "w-full object-contain")"
+                     style="@(inlineUpload ? null : "max-height:60vh")" alt="倉庫實拍" />
+            </div>
+        </div>
+    </div>
+}
+@if (Model.CanUpload)
+{
+    <button type="button" hidden id="warehouse-photo-delete-open" data-kt-modal-toggle="#warehouse-photo-delete"></button>
+    <div class="kt-modal @(inlineUpload ? "kt-modal-center stock-warehouse-delete" : null)" data-kt-modal="true" id="warehouse-photo-delete">
+        <div class="kt-modal-content @(inlineUpload ? null : "max-w-[400px] top-[15%]")">
+            <div class="kt-modal-header">
+                <h2 class="kt-modal-title">刪除倉庫照片</h2>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body">確定刪除這張倉庫照片？</div>
+            <div class="kt-modal-footer justify-end gap-2">
+                <button type="button" class="kt-btn kt-btn-primary" data-photo-delete-confirm>確認刪除</button>
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+            </div>
+        </div>
+    </div>
+}
+@if (Model.CanUpload && !inlineUpload)
+{
+    <button type="button" hidden id="warehouse-photo-actions-open" data-kt-modal-toggle="#warehouse-photo-actions"></button>
+    <div class="kt-modal" data-kt-modal="true" id="warehouse-photo-actions">
+        <div class="kt-modal-content max-w-[400px] top-[15%]">
+            <div class="kt-modal-header">
+                <h2 class="kt-modal-title">新增照片</h2>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="取消"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body grid gap-3">
+                <button type="button" class="kt-btn kt-btn-outline" data-warehouse-camera>
+                    <i class="ki-filled ki-camera" aria-hidden="true"></i>拍照
+                </button>
+                <button type="button" class="kt-btn kt-btn-outline" data-warehouse-files>
+                    <i class="ki-filled ki-add-files" aria-hidden="true"></i>從裝置選取照片
+                </button>
+            </div>
+            <div class="kt-modal-footer justify-end">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+            </div>
+        </div>
+    </div>
+    <button type="button" hidden id="warehouse-camera-open" data-kt-modal-toggle="#warehouse-camera-modal"></button>
+    <button type="button" hidden id="warehouse-upload-preview-open" data-kt-modal-toggle="#warehouse-upload-preview"></button>
+    <div class="kt-modal" data-kt-modal="true" id="warehouse-upload-preview">
+        <div class="kt-modal-content max-w-[520px] top-[10%]">
+            <div class="kt-modal-header">
+                <h2 class="kt-modal-title">確認上傳照片</h2>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="取消"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body max-h-[60vh] overflow-y-auto">
+                <ul class="grid gap-2" data-upload-preview-list></ul>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2">
+                <button type="button" class="kt-btn kt-btn-primary" data-upload-confirm>確認上傳</button>
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+            </div>
+        </div>
+    </div>
+    <div class="kt-modal" data-kt-modal="true" id="warehouse-camera-modal">
+        <div class="kt-modal-content max-w-[520px] top-[15%]">
+            <div class="kt-modal-header">
+                <h2 class="kt-modal-title">拍攝倉庫物料照片</h2>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="true" aria-label="取消拍攝"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body grid gap-3">
+                <p data-camera-status role="status"></p>
+                <video autoplay muted playsinline class="w-full rounded-lg"></video>
+                <canvas hidden class="w-full rounded-lg"></canvas>
+            </div>
+            <div class="kt-modal-footer flex flex-wrap justify-end gap-2">
+                <button type="button" class="kt-btn kt-btn-primary" data-camera-capture disabled>擷取</button>
+                <button type="button" class="kt-btn kt-btn-outline" data-camera-retake hidden>重新拍攝</button>
+                <button type="button" class="kt-btn kt-btn-primary" data-camera-use hidden>使用照片</button>
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+            </div>
+        </div>
+    </div>
+}

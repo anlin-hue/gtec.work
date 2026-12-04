@@ -1,0 +1,249 @@
+﻿@model GTec.Procurix.Web.Models.Home.ProcurementLabPoolIndexViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = $"{Model.ScenarioCode} 測試資料池管理";
+    string BuildUrl(int pageIndex, int? pageSize = null)
+    {
+        var size = pageSize ?? Model.PageSize;
+        var enabled = Model.Enabled.HasValue ? (Model.Enabled.Value ? "true" : "false") : string.Empty;
+        return $"/test/system-complete/procurement/{Model.ScenarioCode.ToLowerInvariant()}/pool?keyword={Uri.EscapeDataString(Model.Keyword ?? string.Empty)}&enabled={enabled}&pageIndex={pageIndex}&pageSize={size}";
+    }
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">@Model.ScenarioCode 測試資料池管理</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            @Model.ScenarioName；管理可重複使用的既有 Lab，停用後不再被隨機選用。
+        </div>
+    </div>
+</div>
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0">
+    <div class="grid min-w-0 max-w-full flex-1">
+        <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="/test/system-complete/procurement/@Model.ScenarioCode.ToLowerInvariant()">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm">@Model.ScenarioCode 測試資料</span>
+                    </a>
+                </div>
+                <div class="kt-menu-item border-b-2 border-b-primary active">
+                    <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-primary">測試資料池管理</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-center justify-end shrink-0 pb-2 lg:pb-4 gap-2.5" data-gtec-page-tools="true">
+        <a href="/test/system-complete/procurement/@Model.ScenarioCode.ToLowerInvariant()" class="kt-btn kt-btn-outline kt-btn-icon" title="返回測試資料" aria-label="返回測試資料">
+            <i class="ki-filled ki-abstract-14"></i>
+        </a>
+    </div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5 min-w-0">
+    <div class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item @(Model.Enabled.HasValue ? "active" : string.Empty)" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h2 class="kt-card-title">測試資料池</h2>
+                    <div class="kt-card-description">共 @Model.TotalCount 筆符合條件資料；目前啟用 @Model.EnabledCount 筆。</div>
+                </div>
+
+                <form method="get" class="flex items-center ms-auto">
+                    <input type="hidden" name="pageIndex" value="1" />
+                    <input type="hidden" name="pageSize" value="@Model.PageSize" />
+                    @if (Model.Enabled.HasValue)
+                    {
+                        <input type="hidden" name="enabled" value="@(Model.Enabled.Value ? "true" : "false")" />
+                    }
+                    <label class="kt-input w-[320px] max-w-full">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text" name="keyword" value="@Model.Keyword" placeholder="全文檢索" onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="lab_pool_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#lab_pool_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="lab_pool_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+                <div id="lab_pool_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="lab_pool_advanced_search_content"
+                     class="@(Model.Enabled.HasValue ? "kt-accordion-content basis-full w-full" : "kt-accordion-content hidden basis-full w-full")"
+                     aria-labelledby="lab_pool_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get" class="grid gap-5">
+                                <input type="hidden" name="keyword" value="@Model.Keyword" />
+                                <input type="hidden" name="pageIndex" value="1" />
+                                <input type="hidden" name="pageSize" value="@Model.PageSize" />
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="enabled" class="kt-select w-full">
+                                            @if (!Model.Enabled.HasValue) { <option value="" selected>全部狀態</option> } else { <option value="">全部狀態</option> }
+                                            @if (Model.Enabled == true) { <option value="true" selected>啟用</option> } else { <option value="true">啟用</option> }
+                                            @if (Model.Enabled == false) { <option value="false" selected>停用</option> } else { <option value="false">停用</option> }
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="flex items-center justify-end gap-2.5">
+                                    <a class="kt-btn kt-btn-outline" href="/test/system-complete/procurement/@Model.ScenarioCode.ToLowerInvariant()/pool?pageIndex=1&pageSize=@Model.PageSize">清除條件</a>
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto">
+                <table class="kt-table kt-table-border table-fixed min-w-[1320px]" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="width:100px;" />
+                        <col style="width:240px;" />
+                        <col style="width:130px;" />
+                        <col style="width:220px;" />
+                        <col style="width:130px;" />
+                        <col style="width:140px;" />
+                        <col style="width:150px;" />
+                        <col style="width:190px;" />
+                        <col style="width:90px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start">編號</th>
+                            <th>建立人</th>
+                            <th>AI 服務</th>
+                            <th>模型</th>
+                            <th>系統版本</th>
+                            <th class="text-end">Token</th>
+                            <th class="text-end">預估費用</th>
+                            <th>建立時間</th>
+                            <th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end">啟用</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr><td colspan="9" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var row in Model.Rows)
+                        {
+                            var cost = row.EstimatedCostTwd.HasValue
+                                ? $"NT${row.EstimatedCostTwd.Value:N2}"
+                                : row.EstimatedCostUsd.HasValue ? $"US${row.EstimatedCostUsd.Value:N4}" : "-";
+                            var provider = row.Model.StartsWith("deepseek", StringComparison.OrdinalIgnoreCase) ? "DeepSeek" : "OpenAI";
+                            <tr class="hover:bg-muted/50">
+                                <td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start font-medium text-mono whitespace-nowrap">#@row.Id</td>
+                                <td class="whitespace-nowrap">@row.CreatedByName</td>
+                                <td class="whitespace-nowrap">@provider</td>
+                                <td class="whitespace-nowrap">@row.Model</td>
+                                <td class="whitespace-nowrap">@row.SystemVersion</td>
+                                <td class="text-end whitespace-nowrap">@row.TotalTokens.ToString("N0")</td>
+                                <td class="text-end whitespace-nowrap">@cost</td>
+                                <td class="whitespace-nowrap">@row.CreatedAt.ToString("yyyy/MM/dd HH:mm:ss")</td>
+                                <td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end text-center">
+                                    <label class="inline-flex items-center justify-center cursor-pointer" title="啟用／停用 Lab">
+                                        <input class="kt-switch" type="checkbox" data-lab-pool-switch="@row.Id" checked="@row.IsEnabled" aria-label="啟用或停用 Lab #@row.Id" />
+                                    </label>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        @if (Model.TotalCount > 0)
+        {
+            <div class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <form method="get" class="flex shrink-0 items-center gap-2 order-2 md:order-1 whitespace-nowrap">
+                    <input type="hidden" name="keyword" value="@Model.Keyword" />
+                    @if (Model.Enabled.HasValue) { <input type="hidden" name="enabled" value="@(Model.Enabled.Value ? "true" : "false")" /> }
+                    <input type="hidden" name="pageIndex" value="1" />
+                    <span class="shrink-0 whitespace-nowrap">顯示</span>
+                    <select class="kt-select w-20 shrink-0" name="pageSize" onchange="this.form.submit()">
+                        @foreach (var size in new[] { 10, 20, 50, 100 })
+                        {
+                            <option value="@size" selected="@(size == Model.PageSize)">@size</option>
+                        }
+                    </select>
+                    <span class="shrink-0 whitespace-nowrap">筆／頁</span>
+                </form>
+                <div class="flex shrink-0 items-center gap-3 order-1 md:order-2 whitespace-nowrap">
+                    <span>共 @Model.TotalCount 筆，顯示 @Model.FromRow - @Model.ToRow 筆</span>
+                    <div class="flex items-center gap-1">
+                        <a class="kt-btn kt-btn-sm kt-btn-outline kt-btn-icon @(Model.PageIndex <= 1 ? "pointer-events-none opacity-50" : "")" href="@(Model.PageIndex <= 1 ? "#" : BuildUrl(Model.PageIndex - 1))" aria-label="上一頁"><i class="ki-filled ki-left"></i></a>
+                        <span class="kt-btn kt-btn-sm kt-btn-secondary min-w-9">@Model.PageIndex</span>
+                        <a class="kt-btn kt-btn-sm kt-btn-outline kt-btn-icon @(Model.PageIndex >= Model.TotalPages ? "pointer-events-none opacity-50" : "")" href="@(Model.PageIndex >= Model.TotalPages ? "#" : BuildUrl(Model.PageIndex + 1))" aria-label="下一頁"><i class="ki-filled ki-right"></i></a>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+<form id="lab_pool_token_form" class="hidden">@Html.AntiForgeryToken()</form>
+
+@section Scripts {
+<script>
+(() => {
+    const scenarioCode = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ScenarioCode.ToLowerInvariant()));
+    const token = document.querySelector('#lab_pool_token_form input[name="__RequestVerificationToken"]')?.value || '';
+
+    function showToast(message) {
+        if (window.KTToast?.show) window.KTToast.show({ message });
+        else alert(message);
+    }
+
+    document.addEventListener('change', async event => {
+        const input = event.target.closest('[data-lab-pool-switch]');
+        if (!input) return;
+        const previous = !input.checked;
+        input.disabled = true;
+        try {
+            const body = new FormData();
+            body.append('enabled', input.checked ? 'true' : 'false');
+            const response = await fetch(`/test/system-complete/procurement/${scenarioCode}/pool/${input.dataset.labPoolSwitch}/enabled`, {
+                method: 'POST',
+                body,
+                headers: { 'RequestVerificationToken': token, 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            const data = await response.json().catch(() => ({ ok:false, message:'系統回傳格式不正確。' }));
+            if (!response.ok || data.ok === false) throw new Error(data.message || '狀態更新失敗。');
+            const description = document.querySelector('.kt-card-description');
+            if (description && data.count !== undefined) {
+                description.textContent = `共 @Model.TotalCount 筆符合條件資料；目前啟用 ${Number(data.count).toLocaleString('zh-TW')} 筆。`;
+            }
+        } catch (error) {
+            input.checked = previous;
+            showToast(error.message || '狀態更新失敗。');
+        } finally {
+            input.disabled = false;
+        }
+    });
+})();
+</script>
+}

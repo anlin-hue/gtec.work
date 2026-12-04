@@ -1,0 +1,550 @@
+﻿@model PagedResult<SystemSettingListItemViewModel>
+@{
+    ViewData["Title"] = "系統參數設定";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as SystemSettingListFilterViewModel ?? new SystemSettingListFilterViewModel();
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "SettingGroup";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+    var settingGroup = filter.SettingGroup ?? string.Empty;
+    var groupOptions = ViewBag.GroupOptions as List<SelectListItem> ?? new List<SelectListItem>();
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+}
+
+
+<style>
+    .admin-system-setting-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+    .admin-system-setting-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+    }
+    .admin-system-setting-table-scope .admin-system-setting-sticky-start {
+        position: sticky !important;
+        left: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .admin-system-setting-table-scope thead .admin-system-setting-sticky-start { z-index: 2; }
+    .admin-system-setting-table-scope .admin-system-setting-sticky-end {
+        position: sticky !important;
+        right: 0 !important;
+        z-index: 1;
+        background: var(--kt-background, #fff) !important;
+        background-clip: padding-box;
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+    .admin-system-setting-table-scope thead .admin-system-setting-sticky-end { z-index: 2; }
+    .admin-system-setting-table-scope .admin-system-setting-action-cell { overflow: visible; }
+    .admin-system-setting-table-scope .admin-system-setting-action-cell:has(.kt-menu-item.show),
+    .admin-system-setting-table-scope .admin-system-setting-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) { z-index: 20; }
+    .admin-system-setting-table-scope .kt-menu-dropdown { z-index: 30; }
+</style>
+
+<div class="container-fixed">
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">系統參數設定</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            系統管理 / 系統參數設定
+        </div>
+    </div>
+</div>
+
+<partial name="_SystemManagementPageToolbar" />
+
+
+
+<div class="kt-alert kt-alert-info mb-5" role="alert">
+    <div class="flex flex-col gap-1">
+        <span class="font-medium">參數暫時尚未套用到系統</span>
+        <span class="text-sm">此版本僅完成系統參數資料維護畫面，登入、Google Workspace 同步、Storage、Mail、專案與清單分頁等功能尚未讀取這些參數。</span>
+    </div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5 min-w-0">
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden admin-system-setting-table-scope">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 admin-system-setting-card-header-padded flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">系統參數清單</h3>
+                    <div class="kt-card-description">查詢系統參數群組、代碼、名稱、值與編輯狀態。</div>
+                </div>
+
+                <form method="get"
+                      asp-area="Admin"
+                      asp-controller="SystemSettings"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="system_config_04" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="SettingGroup" value="@settingGroup" />
+                    <input type="hidden" name="IsEditable" value="@filter.IsEditable" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                    <label class="kt-input w-[280px]">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋參數代碼、名稱、值或說明"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="system_setting_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#system_setting_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="system_setting_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="system_setting_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+                <div id="system_setting_advanced_search_content"
+                     class="kt-accordion-content hidden basis-full w-full"
+                     aria-labelledby="system_setting_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Admin"
+                                  asp-controller="SystemSettings"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="system_config_04" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">參數群組</label>
+                                        <select class="kt-select" name="SettingGroup">
+                                            <option value="">全部群組</option>
+                                            @foreach (var option in groupOptions)
+                                            {
+                                                if (option.Selected)
+                                                {
+                                                    <option value="@option.Value" selected>@option.Text</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@option.Value">@option.Text</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2">
+                                        <label class="kt-form-label">編輯狀態</label>
+                                        <select class="kt-select" name="IsEditable">
+                                            @if (filter.IsEditable == true)
+                                            {
+                                                <option value="">全部狀態</option>
+                                                <option value="true" selected>可編輯</option>
+                                                <option value="false">唯讀</option>
+                                            }
+                                            else if (filter.IsEditable == false)
+                                            {
+                                                <option value="">全部狀態</option>
+                                                <option value="true">可編輯</option>
+                                                <option value="false" selected>唯讀</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="" selected>全部狀態</option>
+                                                <option value="true">可編輯</option>
+                                                <option value="false">唯讀</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Admin"
+                                       asp-controller="SystemSettings"
+                                       asp-action="Index"
+                                       asp-route-key="system_config_04"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="@sortField"
+                                       asp-route-SortDirection="@sortDirection">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                <table class="kt-table table-auto kt-table-border min-w-[1040px]" data-kt-datatable-table="true">
+                    <thead>
+                        <tr>
+                            <th class="admin-system-setting-sticky-start sticky left-0 z-[2] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="SystemSettings"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_04"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-SettingGroup="@settingGroup"
+                                   asp-route-IsEditable="@filter.IsEditable"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="SettingGroup"
+                                   asp-route-SortDirection='@ToggleSortDirection("SettingGroup")'>
+                                    <span class="kt-table-col-label">群組</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="min-w-[260px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="SystemSettings"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_04"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-SettingGroup="@settingGroup"
+                                   asp-route-IsEditable="@filter.IsEditable"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="SettingKey"
+                                   asp-route-SortDirection='@ToggleSortDirection("SettingKey")'>
+                                    <span class="kt-table-col-label">參數代碼</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="min-w-[260px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="SystemSettings"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_04"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-SettingGroup="@settingGroup"
+                                   asp-route-IsEditable="@filter.IsEditable"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="SettingName"
+                                   asp-route-SortDirection='@ToggleSortDirection("SettingName")'>
+                                    <span class="kt-table-col-label">參數名稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="min-w-[220px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="SystemSettings"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_04"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-SettingGroup="@settingGroup"
+                                   asp-route-IsEditable="@filter.IsEditable"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="SettingValue"
+                                   asp-route-SortDirection='@ToggleSortDirection("SettingValue")'>
+                                    <span class="kt-table-col-label">參數值</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[100px] min-w-[100px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="SystemSettings"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_04"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-SettingGroup="@settingGroup"
+                                   asp-route-IsEditable="@filter.IsEditable"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="ValueType"
+                                   asp-route-SortDirection='@ToggleSortDirection("ValueType")'>
+                                    <span class="kt-table-col-label">型別</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[100px] min-w-[100px]">
+                                <a class="kt-table-col"
+                                   asp-area="Admin"
+                                   asp-controller="SystemSettings"
+                                   asp-action="Index"
+                                   asp-route-key="system_config_04"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-SettingGroup="@settingGroup"
+                                   asp-route-IsEditable="@filter.IsEditable"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="IsEditable"
+                                   asp-route-SortDirection='@ToggleSortDirection("IsEditable")'>
+                                    <span class="kt-table-col-label">狀態</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="admin-system-setting-sticky-end sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 70px; min-width: 70px; max-width: 70px;">操作</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="7" class="text-center text-secondary-foreground py-10">
+                                    目前沒有符合條件的系統參數。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr class="hover:bg-muted/50">
+                                    <td class="admin-system-setting-sticky-start sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 140px; min-width: 140px; max-width: 140px;">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@item.SettingGroup</span>
+                                    </td>
+
+                                    <td class="min-w-[260px]">
+                                        <div class="flex items-center gap-4">
+                                            <div class="leading-none w-5 shrink-0">
+                                                <i class="ki-filled ki-setting-2 text-xl text-muted-foreground"></i>
+                                            </div>
+
+                                            <div class="flex items-center gap-2 min-w-0">
+                                                <a class="leading-none font-medium text-sm text-mono hover:text-primary whitespace-nowrap"
+                                                   asp-area="Admin"
+                                                   asp-controller="SystemSettings"
+                                                   asp-action="Details"
+                                                   asp-route-id="@item.Id"
+                                                   asp-route-key="system_config_04">
+                                                    @item.SettingKey
+                                                </a>
+
+                                                @if (item.IsSystem)
+                                                {
+                                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light">系統</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td class="min-w-[260px]">
+                                        <div class="flex flex-col gap-1">
+                                            <span class="whitespace-nowrap">@item.SettingName</span>
+
+                                            @if (!string.IsNullOrWhiteSpace(item.Description))
+                                            {
+                                                <span class="text-xs text-secondary-foreground">@item.Description</span>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td class="min-w-[220px] text-secondary-foreground break-all">
+                                        @(string.IsNullOrWhiteSpace(item.SettingValue) ? "-" : item.SettingValue)
+                                    </td>
+
+                                    <td class="w-[100px] min-w-[100px] whitespace-nowrap">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@item.ValueType</span>
+                                    </td>
+
+                                    <td class="w-[100px] min-w-[100px] whitespace-nowrap text-center">
+                                        @if (item.IsEditable)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">可編輯</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">唯讀</span>
+                                        }
+                                    </td>
+
+                                    <td class="admin-system-setting-sticky-end admin-system-setting-action-cell sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap" style="width: 70px; min-width: 70px; max-width: 70px;">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button"
+                                                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                        title="操作"
+                                                        aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Admin"
+                                                           asp-controller="SystemSettings"
+                                                           asp-action="Details"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="system_config_04"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-eye"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+
+                                                    @if (item.IsEditable)
+                                                    {
+                                                        <div class="kt-menu-item">
+                                                            <a asp-area="Admin"
+                                                               asp-controller="SystemSettings"
+                                                               asp-action="Edit"
+                                                               asp-route-id="@item.Id"
+                                                               asp-route-key="system_config_04"
+                                                               class="kt-menu-link">
+                                                                <span class="kt-menu-icon">
+                                                                    <i class="ki-filled ki-pencil"></i>
+                                                                </span>
+                                                                <span class="kt-menu-title">編輯</span>
+                                                            </a>
+                                                        </div>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-area="Admin"
+                  asp-controller="SystemSettings"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="system_config_04" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="SettingGroup" value="@settingGroup" />
+                <input type="hidden" name="IsEditable" value="@filter.IsEditable" />
+                <input type="hidden" name="PageIndex" value="1" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        @foreach (var size in pageSizeOptions)
+                        {
+                            if (Model.PageSize == size)
+                            {
+                                <option value="@size" selected>@size</option>
+                            }
+                            else
+                            {
+                                <option value="@size">@size</option>
+                            }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    <div class="kt-datatable-pagination">
+                        <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                           asp-area="Admin"
+                           asp-controller="SystemSettings"
+                           asp-action="Index"
+                           asp-route-key="system_config_04"
+                           asp-route-Keyword="@keyword"
+                           asp-route-SettingGroup="@settingGroup"
+                           asp-route-IsEditable="@filter.IsEditable"
+                           asp-route-PageIndex="@(pageIndex <= 1 ? 1 : pageIndex - 1)"
+                           asp-route-PageSize="@Model.PageSize"
+                           asp-route-SortField="@sortField"
+                           asp-route-SortDirection="@sortDirection"
+                           title="上一頁"
+                           aria-label="上一頁">
+                            ←
+                        </a>
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            <a class="kt-datatable-pagination-button @(pageNumber == pageIndex ? "active" : string.Empty)"
+                               asp-area="Admin"
+                               asp-controller="SystemSettings"
+                               asp-action="Index"
+                               asp-route-key="system_config_04"
+                               asp-route-Keyword="@keyword"
+                               asp-route-SettingGroup="@settingGroup"
+                               asp-route-IsEditable="@filter.IsEditable"
+                               asp-route-PageIndex="@pageNumber"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection">
+                                @pageNumber
+                            </a>
+                        }
+
+                        <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                           asp-area="Admin"
+                           asp-controller="SystemSettings"
+                           asp-action="Index"
+                           asp-route-key="system_config_04"
+                           asp-route-Keyword="@keyword"
+                           asp-route-SettingGroup="@settingGroup"
+                           asp-route-IsEditable="@filter.IsEditable"
+                           asp-route-PageIndex="@(pageIndex >= totalPages ? totalPages : pageIndex + 1)"
+                           asp-route-PageSize="@Model.PageSize"
+                           asp-route-SortField="@sortField"
+                           asp-route-SortDirection="@sortDirection"
+                           title="下一頁"
+                           aria-label="下一頁">
+                            →
+                        </a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+</div>

@@ -1,0 +1,159 @@
+@model InternalDocumentDto
+@functions {
+    private string TextOrDash(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    private string StatusClass(string? value) => value switch
+    {
+        "Published" => "kt-badge-success",
+        "Archived" => "kt-badge-secondary",
+        _ => "kt-badge-outline"
+    };
+}
+
+@{
+    var typeText = InternalDocumentDisplay.Type(Model.DocumentType, SharedText);
+    var statusText = InternalDocumentConstants.GetStatusText(Model.Status);
+    var scopeText = InternalDocumentConstants.GetAccessScopeText(Model.AccessScope);
+    var categoryText = TextOrDash(InternalDocumentDisplay.Category(Model.DocumentType, Model.CategoryCode, Model.CategoryName, SharedText));
+    var departmentText = TextOrDash(Model.OwnerDepartmentName);
+    var employeeText = TextOrDash(Model.OwnerEmployeeName);
+    var publishDateText = Model.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "-";
+    var effectiveDateText = Model.CurrentEffectiveDate?.ToString("yyyy/MM/dd") ?? "-";
+    var createdAtText = Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm");
+    var updatedAtText = Model.UpdatedAt.HasValue ? Model.UpdatedAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm") : "-";
+}
+
+<style>
+    .internal-document-readonly-partial {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-document-readonly-partial #internal_document_readonly_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .internal-document-readonly-partial #internal_document_readonly_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .internal-document-readonly-partial #internal_document_readonly_content {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .internal-document-readonly-partial [id^="internal-document-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+
+    .internal-document-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .internal-document-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+
+</style>
+
+<div id="internal_document_readonly_partial_content" class="internal-document-readonly-partial flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="internal_document_readonly_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="internal_document_readonly_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">公司文件</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-document-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    文件基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-document-version">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    版本資訊
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-document-access">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    負責與存取資訊
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#internal-document-audit">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    管理資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="internal_document_readonly_content" class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+        <section id="internal-document-basic" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">文件基本資料</h3>
+                    <div class="kt-card-description">公司文件主檔基本資訊。</div>
+                </div>
+                <span class="kt-badge kt-badge-sm gtec-icon-badge @StatusClass(Model.Status)">@statusText</span>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">文件類型</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@typeText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">文件分類</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@categoryText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">文件編號</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@TextOrDash(Model.DocumentCode)" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">文件名稱</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@Model.DocumentName" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">英文名稱</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@TextOrDash(Model.DocumentNameEn)" readonly /></div></div>
+                @if (string.Equals(Model.DocumentType, InternalDocumentConstants.Form, StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">上層公司文件</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@(Model.ParentInternalDocumentId.HasValue ? $"{Model.ParentInternalDocumentCode} {Model.ParentInternalDocumentName}" : "-")" readonly /></div></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">上層辦法／文件</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@(Model.ParentIsoDocumentId.HasValue ? $"{Model.ParentIsoDocumentCode} {Model.ParentIsoDocumentName}" : "-")" readonly /></div></div>
+                }
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">文件說明</label><div class="kt-form-control w-full"><textarea class="kt-textarea w-full" rows="5" readonly>@TextOrDash(Model.Description)</textarea></div></div>
+            </div>
+        </section>
+
+        <section id="internal-document-version" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">版本資訊</h3><div class="kt-card-description">目前有效版本、檔案與發布資訊。</div></div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前版本</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@TextOrDash(Model.CurrentVersionNo)" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前檔案</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@TextOrDash(Model.CurrentFileName)" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">發布日期</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@publishDateText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">生效日期</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@effectiveDateText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">版本數</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@Model.VersionCount" readonly /></div></div>
+            </div>
+        </section>
+
+        <section id="internal-document-access" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">負責與存取資訊</h3><div class="kt-card-description">文件負責單位、存取範圍與下載設定。</div></div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">負責部門</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@departmentText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">負責人</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@employeeText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">存取範圍</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@scopeText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">允許下載</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@(Model.IsDownloadable ? "是" : "否")" readonly /></div></div>
+            </div>
+        </section>
+
+        <section id="internal-document-audit" class="kt-card scroll-mt-28">
+            <div class="kt-card-header internal-document-card-header-padded py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">管理資訊</h3><div class="kt-card-description">文件啟用狀態、排序與異動時間。</div></div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">文件狀態</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@statusText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">啟用狀態</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@(Model.IsActive ? "啟用" : "停用")" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">排序</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@Model.SortOrder" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">建立時間</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@createdAtText" readonly /></div></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">更新時間</label><div class="kt-form-control w-full"><input type="text" class="kt-input w-full" value="@updatedAtText" readonly /></div></div>
+            </div>
+        </section>
+    </div>
+</div>

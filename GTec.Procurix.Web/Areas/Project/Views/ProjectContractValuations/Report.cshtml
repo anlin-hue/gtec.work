@@ -1,0 +1,461 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractValuationListItemDto
+@using System.Globalization
+@{
+    Layout = null;
+    var generatedAt = ViewBag.GeneratedAt is DateTime dt ? dt : DateTime.Now;
+    var reportLogoDataUri = ViewBag.ReportLogoDataUri as string ?? string.Empty;
+    string D(DateTime? value)
+    {
+        if (!value.HasValue) return string.Empty;
+        var date = value.Value;
+        var rocYear = date.Year - 1911;
+        return $"{rocYear:000}/{date:MM/dd}";
+    }
+    string DT(DateTime value)
+    {
+        var rocYear = value.Year - 1911;
+        return $"{rocYear:000}/{value:MM/dd HH:mm:ss}";
+    }
+    string RocYear(DateTime? value) => value.HasValue ? (value.Value.Year - 1911).ToString("000", CultureInfo.InvariantCulture) : string.Empty;
+    string Month(DateTime? value) => value.HasValue ? value.Value.Month.ToString("00", CultureInfo.InvariantCulture) : string.Empty;
+    string Day(DateTime? value) => value.HasValue ? value.Value.Day.ToString("00", CultureInfo.InvariantCulture) : string.Empty;
+    // 資料庫及運算仍依幣別主檔保留小數位；報表顯示時，新台幣統一四捨五入為整數。
+    var moneyDecimals = Math.Clamp(Model.CurrencyDecimalPlaces, 0, 6);
+    var normalizedCurrencyCode = (Model.CurrencyCode ?? string.Empty).Trim().ToUpperInvariant();
+    var isNewTaiwanDollar = normalizedCurrencyCode is "TWD" or "NTD";
+    var displayMoneyDecimals = isNewTaiwanDollar ? 0 : moneyDecimals;
+    var reportCurrencyCode = isNewTaiwanDollar ? "NTD" : normalizedCurrencyCode;
+    string M(decimal? value)
+    {
+        var amount = value ?? 0m;
+        var positive = displayMoneyDecimals == 0 ? "#,##0" : "#,##0." + new string('0', displayMoneyDecimals);
+        return amount.ToString($"{positive};({positive});0", CultureInfo.InvariantCulture);
+    }
+    string DeductionM(decimal? value) => M(-Math.Abs(value ?? 0m));
+    string P(decimal? value) => value.HasValue ? value.Value.ToString("0.##", CultureInfo.InvariantCulture) : string.Empty;
+    bool C(string? code) => string.Equals(code, "COMPLIANT", StringComparison.OrdinalIgnoreCase);
+    bool N(string? code) => string.Equals(code, "NON_COMPLIANT", StringComparison.OrdinalIgnoreCase);
+    string Checkbox(bool value)
+    {
+        var mark = value
+            ? "<path d=\"M3.1 7.3 6.2 10.4 12.9 3.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>"
+            : string.Empty;
+        return $"<span class=\"report-checkbox\" aria-hidden=\"true\"><svg viewBox=\"0 0 16 16\" focusable=\"false\" aria-hidden=\"true\"><rect x=\"1.25\" y=\"1.25\" width=\"13.5\" height=\"13.5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\"/>{mark}</svg></span>";
+    }
+    string ChineseMoney(decimal? amount)
+    {
+        var currencyCode = (Model.CurrencyCode ?? string.Empty).Trim().ToUpperInvariant();
+        var isNewTaiwanDollar = currencyCode is "TWD" or "NTD";
+        if (!isNewTaiwanDollar)
+        {
+            return $"{currencyCode} {M(amount)}".Trim();
+        }
+
+        // 工程估驗單的新台幣實付金額依人工表單慣例，以整數中文大寫呈現。
+        // 不受幣別主檔 DecimalPlaces 設為 2 的影響，避免退回阿拉伯數字。
+        var value = decimal.Round(amount ?? 0m, 0, MidpointRounding.AwayFromZero);
+        if (value == 0m) return "零元整";
+
+        var negative = value < 0m;
+        var number = decimal.ToInt64(decimal.Abs(value));
+        string[] digits = { "零", "壹", "貳", "參", "肆", "伍", "陸", "柒", "捌", "玖" };
+        string[] smallUnits = { "", "拾", "佰", "仟" };
+        string[] groupUnits = { "", "萬", "億", "兆" };
+
+        string ConvertGroup(int group)
+        {
+            var result = string.Empty;
+            var pendingZero = false;
+            for (var i = 3; i >= 0; i--)
+            {
+                var divisor = (int)Math.Pow(10, i);
+                var digit = group / divisor % 10;
+                if (digit == 0)
+                {
+                    if (result.Length > 0) pendingZero = true;
+                    continue;
+                }
+                if (pendingZero)
+                {
+                    result += digits[0];
+                    pendingZero = false;
+                }
+                result += digits[digit] + smallUnits[i];
+            }
+            return result;
+        }
+
+        var groups = new System.Collections.Generic.List<int>();
+        while (number > 0)
+        {
+            groups.Add((int)(number % 10000));
+            number /= 10000;
+        }
+
+        var text = string.Empty;
+        var needZero = false;
+        for (var i = groups.Count - 1; i >= 0; i--)
+        {
+            var group = groups[i];
+            if (group == 0)
+            {
+                if (text.Length > 0) needZero = true;
+                continue;
+            }
+            if (text.Length > 0 && (needZero || group < 1000)) text += digits[0];
+            text += ConvertGroup(group) + groupUnits[i];
+            needZero = false;
+        }
+        return (negative ? "負" : string.Empty) + text + "元整";
+    }
+    decimal ResolveValue(decimal? value, decimal total, decimal taxRate)
+    {
+        if (value.HasValue && (value.Value != 0m || total == 0m)) return value.Value;
+        var divisor = 1m + taxRate / 100m;
+        return divisor > 0m ? decimal.Round(total / divisor, moneyDecimals, MidpointRounding.AwayFromZero) : total;
+    }
+    decimal ResolveTax(decimal? tax, decimal value, decimal total)
+        => decimal.Round(value * Model.TaxRate / 100m, moneyDecimals, MidpointRounding.AwayFromZero);
+    var previousValue = ViewBag.PreviousValuationValue is decimal pv ? pv : 0m;
+    var previousTax = ViewBag.PreviousValuationTax is decimal pt ? pt : 0m;
+    var previousTotal = ViewBag.PreviousValuationTotal is decimal ptotal ? ptotal : 0m;
+    var previousAdvanceDeduction = ViewBag.PreviousAdvanceDeduction is decimal pad ? pad : 0m;
+    var previousDeduction = ViewBag.PreviousDeduction is decimal pd ? pd : 0m;
+    var previousWithholding = ViewBag.PreviousWithholding is decimal pw ? pw : 0m;
+    var previousRetentionValue = ViewBag.PreviousRetentionValue is decimal prv ? prv : 0m;
+    var previousRetentionTax = ViewBag.PreviousRetentionTax is decimal prt ? prt : 0m;
+    var previousRetentionTotal = ViewBag.PreviousRetention is decimal pr ? pr : previousRetentionValue + previousRetentionTax;
+    var previousPayable = ViewBag.PreviousPayable is decimal pp ? pp : 0m;
+    var previousPaid = ViewBag.PreviousPaid is decimal ppaid ? ppaid : 0m;
+    var currentValue = ResolveValue(Model.ValuationAmountExcludingTax, Model.ValuationAmount, Model.TaxRate);
+    var currentTax = ResolveTax(Model.ValuationTaxAmount, currentValue, Model.ValuationAmount);
+    var currentTotal = currentValue + currentTax;
+    var accumulatedValue = previousValue + currentValue;
+    var accumulatedTax = previousTax + currentTax;
+    var accumulatedTotal = previousTotal + currentTotal;
+    decimal SplitIncludedTaxValue(decimal amount)
+    {
+        var divisor = 1m + Model.TaxRate / 100m;
+        return divisor > 0m ? decimal.Round(amount / divisor, moneyDecimals, MidpointRounding.AwayFromZero) : amount;
+    }
+    (decimal Net, decimal Tax, decimal Gross) ResolveRetention(decimal rawAmount, decimal valuationNet, decimal valuationGross)
+    {
+        if (rawAmount <= 0m || valuationNet <= 0m) return (0m, 0m, 0m);
+        decimal NormalizeRate(decimal rate) => decimal.Round(rate, 2, MidpointRounding.AwayFromZero);
+        var rateFromNet = NormalizeRate(rawAmount / valuationNet * 100m);
+        var rateFromGross = valuationGross > 0m ? NormalizeRate(rawAmount / valuationGross * 100m) : rateFromNet;
+        decimal Distance(decimal rate)
+        {
+            decimal[] common = { 0m, 5m, 10m, 15m, 20m, 25m, 30m, 50m, 100m };
+            return common.Min(x => Math.Abs(x - rate));
+        }
+        var rate = Distance(rateFromNet) <= Distance(rateFromGross) ? rateFromNet : rateFromGross;
+        var net = decimal.Round(valuationNet * rate / 100m, moneyDecimals, MidpointRounding.AwayFromZero);
+        var tax = decimal.Round(net * Model.TaxRate / 100m, moneyDecimals, MidpointRounding.AwayFromZero);
+        return (net, tax, net + tax);
+    }
+    var currentRetention = ResolveRetention(Model.RetentionAmount ?? 0m, currentValue, currentTotal);
+    var currentRetentionValue = currentRetention.Net;
+    var currentRetentionTax = currentRetention.Tax;
+    var currentRetentionTotal = currentRetention.Gross;
+    var accumulatedRetentionValue = previousRetentionValue + currentRetentionValue;
+    var accumulatedRetentionTax = previousRetentionTax + currentRetentionTax;
+    var accumulatedRetentionTotal = previousRetentionTotal + currentRetentionTotal;
+    var currentAdvanceDeduction = Model.AdvancePaymentDeductionAmount ?? 0m;
+    var currentDeduction = Model.DeductionAmount ?? 0m;
+    var currentWithholding = Model.WithholdingAmount ?? 0m;
+    var accumulatedAdvanceDeduction = previousAdvanceDeduction + currentAdvanceDeduction;
+    var accumulatedDeduction = previousDeduction + currentDeduction;
+    var accumulatedWithholding = previousWithholding + currentWithholding;
+
+    var previousOtherDeductionTotal = previousAdvanceDeduction + previousDeduction + previousWithholding;
+    var currentOtherDeductionTotal = currentAdvanceDeduction + currentDeduction + currentWithholding;
+    var previousOtherDeductionValue = SplitIncludedTaxValue(previousOtherDeductionTotal);
+    var previousOtherDeductionTax = previousOtherDeductionTotal - previousOtherDeductionValue;
+    var currentOtherDeductionValue = SplitIncludedTaxValue(currentOtherDeductionTotal);
+    var currentOtherDeductionTax = currentOtherDeductionTotal - currentOtherDeductionValue;
+
+    var previousPayableValue = previousValue - previousRetentionValue - previousOtherDeductionValue;
+    var previousPayableTax = previousTax - previousRetentionTax - previousOtherDeductionTax;
+    var previousPayableTotal = previousPayableValue + previousPayableTax;
+    var currentPayableValue = currentValue - currentRetentionValue - currentOtherDeductionValue;
+    var currentPayableTax = currentTax - currentRetentionTax - currentOtherDeductionTax;
+    var currentPayableTotal = currentPayableValue + currentPayableTax;
+    var accumulatedPayableValue = previousPayableValue + currentPayableValue;
+    var accumulatedPayableTax = previousPayableTax + currentPayableTax;
+    var accumulatedPayable = previousPayableTotal + currentPayableTotal;
+
+    // 尚未登錄實際付款時，估驗單依人工表單標準以本期應付金額呈現。
+    var reportPaidAmount = Model.PaidAmount > 0m ? Model.PaidAmount.Value : currentPayableTotal;
+    var currentPaidValue = SplitIncludedTaxValue(reportPaidAmount);
+    var currentPaidTax = reportPaidAmount - currentPaidValue;
+    var previousPaidValue = SplitIncludedTaxValue(previousPaid);
+    var previousPaidTax = previousPaid - previousPaidValue;
+    var accumulatedPaidValue = previousPaidValue + currentPaidValue;
+    var accumulatedPaidTax = previousPaidTax + currentPaidTax;
+    var accumulatedPaid = previousPaid + reportPaidAmount;
+    var autoPrint = ViewData["AutoPrint"] as bool? == true;
+    var statusBadgeClass = (Model.ValuationStatusCode ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "PAID" => "kt-badge-success",
+        "APPROVED" => "kt-badge-info",
+        "PAYABLE" => "kt-badge-primary",
+        "SUBMITTED" => "kt-badge-warning",
+        "CANCELLED" => "kt-badge-destructive",
+        _ => "kt-badge-secondary"
+    };
+}
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>工程估驗單－@Model.ValuationNo</title>
+<link href="/assets/vendors/keenicons/styles.bundle.css" rel="stylesheet" />
+<link href="/assets/css/styles.css" rel="stylesheet" />
+<style>
+@@page { size: A4 landscape; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; background: #eceef2; color: #111; }
+body { font-family: "DFKai-SB", "BiauKai", "標楷體", "AR PL UKai TW", "AR PL UKai HK", "AR PL UKai CN", "AR PL UKai", "Noto Serif CJK TC", serif; font-size: 9.2pt; line-height: 1.25; }
+.toolbar { width:297mm; margin:10px auto; display:flex; justify-content:flex-end; align-items:center; gap:8px; font-family:"Microsoft JhengHei",sans-serif; }
+.toolbar .kt-btn { text-decoration:none; }
+.toolbar .kt-btn-icon { flex:0 0 auto; }
+.report-page { width:297mm; height:210mm; margin:0 auto 12px; padding:7mm; background:#fff; overflow:hidden; box-shadow:0 1px 5px rgba(0,0,0,.12); }
+.sheet { width:283mm; min-height:196mm; margin:0 auto; }
+.header { display:grid; grid-template-columns: 64mm 1fr 64mm; align-items:start; margin-bottom:3mm; }
+.brand { display:flex; align-items:flex-start; align-self:start; font-family:"Microsoft JhengHei",sans-serif; }
+.report-logo { display:block; width:62mm; max-width:100%; height:auto; }
+.title-wrap { text-align:center; }
+.title { font-size:19pt; letter-spacing:.18em; white-space:nowrap; }
+.type-line { font-size:12pt; margin-bottom:1mm; }
+.meta { display:grid; grid-template-columns:25mm 1fr; gap:1mm 2mm; align-items:end; }
+.meta .line { border-bottom:1px solid #111; min-height:5mm; text-align:center; }
+table { width:100%; border-collapse:collapse; table-layout:fixed; }
+th,td { border:1px solid #111; padding:1.3mm 1.6mm; vertical-align:middle; }
+th { font-weight:400; text-align:center; }
+.center { text-align:center; } .right { text-align:right; } .left { text-align:left; }
+.compact td,.compact th { padding:1mm 1.3mm; }
+.h-8 { height:8mm; } .h-10 { height:10mm; } .h-14 { height:14mm; } .h-18 { height:18mm; } .h-22 { height:22mm; } .h-28 { height:28mm; }
+.label-space { letter-spacing:.28em; }
+.valuation-layout { display:grid; grid-template-columns:33.5% 66.5%; }
+.valuation-layout > table { height:100%; }
+.valuation-right { display:flex; flex-direction:column; min-width:0; }
+.valuation-right-top { display:grid; grid-template-columns:25.5639% 74.4361%; }
+.valuation-right-top > table { height:100%; }
+.valuation-right .amount-summary { margin-top:0; }
+.no-left { border-left:0; } .no-right { border-right:0; }
+.payment-grid { display:grid; grid-template-columns:84.5% 15.5%; }
+.money-table td { height:7.4mm; }
+.amount-summary th, .amount-summary td { height:7.4mm; }
+.valuation-record { line-height:1.45; white-space:normal; padding-top:1.5mm!important; padding-bottom:1.5mm!important; }
+.valuation-record-row { display:flex; align-items:center; min-height:5.2mm; white-space:nowrap; }
+.valuation-record-row .record-no { flex:0 0 6mm; }
+.valuation-record-row .record-label { flex:0 0 auto; }
+.valuation-record-row .record-options { display:flex; align-items:center; gap:2.8mm; margin-left:2.5mm; }
+.valuation-record-row .record-rule { margin-left:2.2mm; }
+.valuation-record-date .date-slot { display:inline-block; min-width:9mm; text-align:center; border-bottom:1px solid #111; margin:0 1mm; line-height:4mm; }
+.valuation-record-date .date-slot.month-day { min-width:6mm; }
+.valuation-record-overdue { padding-left:6mm; }
+.valuation-record-overdue .blank-slot { display:inline-block; min-width:12mm; border-bottom:1px solid #111; margin:0 1mm; line-height:4mm; }
+.valuation-record-overdue .blank-slot.amount { min-width:20mm; }
+.valuation-record-detail .record-label-spacer { visibility:hidden; }
+.section-title { height:7.4mm; line-height:1; }
+.payment-method-box { height:100%; border:1px solid #111; border-left:0; display:flex; flex-direction:column; }
+.payment-method-title { flex:0 0 7.4mm; height:7.4mm; display:flex; align-items:center; justify-content:center; border-bottom:1px solid #111; line-height:1; padding:1mm 1.3mm; }
+.payment-method-content { flex:1 1 auto; padding:3mm 1.3mm 1.3mm; vertical-align:top; }
+.result-option + .result-option { margin-top:2.2mm; }
+.result-description { margin-top:2.2mm; }
+.amount-words { height:8mm; }
+.signatures { margin-top:2mm; margin-bottom:0; break-inside:avoid; page-break-inside:avoid; }
+.signatures td { height:13mm; font-size:8.8pt; }
+.signatures td:nth-child(1),.signatures td:nth-child(2),.signatures td:nth-child(3),.signatures td:nth-child(4),.signatures td:nth-child(5) { width:16.5%; }
+.signatures td:last-child { width:17.5%; }
+.muted { color:#555; }
+.description { text-align:left; white-space:normal; overflow:hidden; }
+.report-checkbox {
+    display:inline-block;
+    width:4mm;
+    height:4mm;
+    margin-right:1.2mm;
+    vertical-align:-0.75mm;
+    line-height:0;
+    color:#111;
+}
+.report-checkbox svg {
+    display:block;
+    width:100%;
+    height:100%;
+    overflow:visible;
+}
+
+.print-note { width:100%; min-height:5mm; border:0; padding:1.2mm 0 0; text-align:right; font-family:"Microsoft JhengHei",sans-serif; font-size:7pt; color:#666; }
+@@media print {
+    html,body { width:297mm; height:210mm; background:#fff; }
+    .toolbar { display:none!important; }
+    .report-page { width:297mm; height:210mm; margin:0; padding:7mm; box-shadow:none; }
+    .sheet {
+        width:283mm;
+        height:196mm;
+        min-height:196mm;
+        margin:0 auto;
+        display:flex;
+        flex-direction:column;
+        justify-content:center;
+        overflow:visible;
+    }
+    .print-note { display:block!important; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <span class="kt-badge kt-badge-xs kt-badge-outline @statusBadgeClass rounded-full whitespace-nowrap">@Model.ValuationStatusName</span>
+    <button type="button" class="kt-btn kt-btn-primary" onclick="window.print()">
+        <i class="ki-filled ki-printer"></i>
+        <span>列印／另存 PDF</span>
+    </button>
+    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="關閉" aria-label="關閉" onclick="window.close()">
+        <i class="ki-filled ki-cross"></i>
+    </button>
+</div>
+<div class="report-page">
+<div class="sheet">
+    <header class="header">
+        <div class="brand">
+            @if (!string.IsNullOrWhiteSpace(reportLogoDataUri))
+            {
+                <img class="report-logo" src="@reportLogoDataUri" alt="吉大工程股份有限公司" />
+            }
+        </div>
+        <div class="title-wrap">
+            <div class="type-line">@Html.Raw(Checkbox(!Model.IsFinalPayment)) 第　@(Model.ValuationPeriodNo?.ToString() ?? "　")　次　　@Html.Raw(Checkbox(Model.IsFinalPayment)) 完 工 尾 款</div>
+            <div class="title">工程估驗單(代支付憑單)</div>
+        </div>
+        <div class="meta">
+            <div>本單編號：</div><div class="line">@Model.ValuationNo</div>
+            <div>填單日期：</div><div class="line">@D(Model.ValuationDate)</div>
+        </div>
+    </header>
+
+    <table class="compact">
+        <colgroup><col style="width:13%"><col style="width:17%"><col style="width:17%"><col style="width:17%"><col style="width:18%"><col style="width:18%"></colgroup>
+        <tr><td colspan="2">工程編號：@Model.ProjectNo</td><td colspan="4">工程名稱：@Model.ProjectNameCN</td></tr>
+        <tr class="center"><th>項 目 編 號</th><th>項 目 名 稱</th><th>廠 商</th><th>合約書/訂購單編號</th><th colspan="2">本 次 估 驗 起 ～ 訖 日 期</th></tr>
+        <tr class="center h-8"><td>@Model.ContractNo</td><td>@Model.ContractName</td><td>@(string.IsNullOrWhiteSpace(Model.ContractVendorName) ? "未設定" : Model.ContractVendorName)</td><td>@Model.ContractNo</td><td colspan="2">@(Model.ValuationPeriodStartDate.HasValue ? D(Model.ValuationPeriodStartDate) : "未設定") 起　至 @(Model.ValuationPeriodEndDate.HasValue ? D(Model.ValuationPeriodEndDate) : "未設定") 止</td></tr>
+    </table>
+
+    <div class="valuation-layout">
+        <table class="compact">
+            <tr><th class="label-space section-title">估 驗 紀 錄</th></tr>
+            <tr><td class="valuation-record">
+                <div class="valuation-record-row valuation-record-date">
+                    <span class="record-no">①</span><span class="record-label">本次估驗日期</span>
+                    <span class="date-slot">@RocYear(Model.WorkCompletedDate)</span>年
+                    <span class="date-slot month-day">@Month(Model.WorkCompletedDate)</span>月
+                    <span class="date-slot month-day">@Day(Model.WorkCompletedDate)</span>日完成
+                </div>
+                <div class="valuation-record-row">
+                    <span class="record-no">②</span><span class="record-label">工程進度：</span>
+                    <span class="record-options">
+                        <span>@Html.Raw(Checkbox(C(Model.ProgressComplianceCode))) 1.符合</span>
+                        <span>@Html.Raw(Checkbox(N(Model.ProgressComplianceCode))) 2.不符</span>
+                    </span>
+                    <span class="record-rule">合約規定</span>
+                </div>
+                <div class="valuation-record-row valuation-record-overdue">
+                    <span>逾期：</span><span class="blank-slot"></span><span>天；依規定扣款</span><span class="blank-slot amount"></span><span>元</span>
+                </div>
+                <div class="valuation-record-row">
+                    <span class="record-no">③</span><span class="record-label">品質／規格：</span>
+                    <span class="record-options">
+                        <span>@Html.Raw(Checkbox(C(Model.QualityComplianceCode))) 1.符合</span>
+                        <span>@Html.Raw(Checkbox(N(Model.QualityComplianceCode))) 2.不符</span>
+                    </span>
+                    <span class="record-rule">合約規定</span>
+                </div>
+                <div class="valuation-record-row">
+                    <span class="record-no">④</span><span class="record-label">數量／規量：</span>
+                    <span class="record-options">
+                        <span>@Html.Raw(Checkbox(C(Model.QuantityComplianceCode))) 1.符合</span>
+                        <span>@Html.Raw(Checkbox(N(Model.QuantityComplianceCode))) 2.不符</span>
+                    </span>
+                    <span class="record-rule">合約規定</span>
+                </div>
+                <div class="valuation-record-row valuation-record-detail">
+                    <span class="record-no" aria-hidden="true"></span><span class="record-label record-label-spacer" aria-hidden="true">數量／規量：</span>
+                    <span class="record-options">
+                        <span>@Html.Raw(Checkbox(Model.IsPricedByValuationDetail)) 3.依估驗明細表計價</span>
+                    </span>
+                </div>
+            </td></tr>
+        </table>
+
+        <div class="valuation-right">
+            <div class="valuation-right-top">
+                <table class="compact no-left no-right">
+                    <tr><th class="label-space section-title">合 約 付 款 條 件</th></tr>
+                    <tr><td class="h-28">
+                        1. 預付：<span class="right">@P(Model.AdvancePaymentPercentSnapshot)</span> %<br/>
+                        2. 期付：<span class="right">@P(Model.ProgressPaymentPercentSnapshot)</span> %<br/>
+                        3. 安裝：<span class="right">@P(Model.InstallationPaymentPercentSnapshot)</span> %<br/>
+                        4. 尾款：<span class="right">@P(Model.FinalPaymentPercentSnapshot)</span> %<br/>
+                        5. 票期：<span class="right">@(Model.PaymentTermDaysSnapshot?.ToString() ?? "")</span> 天
+                    </td></tr>
+                </table>
+                <table class="compact">
+                    <tr><th class="label-space section-title">估 驗 結 果 處 理 意 見 說 明</th></tr>
+                    <tr><td class="h-28 description"><div class="result-option">@Html.Raw(Checkbox(!Model.IsPricedByValuationDetail)) 1. 依規定付款</div><div class="result-option">@Html.Raw(Checkbox(Model.IsPricedByValuationDetail)) 2. 依估驗明細表計價</div><div class="result-description">@Model.InspectionResultDescription</div></td></tr>
+                </table>
+            </div>
+
+            <table class="compact amount-summary">
+                <colgroup><col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%"></colgroup>
+                <tr class="center"><th>原始簽約金額(未 稅)</th><th>追 加 金 額(未 稅)</th><th>追 減 金 額(未 稅)</th><th>總 承 包 金 額(未 稅)</th></tr>
+                <tr class="right"><td>@reportCurrencyCode @M(Model.OriginalContractAmountSnapshot)</td><td>@M(Model.AdditionAmountSnapshot)</td><td>@M(Model.ReductionAmountSnapshot)</td><td>@reportCurrencyCode @M(Model.RevisedContractAmountSnapshot)</td></tr>
+            </table>
+        </div>
+    </div>
+
+    <div class="payment-grid">
+        <table class="compact money-table">
+            <colgroup><col style="width:10%"><col span="9" style="width:10%"></colgroup>
+            <tr><th rowspan="2">項　目</th><th colspan="3">前　期　累　計</th><th colspan="3">本　期(第 @(Model.ValuationPeriodNo ?? 0) 期)</th><th colspan="3">累　　　計</th></tr>
+            <tr><th>計 價 值</th><th>稅　額</th><th>合　計</th><th>計 價 值</th><th>稅 額 @Model.TaxRate.ToString("0.##")%</th><th>合　計</th><th>計 價 值</th><th>稅　額</th><th>合　計</th></tr>
+            <tr><td>估 驗 值</td><td class="right">@M(previousValue)</td><td class="right">@M(previousTax)</td><td class="right">@M(previousTotal)</td><td class="right">@M(currentValue)</td><td class="right">@M(currentTax)</td><td class="right">@M(currentTotal)</td><td class="right">@M(accumulatedValue)</td><td class="right">@M(accumulatedTax)</td><td class="right">@M(accumulatedTotal)</td></tr>
+            <tr><td>預 付 款</td><td></td><td></td><td class="right">@DeductionM(previousAdvanceDeduction)</td><td></td><td></td><td class="right">@DeductionM(Model.AdvancePaymentDeductionAmount)</td><td></td><td></td><td class="right">@DeductionM(accumulatedAdvanceDeduction)</td></tr>
+            <tr><td>保 留 款(-)</td><td class="right">@DeductionM(previousRetentionValue)</td><td class="right">@DeductionM(previousRetentionTax)</td><td class="right">@DeductionM(previousRetentionTotal)</td><td class="right">@DeductionM(currentRetentionValue)</td><td class="right">@DeductionM(currentRetentionTax)</td><td class="right">@DeductionM(currentRetentionTotal)</td><td class="right">@DeductionM(accumulatedRetentionValue)</td><td class="right">@DeductionM(accumulatedRetentionTax)</td><td class="right">@DeductionM(accumulatedRetentionTotal)</td></tr>
+            <tr><td>扣　款(-)</td><td></td><td></td><td class="right">@DeductionM(previousDeduction)</td><td></td><td></td><td class="right">@DeductionM(Model.DeductionAmount)</td><td></td><td></td><td class="right">@DeductionM(accumulatedDeduction)</td></tr>
+            <tr><td>代 扣 款(-)</td><td></td><td></td><td class="right">@DeductionM(previousWithholding)</td><td></td><td></td><td class="right">@DeductionM(Model.WithholdingAmount)</td><td></td><td></td><td class="right">@DeductionM(accumulatedWithholding)</td></tr>
+            <tr><td>應付金額</td><td class="right">@M(previousPayableValue)</td><td class="right">@M(previousPayableTax)</td><td class="right">@M(previousPayableTotal)</td><td class="right">@M(currentPayableValue)</td><td class="right">@M(currentPayableTax)</td><td class="right">@M(currentPayableTotal)</td><td class="right">@M(accumulatedPayableValue)</td><td class="right">@M(accumulatedPayableTax)</td><td class="right">@M(accumulatedPayable)</td></tr>
+            <tr><td>實付金額</td><td class="right">@M(previousPaidValue)</td><td class="right">@M(previousPaidTax)</td><td class="right">@M(previousPaid)</td><td class="right">@M(currentPaidValue)</td><td class="right">@M(currentPaidTax)</td><td class="right">@M(reportPaidAmount)</td><td class="right">@M(accumulatedPaidValue)</td><td class="right">@M(accumulatedPaidTax)</td><td class="right">@M(accumulatedPaid)</td></tr>
+            <tr><td colspan="10" class="amount-words">本次實付金額　　新台幣：@ChineseMoney(reportPaidAmount)</td></tr>
+        </table>
+        <div class="payment-method-box">
+            <div class="payment-method-title">付　款　方　式</div>
+            <div class="payment-method-content">
+                @Html.Raw(Checkbox(Model.PaymentMethodCode == "CASH")) 1.現金<br/><br/>
+                @Html.Raw(Checkbox(Model.PaymentMethodCode == "CONTRACT_TERM")) 2.依公司規定<br/><br/>
+                @Html.Raw(Checkbox(Model.PaymentMethodCode == "CHECK")) 3.開立 @D(Model.CheckIssueDate) 兌現支票<br/><br/>
+                @Html.Raw(Checkbox(Model.PaymentMethodCode == "BANK_TRANSFER")) 4.匯款（@Model.BankAccountLastDigits）<br/><br/>
+                @Html.Raw(Checkbox(Model.PaymentMethodCode == "OTHER")) 5.其他
+            </div>
+        </div>
+    </div>
+
+    <table class="signatures compact">
+        <tr><td>核准：</td><td>審核：</td><td>主管：</td><td>採購：</td><td>主辦：</td><td>申請人：</td></tr>
+    </table>
+    <div class="print-note">列印時間：@DT(generatedAt)｜文件編號：@Model.ValuationNo</div>
+</div>
+</div>
+@if (autoPrint)
+{
+    <script>
+        window.addEventListener("load", function () {
+            window.setTimeout(function () { window.print(); }, 150);
+        });
+    </script>
+}
+</body>
+</html>

@@ -1,0 +1,142 @@
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using GTec.Domain.Identity
+@using GTec.Infrastructure.Persistence
+@using System.Security.Claims
+@inject SignInManager<User> SignInManager
+@inject UserManager<User> UserManager
+@inject ApplicationDbContext DbContext
+
+@functions {
+    private static string GetInitial(string? displayName, string? email)
+    {
+        var source = !string.IsNullOrWhiteSpace(displayName) ? displayName : email;
+        return !string.IsNullOrWhiteSpace(source) ? source.Trim().Substring(0, 1).ToUpperInvariant() : "G";
+    }
+}
+
+<div class="flex items-center gap-2.5">
+    @if (User.Identity?.IsAuthenticated == true)
+    {
+        var currentUser = await UserManager.GetUserAsync(User);
+        var profile = currentUser == null
+            ? null
+            : await DbContext.UserProfiles
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x => x.UserId == currentUser.Id);
+
+        var email = User.FindFirstValue(ClaimTypes.Email)
+            ?? User.FindFirstValue("email")
+            ?? currentUser?.Email
+            ?? currentUser?.UserName;
+
+        // 系統顯示名稱以 UserProfile 的使用者自訂名稱優先，避免本機帳號的 Name claim 為 Email 時覆蓋 Profile。
+        var fullName = profile?.DisplayNameOverride
+            ?? User.FindFirstValue("name")
+            ?? User.FindFirstValue(ClaimTypes.Name)
+            ?? email
+            ?? "GTec User";
+
+        // 使用者自行上傳／同步到 UserProfile 的頭像優先；透過 Profile Avatar handler 統一處理私有 Cloud Storage 與外部圖片 URL。
+        var profileAvatar = profile?.AvatarUrl;
+        var avatarUrl = !string.IsNullOrWhiteSpace(profileAvatar)
+            ? Url.Page("/Account/Manage/Index", "Avatar", new { area = "Identity" })
+            : User.FindFirstValue("picture");
+
+        var firstChar = GetInitial(fullName, email);
+
+        <div class="shrink-0"
+             data-kt-dropdown="true"
+             data-kt-dropdown-offset="10px, 10px"
+             data-kt-dropdown-offset-rtl="-20px, 10px"
+             data-kt-dropdown-placement="bottom-end"
+             data-kt-dropdown-placement-rtl="bottom-start"
+             data-kt-dropdown-trigger="click">
+
+            <div class="cursor-pointer shrink-0" data-kt-dropdown-toggle="true">
+                @if (!string.IsNullOrWhiteSpace(avatarUrl))
+                {
+                    <img alt="使用者頭像"
+                         class="size-9 rounded-full border-2 border-green-500 shrink-0 object-cover"
+                         referrerpolicy="no-referrer"
+                         src="@avatarUrl" />
+                }
+                else
+                {
+                    <div class="size-9 rounded-full border-2 border-green-500 shrink-0 flex items-center justify-center bg-accent/60 text-mono font-semibold text-sm">
+                        @firstChar
+                    </div>
+                }
+            </div>
+
+            <div class="kt-dropdown-menu w-[250px]" data-kt-dropdown-menu="true">
+                <div class="flex items-center justify-between px-2.5 py-1.5 gap-1.5">
+                    <div class="flex items-center gap-2 min-w-0">
+                        @if (!string.IsNullOrWhiteSpace(avatarUrl))
+                        {
+                            <img alt="使用者頭像"
+                                 class="size-9 shrink-0 rounded-full border-2 border-green-500 object-cover"
+                                 referrerpolicy="no-referrer"
+                                 src="@avatarUrl" />
+                        }
+                        else
+                        {
+                            <div class="size-9 shrink-0 rounded-full border-2 border-green-500 flex items-center justify-center bg-accent/60 text-mono font-semibold text-sm">
+                                @firstChar
+                            </div>
+                        }
+
+                        <div class="flex flex-col gap-1.5 min-w-0">
+                            <span class="text-sm text-foreground font-semibold leading-none truncate max-w-[165px]">
+                                @fullName
+                            </span>
+                            <a class="text-xs text-secondary-foreground hover:text-primary font-medium leading-none truncate max-w-[165px]" href="#">
+                                @email
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <partial name="_CultureSwitcher" />
+                <ul class="kt-dropdown-menu-sub">
+                    <li>
+                        <div class="kt-dropdown-menu-separator"></div>
+                    </li>
+                    <li>
+                        <a class="kt-dropdown-menu-link"
+                           asp-area="Identity"
+                           asp-page="/Account/Manage/Index">
+                            <i class="ki-filled ki-profile-circle"></i>
+                            我的個人檔案
+                        </a>
+                    </li>
+                    <li>
+                        <div class="kt-dropdown-menu-separator"></div>
+                    </li>
+                </ul>
+
+                <div class="px-2.5 pt-1.5 mb-2.5 flex flex-col gap-3.5">
+                    <form class="inline"
+                          asp-area="Identity"
+                          asp-page="/Account/Logout"
+                          asp-route-returnUrl="@Url.Action("Index", "Home", new { area = "" })">
+                        <button type="submit" class="kt-btn kt-btn-outline justify-center w-full">
+                            登出 (Logout)
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="flex items-center gap-2.5">
+            <partial name="_CultureSwitcher" />
+            <a class="hidden kt-btn kt-btn-sm kt-btn-primary"
+               asp-area="Identity"
+               asp-page="/Account/Login">
+                登入 (Login)
+            </a>
+        </div>
+    }
+</div>

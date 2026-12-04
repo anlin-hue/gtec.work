@@ -1,0 +1,110 @@
+@model GTec.Procurix.Web.Areas.Pwa.Models.PwaPhotoManagementViewModel
+@{
+    ViewData["Title"] = "照片管理";
+    var labels = new Dictionary<string, string> { ["product"] = "物料照片", ["sku"] = "品項照片", ["warehouse"] = "倉儲照片" };
+    var warehouse = Model.Type == "warehouse";
+    var pickingProduct = !warehouse && !Model.ProductId.HasValue;
+    var selecting = pickingProduct ? "選取物料" : "選取品項";
+    var selectedWarehouse = Model.Warehouses.FirstOrDefault(w => w.Id == Model.WarehouseId);
+}
+<div class="grid min-w-0 gap-5" data-photo-management>
+    <div class="flex flex-wrap items-center gap-3">
+        <a class="kt-btn kt-btn-outline" href="/Pwa/More"><i class="ki-filled ki-left" aria-hidden="true"></i>返回更多</a>
+        <h1 class="text-xl font-medium text-mono">照片管理</h1>
+    </div>
+    <nav class="flex flex-wrap gap-2" aria-label="照片管理類型">
+        @foreach (var type in Model.AllowedTypes)
+        {
+            <a class="kt-btn @(type == Model.Type ? "kt-btn-primary" : "kt-btn-outline")"
+               aria-current="@(type == Model.Type ? "page" : null)"
+               asp-action="PhotoManagement" asp-route-type="@type" data-photo-type="@type">@labels[type]</a>
+        }
+    </nav>
+    @if (warehouse && !Model.WarehouseId.HasValue)
+    {
+        <section class="kt-card min-w-0">
+            <div class="kt-card-header"><h2 class="kt-card-title">選取倉庫</h2></div>
+            <ul class="kt-card-content divide-y divide-border">
+                @foreach (var w in Model.Warehouses)
+                {
+                    <li><a class="block py-3 text-primary break-words" asp-action="PhotoManagement" asp-route-type="@Model.Type"
+                           asp-route-warehouseId="@w.Id" data-select-warehouse="@w.Id">@w.Code · @w.Name</a></li>
+                }
+                @if (Model.Warehouses.Count == 0) { <li class="py-3 text-secondary-foreground">目前無可用倉庫。</li> }
+            </ul>
+        </section>
+    }
+    @if (Model.ProductLabel != null || selectedWarehouse != null)
+    {
+        <div class="flex flex-wrap items-center gap-2">
+            <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PhotoManagement" asp-route-type="@Model.Type">
+                @(warehouse ? "更換倉庫" : "更換物料")
+            </a>
+            <span class="min-w-0 break-words">@(selectedWarehouse?.Name ?? Model.ProductLabel)</span>
+        </div>
+    }
+    @if (Model.Choices is { } options)
+    {
+        <section class="kt-card min-w-0">
+            <div class="kt-card-header"><h2 class="kt-card-title">@selecting</h2></div>
+            <div class="kt-card-content grid gap-3">
+                <form asp-action="PhotoManagement" method="get" class="flex flex-wrap gap-2 min-w-0">
+                    <input type="hidden" name="type" value="@Model.Type" />
+                    @if (Model.ProductId.HasValue) { <input type="hidden" name="productId" value="@Model.ProductId" /> }
+                    @if (Model.WarehouseId.HasValue) { <input type="hidden" name="warehouseId" value="@Model.WarehouseId" /> }
+                    <input class="kt-input min-w-0 grow basis-40" type="search" name="q" value="@Model.Keyword" maxlength="200" aria-label="@selecting" placeholder="搜尋名稱或代碼" />
+                    <button class="kt-btn kt-btn-primary" type="submit">搜尋</button>
+                </form>
+                <ul class="divide-y divide-border">
+                    @foreach (var row in options.Items)
+                    {
+                        <li class="py-3 min-w-0">
+                            <a class="grid gap-1 text-primary break-words" asp-action="PhotoManagement" asp-route-type="@Model.Type"
+                               asp-route-productId="@(pickingProduct ? row.Id : Model.ProductId)"
+                               asp-route-warehouseId="@Model.WarehouseId"
+                               asp-route-skuId="@(pickingProduct ? null : row.Id)"
+                               data-select-photo-object="@row.Id">
+                                <span class="font-medium">@row.Name</span>
+                                <span class="text-sm text-secondary-foreground">@row.Code @row.Specification</span>
+                            </a>
+                        </li>
+                    }
+                    @if (options.Items.Count == 0) { <li class="py-3 text-secondary-foreground">找不到符合條件的資料。</li> }
+                </ul>
+                <nav class="flex flex-wrap gap-2" aria-label="搜尋結果分頁">
+                    @foreach (var (targetPage, text) in new[] { (options.Page - 1, "上一頁"), (options.Page + 1, "下一頁") })
+                    {
+                        if (targetPage < 1 || targetPage > options.Page && !options.HasMore) { continue; }
+                        <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PhotoManagement" asp-route-type="@Model.Type"
+                           asp-route-productId="@Model.ProductId" asp-route-warehouseId="@Model.WarehouseId"
+                           asp-route-q="@Model.Keyword" asp-route-page="@targetPage">@text</a>
+                    }
+                </nav>
+            </div>
+        </section>
+    }
+    @if (Model.Gallery is { } gallery)
+    {
+        <section class="kt-card min-w-0">
+            <div class="kt-card-header flex-wrap gap-2">
+                <h2 class="kt-card-title min-w-0 break-words">@(Model.SkuLabel ?? Model.ProductLabel)</h2>
+                @if (Model.SkuId.HasValue)
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PhotoManagement" asp-route-type="@Model.Type"
+                       asp-route-productId="@Model.ProductId" asp-route-warehouseId="@Model.WarehouseId">更換品項</a>
+                }
+            </div>
+            <div class="kt-card-content"><partial name="_PwaPhotoGallery" model="gallery" /></div>
+        </section>
+        <partial name="~/Views/Shared/_PhotoGalleryDialogs.cshtml" />
+        <partial name="_PhotoUploadDialogs" />
+    }
+</div>
+@section Styles {
+    <link rel="stylesheet" href="~/css/photo-gallery.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pwa-material-product.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/photo-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/inventory/pwa-photo-upload.js" asp-append-version="true"></script>
+}

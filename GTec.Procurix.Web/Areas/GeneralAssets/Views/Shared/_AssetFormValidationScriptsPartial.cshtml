@@ -1,0 +1,261 @@
+@using System.Linq
+@using System.Text.Json
+@{
+    var hasValidationErrors = !ViewData.ModelState.IsValid;
+    var allValidationErrors = new List<string>();
+    foreach (var entry in ViewData.ModelState)
+    {
+        foreach (var error in entry.Value?.Errors ?? Enumerable.Empty<Microsoft.AspNetCore.Mvc.ModelBinding.ModelError>())
+        {
+            var message = !string.IsNullOrWhiteSpace(error.ErrorMessage)
+                ? error.ErrorMessage
+                : error.Exception?.GetBaseException().Message
+                    ?? "欄位值無法轉換成系統要求的格式。";
+            allValidationErrors.Add(string.IsNullOrWhiteSpace(entry.Key)
+                ? message
+                : $"{entry.Key}：{message}");
+        }
+    }
+    allValidationErrors = allValidationErrors
+        .Where(message => !string.IsNullOrWhiteSpace(message))
+        .Distinct()
+        .ToList();
+    var allValidationErrorsJson = JsonSerializer.Serialize(allValidationErrors);
+}
+
+<style>
+    [data-asset-validation-form="true"] .input-validation-error,
+    [data-asset-validation-form="true"] [aria-invalid="true"].kt-input,
+    [data-asset-validation-form="true"] [aria-invalid="true"].kt-select,
+    [data-asset-validation-form="true"] [aria-invalid="true"].kt-textarea,
+    [data-asset-validation-form="true"] .kt-input:has(> .input-validation-error),
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] > .kt-input,
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] > .kt-select,
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] [data-kt-select-wrapper],
+    [data-asset-validation-form="true"] .kt-form-control[data-validation-invalid="true"] [role="combobox"],
+    [data-asset-validation-form="true"] .kt-form-item[data-validation-invalid="true"] > .kt-select,
+    [data-asset-validation-form="true"] .kt-form-item[data-validation-invalid="true"] [data-kt-select-wrapper],
+    [data-asset-validation-form="true"] .kt-form-item[data-validation-invalid="true"] [role="combobox"] {
+        border-color: var(--color-destructive, #dc2626) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    [data-asset-validation-form="true"] .field-validation-error,
+    [data-asset-validation-form="true"] .kt-form-message:not(:empty) {
+        color: var(--color-destructive, #dc2626) !important;
+    }
+</style>
+
+<script>
+    (() => {
+        const form = document.querySelector('[data-asset-validation-form="true"]');
+        if (!form) {
+            return;
+        }
+
+        const validationSelector =
+            '[data-validation-invalid="true"],[aria-invalid="true"],.input-validation-error';
+
+        const markInvalid = field => {
+            if (!field) {
+                return;
+            }
+
+            field?.setAttribute('aria-invalid', 'true');
+            field?.closest('.kt-input')?.setAttribute('aria-invalid', 'true');
+            field?.closest('.kt-form-control')?.setAttribute('data-validation-invalid', 'true');
+            field?.closest('.kt-form-item')?.setAttribute('data-validation-invalid', 'true');
+        };
+
+        const clearInvalid = field => {
+            field?.setAttribute('aria-invalid', 'false');
+            field?.classList.remove('input-validation-error');
+            field?.closest('.kt-input')?.setAttribute('aria-invalid', 'false');
+            field?.closest('.kt-form-control')?.removeAttribute('data-validation-invalid');
+            field?.closest('.kt-form-item')?.removeAttribute('data-validation-invalid');
+        };
+
+        const validateAssetBusinessRules = () => {
+            const statusField = form.querySelector('[data-asset-initial-status-select="true"]');
+            const employeeField = form.querySelector('[name="AssignedEmployeeId"]');
+            if (!statusField || !employeeField) {
+                return true;
+            }
+
+            const messageElement = form.querySelector('[data-valmsg-for="AssignedEmployeeId"]');
+            const isInUse = statusField.value === statusField.dataset.inUseStatusId;
+            const isSpare = statusField.value === statusField.dataset.spareStatusId;
+            const hasEmployee = Boolean(employeeField.value);
+            let message = '';
+
+            if (isInUse && !hasEmployee) {
+                message = '初始狀態為「使用中」時必須選擇使用人。';
+            } else if (isSpare && hasEmployee) {
+                message = '初始狀態為「備用」時不可指定使用人；請清除使用人或改為「使用中」。';
+            }
+
+            if (message) {
+                if (messageElement) {
+                    messageElement.textContent = message;
+                    messageElement.classList.remove('field-validation-valid');
+                    messageElement.classList.add('field-validation-error');
+                    messageElement.dataset.assetBusinessValidation = 'true';
+                }
+                markInvalid(employeeField);
+                return false;
+            }
+
+            if (messageElement?.dataset.assetBusinessValidation === 'true') {
+                messageElement.textContent = '';
+                messageElement.classList.remove('field-validation-error');
+                messageElement.classList.add('field-validation-valid');
+                delete messageElement.dataset.assetBusinessValidation;
+                clearInvalid(employeeField);
+            }
+
+            return true;
+        };
+
+        const showValidationToast = () => {
+            const validationMessages = [];
+            const globalValidationMessages = @Html.Raw(allValidationErrorsJson);
+
+            form.querySelectorAll('[data-valmsg-for]').forEach(messageElement => {
+                const message = messageElement.textContent?.trim();
+                if (!message) {
+                    return;
+                }
+
+                const fieldName = messageElement.getAttribute('data-valmsg-for') || '';
+                const field = fieldName
+                    ? form.querySelector(`[name="${window.CSS?.escape ? window.CSS.escape(fieldName) : fieldName}"]`)
+                    : null;
+                const formItem = field?.closest('.kt-form-item') || messageElement.closest('.kt-form-item');
+                const label = formItem?.querySelector('.kt-form-label')?.textContent?.trim();
+                const detail = label && !message.startsWith(label)
+                    ? `${label}：${message}`
+                    : message;
+
+                if (!validationMessages.includes(detail)) {
+                    validationMessages.push(detail);
+                }
+            });
+
+            globalValidationMessages.forEach(message => {
+                if (message && !validationMessages.includes(message)) {
+                    validationMessages.push(message);
+                }
+            });
+
+            window.gtecShowToast?.({
+                type: 'destructive',
+                title: '資料未儲存',
+                message: '請修正紅框欄位及欄位下方的錯誤說明。',
+                autoClose: false
+            });
+        };
+
+        const focusFirstInvalid = () => {
+            const firstInvalid = form.querySelector(validationSelector);
+            const formItem = firstInvalid?.closest('.kt-form-item') || firstInvalid;
+            formItem?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const focusTarget = formItem?.querySelector(
+                'input:not([type="hidden"]):not([readonly]),select:not([disabled]),textarea:not([readonly]),button'
+            );
+            if (focusTarget) {
+                focusTarget.focus({ preventScroll: true });
+            }
+        };
+
+        const synchronizeValidationState = () => {
+            form.querySelectorAll('.input-validation-error,[aria-invalid="true"]').forEach(markInvalid);
+
+            form.querySelectorAll('[data-valmsg-for]').forEach(message => {
+                if (!message.textContent?.trim()) {
+                    return;
+                }
+
+                const fieldName = message.getAttribute('data-valmsg-for');
+                if (!fieldName) {
+                    return;
+                }
+
+                const escapedName = window.CSS?.escape ? window.CSS.escape(fieldName) : fieldName;
+                markInvalid(form.querySelector(`[name="${escapedName}"]`));
+            });
+        };
+
+        let nativeInvalidNoticeScheduled = false;
+        form.addEventListener('invalid', event => {
+            markInvalid(event.target);
+            if (nativeInvalidNoticeScheduled) {
+                return;
+            }
+
+            nativeInvalidNoticeScheduled = true;
+            window.setTimeout(() => {
+                synchronizeValidationState();
+                focusFirstInvalid();
+                showValidationToast();
+                nativeInvalidNoticeScheduled = false;
+            }, 0);
+        }, true);
+
+        form.addEventListener('input', event => {
+            if (event.target?.matches?.('input,select,textarea') && event.target.checkValidity()) {
+                clearInvalid(event.target);
+            }
+        });
+
+        form.addEventListener('change', event => {
+            if (event.target?.matches?.('input,select,textarea') && event.target.checkValidity()) {
+                clearInvalid(event.target);
+            }
+
+            if (event.target?.matches?.(
+                '[data-asset-initial-status-select="true"],[name="AssignedEmployeeId"]'
+            )) {
+                validateAssetBusinessRules();
+            }
+        });
+
+        form.addEventListener('submit', event => {
+            const nativeValid = form.checkValidity();
+            const unobtrusiveValid = !window.jQuery?.validator ||
+                window.jQuery(form).valid();
+            const businessValid = validateAssetBusinessRules();
+
+            if (nativeValid && unobtrusiveValid && businessValid) {
+                if (form.dataset.submitting === 'true') {
+                    event.preventDefault();
+                    return;
+                }
+
+                form.dataset.submitting = 'true';
+                form.querySelectorAll('button[type="submit"]').forEach(button => {
+                    button.disabled = true;
+                    button.setAttribute('aria-busy', 'true');
+                });
+                return;
+            }
+
+            event.preventDefault();
+            form.querySelectorAll(':invalid').forEach(markInvalid);
+            synchronizeValidationState();
+            focusFirstInvalid();
+            showValidationToast();
+        });
+
+        @if (hasValidationErrors)
+        {
+            <text>
+            window.setTimeout(() => {
+                synchronizeValidationState();
+                focusFirstInvalid();
+                showValidationToast();
+            }, 100);
+            </text>
+        }
+    })();
+</script>

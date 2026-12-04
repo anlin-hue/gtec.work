@@ -1,0 +1,167 @@
+﻿@model GTec.Procurix.Web.Areas.Pwa.Models.PwaAttachmentInfoViewModel
+@{
+    ViewData["Title"] = "附件自動準備測試";
+    var returnUrl = ViewData["ReturnUrl"]?.ToString() ?? "/Pwa/Home";
+    var attachmentIcon = (Model.Extension ?? string.Empty).Trim().ToLowerInvariant() switch
+    {
+        ".pdf" => Url.Content("~/pwa/media/file-icons/pdf.svg"),
+        ".doc" or ".docx" => Url.Content("~/pwa/media/file-icons/word.svg"),
+        ".xls" or ".xlsx" or ".csv" => Url.Content("~/pwa/media/file-icons/excel.svg"),
+        ".ppt" or ".pptx" => Url.Content("~/pwa/media/file-icons/powerpoint.svg"),
+        ".zip" or ".rar" or ".7z" => Url.Content("~/pwa/media/file-icons/archive.svg"),
+        _ => Url.Content("~/pwa/media/file-icons/file.svg")
+    };
+}
+
+<div class="container-fixed py-5" data-pwa-auto-share-test-page>
+    <div class="flex items-center gap-3 mb-5">
+        <a href="@returnUrl" class="kt-btn kt-btn-outline kt-btn-icon" aria-label="返回">
+            <i class="ki-filled ki-arrow-left"></i>
+        </a>
+        <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2"><h1 class="text-lg font-semibold text-foreground">附件自動準備測試</h1><span class="kt-badge kt-badge-primary kt-badge-outline font-semibold">744 測試版</span></div>
+            <p class="text-sm text-secondary-foreground truncate">僅使用 PWA Layout 與獨立測試卡</p>
+        </div>
+    </div>
+
+    <section class="kt-card" data-pwa-auto-share-test-card>
+        <div class="kt-card-header">
+            <div class="flex flex-wrap items-center gap-2"><h2 class="kt-card-title">自動準備原生分享測試卡</h2><span class="kt-badge kt-badge-outline">版本 733</span></div>
+        </div>
+        <div class="kt-card-content flex flex-col gap-5 py-5">
+            <div class="flex items-start gap-4">
+                <span class="flex size-14 shrink-0 items-center justify-center rounded-xl bg-muted/60">
+                    <img src="@attachmentIcon" alt="@Model.Extension.TrimStart('.').ToUpperInvariant() 檔案" class="size-10 object-contain" />
+                </span>
+                <div class="min-w-0 grow">
+                    <div class="font-medium text-foreground break-words">@Model.FileName</div>
+                    <div class="mt-2 flex flex-wrap gap-2 text-xs text-secondary-foreground">
+                        <span class="kt-badge kt-badge-outline">@Model.DisplayFileSize</span>
+                        <span class="kt-badge kt-badge-outline">@Model.Extension.TrimStart('.').ToUpperInvariant()</span>
+                        <span class="kt-badge kt-badge-outline" data-pwa-test-mime>@Model.ContentType</span>
+                    </div>
+                </div>
+            </div>
+
+            <button type="button"
+                    class="kt-btn kt-btn-outline w-full justify-center"
+                    data-pwa-auto-share-button
+                    data-test-attachment-id="@Model.Id"
+                    data-test-file-name="@Model.FileName">
+                <i class="ki-filled ki-loading animate-spin"></i>
+                <span>開啟頁面後自動準備中…</span>
+            </button>
+
+            <pre data-pwa-test-result class="w-full whitespace-pre-wrap break-words rounded-lg border border-border bg-muted/50 p-3 text-xs leading-5 text-secondary-foreground">頁面已開啟，等待自動準備附件。</pre>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+    'use strict';
+
+    const button = document.querySelector('[data-pwa-auto-share-button]');
+    const result = document.querySelector('[data-pwa-test-result]');
+    if (!button || !result) return;
+
+    const report = function (message) {
+        result.textContent = message;
+    };
+
+    // 原樣保留已成功測試卡的分享階段：Ready 後，使用者點擊直接同步呼叫 navigator.share。
+    button.addEventListener('click', function () {
+        const preparedFile = button._gtecPreparedFile;
+        if (!preparedFile) {
+            report('檔案尚未準備完成，請稍候。');
+            return;
+        }
+
+        report('檔案已準備完成。正在直接呼叫 navigator.share({ files })…\n'
+            + preparedFile.name + '\n'
+            + preparedFile.type + '\n'
+            + preparedFile.size + ' bytes');
+
+        let sharePromise;
+        try {
+            sharePromise = navigator.share({ files: [preparedFile] });
+        } catch (error) {
+            report('同步失敗：' + (error?.name || 'Error') + '－' + (error?.message || '未知錯誤'));
+            return;
+        }
+
+        sharePromise.then(function () {
+            report('navigator.share 已完成。此附件仍保持 Ready，可再次分享。');
+        }).catch(function (error) {
+            if (error?.name === 'AbortError') {
+                report('使用者取消分享。此附件仍保持 Ready，可再次分享。');
+                return;
+            }
+            report('分享失敗：' + (error?.name || 'Error') + '－' + (error?.message || '未知錯誤'));
+        });
+    });
+
+    function prepareOnLoad() {
+        button._gtecPreparedFile = null;
+        button.classList.remove('kt-btn-primary');
+        button.classList.add('kt-btn-outline');
+        button.innerHTML = '<i class="ki-filled ki-loading animate-spin"></i><span>開啟頁面後自動準備中…</span>';
+        report('自動準備階段：正在 fetch 此附件並建立 File…');
+
+        const id = button.dataset.testAttachmentId;
+        const fileName = button.dataset.testFileName || '附件';
+        const url = '/Pwa/Attachments/' + encodeURIComponent(id) + '/Download';
+
+        fetch(url, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            headers: { 'X-PWA-Attachment-Share-Diagnostic': '1' }
+        }).then(function (response) {
+            if (!response.ok) throw new Error('HTTP ' + response.status);
+            return Promise.all([
+                response.blob(),
+                Promise.resolve(response.headers.get('Content-Type') || '')
+            ]);
+        }).then(function (values) {
+            const blob = values[0];
+            const responseType = values[1];
+            if (!blob.size) throw new Error('附件內容為空檔案');
+
+            const mimeType = (blob.type || responseType || 'application/octet-stream').split(';')[0].trim();
+            const file = new File([blob], fileName, {
+                type: mimeType,
+                lastModified: Date.now()
+            });
+            const canShare = typeof navigator.canShare === 'function'
+                ? navigator.canShare({ files: [file] })
+                : false;
+
+            if (!canShare) throw new Error('navigator.canShare({ files }) 回傳 false');
+
+            button._gtecPreparedFile = file;
+            button.classList.remove('kt-btn-outline');
+            button.classList.add('kt-btn-primary');
+            button.innerHTML = '<i class="ki-filled ki-paper-plane"></i><span>開啟原生分享</span>';
+            report('附件已在頁面載入時準備完成：\n'
+                + file.name + '\n'
+                + file.type + '\n'
+                + file.size + ' bytes\n\n'
+                + '現在按一次「開啟原生分享」。');
+        }).catch(function (error) {
+            button._gtecPreparedFile = null;
+            button.classList.remove('kt-btn-primary');
+            button.classList.add('kt-btn-outline');
+            button.innerHTML = '<i class="ki-filled ki-arrows-circle"></i><span>重新準備檔案</span>';
+            report('自動準備失敗：' + (error?.name || 'Error') + '－' + (error?.message || String(error)));
+            button.onclick = function () {
+                button.onclick = null;
+                prepareOnLoad();
+            };
+        });
+    }
+
+    prepareOnLoad();
+})();
+</script>
+}

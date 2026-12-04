@@ -1,0 +1,181 @@
+﻿@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+    var currentId = ViewContext.RouteData.Values["id"]?.ToString();
+    bool Is(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase);
+
+    var tabTitle = currentController switch
+    {
+        "Companies" => "公司主檔維護",
+        "Departments" => "部門主檔維護",
+        "Employees" => "員工主檔維護",
+        "Vendors" => "廠商主檔維護",
+        "CodeLists" => "代碼清單維護",
+        "Currencies" => "幣別主檔維護",
+        "Units" => "單位主檔維護",
+        "OfficeExtensions" => "分機表管理",
+        _ => "主檔管理"
+    };
+
+    var routeKey = currentController switch
+    {
+        "Companies" => "master_data_01",
+        "Departments" => "master_data_02",
+        "Employees" => "master_data_03",
+        "Vendors" => "master_data_04",
+        "CodeLists" => "master_data_05",
+        "Currencies" => "master_data_06",
+        "Units" => "master_data_08",
+        "OfficeExtensions" => "master_data_07",
+        _ => "master_data_01"
+    };
+}
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-7.5">
+    <div class="grid min-w-0">
+        <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary active">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Masters" asp-controller="@currentController" asp-action="Index" asp-route-key="@routeKey">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">@tabTitle</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-end grow lg:grow-0 shrink-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0" data-gtec-page-tools="true" @(Is("Units") && string.Equals(currentAction, "Details", StringComparison.OrdinalIgnoreCase) ? "id=unit-form-actions" : "")>
+        @if (Is("Companies"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Companies" asp-action="Create" asp-route-key="master_data_01"><i class="ki-filled ki-plus"></i>新增公司</a>
+        }
+        @if (Is("Departments"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Departments" asp-action="Create" asp-route-key="master_data_02"><i class="ki-filled ki-plus"></i>新增部門</a>
+        }
+        @if (Is("Employees"))
+        {
+            <form asp-area="Masters" asp-controller="Employees" asp-action="SyncGoogleWorkspace" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="kt-btn kt-btn-outline"><i class="ki-filled ki-arrows-circle"></i>同步 Google Workspace</button>
+            </form>
+            <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Employees" asp-action="Create" asp-route-key="master_data_03"><i class="ki-filled ki-plus"></i>新增員工</a>
+        }
+        @if (Is("OfficeExtensions"))
+        {
+            if (string.Equals(currentAction, "Index", StringComparison.OrdinalIgnoreCase))
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item"
+                         data-kt-menu-item-trigger="click|lg:click"
+                         data-kt-menu-item-toggle="dropdown"
+                         data-kt-menu-item-placement="bottom-end"
+                         data-kt-menu-item-offset="0, 10px">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline">
+                            <i class="ki-filled ki-setting-2"></i>
+                            分機表操作
+                            <i class="ki-filled ki-down text-xs"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default w-full max-w-[200px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Print" target="_self">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span>
+                                    <span class="kt-menu-title">分機表 PDF</span>
+                                </a>
+                            </div>
+                            <div class="kt-menu-item">
+                                <a class="kt-menu-link" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="SeatMap" target="_self">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-map"></i></span>
+                                    <span class="kt-menu-title">座位表</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Create" asp-route-key="master_data_07"><i class="ki-filled ki-plus"></i>新增分機</a>
+            }
+            else
+            {
+                @if (string.Equals(currentAction, "Details", StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-trigger="click|lg:click"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-offset="0, 10px">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                                <i class="ki-filled ki-setting-2"></i>
+                                分機表操作
+                                <i class="ki-filled ki-down text-xs"></i>
+                            </button>
+                            <div class="kt-menu-dropdown kt-menu-default w-full max-w-[200px]" data-kt-menu-dismiss="true">
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Edit" asp-route-id="@currentId" asp-route-key="master_data_07">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-notepad-edit"></i></span>
+                                        <span class="kt-menu-title">編輯</span>
+                                    </a>
+                                </div>
+                                <div class="kt-menu-separator"></div>
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="Print" target="_self">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span>
+                                        <span class="kt-menu-title">分機表 PDF</span>
+                                    </a>
+                                </div>
+                                <div class="kt-menu-item">
+                                    <a class="kt-menu-link" asp-area="Masters" asp-controller="OfficeExtensions" asp-action="SeatMap" target="_self">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-map"></i></span>
+                                        <span class="kt-menu-title">座位表</span>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+                <a class="kt-btn kt-btn-outline kt-btn-icon"
+                   asp-area="Masters"
+                   asp-controller="OfficeExtensions"
+                   asp-action="Index"
+                   asp-route-key="master_data_07"
+                   title="返回清單"
+                   aria-label="返回清單"
+                   style="order: 99;">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+        }
+        @if (Is("Vendors"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Vendors" asp-action="Create" asp-route-key="master_data_04"><i class="ki-filled ki-plus"></i>新增廠商</a>
+        }
+        @if (Is("CodeLists"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="CodeLists" asp-action="Create" asp-route-key="master_data_05"><i class="ki-filled ki-plus"></i>新增代碼</a>
+        }
+        @if (Is("Currencies"))
+        {
+            <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Currencies" asp-action="Create" asp-route-key="master_data_06"><i class="ki-filled ki-plus"></i>新增幣別</a>
+        }
+
+        @if (Is("Units"))
+        {
+            if (string.Equals(currentAction, "Index", StringComparison.OrdinalIgnoreCase))
+            {
+                <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Units" asp-action="Create" asp-route-key="master_data_08"><i class="ki-filled ki-plus"></i>新增單位</a>
+            }
+            else
+            {
+                if (string.Equals(currentAction, "Details", StringComparison.OrdinalIgnoreCase))
+                {
+                    <a class="kt-btn kt-btn-primary" asp-area="Masters" asp-controller="Units" asp-action="Edit" asp-route-id="@currentId" asp-route-key="master_data_08"><i class="ki-filled ki-pencil"></i>編輯</a>
+                }
+                else if (string.Equals(currentAction, "Edit", StringComparison.OrdinalIgnoreCase))
+                {
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Masters" asp-controller="Units" asp-action="Details" asp-route-id="@currentId" asp-route-key="master_data_08" title="查看明細" aria-label="查看明細"><i class="ki-filled ki-eye"></i></a>
+                }
+                <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Masters" asp-controller="Units" asp-action="Index" asp-route-key="master_data_08" title="返回清單" aria-label="返回清單" style="order:99;"><i class="ki-filled ki-abstract-14"></i></a>
+            }
+        }
+    </div>
+</div>

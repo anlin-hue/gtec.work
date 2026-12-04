@@ -1,0 +1,173 @@
+﻿@model ProjectBudgetIndexDto
+@using GTec.Application.Project
+@{
+    ViewData["Title"] = "專案預算";
+    ViewData["ActiveTab"] = "PROJECT_BUDGET";
+    ViewData["ProjectHeaderModuleName"] = "專案預算";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = "返回專案";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-arrow-left";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "Projects";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Details";
+    ViewData["ProjectDetailNavigatorSecondaryActionRouteId"] = Model.ProjectId.ToString();
+    ViewData["ProjectDetailNavigatorPrimaryActionText"] = "新增預算版本";
+    ViewData["ProjectDetailNavigatorPrimaryActionIcon"] = "ki-plus";
+    ViewData["ProjectDetailNavigatorPrimaryActionController"] = "ProjectBudgets";
+    ViewData["ProjectDetailNavigatorPrimaryActionAction"] = "Create";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var projectPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions ?? new ProjectPagePermissions();
+    var canViewContractAmounts = projectPermissions.CanViewContractAmounts;
+    var canViewProfitMargin = projectPermissions.CanViewProfitMargin;
+    string Money(decimal value) => value.ToString("N0");
+    string Percent(decimal? value) => value.HasValue ? value.Value.ToString("N2") + "%" : "-";
+}
+
+@if (project != null)
+{
+    <partial name="~/Areas/Project/Views/ProjectDocuments/_ProjectDocumentProjectHeader.cshtml" model="project" />
+    <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+}
+
+<div class="kt-card kt-card-grid min-w-full overflow-hidden max-w-full">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">預算版本清單</h3>
+            <div class="kt-card-description">@Model.ProjectNo｜@Model.ProjectNameCN</div>
+        </div>
+    </div>
+
+    <div class="kt-card-table overflow-hidden">
+        <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto">
+            <table class="kt-table kt-table-border table-fixed align-middle text-sm" id="projectBudgetsTable" style="width: 1560px; min-width: 1560px;" data-kt-datatable-table="true">
+                <colgroup>
+                    <col style="width: 180px;" />
+                    <col style="width: 320px;" />
+                    <col style="width: 90px;" />
+                    <col style="width: 160px;" />
+                    <col style="width: 170px;" />
+                    <col style="width: 160px;" />
+                    <col style="width: 130px;" />
+                    <col style="width: 130px;" />
+                    <col style="width: 130px;" />
+                    <col style="width: 90px;" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="sticky left-0 z-[2] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 180px; min-width: 180px; max-width: 180px;">預算編號</th>
+                        <th class="whitespace-nowrap" style="width: 320px; min-width: 320px; max-width: 320px;">預算名稱</th>
+                        <th class="text-center whitespace-nowrap" style="width: 90px; min-width: 90px; max-width: 90px;">版本</th>
+                        <th class="text-end whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">合約快照</th>
+                        <th class="text-end whitespace-nowrap" style="width: 170px; min-width: 170px; max-width: 170px;">預算總成本</th>
+                        <th class="text-end whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">預算毛利</th>
+                        <th class="text-end whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">預算毛利率</th>
+                        <th class="text-center whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">狀態</th>
+                        <th class="text-center whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">目前版本</th>
+                        <th class="sticky right-0 z-[2] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 90px; min-width: 90px; max-width: 90px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (!Model.Budgets.Any())
+                    {
+                        <tr>
+                            <td colspan="10" class="text-center text-muted-foreground py-10 whitespace-nowrap">尚未建立專案預算。</td>
+                        </tr>
+                    }
+                    else
+                    {
+                        foreach (var item in Model.Budgets)
+                        {
+                            <tr>
+                                <td class="sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 180px; min-width: 180px; max-width: 180px;">
+                                    <a asp-area="Project" asp-controller="ProjectBudgets" asp-action="Details" asp-route-id="@item.Id" class="font-medium text-primary hover:underline whitespace-nowrap">@item.BudgetNo</a>
+                                    <div class="text-xs text-muted-foreground whitespace-nowrap">@item.BudgetDate?.ToString("yyyy/MM/dd")</div>
+                                </td>
+                                <td class="whitespace-nowrap overflow-hidden" style="width: 320px; min-width: 320px; max-width: 320px;">
+                                    <a asp-area="Project" asp-controller="ProjectBudgets" asp-action="Details" asp-route-id="@item.Id" class="block font-medium text-foreground hover:text-primary truncate transition-colors" title="@item.BudgetName">@item.BudgetName</a>
+                                    <div class="text-xs text-muted-foreground whitespace-nowrap">@item.ItemCount 筆預算項目</div>
+                                </td>
+                                <td class="text-center whitespace-nowrap" style="width: 90px; min-width: 90px; max-width: 90px;">@($"v{item.BudgetVersion}")</td>
+                                <td class="text-end whitespace-nowrap" style="width: 160px; min-width: 160px; max-width: 160px;">@(canViewContractAmounts ? Money(item.ContractAmountSnapshot) : "未授權")</td>
+                                <td class="text-end whitespace-nowrap" style="width: 170px; min-width: 170px; max-width: 170px;">@Money(item.TotalCost)</td>
+                                <td class="text-end whitespace-nowrap @(canViewProfitMargin && item.BudgetGrossProfit < 0 ? "text-destructive" : "text-foreground")" style="width: 160px; min-width: 160px; max-width: 160px;">@(canViewProfitMargin ? Money(item.BudgetGrossProfit) : "未授權")</td>
+                                <td class="text-end whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">@(canViewProfitMargin ? Percent(item.BudgetGrossMarginRate) : "未授權")</td>
+                                <td class="text-center whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;"><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@item.StatusName</span></td>
+                                <td class="text-center whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">
+                                    @if (item.IsCurrent)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">目前</span>
+                                    }
+                                </td>
+                                <td class="sticky right-0 z-[1] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 90px; min-width: 90px; max-width: 90px;">
+                                    <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                        <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end">
+                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[190px]" data-kt-menu-dismiss="true">
+                                                <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectBudgets" asp-action="Details" asp-route-id="@item.Id" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                @if (item.CanEdit)
+                                                {
+                                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectBudgets" asp-action="Edit" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                }
+                                                <div class="kt-menu-separator"></div>
+                                                @if (item.StatusCode == "DRAFT")
+                                                {
+                                                    <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Submit" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                                                        <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-send"></i></span><span class="kt-menu-title">送審</span></button>
+                                                    </form>
+                                                }
+                                                @if (item.StatusCode == "SUBMITTED")
+                                                {
+                                                    <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Approve" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ApproveBudgets" project-id="@Model.ProjectId">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                                                        <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span><span class="kt-menu-title">核准</span></button>
+                                                    </form>
+                                                }
+                                                @if (item.StatusCode == "APPROVED")
+                                                {
+                                                    <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Lock" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ApproveBudgets" project-id="@Model.ProjectId" onsubmit="return confirm('鎖定後不可直接編輯，確定鎖定？');">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                                                        <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-lock"></i></span><span class="kt-menu-title">鎖定</span></button>
+                                                    </form>
+                                                }
+                                                @if (item.IsOfficial && !item.IsCurrent)
+                                                {
+                                                    <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="SetCurrent" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ApproveBudgets" project-id="@Model.ProjectId">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                                                        <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-flag"></i></span><span class="kt-menu-title">設定目前版本</span></button>
+                                                    </form>
+                                                }
+                                                <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Clone" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                                                    <button type="submit" class="kt-menu-link w-full text-start"><span class="kt-menu-icon"><i class="ki-filled ki-copy"></i></span><span class="kt-menu-title">複製新版</span></button>
+                                                </form>
+                                                @if (item.StatusCode == "DRAFT" || item.StatusCode == "SUBMITTED" || item.StatusCode == "APPROVED")
+                                                {
+                                                    <form asp-area="Project" asp-controller="ProjectBudgets" asp-action="Cancel" asp-route-id="@item.Id" method="post" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId" onsubmit="return confirm('確定取消此預算版本？');">
+                                                        @Html.AntiForgeryToken()
+                                                        <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                                                        <button type="submit" class="kt-menu-link w-full text-start text-destructive"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">取消版本</span></button>
+                                                    </form>
+                                                }
+                                                @if (item.CanEdit)
+                                                {
+                                                    <div class="kt-menu-separator"></div>
+                                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectBudgets" asp-action="Delete" asp-route-id="@item.Id" project-permission="@ProjectPermissionCodes.ManageBudgets" project-id="@Model.ProjectId" class="kt-menu-link text-destructive"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

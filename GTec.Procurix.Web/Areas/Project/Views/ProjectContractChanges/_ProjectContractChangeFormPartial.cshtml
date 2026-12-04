@@ -1,0 +1,186 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractChangeEditDto
+@functions {
+    private static string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+
+<input type="hidden" asp-for="Id" />
+<input type="hidden" asp-for="ProjectContractId" />
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<section id="change-basic" class="kt-card scroll-mt-28">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div>
+            <h3 class="kt-card-title">變更資料</h3>
+            <p class="text-sm text-muted-foreground mt-1">維護合約追加、追減或其他變更資料。</p>
+        </div>
+    </div>
+
+    <div class="kt-card-content p-7 flex flex-col gap-5">
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="ChangeNo" class="kt-form-label"></label>
+            <input asp-for="ChangeNo" class="kt-input w-full" placeholder="例如：VO-001、變更-001" />
+            <span asp-validation-for="ChangeNo" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="ChangeTypeCode" class="kt-form-label"></label>
+            <select asp-for="ChangeTypeCode" asp-items="ViewBag.ChangeTypeOptions" class="kt-select w-full"></select>
+            <span asp-validation-for="ChangeTypeCode" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="ChangeDate" class="kt-form-label"></label>
+            <div class="kt-input w-full">
+                <i class="ki-filled ki-calendar"></i>
+                <input asp-for="ChangeDate"
+                       type="text"
+                       value="@DateValue(Model.ChangeDate)"
+                       class="grow"
+                       data-kt-date-picker="true"
+                       data-kt-date-picker-format="yyyy-MM-dd"
+                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                       data-kt-date-picker-input-mode="true"
+                       data-kt-date-picker-position-to-input="left"
+                       data-kt-date-picker-allow-input="false"
+                       placeholder="yyyy-MM-dd"
+                       readonly />
+            </div>
+            <span asp-validation-for="ChangeDate" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="ChangeAmount" class="kt-form-label"></label>
+            <input asp-for="ChangeAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full" data-contract-change-calc="amount" />
+            <p class="text-xs text-muted-foreground">追減請選擇「追減」類型，金額仍輸入正數，系統會自動以負數計算。</p>
+            <span asp-validation-for="ChangeAmount" class="kt-form-message"></span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="OriginalContractAmount" class="kt-form-label"></label>
+                <input asp-for="OriginalContractAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full bg-muted/40" readonly data-contract-change-calc="before" />
+                <p class="text-xs text-muted-foreground">由目前合約金額自動帶入；儲存後會依變更日期順序重新計算。</p>
+                <span asp-validation-for="OriginalContractAmount" class="kt-form-message"></span>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="NewContractAmount" class="kt-form-label"></label>
+                <input asp-for="NewContractAmount" type="text" inputmode="decimal" data-gtec-money="true" data-gtec-money-decimals="2" class="kt-input w-full bg-muted/40" readonly data-contract-change-calc="after" />
+                <p class="text-xs text-muted-foreground">前端即時預覽；後端儲存時會再以合約變更紀錄重算。</p>
+                <span asp-validation-for="NewContractAmount" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="HasChangeApplication" class="kt-form-label"></label>
+            <label class="kt-label inline-flex items-center gap-2.5 w-fit">
+                <input asp-for="HasChangeApplication" class="kt-checkbox" />
+                <span class="kt-label-text">已備妥變更申請單</span>
+            </label>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="IsActive" class="kt-form-label"></label>
+            <label class="kt-label inline-flex items-center gap-2.5 w-fit">
+                <input asp-for="IsActive" class="kt-checkbox" />
+                <span class="kt-label-text">啟用此變更紀錄</span>
+            </label>
+        </div>
+    </div>
+</section>
+
+<section id="change-description" class="kt-card scroll-mt-28">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div>
+            <h3 class="kt-card-title">變更說明</h3>
+            <p class="text-sm text-muted-foreground mt-1">補充追加、追減或其他變更原因。</p>
+        </div>
+    </div>
+
+    <div class="kt-card-content p-7">
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="Description" class="kt-form-label"></label>
+            <textarea asp-for="Description" class="kt-textarea w-full min-h-32" placeholder="請輸入追加、追減或其他變更原因"></textarea>
+            <span asp-validation-for="Description" class="kt-form-message"></span>
+        </div>
+    </div>
+</section>
+
+<section id="change-calc" class="kt-card scroll-mt-28">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div>
+            <h3 class="kt-card-title">計算說明</h3>
+            <p class="text-sm text-muted-foreground mt-1">儲存後系統會依變更類型重新計算合約金額。</p>
+        </div>
+    </div>
+
+    <div class="kt-card-content p-7 flex flex-col gap-3 text-sm text-muted-foreground">
+        <div>追加：增加合約金額。</div>
+        <div>追減：減少合約金額。</div>
+        <div>其他：依輸入金額直接納入追加減金額。</div>
+        <div class="border-t border-border pt-3">儲存後會自動重算合約主檔的「追加減金額」與「變更後合約金額」。</div>
+    </div>
+</section>
+
+
+<script>
+    (function () {
+        const changeTypeInput = document.querySelector('[name="ChangeTypeCode"]');
+        const changeAmountInput = document.querySelector('[name="ChangeAmount"]');
+        const originalAmountInput = document.querySelector('[name="OriginalContractAmount"]');
+        const newAmountInput = document.querySelector('[name="NewContractAmount"]');
+
+        if (!changeTypeInput || !changeAmountInput || !originalAmountInput || !newAmountInput) {
+            return;
+        }
+
+        function parseAmount(input) {
+            const rawValue = (input?.value || '').toString().replace(/,/g, '').trim();
+            if (!rawValue) {
+                return null;
+            }
+
+            const value = Number(rawValue);
+            return Number.isFinite(value) ? value : null;
+        }
+
+        function formatAmount(value) {
+            if (value === null || value === undefined || !Number.isFinite(value)) {
+                return '';
+            }
+
+            const rounded = Math.round(value * 100) / 100;
+            return rounded.toLocaleString('zh-TW', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        }
+
+        function getSignedAmount() {
+            const amount = parseAmount(changeAmountInput) || 0;
+            const typeCode = (changeTypeInput.value || '').trim().toUpperCase();
+
+            if (typeCode === 'DEDUCT') {
+                return -Math.abs(amount);
+            }
+
+            if (typeCode === 'ADD') {
+                return Math.abs(amount);
+            }
+
+            return amount;
+        }
+
+        function refreshChangePreview() {
+            const originalAmount = parseAmount(originalAmountInput);
+            if (originalAmount === null) {
+                newAmountInput.value = '';
+                return;
+            }
+
+            newAmountInput.value = formatAmount(originalAmount + getSignedAmount());
+        }
+
+        changeTypeInput.addEventListener('change', refreshChangePreview);
+        changeAmountInput.addEventListener('input', refreshChangePreview);
+        changeAmountInput.addEventListener('change', refreshChangePreview);
+        refreshChangePreview();
+    })();
+</script>

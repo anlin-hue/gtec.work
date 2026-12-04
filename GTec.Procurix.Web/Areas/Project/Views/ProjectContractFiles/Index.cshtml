@@ -1,0 +1,104 @@
+﻿@model IReadOnlyList<GTec.Application.Project.Dtos.ProjectContractFileListItemDto>
+@using System.Globalization
+@{
+    ViewData["Title"] = "合約附件";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var projectContractId = ViewBag.ProjectContractId as int? ?? 0;
+    var projectId = ViewBag.ProjectId as int? ?? 0;
+    var contractNo = ViewBag.ContractNo as string ?? string.Empty;
+    var contractName = ViewBag.ContractName as string ?? string.Empty;
+    var fileGroups = Model
+        .GroupBy(x => new { x.FileCategory, x.FileCategoryName })
+        .OrderBy(x => x.Min(file => file.SortOrder))
+        .ThenBy(x => x.Key.FileCategoryName)
+        .ToList();
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+}
+
+
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">合約附件</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@contractNo｜@contractName</p>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@projectContractId" class="kt-btn kt-btn-outline">返回合約</a>
+        <a asp-area="Project" asp-controller="ProjectContractFiles" asp-action="Create" asp-route-projectContractId="@projectContractId" project-permission="@ProjectPermissionCodes.ManageContractFiles" project-id="@projectId" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i>新增附件</a>
+    </div>
+</div>
+
+<div class="kt-card min-w-full">
+    <div class="kt-card-header py-5">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">附件清單</h3>
+            <div class="kt-card-description">依文件類型分組管理請採購單、合約、估驗單、變更申請單、保固票與履約票。</div>
+        </div>
+    </div>
+    <div class="kt-card-content p-5">
+        @if (fileGroups.Any())
+        {
+            <div class="flex flex-col gap-5">
+                @foreach (var group in fileGroups)
+                {
+                    <div class="rounded-lg border border-border overflow-hidden">
+                        <div class="flex items-center justify-between gap-3 bg-muted/30 px-4 py-3">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary shrink-0">@group.Key.FileCategoryName</span>
+                                <span class="text-sm text-secondary-foreground whitespace-nowrap">@group.Count().ToString("N0", CultureInfo.InvariantCulture) 個附件</span>
+                            </div>
+                            <a asp-area="Project" asp-controller="ProjectContractFiles" asp-action="Create" asp-route-projectContractId="@projectContractId" asp-route-fileCategory="@group.Key.FileCategory" project-permission="@ProjectPermissionCodes.ManageContractFiles" project-id="@projectId" class="kt-btn kt-btn-light kt-btn-sm whitespace-nowrap"><i class="ki-filled ki-plus"></i>新增此類型</a>
+                        </div>
+                        <div class="kt-scrollable-x-auto">
+                            <table class="kt-table kt-table-border table-fixed min-w-[1080px] align-middle">
+                                <thead>
+                                    <tr>
+                                        <th class="w-[300px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">檔案名稱</th>
+                                        <th class="w-[90px] whitespace-nowrap">版本</th>
+                                        <th class="w-[110px] text-end whitespace-nowrap">大小</th>
+                                        <th class="w-[120px] text-end whitespace-nowrap">下載次數</th>
+                                        <th class="w-[140px] whitespace-nowrap">上傳時間</th>
+                                        <th class="w-[220px] whitespace-nowrap">說明</th>
+                                        <th class="w-[90px] text-end whitespace-nowrap gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var file in group.OrderBy(x => x.SortOrder).ThenByDescending(x => x.CreatedAt))
+                                    {
+                                        <tr>
+                                            <td class="font-medium whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background"><a class="text-foreground hover:text-primary" asp-area="Project" asp-controller="ProjectContractFiles" asp-action="Download" asp-route-fileMasterId="@file.FileMasterId" title="下載 @file.DisplayName" data-gtec-download="true">@file.DisplayName</a></td>
+                                            <td class="whitespace-nowrap">@TextOrDash(file.VersionNo)</td>
+                                            <td class="text-end text-mono whitespace-nowrap">@file.SizeText</td>
+                                            <td class="text-end text-mono whitespace-nowrap">@file.DownloadCount.ToString("N0", CultureInfo.InvariantCulture)</td>
+                                            <td class="whitespace-nowrap">@DateText(file.CreatedAt)</td>
+                                            <td class="whitespace-nowrap">@TextOrDash(file.Description)</td>
+                                            <td class="text-end gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center whitespace-nowrap">
+                                                <div class="kt-menu" data-kt-menu="true">
+                                                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click">
+                                                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button>
+                                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]">
+                                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractFiles" asp-action="Download" asp-route-fileMasterId="@file.FileMasterId" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-cloud-download"></i></span><span class="kt-menu-title">下載</span></a></div>
+                                                            <div class="kt-menu-item"><a class="kt-menu-link" asp-area="Project" asp-controller="ProjectContractFiles" asp-action="Delete" asp-route-projectContractId="@file.ProjectContractId" asp-route-fileMasterId="@file.FileMasterId" project-permission="@ProjectPermissionCodes.ManageContractFiles" project-id="@projectId"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">刪除</span></a></div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="text-center text-secondary-foreground py-10">目前沒有合約附件。</div>
+        }
+    </div>
+</div>

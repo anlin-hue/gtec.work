@@ -1,0 +1,260 @@
+﻿@* 檔案路徑：GTec.Procurix.Web/Areas/Portal/Views/HomeAnnouncements/Details.cshtml *@
+@model HomeAnnouncementDetailsViewModel
+
+@{
+    ViewData["Title"] = "公告內容";
+    ViewData["ToolbarMode"] = "Details";
+    ViewData["HomeAnnouncementId"] = Model.Id;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var portalKey = Context.Request.Query["key"].ToString();
+    if (string.IsNullOrWhiteSpace(portalKey))
+    {
+        portalKey = "portal_01";
+    }
+
+    var smallTitle = string.IsNullOrWhiteSpace(Model.Subtitle) ? Model.CategoryName : Model.Subtitle;
+    var mainTitle = Model.Title;
+    var bodyText = Model.Content;
+    var publishDateText = Model.PublishedAt?.ToLocalTime().ToString("yyyy/MM/dd") ?? "-";
+
+    var badgeText = string.IsNullOrWhiteSpace(Model.BadgeText) ? null : Model.BadgeText.Trim();
+    var badgeClass = string.IsNullOrWhiteSpace(Model.BadgeClass)
+        ? "kt-badge-secondary kt-badge-outline"
+        : Model.BadgeClass.Trim();
+
+    var fallbackImageIndex = Random.Shared.Next(1, 10);
+    var fallbackImagePath = Url.Content($"~/images/Slider/{fallbackImageIndex}.svg");
+
+    string ResolveImagePath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return fallbackImagePath;
+        }
+
+        var trimmedPath = path.Trim();
+        if (trimmedPath.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || trimmedPath.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+        {
+            return trimmedPath;
+        }
+
+        if (trimmedPath.StartsWith("~/", StringComparison.OrdinalIgnoreCase) || trimmedPath.StartsWith("/", StringComparison.OrdinalIgnoreCase))
+        {
+            return Url.Content(trimmedPath);
+        }
+
+        return Url.Content("~/" + trimmedPath.TrimStart('/'));
+    }
+
+    var imagePath = ResolveImagePath(Model.ImagePath);
+    var imageDarkPath = string.IsNullOrWhiteSpace(Model.ImageDarkPath) ? null : ResolveImagePath(Model.ImageDarkPath);
+
+    var points = new[] { Model.Point1, Model.Point2, Model.Point3, Model.Point4 }
+        .Where(x => !string.IsNullOrWhiteSpace(x))
+        .Select(x => x!)
+        .ToList();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">公告內容</h1>
+        <p class="text-sm font-normal text-secondary-foreground">檢視入口網站首頁公告內容、呈現位置、發布狀態與附件。</p>
+    </div>
+</div>
+
+<partial name="_HomeAnnouncementPageToolbar" />
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <div class="kt-card">
+        <div class="kt-card-content px-10 py-7.5 lg:pe-12.5">
+            <div class="flex flex-wrap lg:flex-nowrap items-center justify-between gap-6 md:gap-10 p-2.5">
+                <div class="flex flex-col items-start gap-3 md:max-w-[60%]">
+                    <div class="flex flex-col gap-1.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                            @if (!string.IsNullOrWhiteSpace(smallTitle))
+                            {
+                                <span class="text-sm font-semibold text-mono">
+                                    @smallTitle
+                                </span>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(Model.CategoryName))
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">
+                                    @Model.CategoryName
+                                </span>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(badgeText))
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge @badgeClass">
+                                    @badgeText
+                                </span>
+                            }
+                        </div>
+
+                        <h2 class="text-2xl font-bold text-gray-900 dark:text-gray-100 tracking-tight">
+                            @mainTitle
+                        </h2>
+
+                        <div class="flex flex-wrap items-center gap-2 text-sm font-medium text-secondary-foreground mb-4">
+                            <span>公布日期：@publishDateText</span>
+
+                            @if (Model.IsPinned)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">
+                                    置頂
+                                </span>
+                            }
+
+                            @if (Model.IsActive)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">
+                                    啟用
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive">
+                                    停用
+                                </span>
+                            }
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(bodyText))
+                    {
+                        <div class="announcement-rich-content mb-2.5 w-full max-w-full min-w-0 break-words text-sm font-normal leading-6 text-secondary-foreground [overflow-wrap:anywhere]">
+                            @Html.Raw(bodyText)
+                        </div>
+                    }
+
+                    @if (points.Any())
+                    {
+                        <div class="grid md:grid-cols-2 gap-2 mb-10">
+                            @foreach (var point in points)
+                            {
+                                <div class="flex items-center gap-1.5 pe-7.5">
+                                    <i class="ki-filled ki-check-circle text-base text-green-500"></i>
+                                    <span class="text-sm text-mono text-nowrap">
+                                        @point
+                                    </span>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+
+                <div class="shrink-0">
+                    <img alt="公告圖片"
+                         class="dark:hidden max-h-44"
+                         src="@imagePath"
+                         onerror="this.onerror=null;this.src='@fallbackImagePath';" />
+
+                    @if (!string.IsNullOrWhiteSpace(imageDarkPath))
+                    {
+                        <img alt="公告圖片"
+                             class="light:hidden max-h-44"
+                             src="@imageDarkPath"
+                             onerror="this.onerror=null;this.src='@fallbackImagePath';" />
+                    }
+                </div>
+            </div>
+
+            <div class="border-t border-border mb-10"></div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <div class="text-sm font-semibold text-mono">
+                    公告附件
+                </div>
+
+                <div class="kt-card border border-border shadow-none">
+                    <div class="kt-card-table">
+                        <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                            <table class="kt-table align-middle text-sm">
+                                <thead>
+                                    <tr>
+                                        <th class="min-w-72 gtec-datatable-sticky-start sticky left-0 bg-background">檔案名稱</th>
+                                        <th class="min-w-24">大小</th>
+                                        <th class="min-w-32">上傳時間</th>
+                                        <th class="w-24 text-end gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center whitespace-nowrap">操作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @if (!Model.Attachments.Any())
+                                    {
+                                        <tr>
+                                            <td colspan="4" class="text-center text-secondary-foreground py-6">
+                                                此公告目前沒有附件。
+                                            </td>
+                                        </tr>
+                                    }
+                                    else
+                                    {
+                                        foreach (var file in Model.Attachments)
+                                        {
+                                            <tr>
+                                                <td class="gtec-datatable-sticky-start sticky left-0 bg-background">
+                                                    <div class="flex items-center gap-2.5">
+                                                        <i class="ki-filled ki-file text-primary text-lg"></i>
+                                                        <a class="font-medium text-mono hover:text-primary hover:underline"
+                                                           asp-area="Portal"
+                                                           asp-controller="HomeAnnouncements"
+                                                           asp-action="Download"
+                                                           asp-route-fileMasterId="@file.Id" data-gtec-download="true">
+                                                            @file.DisplayFileName
+                                                        </a>
+                                                    </div>
+                                                </td>
+
+                                                <td class="text-secondary-foreground">
+                                                    @file.DisplayFileSize
+                                                </td>
+
+                                                <td class="text-secondary-foreground">
+                                                    @file.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")
+                                                </td>
+
+                                                <td class="text-end">
+                                                    <a class="kt-btn kt-btn-sm kt-btn-outline kt-btn-icon"
+                                                       asp-area="Portal"
+                                                       asp-controller="HomeAnnouncements"
+                                                       asp-action="Download"
+                                                       asp-route-fileMasterId="@file.Id"
+                                                       title="下載"
+                                                       aria-label="下載 @file.DisplayFileName" data-gtec-download="true">
+                                                        <i class="ki-filled ki-file-down"></i>
+                                                    </a>
+                                                </td>
+                                            </tr>
+                                        }
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+    .announcement-rich-content { overflow-wrap: anywhere; word-break: break-word; }
+    .announcement-rich-content > :first-child { margin-top: 0; }
+    .announcement-rich-content > :last-child { margin-bottom: 0; }
+    .announcement-rich-content p { margin: 0 0 1rem; }
+    .announcement-rich-content h2,
+    .announcement-rich-content h3,
+    .announcement-rich-content h4 { margin: 1.25rem 0 .625rem; font-weight: 600; line-height: 1.45; color: var(--color-mono); }
+    .announcement-rich-content ul,
+    .announcement-rich-content ol { margin: 0 0 1rem; padding-inline-start: 1.5rem; }
+    .announcement-rich-content ul { list-style: disc; }
+    .announcement-rich-content ol { list-style: decimal; }
+    .announcement-rich-content blockquote { margin: 1rem 0; padding-inline-start: 1rem; border-inline-start: 3px solid var(--color-border); }
+    .announcement-rich-content a { color: var(--color-primary); text-decoration: underline; overflow-wrap: anywhere; }
+    .announcement-rich-content table { display: block; width: 100%; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+    .announcement-rich-content th,
+    .announcement-rich-content td { border: 1px solid var(--color-border); padding: .5rem; text-align: start; vertical-align: top; }
+</style>

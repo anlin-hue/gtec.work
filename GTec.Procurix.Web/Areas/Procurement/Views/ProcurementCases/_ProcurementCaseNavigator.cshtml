@@ -1,0 +1,520 @@
+﻿@{
+    var activeTab = ViewData["ActiveTab"]?.ToString() ?? "INDEX";
+    var caseId = ViewData["ProcurementCaseId"];
+    var hasCaseContext = caseId != null;
+    var inquiryId = ViewData["InquiryId"];
+    var inquiryCanIssue = ViewData["InquiryCanIssue"] as bool? ?? false;
+    var inquiryCanEdit = ViewData["InquiryCanEdit"] as bool? ?? false;
+    var caseCanProcess = ViewData["ProcurementCaseCanProcess"] as bool? ?? false;
+    var caseCanCreatePurchaseOrders = ViewData["ProcurementCaseCanCreatePurchaseOrders"] as bool? ?? false;
+    var caseCanSubmitPurchaseOrderApproval = ViewData["ProcurementCaseCanSubmitPurchaseOrderApproval"] as bool? ?? false;
+    var caseCanCompletePurchaseOrderApproval = ViewData["ProcurementCaseCanCompletePurchaseOrderApproval"] as bool? ?? false;
+    var casePurchaseRequestId = ViewData["ProcurementCasePurchaseRequestId"];
+    var caseHasPurchaseOrders = ViewData["ProcurementCaseHasPurchaseOrders"] as bool? ?? false;
+    var inquiryCount = ViewData["ProcurementInquiryCount"] ?? 0;
+    var quotationId = ViewData["QuotationId"];
+    var quotationCanEdit = ViewData["QuotationCanEdit"] as bool? ?? false;
+    var quotationCanSubmit = ViewData["QuotationCanSubmit"] as bool? ?? false;
+    var comparisonRecommendationId = ViewData["ComparisonRecommendationId"];
+    var comparisonRecommendationStatus = ViewData["ComparisonRecommendationStatus"]?.ToString() ?? string.Empty;
+    var comparisonCanSubmitPaperApproval = ViewData["ComparisonCanSubmitPaperApproval"] as bool? ?? false;
+    var comparisonCanReturnPaperApproval = ViewData["ComparisonCanReturnPaperApproval"] as bool? ?? false;
+    var comparisonCanCompletePaperApproval = ViewData["ComparisonCanCompletePaperApproval"] as bool? ?? false;
+    var procurementCaseStatus = ViewData["ProcurementCaseStatus"]?.ToString() ?? string.Empty;
+    var comparisonSelectionComplete = ViewData["ComparisonSelectionComplete"] as bool? ?? false;
+    var latestInquiryStatus = ViewData["LatestInquiryStatus"]?.ToString() ?? string.Empty;
+    var paymentRequestId = ViewData["PaymentRequestId"] as int?;
+    var paymentRequestCanSubmit = ViewData["PaymentRequestCanSubmitPaperApproval"] as bool? ?? false;
+    var paymentRequestCanSendToFinance = ViewData["PaymentRequestCanMarkSentToFinance"] as bool? ?? false;
+    var paymentRequestCanMarkPaid = ViewData["PaymentRequestCanMarkPaid"] as bool? ?? false;
+
+    // Page Tab 依流程狀態逐步開放；未到步驟的 Tab 使用 Theme 原生 muted / opacity / cursor class。
+    var recommendationApproved = string.Equals(comparisonRecommendationStatus, "APPROVED", StringComparison.OrdinalIgnoreCase);
+    var caseReachedProposalStage = procurementCaseStatus is
+        "PROCUREMENT_PROPOSAL" or
+        "PROCUREMENT_APPROVED" or
+        "PROCUREMENT_ORDERED" or
+        "PROCUREMENT_CONTRACTING" or
+        "PROCUREMENT_RECEIVING" or
+        "PROCUREMENT_ACCEPTED" or
+        "PROCUREMENT_COMPLETED";
+    var caseReachedApprovedStage = procurementCaseStatus is
+        "PROCUREMENT_APPROVED" or
+        "PROCUREMENT_ORDERED" or
+        "PROCUREMENT_CONTRACTING" or
+        "PROCUREMENT_RECEIVING" or
+        "PROCUREMENT_ACCEPTED" or
+        "PROCUREMENT_COMPLETED";
+    var comparisonStepEnabled = hasCaseContext && (caseReachedProposalStage ||
+        (inquiryId != null && (latestInquiryStatus is
+            "QUOTATION_COMPLETED" or
+            "COMPARISON_COMPLETED" or
+            "CLOSED")));
+    var recommendationStepEnabled = hasCaseContext && caseReachedProposalStage;
+    var formalProcurementStepEnabled = recommendationApproved || caseReachedApprovedStage;
+
+    // 第 1 輪可直接建立；之後必須先完成前一輪比價，才允許建立下一輪。
+    var previousRoundComparisonCompleted = string.IsNullOrWhiteSpace(latestInquiryStatus)
+        || string.Equals(latestInquiryStatus, "COMPARISON_COMPLETED", StringComparison.OrdinalIgnoreCase);
+    var caseCanCreateInquiry = caseCanProcess
+        && (procurementCaseStatus is "PROCUREMENT_OPEN" or "PROCUREMENT_QUOTATION" or "PROCUREMENT_COMPARISON")
+        && previousRoundComparisonCompleted;
+}
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0">
+    <div class="grid min-w-0 max-w-full flex-1">
+        <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 @(activeTab == "INDEX" ? "border-b-primary active" : "border-b-transparent")">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Index">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab == "INDEX" ? "text-primary" : "text-secondary-foreground") kt-menu-link-hover:text-primary">採購案件</span>
+                    </a>
+                </div>
+                @if (hasCaseContext)
+                {
+                    <div class="kt-menu-item border-b-2 @(activeTab == "DETAILS" ? "border-b-primary active" : "border-b-transparent")">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@caseId">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab == "DETAILS" ? "text-primary" : "text-secondary-foreground")">案件明細</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 @(activeTab.StartsWith("INQUIRY") ? "border-b-primary active" : "border-b-transparent")">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="ProcurementInquiries" asp-action="Index" asp-route-procurementCaseId="@caseId">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab.StartsWith("INQUIRY") ? "text-primary" : "text-secondary-foreground")">詢價 / 報價</span>
+                        </a>
+                    </div>
+                    <div class="kt-menu-item border-b-2 @(activeTab == "COMPARISON" ? "border-b-primary active" : "border-b-transparent")">
+                        @if (comparisonStepEnabled)
+                        {
+                            <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="ProcurementQuotationComparisons" asp-action="Index" asp-route-procurementCaseId="@caseId">
+                                <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab == "COMPARISON" ? "text-primary" : "text-secondary-foreground")">比價 / 議價</span>
+                            </a>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center gap-1.5 pb-2 lg:pb-4 px-2 text-muted-foreground opacity-30 cursor-not-allowed select-none" aria-disabled="true">
+                                <span class="text-nowrap font-bold text-sm">比價 / 議價</span>
+                            </span>
+                        }
+                    </div>
+                    <div class="kt-menu-item border-b-2 @(activeTab == "RECOMMENDATION" ? "border-b-primary active" : "border-b-transparent")">
+                        @if (recommendationStepEnabled)
+                        {
+                            <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                               asp-area="Procurement"
+                               asp-controller="ProcurementQuotationComparisons"
+                               asp-action="Recommendation"
+                               asp-route-procurementCaseId="@caseId">
+                                <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab == "RECOMMENDATION" ? "text-primary" : "text-secondary-foreground") hover:text-primary">採購建議</span>
+                            </a>
+                        }
+                        else
+                        {
+                            // Disabled step 使用純 span，完全移除 href / focus / hover 行為。
+                            <span class="inline-flex items-center gap-1.5 pb-2 lg:pb-4 px-2 text-muted-foreground opacity-30 cursor-not-allowed select-none"
+                                  aria-disabled="true">
+                                <span class="text-nowrap font-bold text-sm">採購建議</span>
+                            </span>
+                        }
+                    </div>
+                    <div class="kt-menu-item border-b-2 @(activeTab == "PAYMENT_REQUEST_DETAILS" ? "border-b-primary active" : "border-b-transparent")">
+                        @if (formalProcurementStepEnabled)
+                        {
+                            <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@caseId" asp-fragment="purchase-orders">
+                                <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab == "PAYMENT_REQUEST_DETAILS" ? "text-primary" : "text-secondary-foreground") hover:text-primary">正式採購文件</span>
+                            </a>
+                        }
+                        else
+                        {
+                            // Keep future step completely inert: no anchor, no kt-menu-link, no hover/focus state.
+                            <span class="inline-flex items-center gap-1.5 pb-2 lg:pb-4 px-2 text-muted-foreground opacity-30 cursor-not-allowed select-none"
+                                  aria-disabled="true">
+                                <span class="text-nowrap font-bold text-sm">正式採購文件</span>
+                            </span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+    @if (hasCaseContext)
+    {
+        <div class="flex items-center justify-end shrink-0 pb-2 lg:pb-4 gap-2.5">
+            @if (activeTab == "INQUIRY_CREATE")
+            {
+                // Create page submit action is rendered in the page execution section.
+            }
+            else if (activeTab == "INQUIRY_EDIT")
+            {
+                <a asp-area="Procurement"
+                   asp-controller="ProcurementInquiries"
+                   asp-action="Index"
+                   asp-route-procurementCaseId="@caseId"
+                   class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回詢價清單"
+                   aria-label="返回詢價清單">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (activeTab == "INQUIRY_DETAILS")
+            {
+                @if (inquiryCanIssue || inquiryCanEdit)
+                {
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-trigger="click|lg:click"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-offset="0, 10px">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                                <i class="ki-filled ki-setting-2"></i>
+                                <span class="kt-menu-title">詢價操作</span>
+                                <i class="ki-filled ki-down text-xs"></i>
+                            </button>
+                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[200px]" data-kt-menu-dismiss="true">
+                                @if (inquiryCanIssue)
+                                {
+                                    <div class="kt-menu-item">
+                                        <button type="button"
+                                                class="kt-menu-link w-full text-start"
+                                                data-kt-modal-toggle="#issue-inquiry-modal">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-paper-plane text-base"></i></span>
+                                            <span class="kt-menu-title">發出詢價</span>
+                                        </button>
+                                    </div>
+                                }
+                                @if (inquiryCanEdit)
+                                {
+                                    <div class="kt-menu-item">
+                                        <a asp-area="Procurement"
+                                           asp-controller="ProcurementInquiries"
+                                           asp-action="Edit"
+                                           asp-route-id="@inquiryId"
+                                           class="kt-menu-link">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                            <span class="kt-menu-title">編輯詢價</span>
+                                        </a>
+                                    </div>
+                                    <div class="kt-menu-separator"></div>
+                                    <div class="kt-menu-item">
+                                        <button type="button"
+                                                class="kt-menu-link w-full text-start text-destructive"
+                                                data-kt-modal-toggle="#delete-inquiry-draft-modal">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-trash text-destructive"></i></span>
+                                            <span class="kt-menu-title">刪除詢價草稿</span>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+                <a asp-area="Procurement"
+                   asp-controller="ProcurementInquiries"
+                   asp-action="Index"
+                   asp-route-procurementCaseId="@caseId"
+                   class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回詢價紀錄"
+                   aria-label="返回詢價紀錄">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (activeTab == "PAYMENT_REQUEST_DETAILS" && paymentRequestId.HasValue)
+            {
+                @if (paymentRequestCanSubmit)
+                {
+                    <form asp-area="Procurement" asp-controller="ProcurementCases" asp-action="SubmitPaymentRequestPaperApproval" asp-route-id="@caseId" asp-route-paymentRequestId="@paymentRequestId" method="post" class="inline-flex">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-document"></i>送紙本簽核</button>
+                    </form>
+                }
+                @if (paymentRequestCanSendToFinance)
+                {
+                    <form asp-area="Procurement" asp-controller="ProcurementCases" asp-action="MarkPaymentRequestSentToFinance" asp-route-id="@caseId" asp-route-paymentRequestId="@paymentRequestId" method="post" class="inline-flex">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-send"></i>簽核完成／送財務</button>
+                    </form>
+                }
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                            <i class="ki-filled ki-document"></i>
+                            <span>請款單操作</span>
+                            <i class="ki-filled ki-down text-xs"></i>
+                        </button>
+                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            @if (paymentRequestCanMarkPaid)
+                            {
+                                <div class="kt-menu-item">
+                                    <button type="button" class="kt-menu-link w-full" data-kt-modal-toggle="#procurement-payment-paid-modal">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span>
+                                        <span class="kt-menu-title">財務確認已付款</span>
+                                    </button>
+                                </div>
+                                <div class="kt-menu-separator"></div>
+                            }
+                            <div class="kt-menu-item">
+                                <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="PaymentRequestReport" asp-route-id="@caseId" asp-route-paymentRequestId="@paymentRequestId" target="_self" rel="noopener" class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span>
+                                    <span class="kt-menu-title">查看請款單 PDF</span>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@caseId" asp-fragment="purchase-orders" class="kt-btn kt-btn-outline kt-btn-icon" title="返回採購案件" aria-label="返回採購案件"><i class="ki-filled ki-abstract-14"></i></a>
+            }
+            else if (activeTab == "DETAILS")
+            {
+                @if (caseCanCreatePurchaseOrders)
+                {
+                    <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#create-purchase-orders-modal">
+                        <i class="ki-filled ki-plus"></i>
+                        建立正式採購單
+                    </button>
+                }
+                @if (caseCanSubmitPurchaseOrderApproval)
+                {
+                    <form asp-area="Procurement" asp-controller="ProcurementCases" asp-action="SubmitPurchaseOrderPaperApproval" asp-route-id="@caseId" method="post" class="inline-flex">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-document"></i>送紙本核准</button>
+                    </form>
+                }
+                @if (caseCanCompletePurchaseOrderApproval)
+                {
+                    <form asp-area="Procurement" asp-controller="ProcurementCases" asp-action="CompletePurchaseOrderPaperApproval" asp-route-id="@caseId" method="post" class="inline-flex">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check-circle"></i>紙本核准完成</button>
+                    </form>
+                }
+                @if (caseCanCreateInquiry)
+                {
+                    <a asp-area="Procurement"
+                       asp-controller="ProcurementInquiries"
+                       asp-action="Create"
+                       asp-route-procurementCaseId="@caseId"
+                       class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-plus"></i>
+                        建立詢價
+                    </a>
+                }
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item"
+                         data-kt-menu-item-toggle="dropdown"
+                         data-kt-menu-item-trigger="click|lg:click"
+                         data-kt-menu-item-placement="bottom-end"
+                         data-kt-menu-item-offset="0, 10px">
+                        <button type="button"
+                                class="kt-menu-toggle kt-btn kt-btn-primary"
+                                title="請採購操作"
+                                aria-label="開啟請採購操作">
+                            <i class="ki-filled ki-document"></i>
+                            <span>請採購操作</span>
+                            <i class="ki-filled ki-down text-xs"></i>
+                        </button>
+                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item">
+                                <a asp-area="Procurement"
+                                   asp-controller="ProcurementInquiries"
+                                   asp-action="Index"
+                                   asp-route-procurementCaseId="@caseId"
+                                   class="kt-menu-link">
+                                    <span class="kt-menu-icon"><i class="ki-filled ki-message-text-2"></i></span>
+                                    <span class="kt-menu-title">詢價紀錄</span>
+                                    <span class="kt-badge gtec-icon-badge kt-badge-outline ms-auto">@inquiryCount</span>
+                                </a>
+                            </div>
+                            @if (caseHasPurchaseOrders && casePurchaseRequestId != null)
+                            {
+                                <div class="kt-menu-item">
+                                    <a asp-area="Procurement"
+                                       asp-controller="PurchaseRequests"
+                                       asp-action="Report"
+                                       asp-route-id="@casePurchaseRequestId"
+                                       asp-route-finalProcurement="true"
+                                       target="_self"
+                                       rel="noopener"
+                                       class="kt-menu-link">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span>
+                                        <span class="kt-menu-title">完整請採購單</span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+                <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-icon" title="返回採購案件清單" aria-label="返回採購案件清單"><i class="ki-filled ki-abstract-14"></i></a>
+            }
+            else if (activeTab == "INQUIRY_INDEX")
+            {
+                @if (caseCanCreateInquiry)
+                {
+                    <a asp-area="Procurement"
+                       asp-controller="ProcurementInquiries"
+                       asp-action="Create"
+                       asp-route-procurementCaseId="@caseId"
+                       class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-plus"></i>
+                        建立詢價
+                    </a>
+                }
+                <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-icon" title="返回採購案件清單" aria-label="返回採購案件清單"><i class="ki-filled ki-abstract-14"></i></a>
+            }
+            else if (activeTab == "INQUIRY_QUOTATION")
+            {
+                @if (quotationCanEdit || quotationCanSubmit)
+                {
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-trigger="click|lg:click"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-offset="0, 10px">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                                <i class="ki-filled ki-setting-2"></i>
+                                <span class="kt-menu-title">報價操作</span>
+                                <i class="ki-filled ki-down text-xs"></i>
+                            </button>
+                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[200px]" data-kt-menu-dismiss="true">
+                                @if (quotationCanSubmit)
+                                {
+                                    <div class="kt-menu-item">
+                                        <button type="button"
+                                                class="kt-menu-link w-full text-start"
+                                                data-kt-modal-toggle="#submit_quotation_modal">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span>
+                                            <span class="kt-menu-title">正式送出</span>
+                                        </button>
+                                    </div>
+                                }
+                                @if (quotationCanEdit)
+                                {
+                                    <div class="kt-menu-item">
+                                        <a asp-area="Procurement"
+                                           asp-controller="ProcurementVendorQuotations"
+                                           asp-action="Edit"
+                                           asp-route-id="@quotationId"
+                                           class="kt-menu-link">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span>
+                                            <span class="kt-menu-title">編輯報價</span>
+                                        </a>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+                <a asp-area="Procurement"
+                   asp-controller="ProcurementInquiries"
+                   asp-action="Index"
+                   asp-route-procurementCaseId="@caseId"
+                   class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回詢價清單"
+                   aria-label="返回詢價清單">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else if (activeTab == "COMPARISON")
+            {
+                @if (comparisonRecommendationId != null && !caseReachedProposalStage)
+                {
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-trigger="click"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-offset="0, 10px">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                                <i class="ki-filled ki-document"></i>
+                                採購核定單
+                                <i class="ki-filled ki-down text-xs"></i>
+                            </button>
+                            <div class="kt-menu-dropdown kt-menu-default py-2 min-w-[220px]" data-kt-menu-dismiss="true">
+                                <div class="kt-menu-item">
+                                    <a asp-area="Procurement"
+                                       asp-controller="ProcurementQuotationComparisons"
+                                       asp-action="Report"
+                                       asp-route-inquiryId="@inquiryId"
+                                       target="_self"
+                                       rel="noopener"
+                                       class="kt-menu-link">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                        <span class="kt-menu-title">預覽採購核定單</span>
+                                    </a>
+                                </div>
+                                <div class="kt-menu-item">
+                                    <a asp-area="Procurement"
+                                       asp-controller="ProcurementQuotationComparisons"
+                                       asp-action="Report"
+                                       asp-route-inquiryId="@inquiryId"
+                                       asp-route-autoPrint="true"
+                                       target="_self"
+                                       rel="noopener"
+                                       class="kt-menu-link">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span>
+                                        <span class="kt-menu-title">列印／另存 PDF</span>
+                                    </a>
+                                </div>
+                                @if (comparisonCanSubmitPaperApproval)
+                                {
+                                    <div class="kt-menu-separator"></div>
+                                    <div class="kt-menu-item">
+                                        <form asp-area="Procurement"
+                                              asp-controller="ProcurementQuotationComparisons"
+                                              asp-action="SubmitPaperApproval"
+                                              asp-route-inquiryId="@inquiryId"
+                                              method="post"
+                                              class="w-full">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="kt-menu-link w-full text-start">
+                                                <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                                <span class="kt-menu-title">送紙本核准</span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                }
+                                @if (comparisonCanReturnPaperApproval || comparisonCanCompletePaperApproval)
+                                {
+                                    <div class="kt-menu-separator"></div>
+                                    @if (comparisonCanReturnPaperApproval)
+                                    {
+                                        <div class="kt-menu-item">
+                                            <button type="button"
+                                                    class="kt-menu-link w-full text-start"
+                                                    data-kt-modal-toggle="#return_paper_approval_modal">
+                                                <span class="kt-menu-icon"><i class="ki-filled ki-arrow-left"></i></span>
+                                                <span class="kt-menu-title">退回修改</span>
+                                            </button>
+                                        </div>
+                                    }
+                                    @if (comparisonCanCompletePaperApproval)
+                                    {
+                                        <div class="kt-menu-item">
+                                            <button type="button"
+                                                    class="kt-menu-link w-full text-start"
+                                                    data-kt-modal-toggle="#complete_paper_approval_modal">
+                                                <span class="kt-menu-icon"><i class="ki-filled ki-check-circle"></i></span>
+                                                <span class="kt-menu-title">紙本核准完成</span>
+                                            </button>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+
+                <a asp-area="Procurement"
+                   asp-controller="ProcurementCases"
+                   asp-action="Index"
+                   class="kt-btn kt-btn-outline kt-btn-icon"
+                   title="返回採購案件清單"
+                   aria-label="返回採購案件清單">
+                    <i class="ki-filled ki-abstract-14"></i>
+                </a>
+            }
+            else
+            {
+                <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-icon" title="返回採購案件清單" aria-label="返回採購案件清單"><i class="ki-filled ki-abstract-14"></i></a>
+            }
+        </div>
+    }
+</div>

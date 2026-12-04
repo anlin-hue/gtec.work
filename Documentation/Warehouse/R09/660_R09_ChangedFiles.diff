@@ -1,0 +1,383 @@
+--- R08/GTec.Application/Inventory/IInventoryFoundationService.cs
++++ R09/GTec.Application/Inventory/IInventoryFoundationService.cs
+@@ -3,7 +3,7 @@
+ 
+ public sealed record CreateWarehouseRequest(string Code, string Name);
+ public sealed record CreateLocationRequest(int WarehouseId, int? ParentLocationId, string Type, string SegmentCode, string Name);
+-public sealed record CreateOpeningBatchRequest(int WarehouseId, string Code, string Name, string Type = GTec.Domain.Inventory.InventoryCodes.General, DateTime OpeningDate = default, string? Remarks = null);
++public sealed record CreateOpeningBatchRequest(int WarehouseId, string Code, string Name, string Type = GTec.Domain.Inventory.InventoryCodes.General, DateTime OpeningDate = default, string? Remarks = null, bool AutoNumber = false, bool AutoName = false);
+ public sealed record CreateOpeningItemRequest(int BatchId, int? ProductSkuId, int? LocationId,
+     decimal Available, decimal PendingInspection, decimal Damaged, decimal Scrap, decimal? UnitCost,
+     string? SerialNumber = null, string? SourceDescription = null, int? BinId = null);
+@@ -12,6 +12,7 @@
+ {
+     Task<Warehouse> CreateWarehouseAsync(CreateWarehouseRequest request, string? userId, CancellationToken ct = default);
+     Task<WarehouseLocation> CreateLocationAsync(CreateLocationRequest request, string? userId, CancellationToken ct = default);
++    Task<(string Code, string Name)> PreviewBatchAsync(CreateOpeningBatchRequest request, CancellationToken ct = default);
+     Task<OpeningBalanceBatch> CreateBatchAsync(CreateOpeningBatchRequest request, string? userId, CancellationToken ct = default);
+     Task<OpeningBalanceItem> CreateItemAsync(CreateOpeningItemRequest request, string? userId, CancellationToken ct = default);
+     Task<OpeningValidationRow> ValidateDraftItemAsync(CreateOpeningItemRequest request, CancellationToken ct = default);
+--- R08/GTec.Infrastructure/Services/Inventory/InventoryFoundationService.cs
++++ R09/GTec.Infrastructure/Services/Inventory/InventoryFoundationService.cs
+@@ -67,16 +67,65 @@
+             SegmentCode=segment, LocationCode=code, LocationName=Text(r.Name,150,"儲位名稱"), CreatedAt=DateTime.UtcNow, CreatedBy=userId };
+         db.WarehouseLocations.Add(row); await db.SaveChangesAsync(ct); return row;
+     }
++    private static DateTime BatchToday => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,
++        TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei")).Date;
++    private static string ReceiptPrefix(Warehouse warehouse)
++    {
++        var code=Code(warehouse.WarehouseCode,30,"倉庫代碼");
++        var shortCode=code.StartsWith("WH-",StringComparison.Ordinal)?code[3..]:code;
++        return $"RCV-{shortCode}-{BatchToday:yyyyMMdd}-";
++    }
++    private async Task<int> NextReceiptSequence(string prefix,CancellationToken ct)
++    {
++        var codes=await db.OpeningBalanceBatches.AsNoTracking().Where(x=>x.BatchCode.StartsWith(prefix)).Select(x=>x.BatchCode).ToListAsync(ct);
++        var next=codes.Where(x=>x.Length==prefix.Length+3)
++            .Select(x=>int.TryParse(x.AsSpan(prefix.Length),System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out var n)?n:0)
++            .DefaultIfEmpty(0).Max()+1;
++        if(next>999)throw new InvalidOperationException("當日批次流水號已用完，請聯絡管理員。");
++        return next;
++    }
++    private async Task<string> ReceiptName(Warehouse warehouse,CreateOpeningBatchRequest r,int sequence,CancellationToken ct)
++    {
++        var source=await db.CommonCodes.AsNoTracking().Where(x=>x.CodeType==InventoryCodes.ReceiptSourceCodeType&&x.Code==r.Type&&x.IsActive).Select(x=>x.Name).SingleAsync(ct);
++        return Text($"{warehouse.WarehouseName}－{source}－{r.OpeningDate:yyyy/MM/dd}"+(sequence>1?$"－{sequence:00}":""),200,"批次名稱");
++    }
++    public async Task<(string Code,string Name)> PreviewBatchAsync(CreateOpeningBatchRequest r,CancellationToken ct=default)
++    {
++        await ValidateReceiptSourceAsync(r.Type,ct);
++        if(r.OpeningDate==default)throw new InvalidOperationException("請選擇有效入庫日期。");
++        var warehouse=await db.Warehouses.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==r.WarehouseId&&x.IsActive,ct)
++            ??throw new InvalidOperationException("請選擇啟用的倉庫。");
++        var prefix=ReceiptPrefix(warehouse);var next=await NextReceiptSequence(prefix,ct);
++        return(prefix+next.ToString("000",System.Globalization.CultureInfo.InvariantCulture),await ReceiptName(warehouse,r,next,ct));
++    }
+     public async Task<OpeningBalanceBatch> CreateBatchAsync(CreateOpeningBatchRequest r, string? userId, CancellationToken ct = default)
+     {
+         await ValidateReceiptSourceAsync(r.Type, ct);
+         if (r.OpeningDate == default) throw new InvalidOperationException("開帳日期必填。");
+-        if (!await db.Warehouses.AnyAsync(x => x.Id==r.WarehouseId && x.IsActive,ct)) throw new InvalidOperationException("找不到啟用的倉庫。");
+-        var code=Code(r.Code,80,"開帳批次代碼");
++        var warehouse=await db.Warehouses.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==r.WarehouseId&&x.IsActive,ct)
++            ??throw new InvalidOperationException("找不到啟用的倉庫。");
++        var code=r.Code;var name=r.Name;
++        // Only this page opts in. Existing imports/manual OB callers retain their code path.
++        await using var tx=r.AutoNumber?await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted,ct):null;
++        if(r.AutoNumber)
++        {
++            var prefix=ReceiptPrefix(warehouse);var resource="ReceiveBatch:"+prefix;
++            await db.Database.ExecuteSqlInterpolatedAsync($@"
++DECLARE @result int;
++EXEC @result=sys.sp_getapplock @Resource={resource}, @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=15000;
++IF @result<0 THROW 51000,N'批次取號暫忙，請稍後再試。',1;",ct);
++            var next=await NextReceiptSequence(prefix,ct);
++            code=prefix+next.ToString("000",System.Globalization.CultureInfo.InvariantCulture);
++            if(r.AutoName)name=await ReceiptName(warehouse,r,next,ct);
++        }
++        code=Code(code,80,"開帳批次代碼");
+         if (await db.OpeningBalanceBatches.AnyAsync(x => x.BatchCode==code,ct)) throw new InvalidOperationException("開帳批次代碼已存在。");
+-        var row=new OpeningBalanceBatch { WarehouseId=r.WarehouseId, BatchCode=code, BatchName=Text(r.Name,200,"批次名稱"),
++        var row=new OpeningBalanceBatch { WarehouseId=r.WarehouseId, BatchCode=code, BatchName=Text(name,200,"批次名稱"),
+             BatchType=r.Type, OpeningDate=r.OpeningDate.Date, Remarks=Optional(r.Remarks,1000,"批次備註"), CreatedAt=DateTime.UtcNow, CreatedBy=userId };
+-        db.OpeningBalanceBatches.Add(row); await db.SaveChangesAsync(ct); return row;
++        db.OpeningBalanceBatches.Add(row);
++        try { await db.SaveChangesAsync(ct);if(tx is not null)await tx.CommitAsync(ct); }
++        catch { db.Entry(row).State=EntityState.Detached;throw; }
++        return row;
+     }
+     public async Task<OpeningBalanceItem> CreateItemAsync(CreateOpeningItemRequest r, string? userId, CancellationToken ct = default)
+     {
+--- R08/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
++++ R09/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
+@@ -45,23 +45,42 @@
+         TempData.Remove("OpeningValidation");
+         var row=await query.DetailAsync(id,pageIndex,pageSize,ct);return row is null?NotFound():View(row);
+     }
+-    [HttpGet]public async Task<IActionResult> Edit(int? id,CancellationToken ct)
+-    {
+-        var model=new OpeningBatchEditModel();
++    [HttpGet]public async Task<IActionResult> Edit(int? id,CancellationToken ct,bool created=false,string? step=null)
++    {
++        var model=new OpeningBatchEditModel {IsCreatePage=!id.HasValue,Date=TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei")).ToString("yyyy-MM-dd")};
+         if(id.HasValue)
+         {
+             var b=await db.OpeningBalanceBatches.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==id,ct);if(b is null)return NotFound();
+             if(b.Status!="Draft")return RedirectToAction(nameof(Details),new {id});
+             model=new() {Id=b.Id,Code=b.BatchCode,Name=b.BatchName,WarehouseId=b.WarehouseId,Type=b.BatchType,Date=b.OpeningDate.ToString("yyyy-MM-dd"),Remarks=b.Remarks,Version=Convert.ToBase64String(b.RowVersion)};
+         }
++        model.IsCreatePage=model.Id==0||(created&&model.Code.StartsWith("RCV-",StringComparison.Ordinal));
++        model.NameCustomized=model.Id>0;model.NextStep=model.Id>0&&model.IsCreatePage&&step=="execute"?"execute":"basic";
++        if(model.Id==0)model.Name=await DefaultBatchName(model,ct);
+         ViewBag.BatchStatus=model.Id==0?"Draft":await db.OpeningBalanceBatches.Where(x=>x.Id==model.Id).Select(x=>x.Status).FirstOrDefaultAsync(ct);
+         await HeaderLabel(model,ct);return View(model);
+     }
+     [HttpPost,ValidateAntiForgeryToken]public async Task<IActionResult> Edit(OpeningBatchEditModel model,CancellationToken ct)
+     {
++        if(model.Id==0)
++        {
++            model.IsCreatePage=true;
++            // Client code is preview-only; never accept a posted batch number.
++            model.Code="";ModelState.Remove(nameof(model.Code));
++            if(!model.NameCustomized){model.Name=await DefaultBatchName(model,ct);ModelState.Remove(nameof(model.Name));}
++        }
++        if(!DateTime.TryParseExact(model.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out _))
++            ModelState.AddModelError(nameof(model.Date),"請選擇有效入庫日期。");
++        if(!await db.Warehouses.AnyAsync(x=>x.Id==model.WarehouseId&&x.IsActive,ct))ModelState.AddModelError(nameof(model.WarehouseId),"請選擇啟用的倉庫。");
++        if(!await db.CommonCodes.AnyAsync(x=>x.CodeType==GTec.Domain.Inventory.InventoryCodes.ReceiptSourceCodeType&&x.Code==model.Type&&x.IsActive,ct))ModelState.AddModelError(nameof(model.Type),"請選擇啟用的入庫來源。");
+         if(model.Id>0)
+         {
+-            var status=await db.OpeningBalanceBatches.Where(x=>x.Id==model.Id).Select(x=>x.Status).SingleOrDefaultAsync(ct);
++            var existing=await db.OpeningBalanceBatches.AsNoTracking().SingleOrDefaultAsync(x=>x.Id==model.Id,ct);
++            if(existing is null)return NotFound();
++            if(model.IsCreatePage&&!existing.BatchCode.StartsWith("RCV-",StringComparison.Ordinal))model.IsCreatePage=false;
++            if(model.IsCreatePage||existing.BatchCode.StartsWith("RCV-",StringComparison.Ordinal)){model.Code=existing.BatchCode;ModelState.Remove(nameof(model.Code));}
++            if(string.IsNullOrWhiteSpace(model.Code))ModelState.AddModelError(nameof(model.Code),"請填寫批次編號。");
++            var status=existing.Status;
+             if(status is null)return NotFound();
+             if(status!="Draft"){TempData["OpeningError"]="此批次目前為唯讀；請先撤回確認。";return RedirectToAction(nameof(Details),new{id=model.Id});}
+         }
+@@ -69,17 +88,41 @@
+         {
+             try
+             {
+-                var request=new CreateOpeningBatchRequest(model.WarehouseId,model.Code,model.Name,model.Type,Date(model.Date),model.Remarks);
++                var request=new CreateOpeningBatchRequest(model.WarehouseId,model.Code,model.Name,model.Type,Date(model.Date),model.Remarks,AutoNumber:model.Id==0,AutoName:model.Id==0&&!model.NameCustomized);
+                 var id=model.Id;
+                 if(id==0)id=(await service.CreateBatchAsync(request,UserId,ct)).Id;
+                 else await service.UpdateBatchAsync(id,request,Version(model.Version),UserId,ct);
+-                TempData["OpeningSuccess"]="批次入庫已儲存，尚未入庫。";return RedirectToAction(nameof(Details),new {id});
++                TempData["OpeningSuccess"]="批次入庫已儲存，尚未入庫。";
++                if(model.IsCreatePage&&model.NextStep=="execute")return RedirectToAction(nameof(Edit),new{id,created=true,step="execute"});
++                return RedirectToAction(nameof(Details),new {id});
+             }
+             catch(Exception ex) when(BusinessError(ex)){}
+         }
+         ViewBag.BatchStatus=model.Id==0?"Draft":await db.OpeningBalanceBatches.AsNoTracking().Where(x=>x.Id==model.Id).Select(x=>x.Status).FirstOrDefaultAsync(ct);
+         if(model.Id>0&&(string?)ViewBag.BatchStatus!="Draft")return RedirectToAction(nameof(Details),new{id=model.Id});
++        model.NextStep="basic";ModelState.Remove(nameof(model.NextStep));
+         await HeaderLabel(model,ct);return View(model);
++    }
++    private async Task<string> DefaultBatchName(OpeningBatchEditModel model,CancellationToken ct)
++    {
++        var source=await db.CommonCodes.AsNoTracking().Where(x=>x.CodeType==GTec.Domain.Inventory.InventoryCodes.ReceiptSourceCodeType&&x.Code==model.Type&&x.IsActive).Select(x=>x.Name).FirstOrDefaultAsync(ct)??"一般入庫";
++        if(model.WarehouseId>0&&DateTime.TryParseExact(model.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var date))
++        {
++            try{return(await service.PreviewBatchAsync(new(model.WarehouseId,"","",model.Type,date),ct)).Name;}
++            catch(InvalidOperationException) { }
++        }
++        return source+"－"+(DateTime.TryParseExact(model.Date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day)?day.ToString("yyyy/MM/dd"):model.Date);
++    }
++    [HttpGet]public async Task<IActionResult> BatchPreview(int warehouseId,string type,string date,CancellationToken ct)
++    {
++        if(!DateTime.TryParseExact(date,"yyyy-MM-dd",CultureInfo.InvariantCulture,DateTimeStyles.None,out var day))return BadRequest();
++        try
++        {
++            var preview=await service.PreviewBatchAsync(new(warehouseId,"","",type,day),ct);
++            var warehouseText=await db.Warehouses.AsNoTracking().Where(x=>x.Id==warehouseId).Select(x=>x.WarehouseCode+" / "+x.WarehouseName).SingleAsync(ct);
++            return Json(new{preview.Code,preview.Name,WarehouseText=warehouseText});
++        }
++        catch(InvalidOperationException){return BadRequest();}
+     }
+     [HttpGet]public async Task<IActionResult> Item(int batchId,int? id,CancellationToken ct)
+     {
+--- R08/GTec.Procurix.Web/Areas/Inventory/Models/OpeningBalanceViewModels.cs
++++ R09/GTec.Procurix.Web/Areas/Inventory/Models/OpeningBalanceViewModels.cs
+@@ -3,14 +3,17 @@
+ public sealed class OpeningBatchEditModel
+ {
+     public int Id {get;set;}
+-    [Display(Name="Inventory.BatchNumber"),Required(ErrorMessage="Validation.Required"),StringLength(80,ErrorMessage="Validation.StringLength")] public string Code {get;set;}="";
++    [Display(Name="Inventory.BatchNumber"),StringLength(80,ErrorMessage="Validation.StringLength")] public string Code {get;set;}="";
+     [Display(Name="Inventory.BatchNameLabel"),Required(ErrorMessage="Validation.Required"),StringLength(200,ErrorMessage="Validation.StringLength")] public string Name {get;set;}="";
+-    public int WarehouseId {get;set;}
++    [Range(1,int.MaxValue,ErrorMessage="請選擇倉庫。")] public int WarehouseId {get;set;}
+     public string WarehouseText {get;set;}="";
+     public string Type {get;set;}=GTec.Domain.Inventory.InventoryCodes.General;
+     [Display(Name="Inventory.ReceiptDate"),Required(ErrorMessage="Validation.Required")] public string Date {get;set;}=DateTime.Today.ToString("yyyy-MM-dd");
+     [StringLength(1000)] public string? Remarks {get;set;}
+     public string Version {get;set;}="";
++    public bool IsCreatePage {get;set;}
++    public bool NameCustomized {get;set;}
++    public string NextStep {get;set;}="basic";
+ }
+ public sealed class OpeningItemEditModel
+ {
+--- R08/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Edit.cshtml
++++ R09/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Edit.cshtml
+@@ -1,20 +1,21 @@
+ @model OpeningBatchEditModel
+-@{ViewData["Title"]=Model.Id==0?InventoryText["Inventory.CreateBatch"].Value:InventoryText["Inventory.EditBatch"].Value;Layout="~/Views/Shared/_Layout.cshtml";}
+-<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><div class="text-sm text-secondary-foreground">@SharedText["Menu.Inventory"] / @InventoryText["Inventory.BatchReceipt"]</div></div><partial name="_Toolbar"/>
+-<form method="post" asp-action="Edit" class="flex flex-col gap-5 lg:gap-7.5 min-w-0 max-w-full">@Html.AntiForgeryToken()<input asp-for="Id" type="hidden"/><input asp-for="Version" type="hidden"/>
+-<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2"><div asp-validation-summary="All" class="text-sm text-destructive"></div>
++@{ViewData["Title"]=Model.IsCreatePage?InventoryText["Inventory.CreateBatch"].Value:InventoryText["Inventory.EditBatch"].Value;Layout="~/Views/Shared/_Layout.cshtml";ViewData["OpeningCreatePage"]=Model.IsCreatePage;ViewData["OpeningExecuteStep"]=Model.NextStep=="execute";}
++<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1>@if(Model.IsCreatePage){<span class="kt-badge @OpeningPresentation.Badge("Draft")">@InventoryDisplay.Batch("Draft")</span>}else{<div class="text-sm text-secondary-foreground">@SharedText["Menu.Inventory"] / @InventoryText["Inventory.BatchReceipt"]</div>}</div><partial name="_Toolbar"/>
++<form method="post" asp-action="Edit" data-opening-create="@(Model.IsCreatePage ? "true" : "false")" data-opening-draft="@Model.Id" data-preview-url="@Url.Action("BatchPreview")" class="flex flex-col gap-5 lg:gap-7.5 min-w-0 max-w-full">@Html.AntiForgeryToken()<input asp-for="Id" type="hidden"/><input asp-for="Version" type="hidden"/><input asp-for="IsCreatePage" type="hidden"/><input asp-for="NameCustomized" type="hidden"/><input asp-for="NextStep" type="hidden"/>
++<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2"><div asp-validation-summary="ModelOnly" class="text-sm text-destructive"></div>
+ <div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次基本資料</h3></div><div class="kt-card-content p-7 flex flex-col gap-5">
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Code" class="kt-form-label">@InventoryText["Inventory.BatchNumber"] <span class="text-destructive">*</span></label><input asp-for="Code" class="kt-input" placeholder="沿用 OB-DY-20261001-01 格式" required/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Name" class="kt-form-label">@InventoryText["Inventory.BatchName"] <span class="text-destructive">*</span></label><input asp-for="Name" class="kt-input" required/></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Type" class="kt-form-label">@InventoryText["Inventory.ReceiptSource"] <span class="text-destructive">*</span></label><select asp-for="Type" class="kt-select">@foreach(var source in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@source.Code">@source.Name</option>}</select><span asp-validation-for="Type" class="text-sm text-destructive"></span></div>
+ @if(Model.Id==0){
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"] <span class="text-destructive">*</span></label><input type="hidden" id="WarehouseId" name="WarehouseId" value='@Model.WarehouseId'/><div class="kt-input"><input id="WarehouseId_Text" class="grow" value='@Model.WarehouseText' readonly placeholder="@SharedText["Common.Select"]"/><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫"><i class="ki-filled ki-additem"></i></button><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-clear="true" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" aria-label="清除倉庫"><i class="ki-filled ki-cross"></i></button></div></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"] <span class="text-destructive">*</span></label><input asp-for="WarehouseId" type="hidden"/><div class="kt-input cursor-pointer" role="button" tabindex="0" data-opening-warehouse="true" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫"><input id="WarehouseId_Text" class="grow cursor-pointer" value='@Model.WarehouseText' readonly tabindex="-1" placeholder="@SharedText["Common.Select"]"/><i class="ki-filled ki-additem" aria-hidden="true"></i></div><span asp-validation-for="WarehouseId" class="text-sm text-destructive"></span></div>
+ 
+ }else{<input asp-for="WarehouseId" type="hidden"/><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.Warehouse"]</label><input class="kt-input" value="@Model.WarehouseText" readonly/></div>}
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Type" class="kt-form-label">@InventoryText["Inventory.ReceiptSource"] <span class="text-destructive">*</span></label><select asp-for="Type" class="kt-select">@foreach(var source in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@source.Code">@source.Name</option>}</select></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Date" class="kt-form-label">@InventoryText["Inventory.ReceiptDate"] <span class="text-destructive">*</span></label><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="Date" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" readonly required/></div></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Status"]</label><input class="kt-input" value="@InventoryDisplay.Batch((string)(ViewBag.BatchStatus??"Draft"))" readonly/></div>
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remarks" class="kt-form-label">@SharedText["Common.Remarks"]</label><textarea asp-for="Remarks" class="kt-textarea" rows="3"></textarea></div>
+-<p class="text-sm text-secondary-foreground">批次編號沿用 637 的人工輸入及唯一代碼驗證。有明細後不可變更編號／類型；倉庫建立後固定。補登資料請另建批次並選擇適當入庫來源。</p>
+-</div></div></div></div><div id="inventory-form-actions" class="scroll-mt-28 flex justify-end gap-2.5" data-gtec-page-form-actions="true"><button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-check"></i>@SharedText["Common.SaveDraft"]</button><a asp-action="Index" class="kt-btn kt-btn-outline">@SharedText["Common.Cancel"]</a></div></form></div>
++
++<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Code" class="kt-form-label">@InventoryText["Inventory.BatchNumber"] <span class="text-destructive">*</span></label>@if(Model.IsCreatePage||Model.Code.StartsWith("RCV-",StringComparison.Ordinal)){<input id="Code" class="kt-input" value="@Model.Code" placeholder="儲存草稿時由系統取號" readonly/>}else{<input asp-for="Code" class="kt-input" required/>}<span asp-validation-for="Code" class="text-sm text-destructive"></span></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Name" class="kt-form-label">@InventoryText["Inventory.BatchName"] <span class="text-destructive">*</span></label><input asp-for="Name" class="kt-input" required maxlength="200"/><span asp-validation-for="Name" class="text-sm text-destructive"></span></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Date" class="kt-form-label">@InventoryText["Inventory.ReceiptDate"] <span class="text-destructive">*</span></label><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="Date" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" readonly required/></div><span asp-validation-for="Date" class="text-sm text-destructive"></span></div>
++@if(!Model.IsCreatePage){<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Status"]</label><input class="kt-input" value="@InventoryDisplay.Batch((string)(ViewBag.BatchStatus??"Draft"))" readonly/></div>}
++<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remarks" class="kt-form-label">@SharedText["Common.Remarks"]</label><textarea asp-for="Remarks" class="kt-textarea" rows="3" maxlength="1000"></textarea><span asp-validation-for="Remarks" class="text-sm text-destructive"></span></div>
++@if(Model.IsCreatePage&&Model.Id==0){<p class="text-sm text-secondary-foreground">批次編號由系統取號，以儲存成功的編號為準。</p>}
++</div></div></div></div><div tabindex="-1" id="inventory-form-actions" class="scroll-mt-28 flex justify-end gap-2.5" data-gtec-page-form-actions="true"><button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-check"></i>@SharedText["Common.SaveDraft"]</button><a asp-action="Index" class="kt-btn kt-btn-outline">@SharedText["Common.Cancel"]</a></div></form></div>
+ <partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml"/>
+-@section Scripts{<script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script><partial name="_ValidationScriptsPartial"/>}
++@section Scripts{<partial name="_ValidationScriptsPartial"/><script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script>}
+--- R08/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_OpeningSidebar.cshtml
++++ R09/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_OpeningSidebar.cshtml
+@@ -1,12 +1,12 @@
+-@{ var title = ViewData["Title"]?.ToString() ?? "核心基礎"; }
++@{ var create=ViewData["OpeningCreatePage"] is true;var execute=create&&ViewData["OpeningExecuteStep"] is true;var title = create?"建立入庫批次":ViewData["Title"]?.ToString() ?? "核心基礎"; }
+ <aside class="hidden lg:block w-[230px] shrink-0 self-start" data-gtec-page-sidebar-shell="true">
+     <div class="w-[230px] sticky top-[calc(var(--header-height,80px)+1rem)] self-start" data-gtec-page-sidebar-sticky="true" style="position:sticky;top:calc(var(--header-height,80px) + 1rem);align-self:flex-start;">
+         <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">@title</div>
+         <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"
+              data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+ 
+-            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+-               data-kt-scrollspy-anchor="true" href="#inventory-basic-card">
++            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(!execute ? "active" : "") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
++               data-kt-scrollspy-anchor="@(create ? null : "true")" data-opening-step="@(create ? "basic" : null)" aria-current="@(!execute&&create ? "step" : null)" href="#inventory-basic-card">
+                 <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                 基本資料
+             </a>
+@@ -19,8 +19,8 @@
+             </a>
+ }
+ @if(ViewData["OpeningReadOnly"] is not true) {
+-            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+-               data-kt-scrollspy-anchor="true" href="#inventory-form-actions">
++            <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 @(execute ? "active" : "") border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
++               data-kt-scrollspy-anchor="@(create ? null : "true")" data-opening-step="@(create ? "execute" : null)" aria-current="@(execute ? "step" : null)" href="#inventory-form-actions">
+                 <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                 執行
+             </a>
+--- R08/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_Toolbar.cshtml
++++ R09/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_Toolbar.cshtml
+@@ -1,6 +1,13 @@
++@if(ViewData["OpeningCreatePage"] is true){
++<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
++    <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item active border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="#inventory-basic-card"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">建立批次入庫</span></a></div></div></div>
++    <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true"></div>
++</div>
++}else{
+ <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+     <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-action="Index"><span class="kt-menu-title text-nowrap font-bold text-sm">@InventoryText["Feature.batch"]</span></a></div></div></div>
+     <div class="flex items-center gap-2.5 pb-2 lg:pb-4">@if(ViewData["BatchDetail"] is GTec.Application.Inventory.OpeningBatchDetail detail){<partial name="_BatchActions" model="detail"/>}else{<a class="kt-btn kt-btn-primary" asp-action="Edit"><i class="ki-filled ki-plus"></i>建立批次入庫</a>}<a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" aria-label="返回清單" title="返回清單"><i class="ki-filled ki-abstract-14"></i></a></div>
+ </div>
++}
+ @if(TempData["OpeningSuccess"] is string success){<div class="kt-alert kt-alert-success mb-5" role="status">@success</div>}
+ @if(TempData["OpeningError"] is string error){<div class="kt-alert kt-alert-danger mb-5" role="alert">@error</div>}
+--- R08/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
++++ R09/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
+@@ -6,10 +6,90 @@
+         if (window.jQuery && window.jQuery.fn.valid && !window.jQuery(form).valid()) return;
+         if (form.dataset.openingBusy === 'true') { event.preventDefault(); return; }
+         form.dataset.openingBusy = 'true';
+-        window.GTecLoading?.show({ title: '正在處理期初盤點...', message: '請稍候，完成後將顯示結果。' });
++        window.GTecLoading?.show({ title: form.dataset.openingCreate === 'true' ? '正在儲存入庫草稿...' : '正在處理期初盤點...', message: '請稍候，完成後將顯示結果。' });
+     });
+     window.addEventListener('pageshow', function () {
+         document.querySelectorAll('form[data-opening-busy]').forEach(form => delete form.dataset.openingBusy);
+         window.GTecLoading?.hide();
+     });
+ })();
++
++// Creation-page behavior stays in the existing Edit workflow and script.
++(function () {
++    'use strict';
++    const form = document.querySelector('form[data-opening-create="true"]');
++    if (!form) return;
++    const field = name => form.elements.namedItem(name);
++    const warehouse = field('WarehouseId');
++    const name = field('Name');
++    const customized = field('NameCustomized');
++    const next = field('NextStep');
++    const picker = form.querySelector('[data-opening-warehouse]');
++    const steps = Array.from(document.querySelectorAll('[data-opening-step]'));
++    const actions = document.getElementById('inventory-form-actions');
++    window.jQuery?.validator?.unobtrusive?.parse(form);
++    const validator = window.jQuery?.fn.validate ? window.jQuery(form).validate() : null;
++    if (validator) validator.settings.ignore = ':hidden:not(#WarehouseId)';
++    let generation = 0;
++    function valid() {
++        const ok = validator ? validator.form() : form.checkValidity();
++        if (!ok) {
++            if (validator) validator.focusInvalid(); else form.reportValidity();
++            if (!Number(warehouse.value)) picker?.focus();
++        }
++        return ok;
++    }
++    function selectStep(value) {
++        next.value = value;
++        steps.forEach(link => {
++            const active = link.dataset.openingStep === value;
++            link.classList.toggle('active', active);
++            if (active) link.setAttribute('aria-current', 'step'); else link.removeAttribute('aria-current');
++        });
++    }
++    async function preview() {
++        if (Number(form.dataset.openingDraft)) return;
++        const version = ++generation;
++        document.getElementById('Code').value = '';
++        if (!Number(warehouse.value)) return;
++        try {
++            const url = new URL(form.dataset.previewUrl, window.location.origin);
++            url.search = new URLSearchParams({ warehouseId: warehouse.value, type: field('Type').value, date: field('Date').value });
++            const response = await fetch(url, { headers: { Accept: 'application/json' } });
++            if (!response.ok) return;
++            const result = await response.json();
++            if (version !== generation) return;
++            document.getElementById('Code').value = result.code;
++            document.getElementById('WarehouseId_Text').value = result.warehouseText;
++            if (customized.value.toLowerCase() !== 'true') name.value = result.name;
++        } catch (_) { /* The save endpoint repeats validation and allocates the final number. */ }
++    }
++    name.addEventListener('input', () => { customized.value = 'true'; });
++    warehouse.addEventListener('change', () => { if (validator) validator.element(warehouse); preview(); });
++    field('Type').addEventListener('change', preview);
++    field('Date').addEventListener('change', preview);
++    picker?.addEventListener('keydown', event => {
++        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); picker.click(); }
++    });
++    steps.forEach(link => link.addEventListener('click', event => {
++        event.preventDefault(); event.stopPropagation();
++        if (form.dataset.openingBusy === 'true') return;
++        if (link.dataset.openingStep === 'basic') {
++            selectStep('basic'); document.getElementById('inventory-basic-card').scrollIntoView({ behavior: 'smooth' }); return;
++        }
++        if (!valid()) return;
++        if (!Number(form.dataset.openingDraft)) {
++            next.value = 'execute'; form.requestSubmit(); return;
++        }
++        selectStep('execute'); actions.scrollIntoView({ behavior: 'smooth' }); actions.focus({ preventScroll: true });
++    }));
++    // A deliberate Save Draft keeps the existing redirect to batch Details.
++    // requestSubmit() from Execute does not dispatch a button click.
++    form.querySelector('button[type="submit"]')?.addEventListener('click', () => { next.value = 'basic'; });
++    form.addEventListener('submit', event => {
++        if (!valid()) { event.preventDefault(); selectStep('basic'); }
++    });
++    if (next.value === 'execute') {
++        selectStep('execute'); actions.scrollIntoView(); actions.focus({ preventScroll: true });
++    }
++})();

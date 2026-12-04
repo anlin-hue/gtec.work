@@ -1,0 +1,69 @@
+@model GTec.Procurix.Web.Areas.Product.Models.ProductSkuDesktopViewModel
+@{
+    var draft = ViewData["ReceiveDraft"] is true;
+    string FieldId(string name) => draft ? (Model.IsSku ? "ReceiveSku_" : "ReceiveProduct_") + name : name;
+}
+                    @if (!Model.IsSku && !draft)
+                    {
+                        @foreach (var (field, title, kind, value) in new[] {
+                            ("CategoryId", "物料分類", "ProductCategory", Model.Categories.FirstOrDefault(x => x.Id == Model.CategoryId)?.CategoryName),
+                            ("BrandId", "品牌", "ProductBrand", Model.Brands.FirstOrDefault(x => x.Id == Model.BrandId)?.BrandName),
+                            ("BaseUnitId", "基本單位", "Unit", Model.Units.FirstOrDefault(x => x.Id == Model.BaseUnitId)?.UnitName) })
+                        {
+                            var required = field != "BrandId";
+                            var locked = field == "BaseUnitId" && Model.HasHistory;
+                            var textId = field + "_PickerText";
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label for="@textId" class="kt-form-label">@title @if (required) { <span class="text-destructive">*</span> }</label>
+                                @Html.Hidden(field)
+                                @if (locked)
+                                {
+                                    <p class="text-sm text-secondary-foreground">已有庫存或歷史資料，無法直接修改基本單位。</p>
+                                    <input id="@textId" class="kt-input" readonly value="@value" />
+                                }
+                                else
+                                {
+                                    <div class="kt-input w-full" data-edit-picker-validation="@field">
+                                        <i class="ki-filled ki-additem" aria-hidden="true"></i>
+                                        <input id="@textId" type="text" class="grow min-w-0 cursor-pointer" readonly value="@value"
+                                               aria-required="@(required ? "true" : null)" placeholder="請選取@(title)"
+                                               data-asset-picker-open="true" data-picker-page-index="true" data-picker-type="@kind" data-picker-title="選取@(title)"
+                                               data-picker-field-id="@field" data-picker-field-name="@textId" data-picker-url="@Url.Action("EditMasterPicker", new { kind })" />
+                                        @if (!required)
+                                        {
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="清除品牌" aria-label="清除品牌"
+                                                    data-asset-picker-clear="true" data-picker-field-id="@field" data-picker-field-name="@textId">
+                                                <i class="ki-filled ki-cross" aria-hidden="true"></i>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                @Html.ValidationMessage(field, null, new { @class = "kt-form-message text-destructive" })
+                            </div>
+                        }
+                    }
+                    else
+                    {
+                    @if (!Model.IsSku) {
+                        <div class="@(draft ? "kt-form-item " : "")flex flex-col gap-2.5"><label for="@(FieldId("CategoryId"))_PickerText" class="kt-form-label">分類 *</label><input type="hidden" asp-for="CategoryId" id="@FieldId(nameof(Model.CategoryId))" /><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-filled ki-magnifier"></i><input type="text" id="@(FieldId("CategoryId"))_PickerText" class="grow cursor-pointer" value="@(Model.Categories.FirstOrDefault(x => x.Id == Model.CategoryId)?.CategoryName)" placeholder="請選擇分類" readonly data-asset-picker-open="true" data-picker-type="ProductCategoryId" data-picker-title="選取分類" data-picker-field-id="@FieldId(nameof(Model.CategoryId))" data-picker-field-name="@(FieldId("CategoryId"))_PickerText" data-picker-url="@(draft ? "/Inventory/SingleReceive/Picker/category" : "/Product/Products/ProductCategoryPicker/" + Model.Id)" /></div><span asp-validation-for="CategoryId" class="kt-form-message text-destructive"></span></div>
+                        <div class="@(draft ? "kt-form-item " : "")flex flex-col gap-2.5"><label for="@(FieldId("BrandId"))_PickerText" class="kt-form-label">品牌</label><input type="hidden" asp-for="BrandId" id="@FieldId(nameof(Model.BrandId))" /><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-filled ki-magnifier"></i><input type="text" id="@(FieldId("BrandId"))_PickerText" class="grow cursor-pointer" value="@(Model.Brands.FirstOrDefault(x => x.Id == Model.BrandId)?.BrandName)" placeholder="請選擇品牌" readonly data-asset-picker-open="true" data-picker-type="ProductBrandId" data-picker-title="選取品牌" data-picker-field-id="@FieldId(nameof(Model.BrandId))" data-picker-field-name="@(FieldId("BrandId"))_PickerText" data-picker-url="@(draft ? "/Inventory/SingleReceive/Picker/brand" : "/Product/Products/ProductBrandPicker/" + Model.Id)" /><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="@FieldId(nameof(Model.BrandId))" data-picker-field-name="@(FieldId("BrandId"))_PickerText" aria-label="清除品牌"><i class="ki-filled ki-cross"></i></button></div><span asp-validation-for="BrandId" class="kt-form-message text-destructive"></span></div>
+                    }
+                    <div class="@(draft ? "kt-form-item " : "")flex flex-col gap-2.5"><label for="@FieldId(nameof(Model.BaseUnitId))" class="kt-form-label">基本單位 <span class="text-destructive">*</span></label>
+                        @if (Model.IsSku || Model.HasHistory) { <input type="hidden" asp-for="BaseUnitId" id="@FieldId(nameof(Model.BaseUnitId))" /><input class="kt-input" readonly value="@(draft ? "" : Model.Product.BaseUnit.UnitName)" data-receive-unit="@(draft ? "true" : null)" /><span class="text-sm text-secondary-foreground">@(Model.IsSku ? "基本單位與所屬物料一致。" : "已有庫存或歷史資料，無法直接修改基本單位。")</span> }
+                        else if (draft) {
+                            <input type="hidden" asp-for="BaseUnitId" id="@FieldId(nameof(Model.BaseUnitId))" />
+                            <div class="kt-input w-full flex items-center gap-2">
+                                <i class="ki-filled ki-magnifier" aria-hidden="true"></i>
+                                <input type="text" id="@(FieldId(nameof(Model.BaseUnitId)))_PickerText" class="grow min-w-0 cursor-pointer"
+                                       placeholder="選取基本單位" readonly aria-required="true" data-asset-picker-open="true" data-picker-type="unit"
+                                       data-picker-title="選取基本單位" data-picker-field-id="@FieldId(nameof(Model.BaseUnitId))"
+                                       data-picker-field-name="@(FieldId(nameof(Model.BaseUnitId)))_PickerText" data-picker-url="/Inventory/SingleReceive/Picker/unit" />
+                            </div>
+                        }
+                        else { <select asp-for="BaseUnitId" id="@FieldId(nameof(Model.BaseUnitId))" class="kt-select" required>@foreach (var option in Model.Units) { <option value="@option.Id">@option.UnitName</option> }</select> }
+                        @if (draft) { <span class="kt-form-message text-destructive" data-valmsg-for="BaseUnitId"></span> }
+                    </div>
+                    @if (Model.IsSku) {
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">@foreach (var field in new[] { "PurchaseUnitId", "SalesUnitId" }) { var selected = field == "PurchaseUnitId" ? Model.PurchaseUnitId : Model.SalesUnitId; <div class="kt-form-item flex flex-col gap-2.5"><label for="@(FieldId(field))_PickerText" class="kt-form-label">@(field == "PurchaseUnitId" ? "採購單位" : "銷售單位")</label><input type="hidden" name="@field" id="@FieldId(field)" value="@selected" /><div class="kt-input w-full flex items-center gap-2 h-10"><i class="ki-filled ki-magnifier"></i><input type="text" id="@(FieldId(field))_PickerText" class="grow cursor-pointer" value="@Model.Units.FirstOrDefault(x => x.Id == selected)?.UnitName" placeholder="請選擇單位" readonly data-asset-picker-open="true" data-picker-type="SkuUnit" data-picker-page-index="@(!draft ? "true" : null)" data-picker-title="選取單位" data-picker-field-id="@FieldId(field)" data-picker-field-name="@(FieldId(field))_PickerText" data-picker-url="@(draft ? "/Inventory/SingleReceive/Picker/unit" : "/Product/Products/SkuUnitPicker/" + Model.Id)" /><button type="button" class="@(draft ? "kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" : "kt-btn kt-btn-xs kt-btn-icon kt-btn-ghost -me-1.5 size-6 shrink-0")" data-asset-picker-clear="true" data-picker-field-id="@FieldId(field)" data-picker-field-name="@(FieldId(field))_PickerText" aria-label="清除單位"><i class="ki-filled ki-cross"></i></button></div>@if (draft) { <span class="kt-form-message text-destructive" data-valmsg-for="@field"></span> }</div> }</div>
+                    }
+                    }

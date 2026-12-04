@@ -1,0 +1,399 @@
+﻿@model GTec.Procurix.Web.Areas.Admin.Models.TemporaryStorageIndexViewModel
+@{
+    ViewData["Title"] = "暫存檔管理";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var totalPages = Math.Max(1, (int)Math.Ceiling(Model.TotalCount / (double)Math.Max(1, Model.PageSize)));
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var p1 = Math.Max(1, pageIndex - 2);
+    var p2 = Math.Min(totalPages, pageIndex + 2);
+    var advancedActive = !string.IsNullOrWhiteSpace(Model.Lifecycle)
+        || !string.IsNullOrWhiteSpace(Model.ModuleCode)
+        || Model.IsExpired.HasValue
+        || Model.CreatedFrom.HasValue
+        || Model.CreatedTo.HasValue;
+
+    string FormatBytes(long bytes)
+    {
+        if (bytes >= 1024L * 1024 * 1024) return $"{bytes / 1024d / 1024d / 1024d:N2} GB";
+        if (bytes >= 1024L * 1024) return $"{bytes / 1024d / 1024d:N2} MB";
+        if (bytes >= 1024L) return $"{bytes / 1024d:N2} KB";
+        return $"{bytes:N0} B";
+    }
+
+    string LifecycleText(string lifecycle) => lifecycle switch
+    {
+        "TEMP" => "暫存",
+        "WORKSPACE" => "工作區",
+        "FORMAL" => "已正式化",
+        "DELETED" => "已刪除",
+        _ => lifecycle
+    };
+
+    string SourceText(string moduleCode, string referenceType) => (moduleCode, referenceType) switch
+    {
+        ("PROJECT", "BID_AGENT_WORKSPACE") => "備標 Agent Workspace",
+        ("PROJECT", _) => "專案管理",
+        ("PROCUREMENT", _) => "請採購",
+        ("SYSTEM", _) => "系統",
+        _ => string.IsNullOrWhiteSpace(moduleCode) ? referenceType : moduleCode
+    };
+}
+
+
+
+<div class="container-fixed min-w-0 max-w-full">
+    <div class="pt-5 lg:pt-7.5">
+        <partial name="~/Areas/Admin/Views/Shared/_SystemManagementPageToolbar.cshtml" />
+    </div>
+
+    @if (TempData["SuccessMessage"] is string success)
+    {
+        <div class="kt-alert kt-alert-success mb-5">@success</div>
+    }
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5 mb-5 lg:mb-7.5">
+        <div class="kt-card p-5 lg:p-6">
+            <div class="flex items-center justify-between gap-4">
+                <div><div class="text-sm text-secondary-foreground">暫存檔數</div><div class="text-2xl font-semibold text-mono mt-1">@Model.TotalFiles</div></div>
+                <div class="flex items-center justify-center size-10 rounded-lg bg-secondary"><i class="ki-filled ki-file text-lg text-primary"></i></div>
+            </div>
+        </div>
+        <div class="kt-card p-5 lg:p-6">
+            <div class="flex items-center justify-between gap-4">
+                <div><div class="text-sm text-secondary-foreground">暫存容量</div><div class="text-2xl font-semibold text-mono mt-1">@FormatBytes(Model.TotalBytes)</div></div>
+                <div class="flex items-center justify-center size-10 rounded-lg bg-secondary"><i class="ki-filled ki-cloud text-lg text-primary"></i></div>
+            </div>
+        </div>
+        <div class="kt-card p-5 lg:p-6">
+            <div class="flex items-center justify-between gap-4">
+                <div><div class="text-sm text-secondary-foreground">逾期檔案</div><div class="text-2xl font-semibold text-mono mt-1">@Model.ExpiredFiles</div></div>
+                <div class="flex items-center justify-center size-10 rounded-lg bg-secondary"><i class="ki-filled ki-time text-lg text-primary"></i></div>
+            </div>
+        </div>
+        <div class="kt-card p-5 lg:p-6">
+            <div class="flex items-center justify-between gap-4">
+                <div><div class="text-sm text-secondary-foreground">可清除容量</div><div class="text-2xl font-semibold text-mono mt-1">@FormatBytes(Model.ExpiredBytes)</div></div>
+                <div class="flex items-center justify-center size-10 rounded-lg bg-secondary"><i class="ki-filled ki-trash text-lg text-primary"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">暫存檔清單</h3>
+                    <div class="kt-card-description">集中管理尚未正式化的 TEMP / WORKSPACE 檔案與容量。</div>
+                </div>
+
+                <form method="get" asp-action="Index" class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="system_config_08" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="Lifecycle" value="@Model.Lifecycle" />
+                    <input type="hidden" name="ModuleCode" value="@Model.ModuleCode" />
+                    <input type="hidden" name="IsExpired" value="@Model.IsExpired" />
+                    <input type="hidden" name="CreatedFrom" value="@(Model.CreatedFrom?.ToString("yyyy-MM-dd"))" />
+                    <input type="hidden" name="CreatedTo" value="@(Model.CreatedTo?.ToString("yyyy-MM-dd"))" />
+                    <label class="kt-input w-[320px] max-w-full">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input name="Keyword" value="@Model.Keyword" placeholder="搜尋檔名 / Reference / Workspace" onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="temporary_storage_advanced_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon relative"
+                        data-kt-accordion-toggle="true"
+                        aria-controls="temporary_storage_advanced_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                    @if (advancedActive) { <span class="absolute -top-1 -right-1 size-2 rounded-full bg-primary"></span> }
+                </button>
+
+                <div id="temporary_storage_advanced_content" class="kt-accordion-content hidden basis-full w-full">
+                    <div class="kt-accordion-wrapper border-t border-border pt-5 mt-5">
+                        <form method="get" asp-action="Index" class="grid gap-5">
+                            <input type="hidden" name="key" value="system_config_08" />
+                            <input type="hidden" name="Keyword" value="@Model.Keyword" />
+                            <input type="hidden" name="PageIndex" value="1" />
+                            <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">來源模組</label>
+                                    <select class="kt-select" name="ModuleCode">
+                                        <option value="">全部</option>
+                                        @foreach (var module in Model.ModuleOptions)
+                                        {
+                                            <option value="@module" selected="@(string.Equals(Model.ModuleCode, module, StringComparison.OrdinalIgnoreCase))">@SourceText(module, "")</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">生命週期</label>
+                                    <select class="kt-select" name="Lifecycle">
+                                        <option value="">全部</option>
+                                        <option value="TEMP" selected="@(Model.Lifecycle == "TEMP")">暫存 TEMP</option>
+                                        <option value="WORKSPACE" selected="@(Model.Lifecycle == "WORKSPACE")">工作區 WORKSPACE</option>
+                                    </select>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">建立時間</label>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <input class="kt-input" type="date" name="CreatedFrom" value="@(Model.CreatedFrom?.ToString("yyyy-MM-dd"))" aria-label="建立時間起" />
+                                        <input class="kt-input" type="date" name="CreatedTo" value="@(Model.CreatedTo?.ToString("yyyy-MM-dd"))" aria-label="建立時間迄" />
+                                    </div>
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">逾期狀態</label>
+                                    <select class="kt-select" name="IsExpired">
+                                        <option value="">全部</option>
+                                        <option value="true" selected="@(Model.IsExpired == true)">已逾期</option>
+                                        <option value="false" selected="@(Model.IsExpired == false)">未逾期</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="flex justify-end gap-2">
+                                <a asp-action="Index" asp-route-key="system_config_08" asp-route-PageSize="@Model.PageSize" class="kt-btn kt-btn-outline">清除條件</a>
+                                <button type="submit" class="kt-btn kt-btn-primary">套用篩選</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="temporary-storage-horizontal-scroller relative w-full overflow-x-auto overflow-y-visible">
+                <table class="kt-table kt-table-border" style="width:max-content; min-width:1480px;" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="min-width: 360px;" /><col style="min-width: 320px;" /><col style="min-width: 120px;" /><col style="min-width: 120px;" />
+                        <col style="min-width: 180px;" /><col style="min-width: 180px;" /><col style="min-width: 84px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="temporary-storage-sticky-start">檔名</th>
+                            <th>來源</th>
+                            <th>狀態</th>
+                            <th class="text-end">大小</th>
+                            <th>建立時間</th>
+                            <th>預計清除</th>
+                            <th class="temporary-storage-sticky-end text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    @if (Model.Items.Count == 0)
+                    {
+                        <tr><td colspan="7" class="text-center py-10 text-secondary-foreground">查無暫存檔資料。</td></tr>
+                    }
+                    else
+                    {
+                        foreach (var item in Model.Items)
+                        {
+                            var expired = item.ExpiresAt.HasValue && item.ExpiresAt.Value <= DateTime.UtcNow;
+                            var deleteUrl = Url.Action("Delete", "TemporaryStorage", new { area = "Admin", id = item.Id }) ?? string.Empty;
+                            <tr>
+                                <td class="temporary-storage-sticky-start font-medium whitespace-nowrap">
+                                    <span class="whitespace-nowrap">@item.FileName</span>
+                                </td>
+                                <td>
+                                    <div class="font-medium">@SourceText(item.ModuleCode, item.ReferenceType)</div>
+                                    <div class="text-xs text-secondary-foreground mt-1 truncate max-w-[220px]" title="@item.ReferenceId">@item.ReferenceId</div>
+                                </td>
+                                <td>
+                                    @if (item.Lifecycle == "WORKSPACE") { <span class="kt-badge kt-badge-outline kt-badge-info">@LifecycleText(item.Lifecycle)</span> }
+                                    else { <span class="kt-badge kt-badge-outline">@LifecycleText(item.Lifecycle)</span> }
+                                </td>
+                                <td class="text-end text-mono">@FormatBytes(item.SizeBytes)</td>
+                                <td class="whitespace-nowrap">@item.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                <td class="whitespace-nowrap">
+                                    @if (item.ExpiresAt.HasValue)
+                                    {
+                                        <span class="@(expired ? "text-destructive font-medium" : "")">@item.ExpiresAt.Value.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                                    }
+                                    else { <span>-</span> }
+                                </td>
+                                <td class="temporary-storage-sticky-end text-center gtec-datatable-action-cell">
+                                    <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                        <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end">
+                                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical"></i></button>
+                                            <div class="kt-menu-dropdown kt-menu-default w-[180px]" data-kt-menu-dismiss="true">
+                                                <div class="kt-menu-item">
+                                                    <button type="button"
+                                                            class="kt-menu-link w-full text-start text-destructive temporary-storage-delete-trigger"
+                                                            data-kt-modal-toggle="#temporary-storage-delete-modal"
+                                                            data-delete-url="@deleteUrl"
+                                                            data-file-name="@item.FileName">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span>
+                                                        <span class="kt-menu-title">立即清除</span>
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    </tbody>
+                </table>
+            </div>
+
+            <form method="get" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="system_config_08" />
+                <input type="hidden" name="Keyword" value="@Model.Keyword" />
+                <input type="hidden" name="Lifecycle" value="@Model.Lifecycle" />
+                <input type="hidden" name="ModuleCode" value="@Model.ModuleCode" />
+                <input type="hidden" name="IsExpired" value="@Model.IsExpired" />
+                <input type="hidden" name="CreatedFrom" value="@(Model.CreatedFrom?.ToString("yyyy-MM-dd"))" />
+                <input type="hidden" name="CreatedTo" value="@(Model.CreatedTo?.ToString("yyyy-MM-dd"))" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2">顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        <option value="10" selected="@(Model.PageSize == 10)">10</option>
+                        <option value="20" selected="@(Model.PageSize == 20)">20</option>
+                        <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                        <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                    </select>筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                    <div class="kt-datatable-pagination">
+                        <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : "")"
+                           asp-action="Index" asp-route-key="system_config_08" asp-route-Keyword="@Model.Keyword" asp-route-Lifecycle="@Model.Lifecycle"
+                           asp-route-ModuleCode="@Model.ModuleCode" asp-route-IsExpired="@Model.IsExpired"
+                           asp-route-CreatedFrom="@(Model.CreatedFrom?.ToString("yyyy-MM-dd"))" asp-route-CreatedTo="@(Model.CreatedTo?.ToString("yyyy-MM-dd"))"
+                           asp-route-PageSize="@Model.PageSize" asp-route-PageIndex="@(pageIndex - 1)"><i class="ki-filled ki-left"></i></a>
+                        @for (var p = p1; p <= p2; p++)
+                        {
+                            <a class="kt-datatable-pagination-button @(p == pageIndex ? "active" : "")"
+                               asp-action="Index" asp-route-key="system_config_08" asp-route-Keyword="@Model.Keyword" asp-route-Lifecycle="@Model.Lifecycle"
+                               asp-route-ModuleCode="@Model.ModuleCode" asp-route-IsExpired="@Model.IsExpired"
+                               asp-route-CreatedFrom="@(Model.CreatedFrom?.ToString("yyyy-MM-dd"))" asp-route-CreatedTo="@(Model.CreatedTo?.ToString("yyyy-MM-dd"))"
+                               asp-route-PageSize="@Model.PageSize" asp-route-PageIndex="@p">@p</a>
+                        }
+                        <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : "")"
+                           asp-action="Index" asp-route-key="system_config_08" asp-route-Keyword="@Model.Keyword" asp-route-Lifecycle="@Model.Lifecycle"
+                           asp-route-ModuleCode="@Model.ModuleCode" asp-route-IsExpired="@Model.IsExpired"
+                           asp-route-CreatedFrom="@(Model.CreatedFrom?.ToString("yyyy-MM-dd"))" asp-route-CreatedTo="@(Model.CreatedTo?.ToString("yyyy-MM-dd"))"
+                           asp-route-PageSize="@Model.PageSize" asp-route-PageIndex="@(pageIndex + 1)"><i class="ki-filled ki-right"></i></a>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="temporary-storage-delete-modal">
+    <div class="kt-modal-content max-w-[520px] top-[15%]">
+        <div class="kt-modal-header py-4 px-5">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-destructive/10 text-destructive">
+                    <i class="ki-filled ki-trash text-xl"></i>
+                </div>
+                <div>
+                    <h3 class="kt-modal-title text-lg font-semibold">清除暫存檔</h3>
+                    <div class="text-sm text-secondary-foreground mt-0.5">此操作會同時刪除實體暫存檔。</div>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#temporary-storage-delete-modal">
+                <i class="ki-filled ki-cross"></i>
+            </button>
+        </div>
+        <form id="temporary-storage-delete-form" method="post">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-body p-5">
+                <div class="kt-alert kt-alert-destructive mb-4">
+                    <div class="flex gap-3">
+                        <i class="ki-filled ki-information-2 text-lg mt-0.5"></i>
+                        <div>清除後無法復原，請確認此檔案已不再需要。</div>
+                    </div>
+                </div>
+                <div class="kt-card bg-muted/40 p-4">
+                    <div class="text-xs text-secondary-foreground mb-1">檔名</div>
+                    <div id="temporary-storage-delete-file-name" class="font-medium break-all"></div>
+                </div>
+            </div>
+            <div class="kt-modal-footer py-4 px-5 flex justify-end gap-2">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#temporary-storage-delete-modal">取消</button>
+                <button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-trash"></i>確認清除</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="temporary-storage-clear-expired-modal">
+    <div class="kt-modal-content max-w-[520px] top-[15%]">
+        <div class="kt-modal-header py-4 px-5">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-destructive/10 text-destructive">
+                    <i class="ki-filled ki-time text-xl"></i>
+                </div>
+                <div>
+                    <h3 class="kt-modal-title text-lg font-semibold">清除所有已逾期暫存檔</h3>
+                    <div class="text-sm text-secondary-foreground mt-0.5">將刪除所有目前已逾期的 TEMP / WORKSPACE 實體檔案。</div>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#temporary-storage-clear-expired-modal">
+                <i class="ki-filled ki-cross"></i>
+            </button>
+        </div>
+        <form asp-area="Admin" asp-controller="TemporaryStorage" asp-action="ClearExpired" method="post">
+            @Html.AntiForgeryToken()
+            <div class="kt-modal-body p-5">
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="kt-card p-4">
+                        <div class="text-xs text-secondary-foreground">逾期檔案</div>
+                        <div class="text-xl font-semibold text-mono mt-1">@Model.ExpiredFiles</div>
+                    </div>
+                    <div class="kt-card p-4">
+                        <div class="text-xs text-secondary-foreground">可清除容量</div>
+                        <div class="text-xl font-semibold text-mono mt-1">@FormatBytes(Model.ExpiredBytes)</div>
+                    </div>
+                </div>
+                <div class="text-sm text-secondary-foreground mt-4">清除後無法復原；正式化檔案（FORMAL）不在此次清除範圍。</div>
+            </div>
+            <div class="kt-modal-footer py-4 px-5 flex justify-end gap-2">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#temporary-storage-clear-expired-modal">取消</button>
+                <button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-trash"></i>確認清除</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+.temporary-storage-horizontal-scroller {
+    scrollbar-width: auto;
+    scrollbar-gutter: stable;
+    padding-bottom: 2px;
+}
+.temporary-storage-horizontal-scroller::-webkit-scrollbar { height: 12px; }
+.temporary-storage-horizontal-scroller::-webkit-scrollbar-track { background: var(--muted); border-radius: 999px; }
+.temporary-storage-horizontal-scroller::-webkit-scrollbar-thumb { background: var(--border); border-radius: 999px; border: 2px solid var(--muted); }
+@@media (min-width: 1024px) {
+    .temporary-storage-horizontal-scroller .temporary-storage-sticky-start { position: sticky; left: 0; z-index: 5; background: var(--background); }
+    .temporary-storage-horizontal-scroller thead .temporary-storage-sticky-start { z-index: 10; }
+    .temporary-storage-horizontal-scroller .temporary-storage-sticky-end { position: sticky; right: 0; z-index: 5; background: var(--background); }
+    .temporary-storage-horizontal-scroller thead .temporary-storage-sticky-end { z-index: 10; }
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const form = document.getElementById('temporary-storage-delete-form');
+    const fileName = document.getElementById('temporary-storage-delete-file-name');
+
+    document.querySelectorAll('.temporary-storage-delete-trigger').forEach((button) => {
+        button.addEventListener('click', () => {
+            if (form) form.action = button.dataset.deleteUrl || '';
+            if (fileName) fileName.textContent = button.dataset.fileName || '-';
+        });
+    });
+});
+</script>

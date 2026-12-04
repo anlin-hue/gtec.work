@@ -1,0 +1,150 @@
+﻿@model GTec.Application.Project.Dtos.ProjectPhotoListItemDto
+@using GTec.Application.Project.Dtos
+@{
+    ViewData["Title"] = "刪除專案照片";
+    ViewData["ActiveTab"] = "PROJECT_PHOTOS";
+    ViewData["ProjectHeaderModuleName"] = "Project Photos";
+    ViewData["ProjectDetailNavigatorSecondaryActionText"] = Model.ProjectPhotoAlbumId.HasValue ? "返回照片輯" : "返回專案照片清單";
+    ViewData["ProjectDetailNavigatorSecondaryActionIcon"] = "ki-arrow-left";
+    ViewData["ProjectDetailNavigatorSecondaryActionController"] = "ProjectPhotos";
+    ViewData["ProjectDetailNavigatorSecondaryActionAction"] = "Index";
+    ViewData["ProjectDetailNavigatorSecondaryActionAlbumId"] = Model.ProjectPhotoAlbumId?.ToString();
+    ViewData["ProjectDetailNavigatorHideDefaultPrimaryAction"] = "true";
+    ViewData["ProjectDetailNavigatorHideProjectQuickActions"] = "true";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = ViewBag.ProjectDetail as ProjectDto;
+}
+@functions {
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+}
+
+<style>
+    .project-photo-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+
+    .project-photo-card-header-padded .kt-card-heading {
+        min-width: 0;
+    }
+
+    .project-photo-delete-page {
+        align-items: stretch;
+        min-height: 0;
+        min-width: 0;
+    }
+
+        .project-photo-delete-page #project_photo_delete_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .project-photo-delete-page #project_photo_delete_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            width: 250px;
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            flex-shrink: 0;
+            align-self: flex-start;
+            padding-right: .25rem;
+        }
+
+        .project-photo-delete-page #project_photo_delete_content {
+            min-width: 0;
+        }
+
+        .project-photo-delete-page .kt-input[readonly] {
+            cursor: default !important;
+            user-select: text;
+        }
+
+            .project-photo-delete-page .kt-input[readonly]:focus {
+                box-shadow: none !important;
+            }
+</style>
+
+@if (project != null)
+{
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+<div id="project_photo_delete_page" class="project-photo-delete-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="project_photo_delete_menu_column" class="hidden lg:block w-[250px] shrink-0 self-stretch">
+        <div id="project_photo_delete_inner_menu">
+            <div class="kt-card overflow-hidden">
+                <div class="kt-card-content p-2">
+                    <div class="kt-card flex items-center justify-center bg-muted/30 shadow-none overflow-hidden min-h-[180px]">
+                        <img src="@Url.Action("Preview", "ProjectPhotos", new { area = "Project", id = Model.Id })"
+                             alt="@Model.Title"
+                             class="w-full h-full object-contain max-h-[260px]"
+                             onerror="this.classList.add('hidden'); const fallback = this.nextElementSibling; if (fallback) { fallback.classList.remove('hidden'); fallback.classList.add('flex'); }" />
+                        <div class="hidden w-full min-h-[180px] items-center justify-center text-muted-foreground">
+                            <div class="flex flex-col items-center gap-2 text-center p-4">
+                                <i class="ki-filled ki-picture text-3xl"></i>
+                                <span class="text-xs text-secondary-foreground">無法預覽，請下載原圖查看。</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="project_photo_delete_content" class="flex flex-col gap-5 lg:gap-7.5 grow min-w-0">
+        <section class="kt-card">
+            <div class="kt-card-header project-photo-card-header-padded py-7 px-7">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">確認刪除</h3>
+                    <div class="kt-card-description">請確認下列照片資訊，刪除後此照片將不再顯示於專案照片清冊。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-alert kt-alert-destructive" role="alert">
+                    刪除後此照片將不再顯示於專案照片清冊。
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">照片標題</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.Title)" />
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">原始檔名</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.OriginalFileName)" />
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">照片類別</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.PhotoCategoryName)" />
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">照片輯</label>
+                    <input class="kt-input w-full" readonly value="@TextOrDash(Model.AlbumName ?? Model.GroupName)" />
+                </div>
+
+                <form id="project-photo-delete-form" asp-area="Project" asp-controller="ProjectPhotos" asp-action="DeleteConfirmed" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                    <input type="hidden" name="id" value="@Model.Id" />
+                </form>
+            </div>
+            <div class="kt-card-footer px-7 py-5 flex items-center justify-end gap-2.5">
+                <button type="submit" form="project-photo-delete-form" class="kt-btn kt-btn-destructive">
+                    確認刪除
+                </button>
+                <a asp-area="Project"
+                   asp-controller="ProjectPhotos"
+                   asp-action="Details"
+                   asp-route-id="@Model.Id"
+                   class="kt-btn kt-btn-outline">
+                    取消
+                </a>
+            </div>
+        </section>
+    </div>
+</div>

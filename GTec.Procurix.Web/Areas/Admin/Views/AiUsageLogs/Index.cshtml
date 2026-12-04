@@ -1,0 +1,403 @@
+﻿@using System.Globalization
+@using GTec.Application.Common.Models
+@using GTec.Procurix.Web.Areas.Admin.Models
+@model PagedResult<AiUsageLogListItemViewModel>
+
+@{
+    ViewData["Title"] = "AI 使用紀錄";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as AiUsageLogListFilterViewModel ?? new AiUsageLogListFilterViewModel();
+    var summary = ViewBag.Summary as AiUsageLogSummaryViewModel ?? new AiUsageLogSummaryViewModel();
+    var keyword = filter.Keyword ?? string.Empty;
+    var selectedProvider = filter.Provider ?? string.Empty;
+    var selectedSuccess = filter.Success?.ToString().ToLowerInvariant() ?? string.Empty;
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var previousPage = Math.Max(1, pageIndex - 1);
+    var nextPage = Math.Min(totalPages, pageIndex + 1);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var advancedContentClass = "kt-accordion-content hidden basis-full w-full";
+
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    var fromText = DateValue(filter.From);
+    var toText = DateValue(filter.To);
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">AI 使用紀錄</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            查詢 AI API 呼叫、Token 使用量、費用、執行時間與成功狀態。
+        </div>
+    </div>
+</div>
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-7.5">
+    <div class="grid min-w-0">
+        <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent kt-menu-item-active:border-b-primary active">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"
+                       asp-area="Admin"
+                       asp-controller="AiUsageLogs"
+                       asp-action="Index"
+                       asp-route-key="system_config_07">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">AI 使用紀錄</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-center justify-end grow lg:grow-0 lg:pb-4 gap-2.5 mb-3 lg:mb-0"></div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div class="kt-card kt-card-grid min-w-full">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 flex-wrap gap-2 kt-accordion-item px-7" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">AI 使用紀錄清單</h3>
+
+                <form method="get"
+                      asp-area="Admin"
+                      asp-controller="AiUsageLogs"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="system_config_07" />
+                    <input type="hidden" name="Provider" value="@selectedProvider" />
+                    <input type="hidden" name="Success" value="@selectedSuccess" />
+                    <input type="hidden" name="From" value="@fromText" />
+                    <input type="hidden" name="To" value="@toText" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <label class="kt-input w-72">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="search"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋使用者 / 功能 / Model"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="ai_usage_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#ai_usage_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="ai_usage_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+                <div id="ai_usage_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                <div id="ai_usage_advanced_search_content"
+                     class="@advancedContentClass"
+                     aria-labelledby="ai_usage_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Admin"
+                                  asp-controller="AiUsageLogs"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="system_config_07" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">Provider</label>
+                                        <select name="Provider" class="kt-select w-full">
+                                            @if (string.IsNullOrWhiteSpace(selectedProvider))
+                                            {
+                                                <option value="" selected>全部 Provider</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="">全部 Provider</option>
+                                            }
+                                            @if (string.Equals(selectedProvider, "DEEPSEEK", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <option value="DEEPSEEK" selected>DeepSeek</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="DEEPSEEK">DeepSeek</option>
+                                            }
+                                            @if (string.Equals(selectedProvider, "OPENAI", StringComparison.OrdinalIgnoreCase))
+                                            {
+                                                <option value="OPENAI" selected>OpenAI</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="OPENAI">OpenAI</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">執行狀態</label>
+                                        <select name="Success" class="kt-select w-full">
+                                            @if (!filter.Success.HasValue)
+                                            {
+                                                <option value="" selected>全部狀態</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="">全部狀態</option>
+                                            }
+                                            @if (filter.Success == true)
+                                            {
+                                                <option value="true" selected>成功</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="true">成功</option>
+                                            }
+                                            @if (filter.Success == false)
+                                            {
+                                                <option value="false" selected>失敗</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="false">失敗</option>
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">開始日期</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text"
+                                                   name="From"
+                                                   value="@fromText"
+                                                   class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="YYYY-MM-DD"
+                                                   autocomplete="off"
+                                                   readonly />
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-col gap-2.5">
+                                        <label class="kt-form-label">結束日期</label>
+                                        <div class="kt-input">
+                                            <i class="ki-filled ki-calendar"></i>
+                                            <input type="text"
+                                                   name="To"
+                                                   value="@toText"
+                                                   class="grow"
+                                                   data-kt-date-picker="true"
+                                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                                   data-kt-date-picker-allow-input="false"
+                                                   data-kt-date-picker-input-mode="true"
+                                                   data-kt-date-picker-position-to-input="left"
+                                                   placeholder="YYYY-MM-DD"
+                                                   autocomplete="off"
+                                                   readonly />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2.5">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Admin"
+                                       asp-controller="AiUsageLogs"
+                                       asp-action="Index"
+                                       asp-route-key="system_config_07"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize">
+                                        清除條件
+                                    </a>
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain gtec-datatable-scroll">
+                <table class="kt-table kt-table-border table-fixed" style="width: 1770px; min-width: 1770px;" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col style="width:170px;" />
+                        <col style="width:180px;" />
+                        <col style="width:120px;" />
+                        <col style="width:190px;" />
+                        <col style="width:230px;" />
+                        <col style="width:230px;" />
+                        <col style="width:110px;" />
+                        <col style="width:110px;" />
+                        <col style="width:110px;" />
+                        <col style="width:115px;" />
+                        <col style="width:115px;" />
+                        <col style="width:100px;" />
+                        <col style="width:100px;" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-40 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width:170px;min-width:170px;max-width:170px;">時間</th>
+                            <th class="whitespace-nowrap">使用者</th>
+                            <th class="whitespace-nowrap">Provider</th>
+                            <th class="whitespace-nowrap">Model</th>
+                            <th class="whitespace-nowrap">功能</th>
+                            <th class="whitespace-nowrap">動作</th>
+                            <th class="whitespace-nowrap text-end">Input</th>
+                            <th class="whitespace-nowrap text-end">Output</th>
+                            <th class="whitespace-nowrap text-end">Total</th>
+                            <th class="whitespace-nowrap text-end">USD</th>
+                            <th class="whitespace-nowrap text-end">TWD</th>
+                            <th class="whitespace-nowrap text-end">耗時</th>
+                            <th class="sticky right-0 z-40 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end" style="width:100px;min-width:100px;max-width:100px;">狀態</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="13" class="text-center text-secondary-foreground py-10">目前沒有符合條件的資料。</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in Model.Items)
+                            {
+                                var localTime = item.CreatedAt.AddHours(8);
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background whitespace-nowrap gtec-datatable-sticky-start">
+                                        <div class="font-medium text-sm text-mono">@localTime.ToString("yyyy/MM/dd")</div>
+                                        <div class="text-xs text-secondary-foreground">@localTime.ToString("HH:mm:ss")</div>
+                                    </td>
+                                    <td class="truncate" title="@item.UserName">@(item.UserName ?? "匿名／未知")</td>
+                                    <td class="whitespace-nowrap">@item.Provider</td>
+                                    <td class="truncate" title="@item.Model">@item.Model</td>
+                                    <td class="truncate" title="@item.FeatureCode">@item.FeatureCode</td>
+                                    <td class="truncate" title="@item.ActionName">@item.ActionName</td>
+                                    <td class="text-end whitespace-nowrap">@item.InputTokens.ToString("N0")</td>
+                                    <td class="text-end whitespace-nowrap">@item.OutputTokens.ToString("N0")</td>
+                                    <td class="text-end whitespace-nowrap font-medium">@item.TotalTokens.ToString("N0")</td>
+                                    <td class="text-end whitespace-nowrap">@(item.TotalCostUsd?.ToString("N6") ?? "-")</td>
+                                    <td class="text-end whitespace-nowrap">@(item.TotalCostTwd?.ToString("N2") ?? "-")</td>
+                                    <td class="text-end whitespace-nowrap">@((item.DurationMs / 1000d).ToString("N2"))s</td>
+                                    <td class="sticky right-0 z-[1] bg-background text-center gtec-datatable-sticky-end">
+                                        @if (item.Success)
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-success">成功</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-destructive">失敗</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (Model.TotalCount > 0)
+            {
+                <form asp-area="Admin"
+                      asp-controller="AiUsageLogs"
+                      asp-action="Index"
+                      method="get"
+                      class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <input type="hidden" name="key" value="system_config_07" />
+                    <input type="hidden" name="Keyword" value="@keyword" />
+                    <input type="hidden" name="Provider" value="@selectedProvider" />
+                    <input type="hidden" name="Success" value="@selectedSuccess" />
+                    <input type="hidden" name="From" value="@fromText" />
+                    <input type="hidden" name="To" value="@toText" />
+                    <input type="hidden" name="PageIndex" value="1" />
+
+                    <div class="flex items-center gap-2 order-2 md:order-1">
+                        顯示
+                        <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                            @foreach (var size in pageSizeOptions)
+                            {
+                                if (Model.PageSize == size)
+                                {
+                                    <option value="@size" selected>@size</option>
+                                }
+                                else
+                                {
+                                    <option value="@size">@size</option>
+                                }
+                            }
+                        </select>
+                        筆
+                        <span class="ms-2">第 @startRow - @endRow 筆，共 @Model.TotalCount 筆</span>
+                        <span class="ms-2">Token @summary.TotalTokens.ToString("N0")</span>
+                        <span class="ms-2">USD @summary.TotalCostUsd.ToString("N4")</span>
+                        <span class="ms-2">TWD @summary.TotalCostTwd.ToString("N2")</span>
+                    </div>
+
+                    <div class="flex items-center gap-1 order-1 md:order-2">
+                        <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                           asp-area="Admin" asp-controller="AiUsageLogs" asp-action="Index"
+                           asp-route-key="system_config_07"
+                           asp-route-Keyword="@keyword"
+                           asp-route-Provider="@selectedProvider"
+                           asp-route-Success="@selectedSuccess"
+                           asp-route-From="@fromText"
+                           asp-route-To="@toText"
+                           asp-route-PageIndex="@previousPage"
+                           asp-route-PageSize="@Model.PageSize"
+                           title="上一頁" aria-label="上一頁">←</a>
+
+                        @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                        {
+                            <a class="kt-datatable-pagination-button @(pageNumber == pageIndex ? "active" : string.Empty)"
+                               asp-area="Admin" asp-controller="AiUsageLogs" asp-action="Index"
+                               asp-route-key="system_config_07"
+                               asp-route-Keyword="@keyword"
+                               asp-route-Provider="@selectedProvider"
+                               asp-route-Success="@selectedSuccess"
+                               asp-route-From="@fromText"
+                               asp-route-To="@toText"
+                               asp-route-PageIndex="@pageNumber"
+                               asp-route-PageSize="@Model.PageSize">@pageNumber</a>
+                        }
+
+                        <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                           asp-area="Admin" asp-controller="AiUsageLogs" asp-action="Index"
+                           asp-route-key="system_config_07"
+                           asp-route-Keyword="@keyword"
+                           asp-route-Provider="@selectedProvider"
+                           asp-route-Success="@selectedSuccess"
+                           asp-route-From="@fromText"
+                           asp-route-To="@toText"
+                           asp-route-PageIndex="@nextPage"
+                           asp-route-PageSize="@Model.PageSize"
+                           title="下一頁" aria-label="下一頁">→</a>
+                    </div>
+                </form>
+            }
+        </div>
+    </div>
+</div>

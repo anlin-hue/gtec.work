@@ -1,0 +1,149 @@
+﻿@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "請採購全流程測試";
+
+    var scenarios = new[]
+    {
+        new { No="S01", Category="基本 1 對 1", Name="非專案請購 1 對 1一般採購", Flow="成本中心請購 → 紙本核准 → 採購接手 → 第一輪詢價／比價 → 採購建議核准 → PO → 到貨／驗收 → 請款 → 財務付款 → 結案", Test="建立 1 筆非專案請購、1 個品項、1 家得標廠商、1 張一般 PO。逐步確認 PR／採購案件／詢價／採購建議／PO／驗收／請款／付款狀態皆正確；付款後再確認最後履約物件完成時自動同步結案。", Expected="PO 顯示已結案；採購案件與請購單同步結案；StatusLog 可完整追溯，且已結案資料唯讀。" },
+        new { No="S02", Category="基本 1 對 1", Name="專案請購 1 對 1一般採購", Flow="專案請購 → 紙本核准 → 採購接手 → 詢比議價 → 採購建議 → PO → 驗收 → 請款 → 付款 → 結案", Test="以 Project 歸屬建立 1 筆請購並完整走完一般採購。沿途驗證 PM／PA／SITE／採購／財務的欄位可見性、專案金額與文件來源。", Expected="專案關聯、權限、金額與狀態一致；最後 PO、採購案件與請購單皆進入正確終態。" },
+        new { No="S03", Category="基本 1 對 1", Name="專案請購 1 對 1轉下包合約", Flow="專案請購 → 採購 → PO → 轉下包合約 → 多期估驗 → 完工／尾款估驗 → 各期付款 → 合約結案 → 整案結案", Test="建立 1 筆專案請購，選商後建立 PO 並轉下包合約。至少執行 2 期估驗，最後一期標記完工／尾款；所有估驗付款後開啟結案 Checklist 並執行確定結案。", Expected="下包合約已結案且唯讀；對應 PO 顯示合約已結案；若為最後履約物件，採購案件與請購單同步結案。" },
+        new { No="S04", Category="詢比議價", Name="二輪詢價後完整一般採購", Flow="請購 → 第一輪詢價未定案 → 第二輪詢價定案 → 採購建議 → PO → 驗收 → 請款 → 付款 → 結案", Test="第一輪完成後不定案，建立第二輪；第二輪完成選商後繼續走完 PO 到結案。確認未定案品項正確帶入下一輪、第一輪歷程不被覆蓋。", Expected="詢價輪次與定案來源完整；最終 PO、案件、請購正常結案。" },
+        new { No="S05", Category="詢比議價", Name="三輪詢價後完整一般採購", Flow="請購 → 第一輪 → 第二輪 → 第三輪定案 → 採購建議 → PO → 驗收 → 請款 → 付款 → 結案", Test="連續建立三輪詢價，前兩輪皆不定案，第三輪完成選商後走完後續流程。確認最多三輪限制與每輪完成條件。", Expected="第三輪可正常定案，不能建立第四輪；後續履約與整案結案正常。" },
+        new { No="S06", Category="詢比議價", Name="多品項分輪定案後完整採購", Flow="多品項請購 → 第一輪部分品項定案 → 剩餘品項第二輪定案 → 多 PO → 各自履約／付款 → 整案結案", Test="同一請購建立多個品項，第一輪只定案部分品項，其餘進第二輪。確認已定案品項不再出現在下一輪，最後依定案結果建立 PO 並全部履約完成。", Expected="所有品項只有一個有效定案來源；所有 PO 完成後才允許案件／請購結案。" },
+        new { No="S07", Category="分批採購", Name="請購 10，先採 8 再採 2", Flow="請購 Qty 10 → 第一批採購 Qty 8 → PO1 履約／付款 → 第二批採購 Qty 2 → PO2 履約／付款 → 整案結案", Test="同一請購品項數量 10。第一次只採購 8，確認剩餘可採購量為 2 且整案不可提前結案；第二次再採 2，兩張 PO 分別完成驗收、請款與付款。", Expected="累計有效採購量正好 10；第一批完成時案件仍未結案；第二批完成後 PO、案件、請購進入終態。" },
+        new { No="S08", Category="分批採購", Name="請購 10，A 廠商 8＋B 廠商 2", Flow="請購 Qty 10 → 分商定案 → A 廠商 PO Qty 8 → B 廠商 PO Qty 2 → 各自履約／付款 → 整案結案", Test="同一品項拆給兩家廠商。確認每家 PO 的來源品項、數量、成交價與剩餘可採量；並在已採 8 時嘗試再採 3，應被阻擋後改為 2。", Expected="總有效採購量不得超過 10；兩張 PO 均完成後才同步結案。" },
+        new { No="S09", Category="分商／多品項", Name="多品項分不同廠商完整採購", Flow="多品項請購 → 各品項不同廠商定案 → 多張 PO → 各自驗收／請款／付款 → 整案結案", Test="至少建立 3 個請購品項，分別由不同廠商承作。確認採購建議與 PO 正確拆分，且每個品項的請購量、已採量與剩餘量獨立計算。", Expected="多張 PO 來源正確且互不干擾；最後一張完成前案件不結案，全部完成後同步結案。" },
+        new { No="S10", Category="混合履約", Name="一般 PO＋下包合約混合完整流程", Flow="同一請購／案件 → 一部分一般 PO → 一部分 PO 轉下包合約 → 一般 PO 驗收付款＋合約多期估驗付款 → 合約結案 → 整案結案", Test="同一採購案件同時保留一般 PO 與轉下包合約 PO。先完成其中一路，確認採購案件仍不得結案；再完成另一履約物件並執行合約結案。", Expected="各履約路徑狀態獨立；只有所有一般 PO 與下包合約皆完成後，案件／請購才同步結案。" },
+        new { No="S11", Category="多 PO", Name="同案件多張一般 PO 分別付款", Flow="請購 → 分拆成多張一般 PO → PO1 付款 → PO2 付款 → PO3 付款 → 整案結案", Test="同一採購案件建立至少 3 張一般 PO。每張分別驗收與付款，每完成一張都檢查案件仍維持進行中；最後一張付款完成後檢查終態同步。", Expected="已付款 PO 不被錯誤顯示成案件已完成前的終態；最後一張完成後所有符合條件 PO 顯示已結案。" },
+        new { No="S12", Category="分批履約", Name="單一 PO 分批到貨／驗收後完整結案", Flow="請購 → PO → 第一次部分到貨／驗收 → 第二次完成剩餘到貨／驗收 → 請款 → 付款 → 結案", Test="建立數量型 PO，先只完成部分到貨與驗收，確認剩餘數量與請款限制；再完成剩餘驗收後進請款付款。", Expected="部分驗收不能提前視為 PO 完成；全部驗收與付款後才能進入終態。" },
+        new { No="S13", Category="多次請款", Name="同一一般 PO 多次請款／付款", Flow="請購 → PO → 驗收 → 第一次請款／付款 → 第二次請款／付款 → 最終結案", Test="同一 PO 建立至少 2 次有效請款。第一筆付款後確認 PO 不提前結案；第二筆完成後確認累計應付／已付金額、PaidAt 與狀態。", Expected="每次付款資料獨立可追溯；最後應付款完成後才允許 PO／案件／請購終結。" },
+        new { No="S14", Category="退回重送", Name="請購退回修正後走完整流程", Flow="請購建立 → 送簽退回 → 修改 → 再送簽 → 採購 → PO → 驗收 → 請款 → 付款 → 結案", Test="請購第一次送簽後執行退回並填原因，修改後再次送簽。確認原編號、退回原因與歷程保留，後續走完整採購直到結案。", Expected="退回不造成重複請購或遺失資料；最終狀態與 StatusLog 完整。" },
+        new { No="S15", Category="退回重送", Name="採購建議退回修正後走完整流程", Flow="請購 → 詢比議價 → 採購建議退回 → 修正再核准 → PO → 履約 → 請款 → 付款 → 結案", Test="採購建議第一次送核後退回，修正選商／說明後重新核准。確認不會提前或重複產生正式 PO，再完成後續履約。", Expected="採購建議歷程完整且正式 PO 唯一；最終整案正常結案。" },
+        new { No="S16", Category="作廢重採", Name="PO 作廢後釋放數量再採購至結案", Flow="請購 → 建立 PO → 未付款前作廢 → 採購數量釋放 → 重新採購／新 PO → 驗收 → 請款 → 付款 → 結案", Test="先建立有效 PO，再於允許狀態作廢並輸入原因。確認被作廢 PO 不列入有效採購量，數量重新可採；重新建立 PO 後完成全流程。", Expected="作廢資料保留但不計入已採量；新 PO 可正常完成，最終案件／請購結案。" },
+        new { No="S17", Category="下包合約", Name="下包保留款／暫扣款處理後結案", Flow="請購 → PO → 下包合約 → 多期估驗 → 產生保留／暫扣 → 付款 → 結案檢查失敗 → 結清保留／暫扣 → 完工付款 → 合約／整案結案", Test="估驗期間保留 RetentionAmount 或 WithholdingAmount。第一次開結案 Modal 應顯示未通過且確定結案 Disabled；處理完成後再次檢查並結案。", Expected="未結清時不能結案；結清後 Checklist 全部通過，合約與上游終態正確同步。" },
+        new { No="S18", Category="下包合約", Name="下包多期估驗與累計金額邊界", Flow="請購 → PO → 合約 → 估驗 1／2／N → 完工估驗 → 全部付款 → 合約結案 → 整案結案", Test="至少做 3 期估驗；過程嘗試輸入會使累計超過最終合約金額的估驗並確認阻擋。最後一期累計精準等於最終合約未稅金額後付款與結案。", Expected="不得超額估驗；累計不足即使標記完工也不能結案；精準達額且付款完成後可結案。" },
+        new { No="S19", Category="公司／身分", Name="切換公司／身分後完整請採購", Flow="切換可用身分／公司 → 建立請購 → 採購 → PO／合約 → 請款／付款 → 結案", Test="以不同可用身分建立請購，確認申請公司、部門、專案及後續採購文件皆沿用正確公司來源，再完整走到結案。", Expected="整條流程公司別一致，不因登入主公司或角色切換帶錯公司；最終資料與文件可追溯。" },
+        new { No="S20", Category="綜合壓力", Name="多品項＋多廠商＋分批＋一般 PO＋下包合約完整混合", Flow="多品項請購 → 多輪詢價／部分定案 → 分批／分商採購 → 多張一般 PO＋下包合約 → 多次請款＋多期估驗 → 各自付款 → 合約結案 → 最後整案結案", Test="建立一筆綜合請購，同時覆蓋多品項、多廠商、Qty 8+2 分批、多輪詢價、一般 PO、轉下包合約、多次請款與多期估驗。逐一完成各履約物件並在每個中間節點測試不得提前結案。", Expected="所有數量、金額、Status、PaidAmount／PaidAt、StatusLog 與上下游關聯一致；最後一個履約物件完成後才一次進入完整終態。" }
+    };
+
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">請採購全流程測試</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            每一個測試情境都必須從請購開始，完整走到履約、付款與最終結案；中間功能只作為該測試情境的檢查點。
+        </div>
+    </div>
+</div>
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0">
+    <div class="grid min-w-0 max-w-full flex-1">
+        <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-primary active">
+                    <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-primary">測試情境清單</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="flex items-center justify-end shrink-0 pb-2 lg:pb-4 gap-2.5" data-gtec-page-tools="true">
+        <a href="/test" class="kt-btn kt-btn-outline kt-btn-icon" title="返回功能測試" aria-label="返回功能測試">
+            <i class="ki-filled ki-abstract-14"></i>
+        </a>
+    </div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div id="scenario-list" class="gtec-page-section kt-card min-w-0 max-w-full">
+        <div class="kt-card-header py-5 px-7">
+            <div>
+                <h2 class="kt-card-title">完整測試情境</h2>
+                <div class="kt-card-description">共 @scenarios.Length 筆完整流程測試情境。</div>
+            </div>
+        </div>
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                <table class="kt-table min-w-[980px]" id="scenario_table">
+                    <thead>
+                        <tr>
+                            <th class="w-[110px] min-w-[110px] sticky left-0 z-20 bg-background gtec-datatable-sticky-start">編號</th>
+                            <th class="w-[760px] min-w-[760px] gtec-datatable-sticky-start-secondary">測試情境</th>
+                            <th class="w-[72px] min-w-[72px] text-center sticky right-0 z-20 bg-background gtec-datatable-sticky-end">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="scenario_tbody">
+                    @for (var i = 0; i < scenarios.Length; i++)
+                    {
+                        var s = scenarios[i];
+                        <tr>
+                            <td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start font-medium text-mono whitespace-nowrap">@s.No</td>
+                            <td class="gtec-datatable-sticky-start-secondary align-top">
+                                <div class="flex flex-col items-start gap-1.5 py-1">
+                                    <span class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary rounded-full whitespace-nowrap">@s.Category</span>
+                                    <a href="/test/system-complete/procurement/@s.No.ToLowerInvariant()"
+                                       class="font-medium text-mono leading-5 text-primary hover:underline"
+                                       title="進入 @s.No 測試資料">
+                                        @s.Name
+                                    </a>
+                                    <div class="mt-1 flex min-w-0 items-start gap-2 text-xs font-normal leading-5 text-secondary-foreground">
+                                        <span class="shrink-0 font-medium text-mono">完整流程</span>
+                                        <span class="min-w-0">@s.Flow</span>
+                                    </div>
+                                </div>
+                            </td>
+                            <td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell text-center">
+                                <div class="kt-menu inline-flex" data-kt-menu="true">
+                                    <div class="kt-menu-item"
+                                         data-kt-menu-item-trigger="click|lg:click"
+                                         data-kt-menu-item-toggle="dropdown"
+                                         data-kt-menu-item-placement="bottom-end"
+                                         data-kt-menu-item-offset="0, 10px">
+                                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="開啟操作選單" title="操作">
+                                            <i class="ki-filled ki-dots-vertical"></i>
+                                        </button>
+                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[190px]" data-kt-menu-dismiss="true">
+                                            @if (int.TryParse(s.No.Substring(1), out var scenarioNo) && scenarioNo <= 20)
+                                            {
+                                                <div class="kt-menu-item">
+                                                    <a href="/test/system-complete/procurement/@s.No.ToLowerInvariant()" class="kt-menu-link">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-entrance-left"></i></span>
+                                                        <span class="kt-menu-title">進入測試資料</span>
+                                                    </a>
+                                                </div>
+                                            }
+                                            else
+                                            {
+                                                <div class="kt-menu-item disabled">
+                                                    <span class="kt-menu-link" aria-disabled="true">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-entrance-left"></i></span>
+                                                        <span class="kt-menu-title">進入測試資料</span>
+                                                    </span>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <section id="rules" class="gtec-page-section border-t border-border pt-4 px-1">
+        <div class="text-xs leading-5 text-secondary-foreground">
+            <div class="font-medium text-mono mb-1.5">所有測試情境共通檢查點</div>
+            <div>1. 數量：請購量、已採量、剩餘量不可失真；作廢 PO 要釋放有效採購量；超採必須阻擋。</div>
+            <div>2. 金額：預估、成交、驗收、請款、PaidAmount、合約累計估驗與最終合約金額皆需一致且可追溯。</div>
+            <div>3. 狀態：已付款不等於已結案；PO／合約／採購案件／請購的終態必須依最後履約物件正確同步。</div>
+            <div>4. 歷程：退回、重送、定案、作廢、付款、合約結案與連動結案皆需留下 StatusLog。</div>
+            <div>5. 權限：前端顯示與 Backend 授權需一致；結案後所有異動入口與直接 POST 都必須被阻擋。</div>
+            <div>6. 結案：每個測試情境都必須驗證中間階段不可提前結案，最後條件全部滿足後才完成完整流程。</div>
+        </div>
+    </section>
+</div>

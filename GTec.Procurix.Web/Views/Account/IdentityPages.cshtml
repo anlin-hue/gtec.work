@@ -1,0 +1,256 @@
+@model GTec.Procurix.Web.Controllers.IdentityPagesViewModel
+@using System.Security.Claims
+@using System.Linq
+
+@{
+    ViewData["Title"] = "使用者與角色管理 – Identity 頁面清單";
+    Layout = "_Layout";
+
+    string DisplayValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+    var googleAttributes = Model.KnownGoogleWorkspaceAttributes.ToList();
+}
+
+<div class="kt-container-fixed">
+    <div class="flex flex-wrap items-center justify-between gap-5 mb-7.5">
+        <div class="flex flex-col gap-1">
+            <h1 class="text-2xl font-semibold text-mono">使用者與角色管理</h1>
+            <div class="flex flex-wrap items-center gap-2 text-sm text-secondary-foreground">
+                <span>Google Workspace 登入屬性與目前登入 Claims 檢視</span>
+                @if (!string.IsNullOrWhiteSpace(Model.PageKey))
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@Model.PageKey</span>
+                }
+            </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+            <a asp-controller="Account" asp-action="Index" class="kt-btn kt-btn-light">
+                <i class="ki-filled ki-arrow-left"></i>
+                返回帳號首頁
+            </a>
+        </div>
+    </div>
+
+    <div class="grid gap-5 lg:gap-7.5 mb-7.5">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-7.5 items-stretch">
+            <div class="kt-card h-full">
+                <div class="kt-card-header">
+                    <h3 class="kt-card-title">登入狀態</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="目前登入狀態">
+                        <i class="ki-filled ki-profile-circle text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content flex flex-col gap-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-sm text-secondary-foreground">狀態</span>
+                        @if (Model.IsAuthenticated)
+                        {
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">已登入</span>
+                        }
+                        else
+                        {
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning kt-badge-outline">未登入</span>
+                        }
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-sm text-secondary-foreground">登入方式</span>
+                        <span class="text-sm font-medium text-mono text-end">@DisplayValue(Model.AuthenticationType)</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-sm text-secondary-foreground">目前名稱</span>
+                        <span class="text-sm font-medium text-mono text-end break-all">@DisplayValue(Model.Name)</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-3">
+                        <span class="text-sm text-secondary-foreground">Claims 數量</span>
+                        <span class="text-sm font-medium text-mono">@Model.CurrentClaims.Count</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card h-full">
+                <div class="kt-card-header">
+                    <h3 class="kt-card-title">常用登入屬性</h3>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="Google Workspace 常用屬性">
+                        <i class="ki-filled ki-google text-muted-foreground"></i>
+                    </button>
+                </div>
+                <div class="kt-card-content grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <span class="text-xs text-secondary-foreground">Email</span>
+                        <span class="text-sm font-medium text-mono break-all">@DisplayValue(User.FindFirstValue(ClaimTypes.Email))</span>
+                    </div>
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <span class="text-xs text-secondary-foreground">顯示名稱</span>
+                        <span class="text-sm font-medium text-mono break-all">@DisplayValue(User.FindFirstValue(ClaimTypes.Name))</span>
+                    </div>
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <span class="text-xs text-secondary-foreground">Google ID</span>
+                        <span class="text-sm font-medium text-mono break-all">@DisplayValue(User.FindFirstValue(ClaimTypes.NameIdentifier))</span>
+                    </div>
+                    <div class="flex flex-col gap-1 min-w-0">
+                        <span class="text-xs text-secondary-foreground">Workspace 網域</span>
+                        <span class="text-sm font-medium text-mono break-all">@DisplayValue(User.FindFirstValue("hd"))</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header">
+                <h3 class="kt-card-title">說明</h3>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="說明">
+                    <i class="ki-filled ki-information-2 text-muted-foreground"></i>
+                </button>
+            </div>
+            <div class="kt-card-content flex flex-col gap-5">
+                <div class="flex flex-col gap-1">
+                    <div class="text-sm font-medium text-mono">OAuth / OpenID Connect 基本資料</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        這裡列出的屬性是 Google OAuth / OpenID Connect 登入時可讀取或常見會回傳的基本資料，例如 Email、顯示名稱、Google ID 與網域提示。
+                    </div>
+                </div>
+                <div class="flex flex-col gap-1">
+                    <div class="text-sm font-medium text-mono">Google Workspace Directory 資料</div>
+                    <div class="text-sm text-secondary-foreground leading-6">
+                        若要讀取 Google Workspace Directory 的部門、職稱、主管、員工編號等組織資料，需另外串接 Google Admin SDK Directory API，並設定對應權限。
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header">
+                <h3 class="kt-card-title">Google Workspace 登入可讀取屬性</h3>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="Google Workspace Login Claims">
+                    <i class="ki-filled ki-information-2 text-muted-foreground"></i>
+                </button>
+            </div>
+            <div class="kt-card-content">
+                <div data-kt-accordion="true" class="kt-accordion">
+                    @for (var i = 0; i < googleAttributes.Count; i++)
+                    {
+                        var item = googleAttributes[i];
+                        var toggleId = $"google_workspace_claim_toggle_{i}";
+                        var contentId = $"google_workspace_claim_content_{i}";
+
+                        <div data-kt-accordion-item="true" class="kt-accordion-item">
+                            <button id="@toggleId"
+                                    data-kt-accordion-toggle="true"
+                                    aria-controls="@contentId"
+                                    class="kt-accordion-toggle">
+                                <span class="kt-accordion-title">
+                                    <span class="flex flex-col gap-1 min-w-0">
+                                        <span class="flex flex-wrap items-center gap-2 min-w-0">
+                                            <span class="font-semibold text-mono">@item.Name</span>
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">@item.GoogleField</span>
+                                        </span>
+                                        <span class="text-sm text-secondary-foreground leading-6">@item.Description</span>
+                                    </span>
+                                </span>
+                                <span aria-hidden="true" class="kt-accordion-indicator">
+                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                         width="24"
+                                         height="24"
+                                         viewBox="0 0 24 24"
+                                         fill="none"
+                                         stroke="currentColor"
+                                         stroke-width="2"
+                                         stroke-linecap="round"
+                                         stroke-linejoin="round"
+                                         class="lucide lucide-plus kt-accordion-indicator-on"
+                                         aria-hidden="true">
+                                        <path d="M5 12h14"></path>
+                                        <path d="M12 5v14"></path>
+                                    </svg>
+                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                         width="24"
+                                         height="24"
+                                         viewBox="0 0 24 24"
+                                         fill="none"
+                                         stroke="currentColor"
+                                         stroke-width="2"
+                                         stroke-linecap="round"
+                                         stroke-linejoin="round"
+                                         class="lucide lucide-minus kt-accordion-indicator-off"
+                                         aria-hidden="true">
+                                        <path d="M5 12h14"></path>
+                                    </svg>
+                                </span>
+                            </button>
+                            <div class="kt-accordion-content hidden"
+                                 aria-labelledby="@toggleId"
+                                 id="@contentId">
+                                <div class="kt-accordion-wrapper">
+                                    <div class="flex flex-col gap-4 text-sm">
+                                        <div class="flex flex-col gap-1 min-w-0">
+                                            <span class="text-xs font-medium text-secondary-foreground">Claim Type</span>
+                                            <span class="font-mono text-xs break-all text-mono">@item.ClaimType</span>
+                                        </div>
+                                        <div class="flex flex-col gap-1 min-w-0">
+                                            <span class="text-xs font-medium text-secondary-foreground">用途說明</span>
+                                            <span class="text-mono leading-6">@item.Description</span>
+                                        </div>
+                                        <div class="flex flex-col gap-1 min-w-0">
+                                            <span class="text-xs font-medium text-secondary-foreground">取得條件</span>
+                                            <span class="text-mono leading-6">@item.Availability</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header">
+                <h3 class="kt-card-title">目前登入帳號 Claims</h3>
+                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="Current Claims">
+                    <i class="ki-filled ki-shield-tick text-muted-foreground"></i>
+                </button>
+            </div>
+            <div class="kt-card-content">
+                @if (Model.CurrentClaims.Any())
+                {
+                    <div class="divide-y divide-border">
+                        @foreach (var claim in Model.CurrentClaims)
+                        {
+                            <div class="py-5 flex flex-col gap-4 first:pt-0 last:pb-0">
+                                <div class="flex flex-col gap-1 min-w-0">
+                                    <span class="text-xs text-secondary-foreground">Claim Type</span>
+                                    <span class="font-mono text-xs break-all text-mono">@claim.Type</span>
+                                </div>
+                                <div class="flex flex-col gap-1 min-w-0">
+                                    <span class="text-xs text-secondary-foreground">Value</span>
+                                    <span class="text-sm break-all text-mono">@claim.Value</span>
+                                </div>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="text-xs text-secondary-foreground">Value Type</span>
+                                        <span class="font-mono text-xs break-all text-mono">@claim.ValueType</span>
+                                    </div>
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="text-xs text-secondary-foreground">Issuer</span>
+                                        <span class="text-sm break-all text-mono">@claim.Issuer</span>
+                                    </div>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="flex flex-col items-center justify-center gap-3 py-10 px-5 text-center">
+                        <span class="kt-btn kt-btn-icon kt-btn-light rounded-full size-12">
+                            <i class="ki-filled ki-user-square text-muted-foreground text-xl"></i>
+                        </span>
+                        <div class="text-base font-semibold text-mono">目前尚未登入</div>
+                        <div class="text-sm text-secondary-foreground">登入後即可在此檢視實際由 Google / Identity 回傳的 Claims。</div>
+                        <a asp-area="Identity" asp-page="/Account/Login" class="kt-btn kt-btn-primary mt-2">前往登入</a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,324 @@
+﻿@using System.Linq
+@{
+    var modelOnlyErrors = ViewData.ModelState[string.Empty]?.Errors
+        .Select(error => error.ErrorMessage)
+        .Where(message => !string.IsNullOrWhiteSpace(message))
+        .Distinct()
+        .ToList() ?? new System.Collections.Generic.List<string>();
+
+    var technicalErrors = ViewData["GtecTechnicalErrorDetails"] as System.Collections.Generic.List<string>
+        ?? new System.Collections.Generic.List<string>();
+    var friendlyMessages = new System.Collections.Generic.List<string>();
+    string? errorCode = null;
+
+    foreach (var modelOnlyError in modelOnlyErrors)
+    {
+        var lines = modelOnlyError
+            .Replace("\r\n", "\n")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+        foreach (var line in lines)
+        {
+            const string errorCodePrefix = "錯誤代碼：";
+
+            if (line.StartsWith(errorCodePrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                errorCode = line[errorCodePrefix.Length..].Trim();
+                continue;
+            }
+
+            friendlyMessages.Add(line);
+        }
+    }
+
+    friendlyMessages = friendlyMessages
+        .Where(message => !string.IsNullOrWhiteSpace(message))
+        .Distinct()
+        .ToList();
+
+    var illustrationPath = "/images/illustrations/05.svg";
+    var messageMode = ViewData["GtecFormActionMessageMode"]?.ToString() ?? string.Empty;
+    var isAuthCompactMode = string.Equals(messageMode, "auth-compact", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(messageMode, "compact", StringComparison.OrdinalIgnoreCase);
+    var authCompactTitle = ViewData["GtecFormActionMessageTitle"]?.ToString();
+
+    if (string.IsNullOrWhiteSpace(authCompactTitle))
+    {
+        authCompactTitle = "無法完成驗證";
+    }
+}
+
+@if (modelOnlyErrors.Count > 0 && (isAuthCompactMode || technicalErrors.Count > 0))
+{
+    <style>
+        .gtec-auth-error-alert.kt-alert {
+            align-items: flex-start;
+            gap: 0.75rem;
+            padding: 1rem;
+            border-color: var(--color-destructive, #dc2626) !important;
+        }
+
+        .gtec-auth-error-alert .kt-alert-icon {
+            margin-top: 0.125rem;
+            color: var(--color-destructive, #dc2626);
+        }
+
+        .gtec-auth-error-alert .kt-alert-content {
+            min-width: 0;
+        }
+
+        .gtec-auth-error-alert .kt-alert-description {
+            color: hsl(var(--muted-foreground));
+        }
+
+        .gtec-auth-error-alert .gtec-auth-error-detail {
+            border-color: color-mix(in srgb, var(--color-destructive, #dc2626) 18%, hsl(var(--border)));
+            background: hsl(var(--muted) / 0.35);
+        }
+
+        .gtec-form-error-layout {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 1.5rem;
+            align-items: start;
+        }
+
+        .gtec-form-error-illustration-wrap {
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            width: 100%;
+        }
+
+        .gtec-form-error-illustration-box {
+            width: 100%;
+            max-width: 20rem;
+            border-radius: 1rem;
+            background: hsl(var(--muted) / 0.3);
+            border: 1px solid hsl(var(--border));
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .gtec-form-error-illustration-box img {
+            display: block;
+            width: 100%;
+            max-width: 100%;
+            height: auto;
+            object-fit: contain;
+        }
+
+        .gtec-form-error-card.kt-card {
+            border-color: var(--color-destructive, #dc2626) !important;
+            container-type: inline-size;
+        }
+
+        .gtec-form-error-card.kt-card > .kt-card-header {
+            border-bottom-color: color-mix(in srgb, var(--color-destructive, #dc2626) 24%, transparent) !important;
+        }
+
+        @@container (min-width: 640px) {
+            .gtec-form-error-layout {
+                grid-template-columns: minmax(0, 3fr) minmax(0, 9fr);
+                gap: 1.75rem;
+                align-items: start;
+            }
+
+            .gtec-form-error-illustration-wrap {
+                justify-content: flex-start;
+                align-self: start;
+            }
+
+            .gtec-form-error-illustration-box {
+                max-width: 100%;
+            }
+        }
+    </style>
+
+    @if (isAuthCompactMode)
+    {
+        <div class="kt-alert kt-alert-destructive gtec-auth-error-alert mb-0" role="alert" data-gtec-form-action-message="true" data-gtec-form-action-message-mode="auth-compact">
+            <div class="kt-alert-icon">
+                <i class="ki-filled ki-information-2"></i>
+            </div>
+            <div class="kt-alert-content">
+                <div class="kt-alert-title">@authCompactTitle</div>
+
+                @if (friendlyMessages.Count > 0)
+                {
+                    <div class="kt-alert-description flex flex-col gap-1">
+                        @foreach (var error in friendlyMessages)
+                        {
+                            <div class="whitespace-pre-line break-words">@error</div>
+                        }
+                    </div>
+                }
+
+                @if (!string.IsNullOrWhiteSpace(errorCode))
+                {
+                    <div class="kt-alert-description mt-1">
+                        錯誤代碼：<code class="text-xs text-mono break-all">@errorCode</code>
+                    </div>
+                }
+
+                @if (technicalErrors.Count > 0)
+                {
+                    <div class="gtec-auth-error-detail mt-3 rounded-md border p-3">
+                        <div class="flex items-center gap-2 text-xs font-semibold text-muted-foreground mb-2">
+                            <i class="ki-filled ki-code text-sm"></i>
+                            技術訊息
+                        </div>
+                        <div class="flex flex-col gap-2">
+                            @foreach (var technicalError in technicalErrors)
+                            {
+                                <pre class="m-0 max-h-40 overflow-auto text-xs text-mono text-muted-foreground whitespace-pre-wrap break-words">@technicalError</pre>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="kt-card gtec-form-error-card mb-5 border border-destructive bg-background shadow-sm overflow-hidden" role="alert" data-gtec-form-action-message="true">
+            <div class="kt-card-header py-5 px-6 lg:px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">錯誤訊息</h3>
+                    <p class="kt-card-description">系統無法完成本次操作，請確認下方訊息後再重新處理。</p>
+                </div>
+                <div class="kt-card-toolbar">
+                    <button type="button" class="kt-btn kt-btn-icon kt-btn-outline" aria-label="關閉錯誤訊息" title="關閉錯誤訊息" data-gtec-dismiss-form-action-message="true">
+                        <i class="ki-filled ki-cross"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="kt-card-content p-6 lg:p-7">
+                <div class="gtec-form-error-layout">
+                    <div class="gtec-form-error-illustration-wrap">
+                        <div class="gtec-form-error-illustration-box">
+                            <img src="@illustrationPath" alt="無法完成操作" loading="lazy" />
+                        </div>
+                    </div>
+
+                    <div class="min-w-0 flex flex-col gap-4">
+                        <div class="flex flex-col gap-2">
+                            <div class="flex items-center gap-2">
+                                <i class="ki-filled ki-information-2 text-warning text-xl shrink-0"></i>
+                                <h2 class="text-xl font-semibold text-mono leading-tight">無法完成此操作</h2>
+                            </div>
+
+                            @if (friendlyMessages.Count > 0)
+                            {
+                                <div class="flex flex-col gap-1 text-sm text-secondary-foreground">
+                                    @foreach (var error in friendlyMessages)
+                                    {
+                                        <div class="whitespace-pre-line break-words">@error</div>
+                                    }
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(errorCode))
+                            {
+                                <div class="text-sm text-muted-foreground">
+                                    錯誤代碼：<code class="text-xs text-mono break-all">@errorCode</code>
+                                </div>
+                            }
+                        </div>
+
+                        @if (technicalErrors.Count > 0)
+                        {
+                            <div class="flex flex-col gap-3">
+                                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                                    <div class="flex items-center gap-2 text-muted-foreground">
+                                        <i class="ki-filled ki-code text-base"></i>
+                                        <span class="text-sm font-semibold">技術訊息</span>
+                                    </div>
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-destructive" data-gtec-copy-error-detail="true">
+                                        <i class="ki-filled ki-copy"></i>
+                                        複製錯誤訊息
+                                    </button>
+                                </div>
+
+                                <div data-kt-accordion="true" class="kt-accordion">
+                                    @for (var i = 0; i < technicalErrors.Count; i++)
+                                    {
+                                        var detailId = $"gtec-form-error-detail-{Guid.NewGuid():N}";
+                                        var toggleId = $"gtec-form-error-toggle-{Guid.NewGuid():N}";
+                                        <div data-kt-accordion-item="true" class="kt-accordion-item active">
+                                            <button id="@toggleId"
+                                                    type="button"
+                                                    data-kt-accordion-toggle="true"
+                                                    aria-controls="@detailId"
+                                                    class="kt-accordion-toggle">
+                                                <span class="kt-accordion-title">
+                                                    錯誤明細 @(technicalErrors.Count > 1 ? (i + 1).ToString() : string.Empty)
+                                                </span>
+                                                <span aria-hidden="true" class="kt-accordion-indicator">
+                                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                                         width="24"
+                                                         height="24"
+                                                         viewBox="0 0 24 24"
+                                                         fill="none"
+                                                         stroke="currentColor"
+                                                         stroke-width="2"
+                                                         stroke-linecap="round"
+                                                         stroke-linejoin="round"
+                                                         class="lucide lucide-plus kt-accordion-indicator-on"
+                                                         aria-hidden="true">
+                                                        <path d="M5 12h14"></path>
+                                                        <path d="M12 5v14"></path>
+                                                    </svg>
+                                                    <svg xmlns="http://www.w3.org/2000/svg"
+                                                         width="24"
+                                                         height="24"
+                                                         viewBox="0 0 24 24"
+                                                         fill="none"
+                                                         stroke="currentColor"
+                                                         stroke-width="2"
+                                                         stroke-linecap="round"
+                                                         stroke-linejoin="round"
+                                                         class="lucide lucide-minus kt-accordion-indicator-off"
+                                                         aria-hidden="true">
+                                                        <path d="M5 12h14"></path>
+                                                    </svg>
+                                                </span>
+                                            </button>
+                                            <div id="@detailId"
+                                                 class="kt-accordion-content"
+                                                 aria-labelledby="@toggleId">
+                                                <div class="kt-accordion-wrapper">
+                                                    <pre class="m-0 max-h-72 overflow-auto text-xs text-mono text-muted-foreground whitespace-pre-wrap break-words" data-gtec-copy-source="true">@technicalErrors[i]</pre>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+
+    <script>
+        (() => {
+            document.querySelectorAll('[data-gtec-dismiss-form-action-message="true"]').forEach((button) => {
+                if (button.dataset.gtecDismissBound === 'true') {
+                    return;
+                }
+
+                button.dataset.gtecDismissBound = 'true';
+                button.addEventListener('click', () => {
+                    const card = button.closest('[data-gtec-form-action-message="true"]');
+                    if (card) {
+                        card.remove();
+                    }
+                });
+            });
+        })();
+    </script>
+}

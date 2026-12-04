@@ -1,0 +1,702 @@
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment WebHostEnvironment
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "測試頁入口";
+    var attachmentShareTestId = ViewData["AttachmentShareTestId"] as int?;
+    var attachmentShareTestFileName = ViewData["AttachmentShareTestFileName"]?.ToString();
+    var canUseSystemCompleteTesting = GTec.Procurix.Web.Infrastructure.SystemCompleteTestEnvironment.CanView(User);
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">
+            測試頁入口
+        </h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+            快速連結至目前保留的測試與診斷頁面。可直接記憶短路徑：<span class="text-mono">/test</span>
+        </div>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+        <a asp-controller="Home"
+           asp-action="Index"
+           class="kt-btn kt-btn-outline">
+            <i class="ki-filled ki-home"></i>
+            返回首頁
+        </a>
+    </div>
+</div>
+
+<div class="grid gap-5 lg:gap-7.5">
+    <div id="test_pages_cards">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5 lg:gap-7.5">
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-cloud-add text-2xl text-primary"></i>
+                        </div>
+                        <a href="https://test-procurix-web-82480500079.asia-east1.run.app/"
+                           target="_blank"
+                           rel="noopener"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a href="https://test-procurix-web-82480500079.asia-east1.run.app/"
+                           target="_blank"
+                           rel="noopener"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            Cloud Run 測試區
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            開啟目前 Cloud Run 測試區首頁，方便從本機測試入口快速切換到線上測試環境。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        https://test-procurix-web-82480500079.asia-east1.run.app/
+                    </span>
+                    <a href="https://test-procurix-web-82480500079.asia-east1.run.app/"
+                       target="_blank"
+                       rel="noopener"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-up"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+
+
+            @if (canUseSystemCompleteTesting)
+            {
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-check-square text-2xl text-primary"></i>
+                        </div>
+                        <span class="kt-badge kt-badge-primary kt-badge-outline">UAT</span>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home"
+                           asp-action="ProcurementEndToEndTest"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            請採購全流程測試
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            20 個 End-to-End Scenario；每一個都由請購開始，完整走到履約、付款與最終結案。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground">20 個完整 Scenario</span>
+                    <a asp-controller="Home"
+                       asp-action="ProcurementEndToEndTest"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+            }
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-code text-2xl text-primary"></i>
+                        </div>
+                        <span class="kt-badge kt-badge-outline">AI</span>
+                    </div>
+                    <div class="flex flex-col gap-3">
+                        <div>
+                            <div class="text-base font-medium text-mono">API 測試</div>
+                            <div class="text-sm text-secondary-foreground mt-1">
+                                測試時貼入 API Key；只用於本次連線驗證，不儲存到系統。
+                            </div>
+                        </div>
+                        <form id="ai_api_test_form" class="flex flex-col gap-3" autocomplete="off">
+                            @Html.AntiForgeryToken()
+                            <div class="flex flex-col gap-1.5">
+                                <label class="kt-form-label" for="ai_api_provider">AI 服務</label>
+                                <select id="ai_api_provider" name="provider" class="kt-select">
+                                    <option value="openai">OpenAI</option>
+                                    <option value="deepseek">DeepSeek</option>
+                                    <option value="gemini">Gemini</option>
+                                </select>
+                            </div>
+                            <div class="flex flex-col gap-1.5">
+                                <label class="kt-form-label" for="ai_api_key">API Key</label>
+                                <input id="ai_api_key"
+                                       name="apiKey"
+                                       type="password"
+                                       class="kt-input"
+                                       placeholder="貼入 API Key"
+                                       autocomplete="new-password"
+                                       spellcheck="false" />
+                            </div>
+                            <div id="ai_api_test_result" class="text-sm text-secondary-foreground min-h-5" aria-live="polite"></div>
+                            <button id="ai_api_test_button" type="submit" class="kt-btn kt-btn-primary w-full">
+                                <i class="ki-filled ki-flask"></i>
+                                API 測試
+                            </button>
+                        </form>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">POST /test/ai-api</span>
+                    <span class="text-xs text-secondary-foreground">僅 SYSTEM_ADMINISTRATOR</span>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-paper-plane text-2xl text-primary"></i>
+                        </div>
+                        @if (attachmentShareTestId.HasValue)
+                        {
+                            <a href="/Pwa/Attachments/@attachmentShareTestId.Value/AutoShareTest?returnUrl=%2Ftest"
+                               class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                                <i class="ki-filled ki-exit-right-corner"></i>
+                            </a>
+                        }
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        @if (attachmentShareTestId.HasValue)
+                        {
+                            <a href="/Pwa/Attachments/@attachmentShareTestId.Value/AutoShareTest?returnUrl=%2Ftest"
+                               class="text-base font-medium text-mono hover:text-primary">
+                                附件分享測試 1
+                            </a>
+                            <span class="text-sm text-secondary-foreground break-words">
+                                @attachmentShareTestFileName
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-base font-medium text-mono">附件分享測試 1</span>
+                            <span class="text-sm text-secondary-foreground">目前沒有可供測試的公告附件。</span>
+                        }
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /Pwa/Attachments/{id}/AutoShareTest
+                    </span>
+                    @if (attachmentShareTestId.HasValue)
+                    {
+                        <a href="/Pwa/Attachments/@attachmentShareTestId.Value/AutoShareTest?returnUrl=%2Ftest"
+                           class="kt-btn kt-btn-outline">
+                            <i class="ki-filled ki-exit-right"></i>
+                            開啟
+                        </a>
+                    }
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-technology-2 text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home"
+                           asp-action="ListDatabases"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home"
+                           asp-action="ListDatabases"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            SQL / Cloud Run 診斷
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            檢查目前 Cloud Run 實際讀取的 ConnectionString、SQL Server IP、Database、TCP 連線與資料庫清單。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /Home/ListDatabases
+                    </span>
+                    <a asp-controller="Home"
+                       asp-action="ListDatabases"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-security-user text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home"
+                           asp-action="GoogleWorkspaceDomainAuthTest"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home"
+                           asp-action="GoogleWorkspaceDomainAuthTest"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            GWS 網域認證測試
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            測試 Cloud Run ADC、服務帳戶、AdminEmail 冒充授權與 Directory API 使用者清單讀取。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /Home/GoogleWorkspaceDomainAuthTest
+                    </span>
+                    <a asp-controller="Home"
+                       asp-action="GoogleWorkspaceDomainAuthTest"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-shield-tick text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home" asp-action="GroupPermissionMatrix" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home" asp-action="GroupPermissionMatrix" class="text-base font-medium text-mono hover:text-primary">
+                            Site 權限矩陣
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            即時呈現 Site Role、使用者數、權限數與全站功能權限矩陣，並與 Project 權限測試排在同一組。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">/test/group-permissions</span>
+                    <a asp-controller="Home" asp-action="GroupPermissionMatrix" class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-users text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home" asp-action="ProjectMemberAccessMatrix" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home" asp-action="ProjectMemberAccessMatrix" class="text-base font-medium text-mono hover:text-primary">
+                            Project 角色／資料範圍矩陣
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            列出 30 項 Project／請購矩陣權限、十二種 PROJECT_MEMBER_ROLE、Own／Project 資料範圍與資料庫設定差異。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">/test/project-member-access</span>
+                    <a asp-controller="Home" asp-action="ProjectMemberAccessMatrix" class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-shield-tick text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home" asp-action="ProjectAuthorizationDiagnostics" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home" asp-action="ProjectAuthorizationDiagnostics" class="text-base font-medium text-mono hover:text-primary">
+                            有效權限／資料範圍測試
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            選擇使用者與專案，驗證 Site＋Project 權限聯集、合約／請購 Own／Project／All 範圍及直接網址授權結果。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">/test/project-authorization</span>
+                    <a asp-controller="Home" asp-action="ProjectAuthorizationDiagnostics" class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-design-1 text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home"
+                           asp-action="KtuiTest"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home"
+                           asp-action="KtuiTest"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            KT UI 測試
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            測試 KT UI / Metronic 版面、卡片、按鈕、Badge 與前端元件顯示狀態。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /Home/KtuiTest
+                    </span>
+                    <a asp-controller="Home"
+                       asp-action="KtuiTest"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-folder-up text-2xl text-primary"></i>
+                        </div>
+                        <a asp-controller="Home"
+                           asp-action="Storage"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-controller="Home"
+                           asp-action="Storage"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            Cloud Storage 測試
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            測試 Cloud Storage Bucket、doc.FileMaster、doc.FileDownloadLog 與檔案服務流程。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /Home/Storage
+                    </span>
+                    <a asp-controller="Home"
+                       asp-action="Storage"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-flask text-2xl text-primary"></i>
+                        </div>
+                        <a asp-area="Project"
+                           asp-controller="ProjectModuleLab"
+                           asp-action="Index"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a asp-area="Project"
+                           asp-controller="ProjectModuleLab"
+                           asp-action="Index"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            專案管理全模組測試 Lab
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            測試專案主檔、成員、進度、合約、文件、照片、預算、財務摘要、備標情境與報表匯出流程。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /Project/ProjectModuleLab/Index
+                    </span>
+                    <a asp-area="Project"
+                       asp-controller="ProjectModuleLab"
+                       asp-action="Index"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+
+            <div class="kt-card">
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="flex items-center justify-between mb-3 lg:mb-5">
+                        <div class="flex items-center justify-center h-11 shrink-0">
+                            <i class="ki-filled ki-code text-2xl text-primary"></i>
+                        </div>
+                        <a href="/theme/html/demo1/demo1.html"
+                           target="_blank"
+                           rel="noopener"
+                           class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost">
+                            <i class="ki-filled ki-exit-right-corner"></i>
+                        </a>
+                    </div>
+                    <div class="flex flex-col gap-1 lg:gap-2.5">
+                        <a href="/theme/html/demo1/demo1.html"
+                           target="_blank"
+                           rel="noopener"
+                           class="text-base font-medium text-mono hover:text-primary">
+                            Metronic Template
+                        </a>
+                        <span class="text-sm text-secondary-foreground">
+                            開啟 Metronic / KT UI 原始 HTML Demo1 範例，方便比對版型、元件、間距與樣式。
+                        </span>
+                    </div>
+                </div>
+                <div class="kt-card-footer justify-between items-center py-3.5">
+                    <span class="text-xs text-secondary-foreground text-mono break-all">
+                        /theme/html/demo1/demo1.html
+                    </span>
+                    <a href="/theme/html/demo1/demo1.html"
+                       target="_blank"
+                       rel="noopener"
+                       class="kt-btn kt-btn-outline">
+                        <i class="ki-filled ki-exit-right"></i>
+                        開啟
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="kt-card mt-5 lg:mt-7.5">
+    <div class="kt-card-header">
+        <h3 class="kt-card-title">
+            測試頁清單
+        </h3>
+    </div>
+    <div class="kt-card-content p-0">
+        <div class="kt-scrollable-x-auto">
+            <table class="kt-table">
+                <thead>
+                    <tr>
+                        <th class="min-w-[180px]">名稱</th>
+                        <th class="min-w-[260px]">路徑</th>
+                        <th class="min-w-[360px]">用途</th>
+                        <th class="w-[121px] text-end">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="font-medium text-mono">Cloud Run 測試區</td>
+                        <td class="text-mono text-sm break-all">https://test-procurix-web-82480500079.asia-east1.run.app/</td>
+                        <td class="text-sm text-secondary-foreground">開啟目前 Cloud Run 測試區首頁，方便由本機 /test 入口快速切換到線上測試環境。</td>
+                        <td class="text-end">
+                            <a href="https://test-procurix-web-82480500079.asia-east1.run.app/"
+                               target="_blank"
+                               rel="noopener"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td class="font-medium text-mono">SQL 診斷</td>
+                        <td class="text-mono text-sm">/Home/ListDatabases</td>
+                        <td class="text-sm text-secondary-foreground">檢查 Cloud Run 連線字串與 SQL Server 連線狀態。</td>
+                        <td class="text-end">
+                            <a asp-controller="Home"
+                               asp-action="ListDatabases"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td class="font-medium text-mono">GWS 網域認證測試</td>
+                        <td class="text-mono text-sm">/Home/GoogleWorkspaceDomainAuthTest</td>
+                        <td class="text-sm text-secondary-foreground">檢查 ADC、Domain-Wide Delegation、AdminEmail 冒充與 Directory API 使用者清單讀取。</td>
+                        <td class="text-end">
+                            <a asp-controller="Home"
+                               asp-action="GoogleWorkspaceDomainAuthTest"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-medium text-mono">專案角色權限矩陣</td>
+                        <td class="text-mono text-sm">/test/project-member-access</td>
+                        <td class="text-sm text-secondary-foreground">比對十二種專案角色的 30 項權限與 238 建議矩陣，另顯示合約／請購資料範圍及四項財務敏感資料。</td>
+                        <td class="text-end">
+                            <a asp-controller="Home"
+                               asp-action="ProjectMemberAccessMatrix"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-medium text-mono">有效權限／資料範圍測試</td>
+                        <td class="text-mono text-sm">/test/project-authorization</td>
+                        <td class="text-sm text-secondary-foreground">依指定使用者與專案顯示 Site Role、ProjectMemberRole、合約／請購資料範圍及每項最終有效權限來源。</td>
+                        <td class="text-end">
+                            <a asp-controller="Home"
+                               asp-action="ProjectAuthorizationDiagnostics"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-medium text-mono">KT UI 測試</td>
+                        <td class="text-mono text-sm">/Home/KtuiTest</td>
+                        <td class="text-sm text-secondary-foreground">檢查 KT UI / Metronic 元件與版面顯示。</td>
+                        <td class="text-end">
+                            <a asp-controller="Home"
+                               asp-action="KtuiTest"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-medium text-mono">Storage 測試</td>
+                        <td class="text-mono text-sm">/Home/Storage</td>
+                        <td class="text-sm text-secondary-foreground">檢查檔案上傳、列表、下載、刪除與資料庫紀錄。</td>
+                        <td class="text-end">
+                            <a asp-controller="Home"
+                               asp-action="Storage"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+
+                    <tr>
+                        <td class="font-medium text-mono">專案管理全模組測試 Lab</td>
+                        <td class="text-mono text-sm">/Project/ProjectModuleLab/Index</td>
+                        <td class="text-sm text-secondary-foreground">檢查專案主檔、成員、進度、合約、文件、照片、預算、財務摘要、備標情境與報表匯出流程。</td>
+                        <td class="text-end">
+                            <a asp-area="Project"
+                               asp-controller="ProjectModuleLab"
+                               asp-action="Index"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td class="font-medium text-mono">Metronic Template</td>
+                        <td class="text-mono text-sm">/theme/html/demo1/demo1.html</td>
+                        <td class="text-sm text-secondary-foreground">開啟 Metronic / KT UI Demo1 原始 HTML 範例頁。</td>
+                        <td class="text-end">
+                            <a href="/theme/html/demo1/demo1.html"
+                               target="_blank"
+                               rel="noopener"
+                               class="kt-btn kt-btn-sm kt-btn-outline">
+                                開啟
+                            </a>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+<script>
+(() => {
+    const form = document.getElementById('ai_api_test_form');
+    if (!form) return;
+
+    const input = document.getElementById('ai_api_key');
+    const button = document.getElementById('ai_api_test_button');
+    const result = document.getElementById('ai_api_test_result');
+
+    form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+
+        const apiKey = input?.value?.trim() ?? '';
+        if (!apiKey) {
+            result.textContent = '請先貼入 API Key。';
+            result.className = 'text-sm text-danger min-h-5';
+            input?.focus();
+            return;
+        }
+
+        button.disabled = true;
+        result.textContent = 'API 測試中…';
+        result.className = 'text-sm text-secondary-foreground min-h-5';
+
+        try {
+            const response = await fetch('/test/ai-api', {
+                method: 'POST',
+                body: new FormData(form),
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+
+            let data = null;
+            try {
+                data = await response.json();
+            } catch {
+                data = null;
+            }
+
+            if (response.ok && data?.ok) {
+                result.textContent = data.message || 'API 測試成功';
+                result.className = 'text-sm text-success min-h-5';
+                return;
+            }
+
+            result.textContent = data?.message || `API 測試失敗（HTTP ${response.status}）`;
+            result.className = 'text-sm text-danger min-h-5';
+        } catch {
+            result.textContent = 'API 測試失敗：無法送出測試請求。';
+            result.className = 'text-sm text-danger min-h-5';
+        } finally {
+            button.disabled = false;
+        }
+    });
+})();
+</script>
+

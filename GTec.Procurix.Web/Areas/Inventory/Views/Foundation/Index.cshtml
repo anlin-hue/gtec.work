@@ -1,0 +1,131 @@
+@model InventoryFoundationListViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var feature = Model.Mode == "Location" ? "locations" : "warehouses";
+    ViewData["Title"] = InventoryText["Feature." + feature].Value;
+}
+<div class="container-fixed min-w-0 max-w-full grid gap-5 lg:gap-7.5">
+    <div class="flex flex-wrap items-center justify-between gap-5">
+        <div class="grid gap-2">
+            <h1 class="text-xl font-medium text-mono">@ViewData["Title"]</h1>
+            <div class="text-sm text-secondary-foreground">@InventoryText[Model.Mode == "Location" ? "Management.locations.PageDescription" : "Management.warehouses.Description"]</div>
+        </div>
+        <a class="kt-btn kt-btn-primary" asp-action="Create" asp-route-mode="@Model.Mode">
+            <i class="ki-filled ki-plus"></i>@InventoryText[Model.Mode == "Location" ? "Inventory.CreateLocation" : "Inventory.CreateWarehouse"]
+        </a>
+    </div>
+    <partial name="~/Areas/Inventory/Views/Shared/_FoundationManagementTabs.cshtml" />
+    <div class="kt-card kt-card-grid min-w-0">
+        @if (Model.Mode == "Location")
+        {
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item @(Model.HasLocationFilter ? "active" : "")" data-kt-accordion-item="true">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">@InventoryText["Management.LocationList"]</h3></div>
+                    <partial name="~/Areas/Inventory/Views/Shared/_FoundationKeywordSearch.cshtml" model="Model" />
+                    <button type="button" id="location-filter-toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" aria-controls="location-filter-content" aria-expanded="@(Model.HasLocationFilter ? "true" : "false")" aria-label="@InventoryText["Stock.AdvancedSearch"]"><i class="ki-filled ki-filter-search"></i></button>
+                    <div id="location-filter-content" class="kt-accordion-content @(Model.HasLocationFilter ? "" : "hidden") basis-full w-full" aria-labelledby="location-filter-toggle">
+                        <div class="kt-accordion-wrapper">
+                            <form method="get" action="@Model.BaseUrl" class="border-t border-border pt-5 mt-5 grid gap-5" id="location-filter-form">
+                                <input type="hidden" name="mode" value="Location" />
+                                <input type="hidden" name="q" value="@Model.Keyword" />
+                                <input type="hidden" name="sort" value="@Model.Sort" />
+                                <input type="hidden" name="descending" value="@Model.Descending.ToString().ToLowerInvariant()" />
+                                <input type="hidden" name="pageSize" value="@Model.PageSize" />
+                                <input type="hidden" name="page" value="1" />
+                                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                                    <div class="grid gap-2">
+                                        <label for="location-warehouse" class="kt-form-label">@InventoryText["Bin.Warehouse"]</label>
+                                        <select id="location-warehouse" name="warehouseId" class="kt-select">
+                                            <option value="">@InventoryText["Stock.AllWarehouses"]</option>
+                                            @foreach (var warehouse in Model.FilterWarehouses)
+                                            {
+                                                <option value="@warehouse.Id" selected="@(warehouse.Id == Model.WarehouseId)">@warehouse.WarehouseCode / @warehouse.WarehouseName</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="grid gap-2">
+                                        <label for="location-type" class="kt-form-label">@InventoryText["Inventory.LocationType"]</label>
+                                        <select id="location-type" name="locationType" class="kt-select">
+                                            <option value="">@InventoryText["Stock.All"]</option>
+                                            @foreach (var type in new[] { "Zone", "Rack", "Level" })
+                                            {
+                                                <option value="@type" selected="@(type == Model.LocationType)">@(InventoryDisplay.Options("INV_LOCATION_TYPE").FirstOrDefault(x => x.Code == type)?.Name ?? type)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="grid gap-2">
+                                        <label for="location-status" class="kt-form-label">@SharedText["Common.Status"]</label>
+                                        <select id="location-status" name="status" class="kt-select">
+                                            <option value="">@InventoryText["Stock.All"]</option>
+                                            <option value="Active" selected="@(Model.Status == "Active")">@InventoryText["Management.Active"]</option>
+                                            <option value="Inactive" selected="@(Model.Status == "Inactive")">@InventoryText["Management.Inactive"]</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="flex justify-end gap-2.5">
+                                    <a href="@Model.PageUrl(1, clearLocationFilters: true)" class="kt-btn kt-btn-outline">@SharedText["Common.ClearFilters"]</a>
+                                    <button type="submit" class="kt-btn kt-btn-primary">@SharedText["Common.ApplyFilters"]</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading"><h3 class="kt-card-title">@InventoryText["Management.WarehouseList"]</h3></div>
+                <partial name="~/Areas/Inventory/Views/Shared/_FoundationKeywordSearch.cshtml" model="Model" />
+            </div>
+        }
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                <table class="kt-table kt-table-border min-w-[900px]" data-kt-datatable-table="true">
+                    <thead>
+                        <tr>
+                            <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "Code", InventoryText["Management.Code"].Value))" />
+                            <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "Name", InventoryText["Management.Name"].Value))" />
+                            @if (Model.Mode == "Location")
+                            {
+                                <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "Warehouse", InventoryText["Feature.warehouses"].Value))" />
+                                <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "LevelType", InventoryText["Inventory.LocationType"].Value))" />
+                                <th>@InventoryText["Management.ParentLocation"]</th>
+                            }
+                            <partial name="~/Areas/Inventory/Views/Shared/_ManagementSortHeader.cshtml" model="@(new WarehouseManagementSortHeader(Model, "Status", SharedText["Common.Status"].Value))" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Mode == "Warehouse")
+                        {
+                            @foreach (var row in Model.Warehouses)
+                            {
+                                <tr><td>@row.WarehouseCode</td><td>@row.WarehouseName</td><td>@InventoryText[row.IsActive ? "Management.Active" : "Management.Inactive"]</td></tr>
+                            }
+                        }
+                        else
+                        {
+                            @foreach (var row in Model.Locations)
+                            {
+                                <tr>
+                                    <td>@row.LocationCode</td><td>@row.LocationName</td><td>@row.WarehouseCode</td>
+                                    <td>@(InventoryDisplay.Options("INV_LOCATION_TYPE").FirstOrDefault(x => x.Code == row.LocationType)?.Name ?? row.LocationType)</td>
+                                    <td>@(row.ParentCode ?? "—")</td><td>@InventoryText[row.IsActive ? "Management.Active" : "Management.Inactive"]</td>
+                                </tr>
+                            }
+                        }
+                        @if (Model.TotalCount == 0)
+                        {
+                            <tr><td colspan="@(Model.Mode == "Location" ? 6 : 3)" class="text-center py-10 text-secondary-foreground">@SharedText["Common.Empty"]</td></tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <partial name="~/Areas/Inventory/Views/Shared/_ManagementListFooter.cshtml" model="Model" />
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/inventory/warehouse-foundation-search.js" asp-append-version="true"></script>
+}

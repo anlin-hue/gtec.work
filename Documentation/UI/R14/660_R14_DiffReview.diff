@@ -1,0 +1,97 @@
+--- R13/GTec.Procurix.Web/wwwroot/js/gtec-sidebar-navigation-hold.js
++++ R14/GTec.Procurix.Web/wwwroot/js/gtec-sidebar-navigation-hold.js
+@@ -1,6 +1,6 @@
+-// VERSION 660 / REVISION R13 / 2026-10-30
++// VERSION 660 / REVISION R14 / 2026-10-30
+ // Demo1 hover remains native CSS; KTToggle owns expand/collapse.
+-// Explicit level-2 preferences take priority over one-shot root navigation holds.
++// Explicit level-2 preferences take priority over temporary navigation sessions.
+ (function () {
+     'use strict';
+     const readyEvent = 'gtec:sidebar-state-ready';
+@@ -19,10 +19,11 @@
+         const toggle = window.KTToggle.getOrCreateInstance(control);
+         if (!toggle) return;
+         sidebar.dataset.navigationHoldInitialized = 'true';
+-        sidebar.dataset.navigationHoldRevision = 'R13';
++        sidebar.dataset.navigationHoldRevision = 'R14';
+         window.gtecSidebarNavigationHold = false;
+         const desktop = window.matchMedia('(min-width: 1024px)');
+         const key = 'gtec.sidebar.navigationHold';
++        const temporarySession = 'TemporaryExpanded';
+         const preferenceKey = 'gtec.sidebar.level2.preference';
+         let preference = null;
+         try {
+@@ -66,7 +67,14 @@
+                 setCollapsed(preference === 'Collapsed');
+             } else if (temporary && desktop.matches) {
+                 held = true;
+-                armed = false;
++                // The pointer may already be inside after navigation; do not wait
++                // for a new mouseenter before accepting a real mouseleave.
++                armed = true;
++                try {
++                    if (sessionStorage.getItem(key) !== temporarySession) {
++                        sessionStorage.setItem(key, temporarySession);
++                    }
++                } catch (_) { /* current-page hold still works */ }
+                 window.gtecSidebarNavigationHold = true;
+                 setCollapsed(false);
+             }
+@@ -75,9 +83,10 @@
+             if (!desktop.matches) return;
+             const target = new URL(href, window.location.href);
+             if (target.origin !== window.location.origin || !/^https?:$/.test(target.protocol)) return;
++            // Child navigation retains the current session without restarting it.
++            if (isChild()) return;
+             clearPending();
+-            // Only root -> child from a collapsed root can create a one-shot hold.
+-            // Child -> child navigation must never renew it or override a preference.
++            // Root entry still uses its destination until the child page confirms it.
+             if (!isChild() && toggle.isActive() && !preference) {
+                 try { sessionStorage.setItem(key, target.pathname + target.search); } catch (_) { /* normal navigation */ }
+             }
+@@ -88,18 +97,6 @@
+             if (!event.detail || typeof event.detail.href !== 'string') return;
+             prepareNavigation(event.detail.href);
+         });
+-        // Capture before nested native menu/drilldown handlers can stop propagation.
+-        document.addEventListener('click', function (event) {
+-            if (!desktop.matches || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+-            const link = event.target instanceof Element ? event.target.closest('a.kt-menu-link[href]') : null;
+-            if (!link || !menu.contains(link) || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+-            const href = link.getAttribute('href');
+-            if (!href || href.startsWith('#')) return;
+-            // Module controls announce their landing through the event above.
+-            // Ordinary links inside a child menu only discard a stale pending hold.
+-            if (isChild()) clearPending();
+-        }, true);
+-
+         toggle.on('toggle', function (event) {
+             if (nativeChange || !desktop.matches) return;
+             if (isChild() && held) {
+@@ -141,7 +138,7 @@
+         window.gtecSidebarNavigationHoldState = function () {
+             let storedTarget = null;
+             try { storedTarget = sessionStorage.getItem(key); } catch (_) { /* read only */ }
+-            return { revision: 'R13', preferencesReady: preferencesReady,
++            return { revision: 'R14', preferencesReady: preferencesReady,
+                 initialized: true, desktop: desktop.matches, held: held, armed: armed,
+                 preference: preference, state: held ? 'TemporaryExpanded' : (toggle.isActive() ? 'Collapsed' : 'Pinned'),
+                 pending: storedTarget,
+@@ -151,9 +148,13 @@
+ 
+         let pending = null;
+         try { pending = sessionStorage.getItem(key); } catch (_) { /* storage unavailable */ }
+-        clearPending(); // consume even when a preference overrides it
+         if (desktop.matches && isChild()) {
+-            applyChildState(pending === window.location.pathname + window.location.search);
++            // Keep an active temporary session across child navigation and GET reload.
++            // Explicit preferences are checked first inside applyChildState.
++            applyChildState(pending === temporarySession ||
++                pending === window.location.pathname + window.location.search);
++        } else {
++            release(false);
+         }
+ 
+     }

@@ -1,0 +1,323 @@
+﻿@model IReadOnlyList<GTec.Application.Project.Dtos.ProjectProgressListItemDto>
+@using GTec.Application.Project.Dtos
+@using System.Globalization
+
+@functions {
+    private static string DateText(DateTime? value)
+    {
+        return value?.ToString("yyyy/MM/dd") ?? "-";
+    }
+
+    private static string PercentText(decimal value)
+    {
+        return value.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+    }
+
+    private static string TextOrDash(string? value)
+    {
+        return !string.IsNullOrWhiteSpace(value) ? value : "-";
+    }
+
+    private static string ProgressBarWidth(decimal value)
+    {
+        var safeValue = Math.Max(0m, Math.Min(100m, value));
+        return safeValue.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+    }
+
+    private static string StatusBadgeClass(ProjectProgressListItemDto item)
+    {
+        if (!item.IsActive)
+        {
+            return "kt-badge-secondary";
+        }
+
+        if (item.IsDelayed || item.ProgressStatusCode == "DELAYED")
+        {
+            return "kt-badge-warning";
+        }
+
+        if (item.ProgressStatusCode == "COMPLETED" || item.ProgressPercent >= 100m)
+        {
+            return "kt-badge-success";
+        }
+
+        if (item.ProgressStatusCode == "CANCELLED")
+        {
+            return "kt-badge-destructive";
+        }
+
+        if (item.ProgressStatusCode == "PENDING")
+        {
+            return "kt-badge-secondary";
+        }
+
+        return "kt-badge-primary";
+    }
+}
+
+@{
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var summary = ViewBag.ProgressSummary as ProjectProgressSummaryDto;
+    var weightTotal = summary?.TotalWeightPercent ?? 0m;
+    var hasProgressItems = summary != null && summary.TotalItemCount > 0;
+    ViewData["Title"] = "專案進度";
+    ViewData["ActiveTab"] = "PROJECT_PROGRESS";
+    ViewData["ProjectDetailNavigatorPrimaryActionText"] = "新增進度";
+    ViewData["ProjectDetailNavigatorPrimaryActionIcon"] = "ki-plus";
+    ViewData["ProjectDetailNavigatorPrimaryActionController"] = "ProjectProgresses";
+    ViewData["ProjectDetailNavigatorPrimaryActionAction"] = "Create";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@if (project != null)
+{
+    <partial name="_ProjectProgressProjectHeader" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+
+
+@if (summary != null)
+{
+    <div class="kt-card w-full mb-5 lg:mb-7.5">
+        <div class="kt-card-header py-7 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">專案進度摘要</h3>
+            </div>
+        </div>
+        <div class="kt-card-content grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">加權總進度</p>
+                        <p class="mt-1 text-lg font-semibold text-foreground">@PercentText(summary.TotalProgressPercent)</p>
+                    </div>
+                    <i class="ki-filled ki-chart-line-up text-xl text-muted-foreground"></i>
+                </div>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">權重合計</p>
+                        <p class="mt-1 text-lg font-semibold text-foreground">@PercentText(summary.TotalWeightPercent)</p>
+                    </div>
+                    <i class="ki-filled ki-percentage text-xl text-muted-foreground"></i>
+                </div>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">有效項目 / 全部</p>
+                        <p class="mt-1 text-lg font-semibold text-foreground">@summary.ActiveItemCount / @summary.TotalItemCount</p>
+                    </div>
+                    <i class="ki-filled ki-abstract-26 text-xl text-muted-foreground"></i>
+                </div>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                <div class="flex items-start justify-between gap-3">
+                    <div>
+                        <p class="text-xs uppercase tracking-wide text-muted-foreground">進行中 / 延遲</p>
+                        <p class="mt-1 text-lg font-semibold text-foreground">@summary.InProgressItemCount / @summary.DelayedItemCount</p>
+                    </div>
+                    <i class="ki-filled ki-time text-xl text-muted-foreground"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!hasProgressItems)
+    {
+        <div class="kt-alert kt-alert-primary mb-5" role="alert">
+            尚未建立專案進度項目。請先新增進度，或後續套用專案進度範本。
+        </div>
+    }
+    else if (weightTotal < 100m)
+    {
+        <div class="kt-alert kt-alert-warning mb-5" role="alert">
+            目前有效進度權重合計為 @PercentText(weightTotal)，尚未完整配置至 100%。系統允許儲存，但專案總進度會依目前權重加權計算。
+        </div>
+    }
+    else
+    {
+        <div class="kt-alert kt-alert-success mb-5" role="alert">
+            目前有效進度權重合計已配置為 100%。
+        </div>
+    }
+}
+
+<div class="kt-card kt-card-grid min-w-full">
+    <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">專案進度</h3>
+            <div class="kt-card-description">以進度項目、權重與完成率評估專案執行狀態。</div>
+        </div>
+
+    </div>
+
+    <div class="kt-card-table">
+        <div class="kt-scrollable-x-auto">
+            <table class="kt-table table-fixed kt-table-border align-middle" style="width: 1424px; min-width: 1424px; table-layout: fixed;">
+                <colgroup>
+                    <col style="width: 300px; min-width: 300px;" />
+                    <col style="width: 140px; min-width: 140px;" />
+                    <col style="width: 180px; min-width: 180px;" />
+                    <col style="width: 120px; min-width: 120px;" />
+                    <col style="width: 90px; min-width: 90px;" />
+                    <col style="width: 160px; min-width: 160px;" />
+                    <col style="width: 150px; min-width: 150px;" />
+                    <col style="width: 150px; min-width: 150px;" />
+                    <col style="width: 90px; min-width: 90px;" />
+                    <col style="width: 44px; min-width: 44px; max-width: 44px;" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="sticky left-0 z-10 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width: 300px; min-width: 300px; max-width: 300px;">進度項目</th>
+                        <th class="whitespace-nowrap">類型</th>
+                        <th class="whitespace-nowrap">負責人</th>
+                        <th class="whitespace-nowrap">狀態</th>
+                        <th class="text-end whitespace-nowrap">權重</th>
+                        <th class="whitespace-nowrap">完成率</th>
+                        <th class="whitespace-nowrap">預計期間</th>
+                        <th class="whitespace-nowrap">實際期間</th>
+                        <th class="text-center whitespace-nowrap">啟用</th>
+                        <th class="sticky right-0 z-10 bg-background px-0 text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px]" style="width: 44px; min-width: 44px; max-width: 44px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Model.Any())
+                    {
+                        foreach (var item in Model)
+                        {
+                            <tr>
+                                <td class="sticky left-0 z-[5] bg-background align-top gtec-datatable-sticky-start" style="width: 300px; min-width: 300px; max-width: 300px;">
+                                    <div class="flex flex-col gap-1 min-w-0 pe-4">
+                                        <span class="font-medium text-mono leading-5 break-words">@item.Title</span>
+                                        <span class="text-xs text-secondary-foreground leading-5 break-words">@TextOrDash(item.Description)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top">
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="font-medium text-mono leading-5 break-words">@item.ProgressTypeName</span>
+                                        <span class="text-xs text-secondary-foreground leading-5 break-words">@item.ProgressTypeCode</span>
+                                    </div>
+                                </td>
+                                <td class="align-top">
+                                    <div class="flex flex-col gap-1 min-w-0">
+                                        <span class="font-medium text-mono leading-5 break-words">@TextOrDash(item.ResponsibleEmployeeName)</span>
+                                        <span class="text-xs text-secondary-foreground leading-5 break-words">@TextOrDash(item.ResponsibleDepartmentName)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top">
+                                    <div class="flex flex-col items-start gap-1">
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @StatusBadgeClass(item)">@item.ProgressStatusName</span>
+                                        @if (item.IsDelayed && item.ProgressStatusCode != "DELAYED")
+                                        {
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-warning">逾期</span>
+                                        }
+                                    </div>
+                                </td>
+                                <td class="align-top text-end whitespace-nowrap font-medium text-mono">@PercentText(item.WeightPercent)</td>
+                                <td class="align-top">
+                                    <div class="flex flex-col gap-2">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="font-medium text-mono whitespace-nowrap">@PercentText(item.ProgressPercent)</span>
+                                        </div>
+                                        <div class="kt-progress kt-progress-sm">
+                                            <div class="kt-progress-indicator" style="width:@ProgressBarWidth(item.ProgressPercent)"></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="align-top whitespace-nowrap">
+                                    <div class="flex flex-col gap-1 text-sm text-mono">
+                                        <span>@DateText(item.PlannedStartDate)</span>
+                                        <span class="text-xs text-secondary-foreground">至</span>
+                                        <span>@DateText(item.PlannedEndDate)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top whitespace-nowrap text-center">
+                                    <div class="flex flex-col gap-1 text-sm text-mono">
+                                        <span>@DateText(item.ActualStartDate)</span>
+                                        <span class="text-xs text-secondary-foreground">至</span>
+                                        <span>@DateText(item.ActualEndDate)</span>
+                                    </div>
+                                </td>
+                                <td class="align-top text-center whitespace-nowrap">
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(item.IsActive ? "kt-badge-success" : "kt-badge-secondary")">
+                                        @(item.IsActive ? "啟用" : "停用")
+                                    </span>
+                                </td>
+                                <td class="sticky right-0 z-[5] bg-background align-top px-0 text-center gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap" style="width: 44px; min-width: 44px; max-width: 44px;">
+                                    <div class="kt-menu flex justify-center" style="width: 44px; min-width: 44px; max-width: 44px;" data-kt-menu="true">
+                                        <div class="kt-menu-item"
+                                             data-kt-menu-item-offset="0, 10px"
+                                             data-kt-menu-item-placement="bottom-end"
+                                             data-kt-menu-item-toggle="dropdown"
+                                             data-kt-menu-item-trigger="click|lg:click">
+                                            <button type="button"
+                                                    class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                    title="操作"
+                                                    aria-label="操作">
+                                                <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                            </button>
+
+                                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-40" data-kt-menu-dismiss="true">
+                                                <div class="kt-menu-item">
+                                                    <a asp-area="Project"
+                                                       asp-controller="ProjectProgresses"
+                                                       asp-action="Edit"
+                                                       asp-route-id="@item.Id"
+                                                       project-permission="@ProjectPermissionCodes.ManageProgress"
+                                                       project-id="@item.ProjectId"
+                                                       class="kt-menu-link">
+                                                        <span class="kt-menu-icon">
+                                                            <i class="ki-filled ki-pencil"></i>
+                                                        </span>
+                                                        <span class="kt-menu-title">編輯</span>
+                                                    </a>
+                                                </div>
+                                                <div class="kt-menu-item">
+                                                    <a asp-area="Project"
+                                                       asp-controller="ProjectProgresses"
+                                                       asp-action="Logs"
+                                                       asp-route-id="@item.Id"
+                                                       class="kt-menu-link">
+                                                        <span class="kt-menu-icon">
+                                                            <i class="ki-filled ki-time"></i>
+                                                        </span>
+                                                        <span class="kt-menu-title">異動紀錄</span>
+                                                    </a>
+                                                </div>
+                                                <div class="kt-menu-item">
+                                                    <a asp-area="Project"
+                                                       asp-controller="ProjectProgresses"
+                                                       asp-action="Delete"
+                                                       asp-route-id="@item.Id"
+                                                       project-permission="@ProjectPermissionCodes.ManageProgress"
+                                                       project-id="@item.ProjectId"
+                                                       class="kt-menu-link">
+                                                        <span class="kt-menu-icon">
+                                                            <i class="ki-filled ki-trash"></i>
+                                                        </span>
+                                                        <span class="kt-menu-title">刪除</span>
+                                                    </a>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr>
+                            <td colspan="10" class="text-center text-secondary-foreground py-10">
+                                尚未建立專案進度。
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>

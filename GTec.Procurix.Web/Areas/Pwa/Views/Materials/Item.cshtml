@@ -1,0 +1,166 @@
+@using GTec.Procurix.Web.Inventory.Lookup
+@model GTec.Procurix.Web.Areas.Pwa.Models.PwaMaterialDetailViewModel
+@{
+    ViewData["Title"] = "物料明細";
+    var item = Model.Item;
+    var positions = Model.Positions;
+    var fields = new[] { ("品名", item.ProductName), ("SKU Code", item.SkuCode), ("主要規格", item.SkuName), ("品牌", item.Brand), ("單位", item.Unit), ("型號", item.ModelNumber) };
+
+}
+<div class="grid grid-cols-1 min-w-0 gap-5" style="overflow-wrap: anywhere;">
+    <h1 class="text-xl font-medium text-mono">@item.ProductName</h1>
+    @if (Model.Warehouse)
+    {
+        <form asp-action="Item" asp-route-id="@item.Id" method="get" class="min-w-0">
+            <input type="hidden" name="warehouse" value="true" />
+            <select class="kt-select w-full" data-kt-select="true" data-pwa-submit-on-change aria-label="倉庫範圍" name="warehouseId" id="material-photo-warehouse">
+                <option value="all" selected="@(!Model.WarehouseId.HasValue)">全部可查閱倉庫</option>
+                @foreach (var warehouse in Model.WarehouseOptions)
+                {
+                    <option value="@warehouse.Id" selected="@(warehouse.Id == Model.WarehouseId)">@warehouse.Code · @warehouse.Name</option>
+                }
+            </select>
+        </form>
+    }
+    @if (!Model.Warehouse)
+    {
+        <a class="kt-btn kt-btn-outline w-fit" href="@ViewData["ProductReturn"]">
+            <i class="ki-filled ki-left" aria-hidden="true"></i>返回物料明細
+        </a>
+        <section class="kt-card min-w-0">
+            <div class="kt-card-header"><h2 class="kt-card-title">品項照片</h2></div>
+            <div class="kt-card-content">
+                <partial name="_PwaPhotoGallery" model='ViewData["SkuGallery"]' />
+            </div>
+        </section>
+    }
+    else
+    {
+        <section class="kt-card min-w-0">
+            <div class="kt-card-header"><h2 class="kt-card-title">倉庫照片</h2></div>
+            <div class="kt-card-content grid gap-4">
+                @if (Model.WarehousePhotoGroups.Count == 0)
+                {
+                    <p class="text-sm text-secondary-foreground">目前沒有倉庫照片。</p>
+                }
+                @foreach (var group in Model.WarehousePhotoGroups)
+                {
+                    var warehouseId = group.Warehouse.Id;
+                    var gallery = new PhotoGalleryView($"pwa-warehouse-gallery-{warehouseId}",
+                        group.Photos.Select(p => new GalleryPhoto(p.Id,
+                            Url.Action("WarehousePhoto", new { warehouseId, skuId = item.Id, photoId = p.Id })!,
+                            "倉庫照片 " + p.SortOrder, p.IsPrimary)).ToArray());
+                    <div class="grid gap-2 min-w-0">
+                        <h3 class="font-medium">@group.Warehouse.Name</h3>
+                        <partial name="_PwaPhotoGallery" model="gallery" />
+                    </div>
+                }
+            </div>
+        </section>
+    }
+    <section class="kt-card min-w-0 overflow-hidden" aria-labelledby="material-basic-title">
+        <div class="kt-card-header"><h2 class="kt-card-title" id="material-basic-title">基本資料</h2></div>
+        <table class="w-full table-fixed border-collapse text-sm" aria-label="物料規格">
+            <colgroup><col style="width: 35%;" /><col /></colgroup>
+            <tbody class="divide-y divide-border">
+                @foreach (var field in fields.Where(field => !string.IsNullOrWhiteSpace(field.Item2)))
+                {
+                    <tr>
+                        <th scope="row" class="bg-muted px-3 py-3 text-start align-top font-medium">@field.Item1</th>
+                        <td class="bg-background px-3 py-3 align-top">@field.Item2</td>
+                    </tr>
+                }
+                @foreach (var spec in item.Attributes)
+                {
+                    <tr>
+                        <th scope="row" class="bg-muted px-3 py-3 text-start align-top font-medium">@spec.Name</th>
+                        <td class="bg-background px-3 py-3 align-top">@spec.Value @spec.Unit</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </section>
+    <section class="kt-card min-w-0 overflow-hidden" aria-labelledby="material-stock-title">
+        <div class="kt-card-header flex-wrap gap-2">
+            <h2 class="kt-card-title" id="material-stock-title">庫存分布</h2>
+            @if (positions != null)
+            {
+                <p class="flex flex-wrap items-center gap-2 text-sm">
+                    <span class="kt-badge kt-badge-xs kt-badge-outline">@(item.Quantity == 0 ? "零庫存" : "有庫存")</span>
+                    <span class="font-medium tabular-nums">@item.Quantity?.ToString("0.####") @item.Unit</span>
+                </p>
+            }
+        </div>
+        @if (positions == null)
+        {
+            <p class="px-4 py-3 text-sm text-secondary-foreground">無庫存查閱權限。</p>
+        }
+        else if (positions.Items.Count == 0)
+        {
+            <p class="px-4 py-3 text-sm text-secondary-foreground">目前無庫存位置。</p>
+        }
+        else
+        {
+            <div class="divide-y divide-border">
+                @foreach (var warehouse in positions.Items.GroupBy(row => row.Warehouse))
+                {
+                    <section>
+                        <h3 class="border-b border-border bg-muted px-4 py-2 text-sm font-medium">@warehouse.Key</h3>
+                        <ul class="divide-y divide-border">
+                            @foreach (var row in warehouse)
+                            {
+                                <li class="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                                    <span class="min-w-0">@(string.IsNullOrWhiteSpace(row.Location) ? "未指定儲位" : row.Location) · @(row.Bin ?? "不放箱子")</span>
+                                    <span class="shrink-0 text-end text-secondary-foreground tabular-nums">@row.Quantity.ToString("0.####") @row.Unit</span>
+                                </li>
+                            }
+                        </ul>
+                    </section>
+                }
+            </div>
+        }
+        @if (positions != null && (positions.HasMore || positions.Page > 1))
+        {
+            <nav class="flex flex-wrap gap-2 border-t border-border px-4 py-3" aria-label="庫存位置分頁">
+                @if (positions.Page > 1) { <a class="kt-btn kt-btn-outline" asp-route-page="@(positions.Page - 1)" asp-route-warehouse="@Model.Warehouse" asp-route-warehouseId="@Model.WarehouseId">上一批位置</a> }
+                @if (positions.HasMore) { <a class="kt-btn kt-btn-outline" asp-route-page="@(positions.Page + 1)" asp-route-warehouse="@Model.Warehouse" asp-route-warehouseId="@Model.WarehouseId">下一批位置</a> }
+            </nav>
+        }
+    </section>
+</div>
+<partial name="~/Views/Shared/_PhotoGalleryDialogs.cshtml" />
+
+@section MaterialDetailActions {
+    @if (!Model.Warehouse)
+    {
+        var subject = Uri.EscapeDataString($"物料資訊分享｜{item.ProductName}");
+        var body = Uri.EscapeDataString(string.Join("\r\n", $"品名：{item.ProductName}", $"SKU Code：{item.SkuCode}",
+            $"主要規格：{item.SkuName}", $"https://intranet.gtecsi.com.tw/Pwa/Materials/Item/{item.Id}"));
+        <div id="material-detail-actions" class="relative z-[40] shrink-0 border-t border-border bg-background">
+            <div class="kt-container-fixed">
+                <div class="material-detail-action-row" role="group" aria-label="物料操作">
+                    <span title="目前尚無可用的物料 OpenItem 登錄入口">
+                        <button type="button" class="kt-btn kt-btn-outline kt-btn-destructive kt-btn-icon"
+                                aria-label="建立物料 OpenItem" aria-describedby="material-openitem-status" disabled>
+                            <i class="ki-outline ki-message-text text-lg" aria-hidden="true"></i>
+                        </button>
+                        <span id="material-openitem-status" hidden>目前尚無可用的物料 OpenItem 登錄入口。</span>
+                    </span>
+                    <a class="kt-btn kt-btn-outline kt-btn-icon" href="mailto:?subject=@subject&amp;body=@body"
+                       aria-label="分享物料資訊" title="分享物料資訊">
+                        <i class="ki-outline ki-share text-lg" aria-hidden="true"></i>
+                    </a>
+
+                </div>
+            </div>
+        </div>
+    }
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/photo-gallery.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pwa-material-product.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/photo-gallery.js" asp-append-version="true"></script>
+}

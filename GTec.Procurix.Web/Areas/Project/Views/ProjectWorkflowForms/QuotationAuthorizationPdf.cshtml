@@ -1,0 +1,109 @@
+﻿@model GTec.Application.Project.Dtos.QuotationAuthorizationPrintDto
+@{
+    Layout = null;
+    string RocDate(DateTime? value)
+    {
+        if (!value.HasValue) return "-";
+        var d = value.Value;
+        return $"{d.Year - 1911} 年 {d.Month:00} 月 {d.Day:00} 日";
+    }
+    string Money(decimal? value) => value.HasValue ? value.Value.ToString("N0") : "-";
+    var location = string.Join(" ", new[] { Model.Country, Model.City, Model.District }.Where(x => !string.IsNullOrWhiteSpace(x)));
+}
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>報價授權單 - @Model.ProjectNo</title>
+    <style>
+        *{box-sizing:border-box} html,body{margin:0;background:#eef0f3;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif;color:#111827}
+        #status{position:fixed;inset:0;z-index:20;background:rgba(255,255,255,.88);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:600}
+        #pdf-source{position:absolute;left:-10000px;top:0;width:210mm}
+        .a4{width:210mm;height:297mm;background:#fff;padding:12mm 12mm 10mm;position:relative;overflow:hidden}
+        .company{text-align:center;font-size:14pt;font-weight:700;letter-spacing:.08em;margin-bottom:2mm}
+        .title{text-align:center;font-size:22pt;font-weight:800;letter-spacing:.28em;margin:0 0 7mm;padding-left:.28em}
+        .meta{display:flex;justify-content:space-between;font-size:9pt;margin-bottom:3mm}
+        table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:9.5pt}
+        th,td{border:1px solid #4b5563;padding:2.4mm 2.2mm;vertical-align:middle;line-height:1.45;word-break:break-word}
+        th{background:#f3f4f6;text-align:center;font-weight:700;width:23mm}
+        .section{margin-top:4mm;font-size:11pt;font-weight:800;border-left:3px solid #111827;padding-left:2mm;margin-bottom:2mm}
+        .money{text-align:right;font-variant-numeric:tabular-nums}
+        .notes{min-height:25mm;white-space:pre-wrap;vertical-align:top}
+        .signatures{margin-top:5mm}
+        .signatures th{height:9mm;width:auto}
+        .signatures td{height:28mm;vertical-align:bottom;text-align:center;color:#6b7280}
+        .footer{position:absolute;left:12mm;right:12mm;bottom:6mm;display:flex;justify-content:space-between;font-size:7.5pt;color:#6b7280}
+    </style>
+</head>
+<body>
+<div id="status">正在產生報價授權單 PDF…</div>
+<form id="token-form" style="display:none">@Html.AntiForgeryToken()</form>
+<div id="pdf-source">
+    <div class="a4" id="quotation-page">
+        <div class="company">吉大工程股份有限公司</div>
+        <h1 class="title">報價授權單</h1>
+        <div class="meta">
+            <div>表單編號：@(string.IsNullOrWhiteSpace(Model.FormNo) ? "-" : Model.FormNo)　V@(Model.VersionNo.ToString("00"))</div>
+            <div>製表日期：@RocDate(Model.GeneratedAt)</div>
+        </div>
+
+        <div class="section">一、備標與標案資料</div>
+        <table>
+            <colgroup><col style="width:24mm"><col style="width:69mm"><col style="width:24mm"><col></colgroup>
+            <tr><th>備標專案編號</th><td>@Model.ProjectNo</td><th>標案編號</th><td>@Model.BidNo</td></tr>
+            <tr><th>專案名稱</th><td colspan="3">@Model.ProjectName</td></tr>
+            <tr><th>標案名稱</th><td colspan="3">@Model.BidName</td></tr>
+            <tr><th>業主</th><td>@Model.OwnerName</td><th>客戶</th><td>@Model.CustomerName</td></tr>
+            <tr><th>招標機關</th><td>@Model.TenderAgency</td><th>專案經理</th><td>@Model.ProjectManagerName</td></tr>
+            <tr><th>案場區域</th><td>@location</td><th>工程地址</th><td>@Model.Address</td></tr>
+        </table>
+
+        <div class="section">二、投標與報價資訊</div>
+        <table>
+            <colgroup><col style="width:24mm"><col style="width:69mm"><col style="width:24mm"><col></colgroup>
+            <tr><th>投標日期</th><td>@RocDate(Model.BidDate)</td><th>截標日期</th><td>@RocDate(Model.BidDueDate)</td></tr>
+            <tr><th>開標日期</th><td>@RocDate(Model.BidOpeningDate)</td><th>幣別</th><td>@Model.CurrencyName</td></tr>
+            <tr><th>授權報價金額</th><td colspan="3" class="money">@Model.CurrencyName @Money(Model.QuotationAmount)</td></tr>
+        </table>
+
+        <div class="section">三、報價說明／特殊條件</div>
+        <table><tr><td class="notes">@(string.IsNullOrWhiteSpace(Model.Notes) ? "" : Model.Notes)</td></tr></table>
+
+        <div class="section">四、紙本簽核</div>
+        <table class="signatures">
+            <tr><th>承辦人</th><th>專案經理</th><th>部門主管</th><th>授權主管</th></tr>
+            <tr><td>簽章／日期</td><td>簽章／日期</td><td>簽章／日期</td><td>簽章／日期</td></tr>
+        </table>
+
+        <div class="footer"><span>列印時間：@Model.GeneratedAt.ToString("yyyy/MM/dd HH:mm:ss")</span><span>@Model.ProjectNo</span></div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script>
+(async function(){
+    const status = document.getElementById('status');
+    try {
+        if (!window.html2canvas || !window.jspdf?.jsPDF) throw new Error('PDF 元件載入失敗。');
+        const canvas = await html2canvas(document.getElementById('quotation-page'), { scale: 1.8, backgroundColor:'#ffffff', useCORS:true, logging:false });
+        const { jsPDF } = window.jspdf;
+        const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4', compress:true });
+        pdf.addImage(canvas.toDataURL('image/jpeg', .92), 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+        const blob = pdf.output('blob');
+        const token = document.querySelector('#token-form input[name="__RequestVerificationToken"]').value;
+        const fd = new FormData();
+        fd.append('pdf', blob, 'QuotationAuthorization.pdf');
+        fd.append('__RequestVerificationToken', token);
+        const url = '@Html.Raw(Url.Action("StoreGeneratedPdf", "ProjectWorkflowForms", new { area = "Project", id = Model.FormId, projectId = Model.ProjectId, autoPrint = false }))';
+        const res = await fetch(url, { method:'POST', body:fd, headers:{ 'RequestVerificationToken':token } });
+        const data = await res.json();
+        if (!res.ok || !data.ok || !data.viewerUrl) throw new Error(data.message || 'PDF 建立失敗。');
+        window.location.replace(data.viewerUrl);
+    } catch (e) {
+        status.textContent = e?.message || 'PDF 建立失敗。';
+    }
+})();
+</script>
+</body>
+</html>

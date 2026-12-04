@@ -1,0 +1,92 @@
+﻿@model SystemSettingEditViewModel
+@{
+    ViewData["Title"] = "編輯系統參數";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<style>
+    .admin-system-setting-card-header-padded { padding-block: 1.75rem !important; padding-inline: 1.75rem !important; min-height: auto !important; align-items: center; }
+</style>
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">編輯系統參數</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">系統管理 / 系統參數設定 / 編輯</div>
+        </div>
+    </div>
+
+    <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+        <div class="grid">
+            <div class="kt-scrollable-x-auto">
+                <div class="kt-menu gap-3" data-kt-menu="true">
+                    <div class="kt-menu-item border-b-2 border-b-transparent active kt-menu-item-active:border-b-primary">
+                        <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Admin" asp-controller="SystemSettings" asp-action="Index" asp-route-key="system_config_04">
+                            <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">系統參數設定</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5 pb-2 lg:pb-4 flex-wrap justify-end">
+            <a class="kt-btn kt-btn-primary" asp-area="Admin" asp-controller="SystemSettings" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="system_config_04"><i class="ki-filled ki-eye"></i>返回明細</a>
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-area="Admin" asp-controller="SystemSettings" asp-action="Index" asp-route-key="system_config_04" title="返回清單" aria-label="返回清單" style="order: 99;"><i class="ki-filled ki-abstract-14"></i></a>
+        </div>
+    </div>
+
+    <div class="kt-alert kt-alert-info mb-5" role="alert">
+        <div class="flex flex-col gap-1">
+            <span class="font-medium">參數暫時尚未套用到系統</span>
+            <span class="text-sm">此版本只儲存參數值，尚未讓各功能讀取此設定；後續需逐一調整登入、Storage、Mail、清單與專案等功能。</span>
+        </div>
+    </div>
+
+    <form asp-area="Admin" asp-controller="SystemSettings" asp-action="Edit" asp-route-id="@Model.Id" method="post" class="flex flex-col gap-5">
+        @Html.AntiForgeryToken()
+        <input asp-for="Id" type="hidden" />
+        <input type="hidden" name="key" value="system_config_04" />
+        <div class="kt-card max-w-4xl">
+            <div class="kt-card-header py-7 px-7 admin-system-setting-card-header-padded">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">系統參數資料</h3>
+                    <div class="kt-card-description">第一版僅允許修改參數值與排序，參數代碼、群組、名稱與型別由系統預設維護。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+                <div class="grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SettingGroup" class="kt-form-label"></label><input asp-for="SettingGroup" class="kt-input w-full" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SettingKey" class="kt-form-label"></label><input asp-for="SettingKey" class="kt-input w-full" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SettingName" class="kt-form-label"></label><input asp-for="SettingName" class="kt-input w-full" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ValueType" class="kt-form-label"></label><input asp-for="ValueType" class="kt-input w-full" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SettingValue" class="kt-form-label"></label>
+                        @if (string.Equals(Model.ValueType, "Bool", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <select asp-for="SettingValue" class="kt-select w-full"><option value="true">true</option><option value="false">false</option></select>
+                        }
+                        else if (string.Equals(Model.ValueType, "Json", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <textarea asp-for="SettingValue" class="kt-textarea w-full font-mono" rows="6" placeholder="請輸入 JSON 內容"></textarea>
+                        }
+                        else
+                        {
+                            <input asp-for="SettingValue" class="kt-input w-full" autocomplete="off" />
+                        }
+                        <span asp-validation-for="SettingValue" class="text-destructive text-sm"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Description" class="kt-form-label"></label><textarea class="kt-textarea w-full" rows="3" readonly>@(string.IsNullOrWhiteSpace(Model.Description) ? "-" : Model.Description)</textarea></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SortOrder" class="kt-form-label"></label><input asp-for="SortOrder" class="kt-input w-full" type="number" min="0" max="9999" /><span asp-validation-for="SortOrder" class="text-destructive text-sm"></span></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">屬性</label><div class="flex flex-wrap gap-2 min-h-10 items-center"><span class="kt-badge kt-badge-sm gtec-icon-badge @(Model.IsSystem ? "kt-badge-light" : "kt-badge-outline")">@(Model.IsSystem ? "系統參數" : "自訂參數")</span><span class="kt-badge kt-badge-sm gtec-icon-badge @(Model.IsEditable ? "kt-badge-success" : "kt-badge-secondary")">@(Model.IsEditable ? "可編輯" : "唯讀")</span>@if (Model.IsEncrypted) { <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">加密儲存</span> }</div></div>
+                </div>
+            </div>
+            <div class="kt-card-footer justify-end gap-2.5">
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>儲存</button>
+                <a class="kt-btn kt-btn-outline" asp-area="Admin" asp-controller="SystemSettings" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="system_config_04">取消</a>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

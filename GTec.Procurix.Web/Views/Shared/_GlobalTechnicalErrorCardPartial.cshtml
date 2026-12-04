@@ -1,0 +1,57 @@
+@{
+    const string technicalErrorKey = "GtecLastErrorTechnicalDetail";
+    var technicalDetail = TempData[technicalErrorKey]?.ToString();
+    var traceId = technicalDetail?
+        .Replace("\r\n", "\n")
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .FirstOrDefault(line => line.StartsWith("TraceId:", StringComparison.OrdinalIgnoreCase))?
+        .Split(':', 2)[1]
+        .Trim();
+}
+
+@if (!string.IsNullOrWhiteSpace(technicalDetail))
+{
+    <div class="kt-card mb-5 border border-destructive bg-background shadow-sm overflow-hidden"
+         role="alert"
+         data-gtec-form-action-message="true">
+        <div class="kt-card-header py-5 px-6 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">錯誤訊息</h3>
+                <p class="kt-card-description">系統無法完成本次操作，錯誤已留下紀錄。</p>
+            </div>
+            <div class="kt-card-toolbar">
+                <button type="button"
+                        class="kt-btn kt-btn-icon kt-btn-outline"
+                        aria-label="關閉錯誤訊息"
+                        title="關閉錯誤訊息"
+                        data-gtec-dismiss-form-action-message="true">
+                    <i class="ki-filled ki-cross"></i>
+                </button>
+            </div>
+        </div>
+        <div class="kt-card-content p-6 flex flex-col gap-4">
+            @if (!string.IsNullOrWhiteSpace(traceId))
+            {
+                <div class="text-sm text-muted-foreground">
+                    錯誤代碼：<code class="text-xs text-mono break-all">@traceId</code>
+                </div>
+            }
+
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="flex items-center gap-2 text-muted-foreground">
+                    <i class="ki-filled ki-code text-base"></i>
+                    <span class="text-sm font-semibold">系統錯誤</span>
+                </div>
+                <button type="button"
+                        class="kt-btn kt-btn-sm kt-btn-destructive"
+                        data-gtec-copy-error-detail="true">
+                    <i class="ki-filled ki-copy"></i>
+                    複製錯誤訊息
+                </button>
+            </div>
+
+            <pre class="m-0 max-h-72 overflow-auto rounded-md border border-border bg-muted/30 p-4 text-xs text-mono text-muted-foreground whitespace-pre-wrap break-words"
+                 data-gtec-copy-source="true">@technicalDetail</pre>
+        </div>
+    </div>
+}

@@ -1,0 +1,44 @@
+@model OpeningItemEditModel
+@{ViewData["Title"]=Model.Id==0?"新增入庫明細":"編輯入庫明細";Layout="~/Views/Shared/_Layout.cshtml";ViewData["OpeningPagedPicker"]=true;}
+<div class="container-fixed min-w-0 max-w-full"><div class="flex flex-wrap items-center justify-between gap-5 pb-7.5"><h1 class="text-xl font-medium leading-none text-mono">@ViewData["Title"]</h1><div class="text-sm text-secondary-foreground">倉儲管理 / 批次入庫</div></div><partial name="_Toolbar"/>
+<form method="post" asp-action="Item" class="flex flex-col gap-5 lg:gap-7.5 min-w-0 max-w-full">@Html.AntiForgeryToken()<input asp-for="Id" type="hidden"/><input asp-for="BatchId" type="hidden"/><input asp-for="Version" type="hidden"/>
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full"><partial name="_OpeningSidebar"/><div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2"><div asp-validation-summary="All" class="text-sm text-destructive"></div>
+<div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">@Model.BatchCode · @Model.WarehouseText</h3></div><div class="kt-card-content p-7 grid grid-cols-1 md:grid-cols-2 gap-5">
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="ProductSkuId_Text">品項 <span class="text-destructive">*</span></label><input type="hidden" id="ProductSkuId" name="ProductSkuId" value='@Model.ProductSkuId'/><div class="kt-input"><input id="ProductSkuId_Text" class="grow" value='@Model.SkuText' readonly placeholder="請選擇"/><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-open="true" data-picker-title="選擇品項" data-picker-field-id="ProductSkuId" data-picker-field-name="ProductSkuId_Text" data-picker-type="sku" data-picker-existing-only="true" data-picker-url="/Inventory/SingleReceive/Picker/sku" aria-label="選擇品項"><i class="ki-filled ki-additem"></i></button><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-clear="true" data-picker-field-id="ProductSkuId" data-picker-field-name="ProductSkuId_Text" aria-label="清除品項"><i class="ki-filled ki-cross"></i></button></div></div>
+<partial name="_PlacementFields" model="(Model.WarehouseId, Model.WarehouseText, Model.LocationId, Model.LocationText, Model.BinId, Model.BinText)"/>
+@if (ViewData["OpeningCanViewProducts"] is true)
+{
+    <div class="grid gap-2 md:col-span-2">
+        <p class="text-sm text-secondary-foreground">找不到品項時，請在物料管理建立後回到本頁重新選取。</p>
+        <a class="kt-btn kt-btn-outline w-fit" asp-route="ProductIndex" target="_blank" rel="noopener">前往物料管理</a>
+    </div>
+}
+<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">規格</label><input id="Specification" value="@Model.Specification" class="kt-input" readonly/></div><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">品項基本單位</label><input id="UnitText" value="@Model.UnitText" class="kt-input" readonly/></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Available" class="kt-form-label">可用數量 <span class="text-destructive">*</span></label><input asp-for="Available" class="kt-input" type="text" inputmode="decimal" required/></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="PendingInspection" class="kt-form-label">待驗數量 <span class="text-destructive">*</span></label><input asp-for="PendingInspection" class="kt-input" type="text" inputmode="decimal" required/></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Damaged" class="kt-form-label">損壞數量 <span class="text-destructive">*</span></label><input asp-for="Damaged" class="kt-input" type="text" inputmode="decimal" required/></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Scrap" class="kt-form-label">報廢數量 <span class="text-destructive">*</span></label><input asp-for="Scrap" class="kt-input" type="text" inputmode="decimal" required/></div>
+<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="UnitCost" class="kt-form-label">單位成本</label><input asp-for="UnitCost" class="kt-input" type="text" inputmode="decimal" placeholder="未知可留空"/></div><div class="kt-form-item flex flex-col gap-2.5"><label asp-for="SerialNumber" class="kt-form-label">序號（序號品必填且數量為 1）</label><input asp-for="SerialNumber" class="kt-input"/></div>
+<div class="kt-form-item flex flex-col gap-2.5 md:col-span-2"><label asp-for="Remark" class="kt-form-label">明細備註 / 來源說明</label><textarea asp-for="Remark" class="kt-textarea" rows="3"></textarea></div>
+<div id="opening-manual-match" class="kt-alert kt-alert-info md:col-span-2 hidden" role="status"><span id="opening-manual-match-text"></span><a id="opening-manual-match-link" target="_blank" rel="noopener" class="text-primary hover:underline ms-2">候選比較／人工確認</a></div>
+<p class="text-sm text-secondary-foreground md:col-span-2">入庫數量＝可用＋待驗＋損壞＋報廢。Lot 沿用 637 規則，在正式入庫時依批次／明細建立；可在來源說明記錄現場標籤。明細儲存不會產生正式庫存。</p>
+</div></div></div></div><div id="inventory-form-actions" class="scroll-mt-28 flex justify-end gap-2.5" data-gtec-page-form-actions="true"><button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-check"></i>儲存明細</button><a asp-action="Details" asp-route-id="@Model.BatchId" class="kt-btn kt-btn-outline">取消</a></div></form></div>
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml"/>
+@section Scripts {<script src="~/js/inventory/opening-placement.js" asp-append-version="true"></script><script src="~/js/inventory/opening-balances.js" asp-append-version="true"></script><partial name="_ValidationScriptsPartial"/>
+<script>(()=>{
+    let sequence=0;const sku=document.getElementById('ProductSkuId');
+    const panel=document.getElementById('opening-manual-match');
+    async function load(){
+        const token=++sequence;panel.classList.add('hidden');
+        document.getElementById('UnitText').value='';document.getElementById('Specification').value='';
+        if(!sku?.value)return;
+        try{
+            const r=await fetch('@Url.Action("SkuContext")?id='+encodeURIComponent(sku.value),{credentials:'same-origin'});
+            if(!r.ok)throw new Error();const data=await r.json();if(token!==sequence)return;
+            document.getElementById('UnitText').value=data.unit??'';document.getElementById('Specification').value=data.spec??'';
+            document.getElementById('opening-manual-match-text').textContent=`${data.matching} · 候選 ${data.candidateCount} 筆。已手動選擇 SKU；系統不會自動替換或合併物料。`;
+            const link=document.getElementById('opening-manual-match-link');link.href=data.reviewUrl??'#';panel.classList.remove('hidden');
+        }catch{if(token===sequence)document.getElementById('UnitText').value='讀取失敗，請重新選取';}
+    }
+    sku?.addEventListener('change',load);if(sku?.value)load();
+})();</script>}

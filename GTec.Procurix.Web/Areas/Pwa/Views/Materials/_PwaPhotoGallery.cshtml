@@ -1,0 +1,46 @@
+@using GTec.Application.Inventory.Lookup
+@using GTec.Procurix.Web.Inventory.Lookup
+@model PhotoGalleryView
+@{
+    var product = Model.Id == "pwa-product-gallery";
+    var productMedia = product || Model.Id == "pwa-manage-product-gallery";
+    var limit = productMedia ? 5 : SkuPhotoRules.MaxActive;
+    var remaining = limit - Model.Photos.Count;
+}
+<div id="@Model.Id" class="grid gap-3 min-w-0" data-gallery data-gallery-upload="@Model.UploadUrl"
+     data-gallery-order="@(Model.SortOrder == null ? null : string.Join(',', Model.SortOrder))"
+     data-gallery-warehouse="@Model.WarehouseId" data-gallery-change="@Model.ChangeUrl" data-pwa-photo-remaining="@remaining"
+     data-pwa-photo-max-bytes="@(productMedia ? 20L * 1024 * 1024 : SkuPhotoRules.MaxBytes)"
+     data-pwa-photo-accept="@(productMedia ? "image/jpeg,image/png,image/webp,image/gif" : "image/jpeg,image/png,image/webp")">
+    @if (Model.UploadUrl != null)
+    {
+        @Html.AntiForgeryToken()
+    }
+    @if (product)
+    {
+        <div class="pwa-product-photo-stage rounded-lg border border-border bg-muted">
+            @if (Model.Photos.FirstOrDefault() is { } first)
+            {
+                <button type="button" data-product-photo-stage data-gallery-preview="@first.Url"
+                        class="pwa-product-photo-main" aria-label="預覽物料照片">
+                    <img src="@first.Url" alt="" draggable="false" />
+                </button>
+            }
+            else
+            {
+                <p class="text-sm text-secondary-foreground">尚無照片</p>
+            }
+        </div>
+    }
+    <p hidden role="alert" class="text-sm text-destructive" data-gallery-error></p>
+    <div class="flex flex-wrap gap-2 items-start min-w-0">
+        <partial name="~/Views/Shared/_PhotoGalleryTiles.cshtml" model="Model" />
+        @if (Model.UploadUrl != null && remaining > 0)
+        {
+            <button type="button" class="kt-btn kt-btn-outline @(product ? "pwa-product-photo-add" : "kt-btn-sm")"
+                    aria-label="新增照片" data-pwa-photo-add>
+                <i class="ki-filled ki-plus" aria-hidden="true"></i>@if (!product) { <span>新增照片</span> }
+            </button>
+        }
+    </div>
+</div>

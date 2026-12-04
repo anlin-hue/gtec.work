@@ -1,0 +1,41 @@
+@model WarehouseNavigationState
+@{
+    ViewData["Title"]=InventoryText["Inventory.OverviewTitle"].Value;Layout="~/Views/Shared/_Layout.cshtml";
+    var kpis=new[]{("目前庫存品項數","庫存 Item／SKU"),("目前庫存總量","依單位分開統計"),("倉庫數","有效倉庫"),("儲位數","有效儲位"),("本月入庫量","依單位分開統計"),("本月出庫量","依單位分開統計")};
+    var tasks=new[]{("待正式入庫批次","batch"),("待 AI 辨識圖片","pending-images"),("待人工確認物料","pending-review"),("待覆核盤點差異","count-review"),("待上傳／上傳失敗照片","capture")};
+    var alerts=new[]{("負庫存","stock"),("無效／未對應儲位","locations"),("疑似重複物料","duplicates"),("Serial / Lot 異常","serial-trace"),("長時間未處理批次","batch")};
+    var activities=new[]{("最近入庫","batch"),("最近領料／出庫","issue"),("最近退料","return"),("最近庫存調整","adjust"),("最近盤點","count-result")};
+}
+<div class="container-fixed min-w-0 max-w-full grid gap-5 lg:gap-7.5">
+<div class="flex flex-wrap items-center justify-between gap-5"><div><h1 class="text-xl font-medium leading-none text-mono">@InventoryText["Feature.overview"]</h1><p class="text-sm text-secondary-foreground mt-2">@InventoryText["Inventory.OverviewSubtitle"]</p></div><span class="kt-badge kt-badge-outline kt-badge-info">UI 預覽</span></div>
+<div class="kt-alert kt-alert-info" role="status">本頁為導覽與版面預覽。KPI／待處理／異常數量「—」代表尚未接入統計，不代表零；近期動態為示意列。</div>
+<div class="kt-card"><div class="kt-card-content p-5 lg:p-7.5 flex flex-wrap items-center gap-3 text-sm"><span class="font-medium">作業順序</span><span>入庫</span><span aria-hidden="true">→</span><span>@InventoryText["Group.issue"]</span><span aria-hidden="true">→</span><span>盤點</span><span aria-hidden="true">→</span><span>@InventoryText["Feature.count-review"]</span><span aria-hidden="true">→</span><span>@InventoryText["Feature.adjust"]</span></div></div>
+<partial name="~/Areas/Inventory/Views/Shared/_FoundationManagementNavigation.cshtml"/>
+<section aria-label="核心 KPI" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
+@foreach(var metric in kpis){<div class="kt-card"><div class="kt-card-content p-5 lg:p-7.5 grid gap-2.5"><span class="text-sm text-secondary-foreground">@metric.Item1</span><span class="text-3xl font-semibold text-mono">—</span><div class="text-xs text-secondary-foreground">@metric.Item2 · 統計預留</div></div></div>}
+</section>
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+<div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">待處理事項</h2><span class="kt-badge kt-badge-outline kt-badge-secondary">數量預留</span></div><div class="kt-card-content p-5 lg:p-7.5 grid gap-3">
+@foreach(var task in tasks){var feature=WarehouseNavigation.Find(task.Item2)!;if(!Model.Allowed(feature)){continue;}<a href="@feature.EntryUrl" class="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 hover:bg-accent/60"><span class="text-sm font-medium">@task.Item1</span><span class="kt-badge kt-badge-outline kt-badge-warning">—</span></a>}
+@if(!tasks.Any(x=>Model.Allowed(WarehouseNavigation.Find(x.Item2)!))){<p class="text-sm text-secondary-foreground">目前沒有可使用的庫存作業入口。</p>}
+</div></div>
+<div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">異常提醒</h2><span class="kt-badge kt-badge-outline kt-badge-secondary">預覽配置</span></div><div class="kt-card-content p-5 lg:p-7.5 grid gap-3">
+@foreach(var alert in alerts){var feature=WarehouseNavigation.Find(alert.Item2)!;if(!Model.Allowed(feature)){continue;}<a href="@feature.EntryUrl" class="flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3 hover:bg-accent/60"><span class="text-sm font-medium">@alert.Item1</span><span class="kt-badge kt-badge-outline kt-badge-secondary">—</span></a>}
+@if(!alerts.Any(x=>Model.Allowed(WarehouseNavigation.Find(x.Item2)!))){<p class="text-sm text-secondary-foreground">目前沒有可使用的庫存異常查詢入口。</p>}
+</div></div>
+</div>
+<section aria-label="倉儲功能入口" class="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-5">
+@foreach(var group in WarehouseNavigation.Groups.Where(x=>x.Key!="overview"))
+{
+    var entries=group.Features.Where(Model.Allowed).ToArray();if(entries.Length==0){continue;}
+    <div class="kt-card"><div class="kt-card-header"><h2 class="kt-card-title">@InventoryText["Group."+group.Key]</h2></div><div class="kt-card-content p-5 grid gap-2.5">
+    @foreach(var feature in entries){<a href="@feature.EntryUrl" class="flex items-center justify-between gap-3 text-sm hover:text-primary"><span>@InventoryText["Feature."+feature.Key]</span><span class="kt-badge kt-badge-sm kt-badge-outline @(feature.ExistingUrl!=null||feature.SelectBatch?"kt-badge-info":"kt-badge-secondary")">@(feature.ExistingUrl!=null||feature.SelectBatch?"既有入口":"規劃預覽")</span></a>}
+    </div></div>
+}
+</section>
+<partial name="_ReceiveSources"/>
+<div class="kt-card kt-card-grid min-w-0 max-w-full"><div class="kt-card-header"><h2 class="kt-card-title">近期動態</h2><span class="kt-badge kt-badge-outline kt-badge-secondary">示意資料</span></div><div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll"><table class="kt-table kt-table-border table-fixed min-w-[1100px]" data-kt-datatable-table="true"><colgroup><col class="w-[180px]"/><col class="w-[180px]"/><col class="w-[220px]"/><col class="w-[160px]"/><col class="w-[120px]"/><col class="w-[140px]"/><col class="w-[100px]"/></colgroup><thead><tr><th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start">作業</th><th>日期／單號</th><th>商品／SKU</th><th>倉庫／儲位</th><th class="text-right">數量</th><th>@SharedText["Common.Status"]</th><th class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">@SharedText["Common.Actions"]</th></tr></thead><tbody>
+@foreach(var activity in activities){var feature=WarehouseNavigation.Find(activity.Item2)!;if(!Model.Allowed(feature)){continue;}<tr><td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@activity.Item1</td><td>—</td><td>示意列，非正式資料</td><td>—</td><td class="text-right">—</td><td><span class="kt-badge kt-badge-outline kt-badge-secondary">版面預覽</span></td><td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell"><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="@SharedText["Common.Actions"]"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a href="@feature.EntryUrl" class="kt-menu-link">@(feature.ExistingUrl!=null||feature.SelectBatch?"開啟功能":"查看功能預覽")</a></div></div></div></div></td></tr>}
+@if(!activities.Any(x=>Model.Allowed(WarehouseNavigation.Find(x.Item2)!))){<tr><td colspan="7" class="text-center py-10 text-secondary-foreground">目前可查看物料／基本資料；庫存作業入口需對應權限。</td></tr>}
+</tbody></table></div></div><div class="kt-card-footer text-sm text-secondary-foreground">僅預覽五類近期作業配置，尚未載入正式異動記錄。</div></div>
+</div>

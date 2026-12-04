@@ -1,0 +1,417 @@
+﻿@model PagedResult<ErrorLogListItemViewModel>
+@{
+    ViewData["Title"] = "錯誤紀錄";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as ErrorLogListFilterViewModel ?? new ErrorLogListFilterViewModel();
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "OccurredAt";
+    var sortDirection = (filter.SortDirection ?? "desc").ToLowerInvariant();
+    var hasAdvancedFilter = filter.Handled.HasValue;
+    var advancedContentClass = hasAdvancedFilter
+        ? "kt-accordion-content basis-full w-full"
+        : "kt-accordion-content hidden basis-full w-full";
+
+    string ToggleSortDirection(string field) =>
+        string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc"
+            ? "desc"
+            : "asc";
+
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+    var previousPage = Math.Max(1, pageIndex - 1);
+    var nextPage = Math.Min(totalPages, pageIndex + 1);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">錯誤紀錄</h1>
+            <div class="text-sm font-normal text-secondary-foreground">系統管理 / 錯誤紀錄</div>
+        </div>
+    </div>
+
+    <partial name="_SystemManagementPageToolbar" />
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0">
+        <div class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : string.Empty)"
+                     data-kt-accordion-item="true">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">系統錯誤清單</h3>
+                        <div class="kt-card-description">查詢錯誤代碼、帳號、網址或系統訊息。</div>
+                    </div>
+
+                    <form method="get"
+                          asp-area="Admin"
+                          asp-controller="ErrorLogs"
+                          asp-action="Index"
+                          class="flex items-center ms-auto">
+                        <input type="hidden" name="key" value="system_config_06" />
+                        <input type="hidden" name="PageIndex" value="1" />
+                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                        <input type="hidden" name="Handled" value="@filter.Handled?.ToString().ToLowerInvariant()" />
+                        <input type="hidden" name="SortField" value="@sortField" />
+                        <input type="hidden" name="SortDirection" value="@sortDirection" />
+                        <label class="kt-input w-[320px] max-w-full">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input type="text"
+                                   name="Keyword"
+                                   value="@keyword"
+                                   placeholder="全文檢索"
+                                   onchange="this.form.submit()" />
+                        </label>
+                    </form>
+
+                    <button type="button"
+                            id="error_log_advanced_search_toggle"
+                            class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                            data-kt-accordion-toggle="true"
+                            data-kt-tooltip="#error_log_advanced_search_tooltip"
+                            data-kt-tooltip-placement="bottom-start"
+                            aria-controls="error_log_advanced_search_content"
+                            aria-label="進階搜尋">
+                        <i class="ki-filled ki-filter-search"></i>
+                    </button>
+
+                    <div id="error_log_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                    <div id="error_log_advanced_search_content"
+                         class="@advancedContentClass"
+                         aria-labelledby="error_log_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper">
+                            <div class="border-t border-border pt-5 mt-5">
+                                <form method="get"
+                                      asp-area="Admin"
+                                      asp-controller="ErrorLogs"
+                                      asp-action="Index"
+                                      class="grid gap-5">
+                                    <input type="hidden" name="key" value="system_config_06" />
+                                    <input type="hidden" name="Keyword" value="@keyword" />
+                                    <input type="hidden" name="PageIndex" value="1" />
+                                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                    <input type="hidden" name="SortField" value="@sortField" />
+                                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                    <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        <span>進階搜尋</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                        <div class="flex flex-col gap-2.5">
+                                            <label class="kt-form-label">錯誤類型</label>
+                                            <select class="kt-select w-full" name="Handled">
+                                                @if (filter.Handled == true)
+                                                {
+                                                    <option value="">全部類型</option>
+                                                    <option value="true" selected>已捕捉</option>
+                                                    <option value="false">未捕捉</option>
+                                                }
+                                                else if (filter.Handled == false)
+                                                {
+                                                    <option value="">全部類型</option>
+                                                    <option value="true">已捕捉</option>
+                                                    <option value="false" selected>未捕捉</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="" selected>全部類型</option>
+                                                    <option value="true">已捕捉</option>
+                                                    <option value="false">未捕捉</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-2.5">
+                                        <a class="kt-btn kt-btn-outline"
+                                           asp-area="Admin"
+                                           asp-controller="ErrorLogs"
+                                           asp-action="Index"
+                                           asp-route-key="system_config_06"
+                                           asp-route-PageIndex="1"
+                                           asp-route-PageSize="@Model.PageSize"
+                                           asp-route-SortField="@sortField"
+                                           asp-route-SortDirection="@sortDirection">
+                                            清除條件
+                                        </a>
+                                        <button type="submit" class="kt-btn kt-btn-primary">
+                                            <i class="ki-filled ki-filter-search"></i>
+                                            套用搜尋
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-table min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll relative max-w-full overflow-x-auto">
+                    <table class="kt-table kt-table-border table-fixed min-w-[1320px]"
+                           data-kt-datatable-table="true">
+                        <colgroup>
+                            <col style="width: 150px;" />
+                            <col style="width: 110px;" />
+                            <col style="width: 360px;" />
+                            <col style="width: 270px;" />
+                            <col style="width: 160px;" />
+                            <col style="width: 200px;" />
+                            <col style="width: 70px;" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start">
+                                    <a class="kt-table-col"
+                                       asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                       asp-route-key="system_config_06"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-Handled="@filter.Handled"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="OccurredAt"
+                                       asp-route-SortDirection='@ToggleSortDirection("OccurredAt")'>
+                                        <span class="kt-table-col-label">發生時間</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a class="kt-table-col"
+                                       asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                       asp-route-key="system_config_06"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-Handled="@filter.Handled"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="Handled"
+                                       asp-route-SortDirection='@ToggleSortDirection("Handled")'>
+                                        <span class="kt-table-col-label">狀態</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a class="kt-table-col"
+                                       asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                       asp-route-key="system_config_06"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-Handled="@filter.Handled"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="ErrorType"
+                                       asp-route-SortDirection='@ToggleSortDirection("ErrorType")'>
+                                        <span class="kt-table-col-label">錯誤類型／訊息</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a class="kt-table-col"
+                                       asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                       asp-route-key="system_config_06"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-Handled="@filter.Handled"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="RequestPath"
+                                       asp-route-SortDirection='@ToggleSortDirection("RequestPath")'>
+                                        <span class="kt-table-col-label">請求位置</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a class="kt-table-col"
+                                       asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                       asp-route-key="system_config_06"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-Handled="@filter.Handled"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="UserName"
+                                       asp-route-SortDirection='@ToggleSortDirection("UserName")'>
+                                        <span class="kt-table-col-label">使用者</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th>
+                                    <a class="kt-table-col"
+                                       asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                       asp-route-key="system_config_06"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-Handled="@filter.Handled"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="TraceId"
+                                       asp-route-SortDirection='@ToggleSortDirection("TraceId")'>
+                                        <span class="kt-table-col-label">錯誤代碼</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                    操作
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Items.Any())
+                            {
+                                <tr>
+                                    <td colspan="7" class="py-10 text-center text-secondary-foreground">
+                                        目前沒有符合條件的錯誤紀錄。
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr class="hover:bg-muted/50">
+                                        <td class="sticky left-0 z-10 bg-background whitespace-nowrap gtec-datatable-sticky-start">
+                                            <a class="font-medium text-primary hover:underline"
+                                               asp-area="Admin"
+                                               asp-controller="ErrorLogs"
+                                               asp-action="Details"
+                                               asp-route-id="@item.Id"
+                                               asp-route-key="system_config_06">
+                                                @item.OccurredAt.AddHours(8).ToString("yyyy/MM/dd")
+                                            </a>
+                                            <div class="text-xs text-secondary-foreground">
+                                                @item.OccurredAt.AddHours(8).ToString("HH:mm:ss")
+                                            </div>
+                                        </td>
+                                        <td class="whitespace-nowrap">
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge @(item.Handled ? "kt-badge-warning" : "kt-badge-destructive")">
+                                                @(item.Handled ? "已捕捉" : "未捕捉")
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <div class="font-medium text-mono truncate" title="@item.ErrorType">@item.ErrorType</div>
+                                            <div class="text-xs text-secondary-foreground line-clamp-2" title="@item.Message">@item.Message</div>
+                                        </td>
+                                        <td>
+                                            <div class="text-xs font-medium whitespace-nowrap">@(item.HttpMethod ?? "—")</div>
+                                            <div class="text-xs text-secondary-foreground truncate" title="@item.RequestPath">@(item.RequestPath ?? "—")</div>
+                                        </td>
+                                        <td class="truncate" title="@item.UserName">@(item.UserName ?? "匿名／未知")</td>
+                                        <td>
+                                            <code class="text-xs block truncate" title="@item.TraceId">@(item.TraceId ?? "—")</code>
+                                        </td>
+                                        <td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item"
+                                                     data-kt-menu-item-toggle="dropdown"
+                                                     data-kt-menu-item-trigger="click|lg:click"
+                                                     data-kt-menu-item-placement="bottom-end"
+                                                     data-kt-menu-item-offset="0, 10px">
+                                                    <button type="button"
+                                                            class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                            title="操作"
+                                                            aria-label="操作">
+                                                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                    </button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[175px]"
+                                                         data-kt-menu-dismiss="true">
+                                                        <div class="kt-menu-item">
+                                                            <a asp-area="Admin"
+                                                               asp-controller="ErrorLogs"
+                                                               asp-action="Details"
+                                                               asp-route-id="@item.Id"
+                                                               asp-route-key="system_config_06"
+                                                               class="kt-menu-link">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                                <span class="kt-menu-title">查看明細</span>
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <form asp-area="Admin"
+                      asp-controller="ErrorLogs"
+                      asp-action="Index"
+                      method="get"
+                      class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <input type="hidden" name="key" value="system_config_06" />
+                    <input type="hidden" name="Keyword" value="@keyword" />
+                    <input type="hidden" name="Handled" value="@filter.Handled?.ToString().ToLowerInvariant()" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                    <div class="flex items-center gap-2 order-2 md:order-1">
+                        顯示
+                        <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                            @foreach (var size in pageSizeOptions)
+                            {
+                                if (Model.PageSize == size)
+                                {
+                                    <option value="@size" selected>@size</option>
+                                }
+                                else
+                                {
+                                    <option value="@size">@size</option>
+                                }
+                            }
+                        </select>
+                        筆 / 頁
+                    </div>
+
+                    <div class="flex items-center gap-4 order-1 md:order-2">
+                        <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+                        <div class="kt-datatable-pagination">
+                            <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                               asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                               asp-route-key="system_config_06"
+                               asp-route-Keyword="@keyword"
+                               asp-route-Handled="@filter.Handled"
+                               asp-route-PageIndex="@previousPage"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection"
+                               title="上一頁" aria-label="上一頁">←</a>
+
+                            @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                            {
+                                <a class="kt-datatable-pagination-button @(pageNumber == pageIndex ? "active" : string.Empty)"
+                                   asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                                   asp-route-key="system_config_06"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-Handled="@filter.Handled"
+                                   asp-route-PageIndex="@pageNumber"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="@sortField"
+                                   asp-route-SortDirection="@sortDirection">
+                                    @pageNumber
+                                </a>
+                            }
+
+                            <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                               asp-area="Admin" asp-controller="ErrorLogs" asp-action="Index"
+                               asp-route-key="system_config_06"
+                               asp-route-Keyword="@keyword"
+                               asp-route-Handled="@filter.Handled"
+                               asp-route-PageIndex="@nextPage"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection"
+                               title="下一頁" aria-label="下一頁">→</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

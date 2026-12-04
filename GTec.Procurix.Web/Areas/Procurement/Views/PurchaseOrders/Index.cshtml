@@ -1,0 +1,304 @@
+﻿@using GTec.Application.Procurement.PR
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model List<PurchaseOrderListItemViewModel>
+@{
+    ViewData["Title"] = "採購單總覽";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var keyword = ViewBag.Keyword as string ?? string.Empty;
+    var status = ViewBag.Status as string ?? string.Empty;
+    var contractState = ViewBag.ContractState as string ?? string.Empty;
+    var pageIndex = ViewBag.PageIndex is int pi ? pi : 1;
+    var pageSize = ViewBag.PageSize is int ps ? ps : 20;
+    var totalCount = ViewBag.TotalCount is int tc ? tc : 0;
+    var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)Math.Max(1, pageSize)));
+    var startRow = totalCount == 0 ? 0 : ((pageIndex - 1) * pageSize) + 1;
+    var endRow = Math.Min(pageIndex * pageSize, totalCount);
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(status) || !string.IsNullOrWhiteSpace(contractState);
+    var advancedContentClass = hasAdvancedFilter ? "kt-accordion-content basis-full w-full" : "kt-accordion-content hidden basis-full w-full";
+    string PageUrl(int p) => Url.Action("Index", new { pageIndex = p, pageSize, keyword, status, contractState }) ?? "#";
+    string StatusBadgeClass(string? value) => value?.Trim().ToUpperInvariant() switch
+    {
+        PurchaseOrderStatusCodes.Approved => "kt-badge-success",
+        PurchaseOrderStatusCodes.Ordered => "kt-badge-primary",
+        PurchaseOrderStatusCodes.PartialReceived => "kt-badge-warning",
+        PurchaseOrderStatusCodes.Received => "kt-badge-info",
+        PurchaseOrderStatusCodes.Accepted => "kt-badge-success",
+        PurchaseOrderStatusCodes.Completed => "kt-badge-success",
+        PurchaseOrderStatusCodes.Cancelled => "kt-badge-destructive",
+        PurchaseOrderStatusCodes.PendingApproval => "kt-badge-warning",
+        _ => "kt-badge-outline"
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">採購單總覽</h1>
+        <p class="text-sm font-normal text-secondary-foreground">集中查看採購單核准、正式下單與下包合約轉換狀態；專案採購單完成紙本核准後可轉為下包合約。</p>
+    </div>
+</div>
+
+<div class="kt-card min-w-0 max-w-full">
+    <div class="kt-accordion" data-kt-accordion="true">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : string.Empty)" data-kt-accordion-item="true">
+            <h3 class="kt-card-title">採購單清單</h3>
+            <form method="get" class="flex items-center ms-auto">
+                <input type="hidden" name="status" value="@status" />
+                <input type="hidden" name="contractState" value="@contractState" />
+                <input type="hidden" name="pageIndex" value="1" />
+                <input type="hidden" name="pageSize" value="@pageSize" />
+                <label class="kt-input min-w-[280px]">
+                    <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                    <input type="text" name="keyword" value="@keyword" placeholder="PO / 案件 / 專案 / 廠商 / 合約" onchange="this.form.submit()" />
+                </label>
+            </form>
+            <button type="button" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon" data-kt-accordion-toggle="true" aria-label="篩選"><i class="ki-filled ki-filter-search"></i></button>
+            <div class="@advancedContentClass">
+                <div class="kt-accordion-wrapper">
+                    <div class="border-t border-border pt-5 mt-5">
+                        <form method="get" class="grid gap-5">
+                            <input type="hidden" name="keyword" value="@keyword" />
+                            <input type="hidden" name="pageIndex" value="1" />
+                            <input type="hidden" name="pageSize" value="@pageSize" />
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                <div class="flex flex-col gap-2.5">
+                                    <label class="kt-form-label">PO 狀態</label>
+                                    <select name="status" class="kt-select">
+                                        <option value="">全部狀態</option>
+                                        @foreach (var s in new[] { PurchaseOrderStatusCodes.Draft, PurchaseOrderStatusCodes.PendingApproval, PurchaseOrderStatusCodes.Approved, PurchaseOrderStatusCodes.Ordered, PurchaseOrderStatusCodes.PartialReceived, PurchaseOrderStatusCodes.Received, PurchaseOrderStatusCodes.Accepted, PurchaseOrderStatusCodes.Completed, PurchaseOrderStatusCodes.Cancelled })
+                                        {
+                                            <option value="@s" selected="@(status == s)">@PurchaseOrderStatusCodes.GetDisplayName(s)</option>
+                                        }
+                                    </select>
+                                </div>
+                                <div class="flex flex-col gap-2.5">
+                                    <label class="kt-form-label">履約方式</label>
+                                    <select name="contractState" class="kt-select">
+                                        <option value="">全部</option>
+                                        <option value="NOT_CONVERTED" selected="@(contractState == "NOT_CONVERTED")">一般採購／PO</option>
+                                        <option value="CONVERTED" selected="@(contractState == "CONVERTED")">下包合約</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="flex justify-end gap-2.5">
+                                <a asp-action="Index" asp-route-keyword="@keyword" asp-route-pageSize="@pageSize" class="kt-btn kt-btn-outline">清除篩選</a>
+                                <button class="kt-btn kt-btn-primary" type="submit"><i class="ki-filled ki-filter-search"></i>套用篩選</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card-content px-7 py-5 border-b border-border">
+        <div class="kt-alert kt-alert-info">
+            <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+            <div class="kt-alert-content">
+                <div class="kt-alert-description">PO 紙本核准後請擇一後續流程：一般採購執行「正式下單」後進入到貨／驗收／請款；需要工程履約、估驗計價的專案採購可先「轉下包合約」。正式下單後不可再轉下包合約。</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card-table gtec-datatable-scope min-w-0">
+        <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+            <table class="kt-table kt-table-border table-fixed min-w-[1510px] text-sm">
+                <colgroup>
+                    <col style="width:280px" /><col style="width:130px" /><col style="width:180px" /><col style="width:120px" /><col style="width:250px" /><col style="width:240px" /><col style="width:130px" /><col style="width:90px" /><col style="width:180px" /><col style="width:120px" /><col style="width:72px" />
+                </colgroup>
+                <thead>
+                    <tr>
+                        <th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width:280px;min-width:280px;max-width:280px;">採購單編號</th>
+                        <th class="whitespace-nowrap">狀態</th><th class="whitespace-nowrap">採購案件</th><th class="whitespace-nowrap">專案編號</th><th>專案名稱</th><th>供應商</th><th class="text-end whitespace-nowrap">未稅金額</th><th class="text-center whitespace-nowrap">品項</th><th class="whitespace-nowrap">後續履約</th><th class="whitespace-nowrap">核准日期</th>
+                        <th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px;min-width:72px;max-width:72px;">操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                @if (!Model.Any())
+                {
+                    <tr><td colspan="11" class="py-10 text-center text-secondary-foreground">目前沒有採購單。</td></tr>
+                }
+                else
+                {
+                    @foreach (var item in Model)
+                    {
+                        <tr>
+                            <td class="sticky left-0 z-10 bg-background whitespace-nowrap gtec-datatable-sticky-start" style="width:280px;min-width:280px;max-width:280px;"><span class="font-medium">@item.PONo</span></td>
+                            <td class="whitespace-nowrap"><span class="kt-badge kt-badge-xs @(item.ProjectContractId.HasValue ? "kt-badge-info" : StatusBadgeClass(item.Status))">@item.StatusDisplayName</span></td>
+                            <td class="whitespace-nowrap">@if (item.ProcurementCaseId.HasValue) { <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@item.ProcurementCaseId" class="text-primary hover:underline">@(item.ProcurementNo ?? $"#{item.ProcurementCaseId}")</a> } else { <span>-</span> }</td>
+                            <td class="whitespace-nowrap">@(item.ProjectNo ?? "-")</td>
+                            <td><span class="line-clamp-2">@(item.ProjectName ?? "非專案採購")</span></td>
+                            <td><div class="font-medium">@item.VendorName</div><div class="text-xs text-secondary-foreground">@item.VendorCode</div></td>
+                            <td class="text-end whitespace-nowrap">@(item.TotalAmount.HasValue ? $"{item.CurrencyCode} {item.TotalAmount.Value:N0}" : "-")</td>
+                            <td class="text-center">@item.ItemCount</td>
+                            <td>
+                                @if (item.ProjectContractId.HasValue)
+                                {
+                                    <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@item.ProjectContractId" class="text-primary hover:underline whitespace-nowrap">@item.ProjectContractNo</a>
+                                }
+                                else if (!item.ProjectId.HasValue)
+                                {
+                                    <span class="kt-badge kt-badge-xs kt-badge-outline">一般採購</span>
+                                }
+                                else if (!item.ApprovedAt.HasValue)
+                                {
+                                    <span class="kt-badge kt-badge-xs kt-badge-outline">待核准</span>
+                                }
+                                else
+                                {
+                                    <span class="kt-badge kt-badge-xs kt-badge-info">一般採購／可轉合約</span>
+                                }
+                            </td>
+                            <td class="whitespace-nowrap">@(item.ApprovedAt.HasValue ? item.ApprovedAt.Value.AddHours(8).ToString("yyyy/MM/dd") : "-")</td>
+                            <td class="sticky right-0 z-10 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:72px;min-width:72px;max-width:72px;">
+                                <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                                        <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[190px]" data-kt-menu-dismiss="true">
+                                            @if (item.ProcurementCaseId.HasValue)
+                                            {
+                                                <div class="kt-menu-item"><a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@item.ProcurementCaseId" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看採購案件</span></a></div>
+                                            }
+                                            @if (item.CanMarkOrdered && item.ProcurementCaseId.HasValue)
+                                            {
+                                                <div class="kt-menu-item">
+                                                    <button type="button" class="kt-menu-link w-full text-left" data-kt-modal-toggle="#po-mark-ordered-modal-@item.Id">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-delivery"></i></span>
+                                                        <span class="kt-menu-title">正式下單</span>
+                                                    </button>
+                                                </div>
+                                            }
+                                            @if (item.CanReceive && item.ProcurementCaseId.HasValue)
+                                            {
+                                                <div class="kt-menu-item">
+                                                    <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="ReceivePurchaseOrder" asp-route-id="@item.ProcurementCaseId" asp-route-purchaseOrderId="@item.Id" class="kt-menu-link">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-package"></i></span>
+                                                        <span class="kt-menu-title">到貨登錄</span>
+                                                    </a>
+                                                </div>
+                                            }
+                                            @if (!item.ProjectContractId.HasValue && item.ProcurementCaseId.HasValue)
+                                            {
+                                                @if (item.ReceiptCount > 0)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@item.ProcurementCaseId" class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-time"></i></span>
+                                                            <span class="kt-menu-title">到貨紀錄</span>
+                                                        </a>
+                                                    </div>
+                                                }
+                                                @if (item.LatestReceiptId.HasValue)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="ReceiptReport" asp-route-id="@item.ProcurementCaseId" asp-route-receiptId="@item.LatestReceiptId" target="_self" rel="noopener" class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span>
+                                                            <span class="kt-menu-title">最新到貨單</span>
+                                                        </a>
+                                                    </div>
+                                                }
+                                                @if (item.CanCreatePaymentRequest && item.LatestReceiptId.HasValue && !item.LatestPaymentRequestId.HasValue)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <form asp-area="Procurement" asp-controller="ProcurementCases" asp-action="CreatePaymentRequest" asp-route-id="@item.ProcurementCaseId" asp-route-receiptId="@item.LatestReceiptId" method="post" class="w-full">
+                                                            @Html.AntiForgeryToken()
+                                                            <button type="submit" class="kt-menu-link w-full text-left">
+                                                                <span class="kt-menu-icon"><i class="ki-filled ki-dollar"></i></span>
+                                                                <span class="kt-menu-title">建立請款單</span>
+                                                            </button>
+                                                        </form>
+                                                    </div>
+                                                }
+                                                @if (item.LatestPaymentRequestId.HasValue)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Procurement" asp-controller="ProcurementCases" asp-action="PaymentRequestDetails" asp-route-id="@item.ProcurementCaseId" asp-route-paymentRequestId="@item.LatestPaymentRequestId" class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-dollar"></i></span>
+                                                            <span class="kt-menu-title">請款處理</span>
+                                                        </a>
+                                                    </div>
+                                                }
+                                            }
+                                            @if (item.ProjectContractId.HasValue)
+                                            {
+                                                <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@item.ProjectContractId" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">查看下包合約</span></a></div>
+                                                @if (item.CanCancelContractConversion)
+                                                {
+                                                    <div class="kt-menu-item">
+                                                        <button type="button" class="kt-menu-link w-full text-left text-destructive" data-kt-modal-toggle="#po-cancel-contract-modal-@item.Id">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">取消轉下包合約</span>
+                                                        </button>
+                                                    </div>
+                                                }
+                                            }
+                                            else if (item.CanConvertToContract)
+                                            {
+                                                <div class="kt-menu-item">
+                                                    <button type="button" class="kt-menu-link w-full text-left" data-kt-modal-toggle="#po-convert-contract-modal-@item.Id">
+                                                        <span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">轉下包合約</span>
+                                                    </button>
+                                                </div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (totalCount > 0)
+    {
+        <div class="kt-card-footer">
+            <form method="get" class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 w-full text-sm text-secondary-foreground">
+                <input type="hidden" name="keyword" value="@keyword" /><input type="hidden" name="status" value="@status" /><input type="hidden" name="contractState" value="@contractState" /><input type="hidden" name="pageIndex" value="1" />
+                <div class="flex items-center gap-2">顯示 <select class="kt-select w-20" name="pageSize" onchange="this.form.submit()"><option value="10" selected="@(pageSize == 10)">10</option><option value="20" selected="@(pageSize == 20)">20</option><option value="50" selected="@(pageSize == 50)">50</option></select> 筆 / 頁</div>
+                <div class="flex items-center gap-4"><span>共 @totalCount 筆，顯示 @startRow - @endRow 筆</span><div class="kt-datatable-pagination">
+                    @if (pageIndex > 1) { <a class="kt-datatable-pagination-button" href="@PageUrl(pageIndex - 1)">←</a> } else { <button type="button" class="kt-datatable-pagination-button disabled" disabled>←</button> }
+                    @for (var n = Math.Max(1, pageIndex - 2); n <= Math.Min(totalPages, pageIndex + 2); n++) { if (n == pageIndex) { <button type="button" class="kt-datatable-pagination-button active disabled" disabled>@n</button> } else { <a class="kt-datatable-pagination-button" href="@PageUrl(n)">@n</a> } }
+                    @if (pageIndex < totalPages) { <a class="kt-datatable-pagination-button" href="@PageUrl(pageIndex + 1)">→</a> } else { <button type="button" class="kt-datatable-pagination-button disabled" disabled>→</button> }
+                </div></div>
+            </form>
+        </div>
+    }
+</div>
+
+
+@foreach (var item in Model)
+{
+    @if (item.CanMarkOrdered && item.ProcurementCaseId.HasValue)
+    {
+        <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="po-mark-ordered-modal-@item.Id">
+            <form asp-area="Procurement" asp-controller="ProcurementCases" asp-action="MarkPurchaseOrderOrdered" asp-route-id="@item.ProcurementCaseId" asp-route-purchaseOrderId="@item.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header"><div class="flex items-center gap-3"><span class="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary"><i class="ki-filled ki-delivery text-xl"></i></span><div><h3 class="kt-modal-title">確認正式下單</h3><div class="text-sm text-secondary-foreground mt-1">@item.PONo</div></div></div><button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#po-mark-ordered-modal-@item.Id"><i class="ki-filled ki-cross"></i></button></div>
+                <div class="kt-modal-body py-5"><div class="kt-alert kt-alert-info"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">此操作會更新採購單狀態</div><div class="kt-alert-description">確認已依核准內容向 @item.VendorName 正式下單。完成後採購單將由「紙本已核准」進入「已下單」，並開放後續到貨登錄。</div></div></div></div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#po-mark-ordered-modal-@item.Id">取消</button><button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>確認正式下單</button></div>
+            </form>
+        </div>
+    }
+    @if (item.CanConvertToContract)
+    {
+        <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="po-convert-contract-modal-@item.Id">
+            <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+                <div class="kt-modal-header"><div class="flex items-center gap-3"><span class="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary"><i class="ki-filled ki-document text-xl"></i></span><div><h3 class="kt-modal-title">轉下包合約</h3><div class="text-sm text-secondary-foreground mt-1">@item.PONo</div></div></div><button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#po-convert-contract-modal-@item.Id"><i class="ki-filled ki-cross"></i></button></div>
+                <div class="kt-modal-body py-5"><div class="kt-alert kt-alert-info"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">下包合約為選配流程</div><div class="kt-alert-description">只有需要工程履約、估驗計價的採購才需要轉下包合約。下一步只會進入「新增下包合約」表單，不會立即建立資料；若不繼續，可直接取消返回採購單總覽。</div></div></div></div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#po-convert-contract-modal-@item.Id">取消</button><a asp-area="Project" asp-controller="ProjectContracts" asp-action="CreateFromPurchaseOrder" asp-route-purchaseOrderId="@item.Id" class="kt-btn kt-btn-primary"><i class="ki-filled ki-document"></i>進入合約草稿</a></div>
+            </div>
+        </div>
+    }
+    @if (item.CanCancelContractConversion && item.ProjectContractId.HasValue)
+    {
+        <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="po-cancel-contract-modal-@item.Id">
+            <form asp-area="Project" asp-controller="ProjectContracts" asp-action="CancelPurchaseOrderConversion" asp-route-id="@item.ProjectContractId" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header"><div class="flex items-center gap-3"><span class="flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive"><i class="ki-filled ki-cross-circle text-xl"></i></span><div><h3 class="kt-modal-title">取消轉下包合約</h3><div class="text-sm text-secondary-foreground mt-1">@item.PONo</div></div></div><button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#po-cancel-contract-modal-@item.Id"><i class="ki-filled ki-cross"></i></button></div>
+                <div class="kt-modal-body py-5"><div class="kt-alert kt-alert-warning"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">只允許取消草稿合約</div><div class="kt-alert-description">取消後會移除這份由 PO 轉入的下包合約草稿與來源關聯，PO 本身的核准／下單狀態不會改變，之後仍可重新轉合約。</div></div></div></div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#po-cancel-contract-modal-@item.Id">返回</button><button type="submit" class="kt-btn kt-btn-destructive"><i class="ki-filled ki-cross-circle"></i>確認取消轉換</button></div>
+            </form>
+        </div>
+    }
+}

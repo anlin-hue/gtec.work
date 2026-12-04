@@ -1,0 +1,281 @@
+﻿@using GTec.Domain.Entities
+@using GTec.Procurix.Web.Areas.AgentTools.Models
+@model VendorDiscoveryEditViewModel
+@functions {
+    private static string ParserStatus(VendorDiscoveryFile file) => string.IsNullOrWhiteSpace(file.ParserResultJson) ? "待解析" : file.ParserResultJson.Contains("PDF 文字層無法擷取", StringComparison.Ordinal) ? "失敗" : "已完成";
+    private static string ParserBadge(string status) => status == "已完成" ? "kt-badge-success" : status == "失敗" ? "kt-badge-danger" : status == "解析中" ? "kt-badge-info" : "kt-badge-warning";
+    private static string FileSize(long bytes) => bytes < 1024 ? $"{bytes} B" : bytes < 1024 * 1024 ? $"{bytes / 1024D:0.#} KB" : $"{bytes / 1024D / 1024D:0.#} MB";
+}
+
+<section id="agv-pdf" class="kt-card gtec-page-section">
+    <div class="kt-card-header py-5 px-7">
+        <div class="kt-card-heading">
+            <h3 class="kt-card-title">PDF 附件</h3>
+            <div class="kt-card-description">上傳規格來源 PDF；檔案解析狀態會獨立顯示。</div>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 flex flex-col gap-6">
+        <div class="file-upload" data-agv-pdf-upload="true">
+            <input id="agv_pdf_input" name="pdfFiles" type="file" accept="application/pdf,.pdf" multiple data-agv-pdf-input="true"
+                   class="absolute size-px opacity-0 pointer-events-none" tabindex="-1" aria-hidden="true" />
+            <label for="agv_pdf_input" id="agv_pdf_dropzone" class="dropzone dropzone-clickable cursor-pointer" data-agv-pdf-dropzone="true">
+                <div class="dropzone-message pointer-events-none">
+                    <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                    <div class="dropzone-message-text">
+                        <span class="dropzone-message-title">拖曳 PDF 到這裡，或點擊選擇檔案</span>
+                        <span class="dropzone-message-desc">僅接受 PDF，可一次選取多個檔案，單檔上限 50 MB；PDF 為選填。</span>
+                    </div>
+                    <span class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn" data-agv-pdf-browse="true" aria-hidden="true">瀏覽檔案</span>
+                </div>
+            </label>
+            <div class="file-upload-list hidden" id="agv_pdf_upload_list" data-agv-pdf-upload-list="true">
+                <div class="dropzone-previews flex flex-col gap-2 pt-3" data-agv-pdf-previews="true"></div>
+            </div>
+        </div>
+
+        <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden gtec-datatable-scope">
+            <div class="kt-card-header py-5 px-7"><h4 class="kt-card-title">已上傳檔案</h4></div>
+            <div class="kt-card-table w-full min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll" role="region" aria-label="PDF 附件清單" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm" style="width:100%;min-width:820px;">
+                        <colgroup><col /><col style="width:120px" /><col style="width:120px" /><col style="width:130px" /><col style="width:100px" /></colgroup>
+                        <thead><tr><th>檔名</th><th>大小</th><th>上傳狀態</th><th>Parser 狀態</th><th class="text-center">操作</th></tr></thead>
+                        <tbody id="agv_pdf_existing_rows">
+                            @if (!Model.Files.Any())
+                            {
+                                <tr data-agv-pdf-empty="true"><td colspan="5" class="py-10 text-center text-secondary-foreground">尚未上傳 PDF。</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var file in Model.Files)
+                                {
+                                    var parserStatus = ParserStatus(file);
+                                    var size = Model.FileSizes.TryGetValue(file.FileMasterId, out var bytes) ? FileSize(bytes) : "-";
+                                    <tr data-agv-pdf-file-id="@file.Id">
+                                        <td class="font-medium whitespace-normal break-words">@file.OriginalFileName</td>
+                                        <td class="whitespace-nowrap">@size</td>
+                                        <td><span class="kt-badge kt-badge-xs kt-badge-outline rounded-full kt-badge-success">成功</span></td>
+                                        <td><span class="kt-badge kt-badge-xs kt-badge-outline rounded-full @ParserBadge(parserStatus)" data-agv-parser-badge="true">@parserStatus</span></td>
+                                        <td class="text-center">
+                                            <div class="flex justify-center gap-1">
+                                                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-agv-pdf-retry-parser="@file.Id" title="重新解析" aria-label="重新解析"><i class="ki-filled ki-arrows-circle"></i></button>
+                                                <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost text-destructive" data-agv-pdf-delete="@file.Id" title="刪除" aria-label="刪除"><i class="ki-filled ki-trash"></i></button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+(() => {
+    const uploadUrl = '@Url.Action("UploadPdf", new { id = Model.Input.Id })';
+    const deleteUrlPrefix = '@Url.Action("DeletePdf", new { id = Model.Input.Id })';
+    const retryUrlPrefix = '@Url.Action("RetryPdfParser", new { id = Model.Input.Id })';
+    const maxBytes = 50 * 1024 * 1024;
+    const maxFiles = 20;
+
+    const token = () => document.querySelector('#agv_form input[name="__RequestVerificationToken"]')?.value || '';
+    const formatSize = bytes => bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1).replace(/\.0$/, '')} KB` : `${(bytes / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`;
+    const badgeClass = status => status === '已完成' ? 'kt-badge-success' : status === '失敗' ? 'kt-badge-danger' : status === '解析中' ? 'kt-badge-info' : 'kt-badge-warning';
+
+    const post = async url => {
+        const response = await fetch(url, { method: 'POST', headers: { RequestVerificationToken: token(), 'X-Requested-With': 'XMLHttpRequest' } });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || result.success === false) throw new Error(result.message || '操作失敗。');
+        return result;
+    };
+
+    const init = () => {
+        const upload = document.querySelector('[data-agv-pdf-upload="true"]');
+        if (!upload || upload.dataset.initialized === 'true') return;
+        upload.dataset.initialized = 'true';
+
+        const input = upload.querySelector('[data-agv-pdf-input="true"]');
+        const dropzone = upload.querySelector('[data-agv-pdf-dropzone="true"]');
+        const browse = upload.querySelector('[data-agv-pdf-browse="true"]');
+        const list = upload.querySelector('[data-agv-pdf-upload-list="true"]');
+        const previews = upload.querySelector('[data-agv-pdf-previews="true"]');
+        const existingRows = document.getElementById('agv_pdf_existing_rows');
+        if (!input || !dropzone || !browse || !list || !previews || !existingRows) return;
+        upload.dataset.ready = 'true';
+
+        const makePreview = file => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-3 rounded-lg border border-border px-4 py-3';
+            row.innerHTML = `
+                <div class="flex items-center gap-3 min-w-0">
+                    <i class="ki-filled ki-file text-primary text-lg shrink-0"></i>
+                    <div class="min-w-0">
+                        <div class="font-medium text-mono truncate"></div>
+                        <div class="text-xs text-secondary-foreground"></div>
+                        <div class="flex flex-wrap gap-2 mt-2">
+                            <span class="kt-badge kt-badge-xs kt-badge-outline rounded-full kt-badge-warning" data-upload-status>待上傳</span>
+                            <span class="kt-badge kt-badge-xs kt-badge-outline rounded-full kt-badge-warning" data-parser-status>待解析</span>
+                        </div>
+                    </div>
+                </div>`;
+            row.querySelector('.font-medium').textContent = file.name;
+            row.querySelector('.text-xs').textContent = formatSize(file.size);
+            previews.prepend(row);
+            list.classList.remove('hidden');
+            return row;
+        };
+
+        const setPreviewStatus = (row, selector, text, css) => {
+            const badge = row.querySelector(selector);
+            if (!badge) return;
+            badge.textContent = text;
+            badge.className = `kt-badge kt-badge-xs kt-badge-outline rounded-full ${css}`;
+        };
+
+        const addExistingRow = result => {
+            existingRows.querySelector('[data-agv-pdf-empty="true"]')?.remove();
+            existingRows.querySelector(`[data-agv-pdf-file-id="${result.id}"]`)?.remove();
+            const tr = document.createElement('tr');
+            tr.dataset.agvPdfFileId = result.id;
+            const parserStatus = result.parserStatus || '已完成';
+            tr.innerHTML = `
+                <td class="font-medium whitespace-normal break-words"></td>
+                <td class="whitespace-nowrap"></td>
+                <td><span class="kt-badge kt-badge-xs kt-badge-outline rounded-full kt-badge-success">成功</span></td>
+                <td><span class="kt-badge kt-badge-xs kt-badge-outline rounded-full ${badgeClass(parserStatus)}" data-agv-parser-badge="true"></span></td>
+                <td class="text-center"><div class="flex justify-center gap-1">
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-agv-pdf-retry-parser="${result.id}" title="重新解析" aria-label="重新解析"><i class="ki-filled ki-arrows-circle"></i></button>
+                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost text-destructive" data-agv-pdf-delete="${result.id}" title="刪除" aria-label="刪除"><i class="ki-filled ki-trash"></i></button>
+                </div></td>`;
+            tr.children[0].textContent = result.name || '-';
+            tr.children[1].textContent = formatSize(result.size || 0);
+            tr.querySelector('[data-agv-parser-badge]').textContent = parserStatus;
+            existingRows.prepend(tr);
+        };
+
+        const uploadOne = async file => {
+            const row = makePreview(file);
+            if (!/\.pdf$/i.test(file.name)) {
+                setPreviewStatus(row, '[data-upload-status]', '只允許 PDF', 'kt-badge-danger');
+                return;
+            }
+            if (file.size <= 0) {
+                setPreviewStatus(row, '[data-upload-status]', '空白檔案', 'kt-badge-danger');
+                return;
+            }
+            if (file.size > maxBytes) {
+                setPreviewStatus(row, '[data-upload-status]', '超過 50 MB', 'kt-badge-danger');
+                return;
+            }
+
+            setPreviewStatus(row, '[data-upload-status]', '上傳中', 'kt-badge-info');
+            setPreviewStatus(row, '[data-parser-status]', '解析中', 'kt-badge-info');
+            const formData = new FormData();
+            formData.append('file', file, file.name);
+            try {
+                const response = await fetch(uploadUrl, {
+                    method: 'POST',
+                    headers: { RequestVerificationToken: token(), 'X-Requested-With': 'XMLHttpRequest' },
+                    body: formData
+                });
+                const result = await response.json().catch(() => ({}));
+                if (!response.ok || result.success === false) throw new Error(result.message || `上傳失敗（HTTP ${response.status}）。`);
+                setPreviewStatus(row, '[data-upload-status]', '成功', 'kt-badge-success');
+                setPreviewStatus(row, '[data-parser-status]', result.parserStatus || '已完成', badgeClass(result.parserStatus || '已完成'));
+                addExistingRow(result);
+                window.agvRefreshExecutionSummary?.();
+            } catch (error) {
+                setPreviewStatus(row, '[data-upload-status]', error.message || '上傳失敗', 'kt-badge-danger');
+                setPreviewStatus(row, '[data-parser-status]', '待解析', 'kt-badge-warning');
+            }
+        };
+
+        const addFiles = async files => {
+            const selected = Array.from(files || []).slice(0, maxFiles);
+            if (!selected.length) return;
+            for (const file of selected) await uploadOne(file);
+            input.value = '';
+        };
+
+        input.addEventListener('change', () => addFiles(input.files));
+
+        // Browser default file-drop behavior is navigation/open-preview. Prevent that
+        // for file drags on this edit page first, then let the Dropzone consume files.
+        const isFileDrag = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+        const preventBrowserFileOpen = event => {
+            if (!isFileDrag(event)) return;
+            event.preventDefault();
+        };
+        document.addEventListener('dragenter', preventBrowserFileOpen, true);
+        document.addEventListener('dragover', preventBrowserFileOpen, true);
+        document.addEventListener('drop', preventBrowserFileOpen, true);
+
+        ['dragenter', 'dragover'].forEach(name => dropzone.addEventListener(name, event => {
+            if (!isFileDrag(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+            dropzone.classList.add('border-primary');
+        }));
+        ['dragleave', 'drop'].forEach(name => dropzone.addEventListener(name, event => {
+            if (!isFileDrag(event)) return;
+            event.preventDefault();
+            event.stopPropagation();
+            dropzone.classList.remove('border-primary');
+        }));
+        dropzone.addEventListener('drop', event => {
+            const files = event.dataTransfer?.files;
+            if (files?.length) void addFiles(files);
+        });
+    };
+
+    document.addEventListener('click', async event => {
+        const remove = event.target.closest('[data-agv-pdf-delete]');
+        if (remove) {
+            remove.disabled = true;
+            try {
+                await post(`${deleteUrlPrefix}/${remove.dataset.agvPdfDelete}`);
+                const rows = document.getElementById('agv_pdf_existing_rows');
+                remove.closest('tr')?.remove();
+                if (rows && !rows.querySelector('tr')) rows.innerHTML = '<tr data-agv-pdf-empty="true"><td colspan="5" class="py-10 text-center text-secondary-foreground">尚未上傳 PDF。</td></tr>';
+                window.agvRefreshExecutionSummary?.();
+            } catch (error) {
+                remove.disabled = false;
+                window.alert(error.message);
+            }
+            return;
+        }
+
+        const retry = event.target.closest('[data-agv-pdf-retry-parser]');
+        if (!retry) return;
+        const row = retry.closest('tr');
+        const badge = row?.querySelector('[data-agv-parser-badge]');
+        retry.disabled = true;
+        if (badge) {
+            badge.textContent = '解析中';
+            badge.className = 'kt-badge kt-badge-xs kt-badge-outline rounded-full kt-badge-info';
+        }
+        try {
+            const result = await post(`${retryUrlPrefix}/${retry.dataset.agvPdfRetryParser}`);
+            if (badge) {
+                badge.textContent = result.parserStatus;
+                badge.className = `kt-badge kt-badge-xs kt-badge-outline rounded-full ${badgeClass(result.parserStatus)}`;
+            }
+        } catch (error) {
+            if (badge) {
+                badge.textContent = '失敗';
+                badge.className = 'kt-badge kt-badge-xs kt-badge-outline rounded-full kt-badge-danger';
+            }
+            window.alert(error.message);
+        } finally {
+            retry.disabled = false;
+            window.agvRefreshExecutionSummary?.();
+        }
+    });
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
+</script>

@@ -1,0 +1,74 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@{
+    var path = Context.Request.Path;
+    if (path.StartsWithSegments("/Pwa/Attachments", StringComparison.OrdinalIgnoreCase)
+        && ViewData["ReturnUrl"] is string returnUrl
+        && returnUrl.StartsWith("/Pwa/", StringComparison.OrdinalIgnoreCase))
+    {
+        path = new PathString(returnUrl.Split('?', '#')[0]);
+    }
+    bool At(string route) => path.StartsWithSegments(route, StringComparison.OrdinalIgnoreCase);
+    var warehouse = At("/Pwa/StockLookup") || (At("/Pwa/Materials/Item")
+        && bool.TryParse(Context.Request.Query["warehouse"], out var warehouseSource) && warehouseSource);
+    var field = !warehouse && (At("/Pwa/FieldOperations") || At("/Pwa/Materials") || At("/Pwa/Warehouse") || At("/Pwa/Capture") || At("/Pwa/OpeningCapture"));
+    var canStock = (await AuthorizationService.AuthorizeAsync(User, null, "Inventory.StockLookup.Use")).Succeeded;
+    var canMaterial = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Products.View")).Succeeded;
+    var atOverview = At("/Pwa/StockLookup/Overview");
+    var atHome = At("/Pwa/Home") || At("/Pwa/Announcements") || At("/Pwa/Notifications");
+    var atDocuments = At("/Pwa/Documents") || At("/Pwa/CompanyDocuments") || At("/Pwa/Iso");
+    var scope = Context.Request.Query["warehouseId"].ToString();
+    var warehouseQuery = int.TryParse(scope, out var id) && id > 0 ? $"?warehouseId={id}" : "";
+    (string Label, string Icon, string Url, bool Enabled, bool Active)[] items = warehouse
+        ? [
+            ("總覽", "ki-element-11", "/Pwa/StockLookup/Overview" + warehouseQuery, canStock, atOverview),
+            ("庫存查詢", "ki-magnifier", "/Pwa/StockLookup" + warehouseQuery, canStock, !atOverview),
+            ("一般入庫", "ki-package", "", false, false),
+            ("盤點", "ki-clipboard", "", false, false),
+            ("異常通報", "ki-information-2", "", false, false)
+        ]
+        : field
+        ? [
+            ("現場作業", "ki-briefcase", "/Pwa/FieldOperations", true, At("/Pwa/FieldOperations")),
+            ("物料查詢", "ki-magnifier", "/Pwa/Materials", canMaterial, At("/Pwa/Materials") && !At("/Pwa/Materials/Cart")),
+            ("工地自購", "ki-basket", "", false, false),
+            ("現場回報", "ki-information-2", "", false, false),
+            ("購物車", "ki-handcart", Url.Action("Index", "MaterialCart", new { area = "Pwa", returnUrl = ViewData["MaterialCartReturn"] })!, canMaterial, At("/Pwa/Materials/Cart"))
+        ]
+        : [
+            ("首頁", "ki-home", "/Pwa/Home", true, atHome),
+            ("文件", "ki-files", "/Pwa/Documents", true, atDocuments),
+            ("現場作業", "ki-briefcase", "/Pwa/FieldOperations", User.Identity?.IsAuthenticated == true, false),
+            ("倉管", "ki-package", "/Pwa/StockLookup/Overview", canStock, false),
+            ("更多", "ki-element-11", "/Pwa/More", true, !atHome && !atDocuments)
+        ];
+}
+
+<nav id="pwa-tour-bottom-nav" class="border-t border-border bg-background" aria-label="@(warehouse ? "倉庫管理導覽" : field ? "現場作業導覽" : "GTec Hub 主要導覽")">
+    <div class="kt-container-fixed flex min-h-[64px] items-stretch px-0">
+        @foreach (var item in items)
+        {
+            if (item.Enabled)
+            {
+                <a href="@item.Url" data-material-cart-footer="@(field && item.Label == "購物車" ? "true" : null)" class="relative flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 @(item.Active ? "text-primary" : "text-muted-foreground hover:text-primary")"
+                   aria-current="@(item.Active ? "page" : null)">
+                    <i class="ki-filled @item.Icon text-xl" aria-hidden="true"></i>
+                    <span class="text-xs font-medium leading-none">@item.Label</span>
+                    @if (field && item.Label == "購物車")
+                    {
+                        <span class="kt-badge kt-badge-xs kt-badge-success rounded-full absolute top-1 end-2" data-material-cart-badge hidden></span>
+                    }
+                </a>
+            }
+            else
+            {
+                <button type="button" class="flex min-w-0 flex-1 flex-col items-center justify-center gap-1 py-2 text-muted-foreground opacity-60 cursor-default"
+                        disabled aria-disabled="true">
+                    <i class="ki-filled @item.Icon text-xl" aria-hidden="true"></i>
+                    <span class="text-xs font-medium leading-none">@item.Label</span>
+                    @if (field && item.Label is ("工地自購" or "現場回報")) { <span class="text-xs leading-none">建置中</span> }
+                </button>
+            }
+        }
+    </div>
+</nav>

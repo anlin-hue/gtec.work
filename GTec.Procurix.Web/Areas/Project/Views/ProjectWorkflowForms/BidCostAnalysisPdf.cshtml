@@ -1,0 +1,168 @@
+﻿@model GTec.Application.Project.Dtos.ProjectWorkflowFormEditDto
+@using GTec.Application.Project.Dtos
+@{
+    Layout = null;
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var generatedAt = DateTime.UtcNow.AddHours(8);
+    var signatureMode = string.Equals(ViewData["BidCostSignatureMode"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var isDraft = string.Equals(Model.StatusCode, "DRAFT", StringComparison.OrdinalIgnoreCase) && !signatureMode;
+    var items = Model.CostItems ?? new List<ProjectWorkflowCostItemEditDto>();
+    var firstPageSize = 12;
+    var continuationPageSize = 20;
+    var pages = new List<List<ProjectWorkflowCostItemEditDto>>();
+    pages.Add(items.Take(firstPageSize).ToList());
+    var remaining = items.Skip(firstPageSize).ToList();
+    while (remaining.Count > 0)
+    {
+        pages.Add(remaining.Take(continuationPageSize).ToList());
+        remaining = remaining.Skip(continuationPageSize).ToList();
+    }
+    if (pages.Count == 0) pages.Add(new List<ProjectWorkflowCostItemEditDto>());
+    string RocDate(DateTime? value)
+    {
+        if (!value.HasValue) return "-";
+        var d = value.Value;
+        return $"{d.Year - 1911}/{d.Month:00}/{d.Day:00}";
+    }
+    string Money(decimal? value) => value.HasValue ? value.Value.ToString("N0") : "-";
+    string Num(decimal? value) => value.HasValue ? value.Value.ToString("N2").TrimEnd('0').TrimEnd('.') : "-";
+    string Text(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value.Trim();
+    string? AdaptiveMeta(string? notes, string propertyName)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return null;
+        const string startMarker = "[[ADAPTIVE_SOURCING]]";
+        const string endMarker = "[[/ADAPTIVE_SOURCING]]";
+        var start = notes.IndexOf(startMarker, StringComparison.Ordinal);
+        if (start < 0) return null;
+        var jsonStart = start + startMarker.Length;
+        var end = notes.IndexOf(endMarker, jsonStart, StringComparison.Ordinal);
+        if (end < 0) return null;
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(notes.Substring(jsonStart, end - jsonStart));
+            if (!doc.RootElement.TryGetProperty(propertyName, out var value) || value.ValueKind == System.Text.Json.JsonValueKind.Null) return null;
+            return value.ValueKind == System.Text.Json.JsonValueKind.String ? value.GetString() : value.GetRawText();
+        }
+        catch { return null; }
+    }
+    string HumanNotes(string? notes)
+    {
+        if (string.IsNullOrWhiteSpace(notes)) return string.Empty;
+        const string startMarker = "[[ADAPTIVE_SOURCING]]";
+        const string endMarker = "[[/ADAPTIVE_SOURCING]]";
+        var start = notes.IndexOf(startMarker, StringComparison.Ordinal);
+        if (start < 0) return notes;
+        var end = notes.IndexOf(endMarker, start + startMarker.Length, StringComparison.Ordinal);
+        if (end < 0) return notes;
+        return (notes[..start] + notes[(end + endMarker.Length)..]).Trim();
+    }
+    var projectNo = Model.ProjectNoSnapshot ?? project?.ProjectNo;
+    var projectName = Model.ProjectNameSnapshot ?? project?.BidName ?? project?.ProjectNameCN;
+    var tenderAgency = Model.TenderAgencySnapshot ?? project?.TenderAgency;
+    var address = Model.AddressSnapshot ?? project?.Address;
+    var itemSummary = project?.ProjectItemSummary;
+}
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>工程投標成本分析表 - @projectNo</title>
+<style>
+*{box-sizing:border-box} html,body{margin:0;background:#eef0f3;color:#111827;font-family:"Noto Sans TC","Microsoft JhengHei",Arial,sans-serif}
+#status{position:fixed;inset:0;z-index:30;background:rgba(255,255,255,.9);display:flex;align-items:center;justify-content:center;font-size:16px;font-weight:700}
+#pdf-source{position:absolute;left:-10000px;top:0;width:297mm}
+.a4{width:297mm;height:210mm;background:#fff;padding:8mm 9mm 7mm;position:relative;overflow:hidden}
+.a4 + .a4{margin-top:8mm}.company{text-align:center;font-size:11pt;font-weight:700;letter-spacing:.08em}.title{text-align:center;font-size:18pt;font-weight:800;letter-spacing:.18em;margin:1mm 0 2.5mm;padding-left:.18em}.docline{display:flex;justify-content:space-between;gap:8mm;font-size:7.5pt;margin-bottom:2mm;color:#374151}.section{font-size:9pt;font-weight:800;border-left:2.5px solid #111827;padding-left:1.8mm;margin:2.4mm 0 1.2mm}
+table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #6b7280;padding:1.25mm 1.5mm;vertical-align:middle;line-height:1.28;word-break:break-word}th{background:#f3f4f6;font-weight:700;text-align:center}.meta{font-size:7.8pt}.meta th{width:20mm}.summary{font-size:7.6pt;min-height:12mm;white-space:pre-wrap;vertical-align:top}.cost{font-size:7.1pt}.cost th,.cost td{padding:.95mm 1.1mm}.cost .no{width:9mm;text-align:center}.cost .category{width:18mm}.cost .name{width:42mm}.cost .solution{width:42mm}.cost .unit{width:12mm;text-align:center;white-space:nowrap}.cost .qty{width:19mm;text-align:right;white-space:nowrap}.cost .price{width:27mm;text-align:right;white-space:nowrap}.cost .amount{width:29mm;text-align:right;white-space:nowrap}.cost .source{width:44mm}.cost .note{width:auto}.money{font-variant-numeric:tabular-nums;text-align:right}.totals{font-size:7.8pt;margin-top:1.8mm}.totals th{width:29mm}.notes{font-size:7.6pt;white-space:pre-wrap;min-height:11mm;vertical-align:top}.signatures{font-size:7.6pt;margin-top:2mm}.signatures th{height:6mm}.signatures td{height:15mm;text-align:center;vertical-align:bottom;color:#6b7280}.footer{position:absolute;left:9mm;right:9mm;bottom:3.5mm;display:flex;justify-content:space-between;font-size:6.8pt;color:#6b7280}.draft-watermark{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-18deg);z-index:8;display:flex;align-items:center;justify-content:center;width:105mm;height:34mm;border:4pt solid rgba(180,30,30,.11);border-radius:6mm;font-size:54pt;font-weight:800;letter-spacing:.18em;color:rgba(180,30,30,.11);white-space:nowrap;pointer-events:none}.continuation-title{display:flex;align-items:end;justify-content:space-between;margin-bottom:2mm}.continuation-title strong{font-size:10pt}.muted{color:#6b7280;font-size:7pt}
+</style>
+</head>
+<body>
+<div id="status">正在產生工程投標成本分析表 PDF…</div>
+<form id="token-form" style="display:none">@Html.AntiForgeryToken()</form>
+<div id="pdf-source">
+@for (var pageIndex = 0; pageIndex < pages.Count; pageIndex++)
+{
+    var pageItems = pages[pageIndex];
+    var baseIndex = pageIndex == 0 ? 0 : firstPageSize + (pageIndex - 1) * continuationPageSize;
+    <section class="a4 pdf-page">
+        @if (isDraft) { <div class="draft-watermark">草稿</div> }
+        @if (pageIndex == 0)
+        {
+            <div class="company">吉大工程股份有限公司</div>
+            <h1 class="title">工程投標成本分析表</h1>
+            <div class="docline"><span>表單編號：@Text(Model.FormNo)　V@(Model.VersionNo.ToString("00"))　狀態：@Text(Model.StatusName)</span><span>製表時間：@generatedAt.ToString("yyyy/MM/dd HH:mm")</span></div>
+            <div class="section">一、標案基本資料</div>
+            <table class="meta">
+                <colgroup><col style="width:22mm"><col style="width:72mm"><col style="width:22mm"><col style="width:72mm"><col style="width:22mm"><col></colgroup>
+                <tr><th>備標／專案編號</th><td>@Text(projectNo)</td><th>標案編號</th><td>@Text(project?.BidNo)</td><th>招標機關</th><td>@Text(tenderAgency)</td></tr>
+                <tr><th>標案／專案名稱</th><td colspan="3">@Text(projectName)</td><th>工程地址</th><td>@Text(address)</td></tr>
+                <tr><th>投標日期</th><td>@RocDate(Model.BidDate ?? project?.BidDate)</td><th>截標日期</th><td>@RocDate(Model.BidDueDate ?? project?.BidDueDate)</td><th>開標日期</th><td>@RocDate(Model.BidOpeningDate ?? project?.BidOpeningDate)</td></tr>
+            </table>
+            <div class="section">二、工程項目摘要</div>
+            <table><tr><td class="summary">@Text(itemSummary)</td></tr></table>
+            <div class="section">三、成本分析明細</div>
+        }
+        else
+        {
+            <div class="continuation-title"><strong>工程投標成本分析表－成本分析明細（續）</strong><span class="muted">@Text(Model.FormNo)　V@(Model.VersionNo.ToString("00"))</span></div>
+        }
+        <table class="cost">
+            <thead><tr><th class="no">項次</th><th class="category">類別</th><th class="name">品項名稱</th><th class="solution">建議方案</th><th class="amount">建議金額</th><th class="amount">採用金額</th><th class="source">市場價格來源</th><th class="note">備註</th></tr></thead>
+            <tbody>
+            @if (pageItems.Count == 0)
+            {
+                <tr><td colspan="8" style="height:12mm;text-align:center;color:#6b7280">尚無成本明細</td></tr>
+            }
+            else
+            {
+                @for (var i = 0; i < pageItems.Count; i++)
+                {
+                    var x = pageItems[i];
+                    var suggestedSolution = string.Join(" ", new[] { AdaptiveMeta(x.Notes, "suggestedBrand"), AdaptiveMeta(x.Notes, "suggestedModel") }.Where(v => !string.IsNullOrWhiteSpace(v)));
+                    if (string.IsNullOrWhiteSpace(suggestedSolution)) suggestedSolution = AdaptiveMeta(x.Notes, "selectionType");
+                    <tr><td class="no">@(baseIndex + i + 1)</td><td>@Text(x.Category)</td><td>@Text(x.ItemName)</td><td>@Text(suggestedSolution)</td><td class="amount">@Money(x.SuggestedAmount ?? x.Amount)</td><td class="amount">@Money(x.Amount ?? x.SuggestedAmount)</td><td>@Text(AdaptiveMeta(x.Notes, "priceSourceName") ?? x.SourceReference)</td><td>@Text(HumanNotes(x.Notes))</td></tr>
+                }
+            }
+            </tbody>
+        </table>
+        @if (pageIndex == pages.Count - 1)
+        {
+            <div class="section">四、成本彙總</div>
+            <table class="totals"><tr><th>預估成本</th><td class="money">NT$ @Money(Model.EstimatedCostAmount)</td><th>招標預算</th><td class="money">NT$ @Money(Model.QuotationAmount)</td><th>預估毛利</th><td class="money">NT$ @Money(Model.EstimatedGrossProfitAmount)</td><th>預估毛利率</th><td class="money">@(Model.EstimatedGrossMarginRate.HasValue ? Model.EstimatedGrossMarginRate.Value.ToString("N2") + "%" : "-")</td></tr></table>
+            <div class="section">五、說明與備註</div>
+            <table><tr><td class="notes">@Text(Model.Notes)</td></tr></table>
+            <table class="signatures"><tr><th>製表</th><th>備標／專案負責人</th><th>部門主管</th><th>核准</th></tr><tr><td>簽章／日期</td><td>簽章／日期</td><td>簽章／日期</td><td>簽章／日期</td></tr></table>
+        }
+        <div class="footer"><span>@(isDraft ? "草稿－僅供內部評估，不作為正式核准文件" : "工程投標成本分析表")</span><span>第 @(pageIndex + 1) / @pages.Count 頁　@Text(projectNo)</span></div>
+    </section>
+}
+</div>
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script>
+(async function(){
+    const status=document.getElementById('status');
+    try{
+        if(!window.html2canvas || !window.jspdf?.jsPDF) throw new Error('PDF 元件載入失敗。');
+        const pageEls=[...document.querySelectorAll('.pdf-page')];
+        const {jsPDF}=window.jspdf;
+        const pdf=new jsPDF({orientation:'landscape',unit:'mm',format:'a4',compress:true});
+        for(let i=0;i<pageEls.length;i++){
+            if(i>0) pdf.addPage('a4','landscape');
+            const canvas=await html2canvas(pageEls[i],{scale:1.65,backgroundColor:'#ffffff',useCORS:true,logging:false});
+            pdf.addImage(canvas.toDataURL('image/jpeg',.93),'JPEG',0,0,297,210,undefined,'FAST');
+        }
+        const blob=pdf.output('blob');
+        const token=document.querySelector('#token-form input[name="__RequestVerificationToken"]').value;
+        const fd=new FormData(); fd.append('pdf',blob,'BidCostAnalysis.pdf'); fd.append('__RequestVerificationToken',token);
+        const url='@Html.Raw(Url.Action("StoreGeneratedPdf", "ProjectWorkflowForms", new { area = "Project", id = Model.Id, projectId = Model.ProjectId, autoPrint = false }))';
+        const res=await fetch(url,{method:'POST',body:fd,headers:{'RequestVerificationToken':token}});
+        const data=await res.json();
+        if(!res.ok || !data.ok || !data.viewerUrl) throw new Error(data.message || 'PDF 建立失敗。');
+        window.location.replace(data.viewerUrl);
+    }catch(e){ status.textContent=e?.message || 'PDF 建立失敗。'; }
+})();
+</script>
+</body>
+</html>

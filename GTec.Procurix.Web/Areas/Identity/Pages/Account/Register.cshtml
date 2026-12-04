@@ -1,0 +1,85 @@
+﻿@page
+@model RegisterModel
+@{
+    ViewData["Title"] = "註冊";
+    ViewData["GtecFormActionMessageMode"] = "auth-compact";
+    ViewData["GtecFormActionMessageTitle"] = "無法完成註冊";
+    // 註：這會自動使用 Views/Shared/_Layout.cshtml
+}
+
+<h1 class="text-2xl font-semibold mb-4">@ViewData["Title"]</h1>
+
+<div class="flex flex-wrap -mx-4">
+
+    @* 左側：註冊表單 *@
+    <div class="w-full md:w-1/2 px-4">
+        <form id="registerForm" asp-route-returnUrl="@Model.ReturnUrl" method="post">
+            <h2 class="text-xl font-medium mb-3">建立一個新帳號</h2>
+            <hr class="mb-4" />
+            @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+            @* Email 欄位 *@
+            <div class="mb-4">
+                <label asp-for="Input.Email" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">電子郵件 (Email)</label>
+                <input asp-for="Input.Email" class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400" autocomplete="username" aria-required="true" placeholder="name@example.com" />
+                <span asp-validation-for="Input.Email" class="text-red-600 text-sm mt-1"></span>
+            </div>
+
+            @* 密碼欄位 *@
+            <div class="mb-4">
+                <label asp-for="Input.Password" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">密碼 (Password)</label>
+                <input asp-for="Input.Password" class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400" autocomplete="new-password" aria-required="true" placeholder="password" />
+                <span asp-validation-for="Input.Password" class="text-red-600 text-sm mt-1"></span>
+            </div>
+
+            @* 確認密碼欄位 *@
+            <div class="mb-4">
+                <label asp-for="Input.ConfirmPassword" class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">確認密碼</label>
+                <input asp-for="Input.ConfirmPassword" class="block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400" autocomplete="new-password" aria-required="true" placeholder="password" />
+                <span asp-validation-for="Input.ConfirmPassword" class="text-red-600 text-sm mt-1"></span>
+            </div>
+
+            @* 註冊按鈕 *@
+            <button id="registerSubmit" type="submit" class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500">
+                註冊 (Register)
+            </button>
+        </form>
+    </div>
+
+    @* 右側：外部服務登入 (維持鷹架預設，但應該是空的) *@
+    <div class="w-full md:w-1/2 px-4 mt-6 md:mt-0 md:pl-8">
+        <section>
+            <h3 class="text-xl font-medium mb-3">使用其他服務註冊</h3>
+            <hr class="mb-4" />
+            @{
+                if ((Model.ExternalLogins?.Count ?? 0) == 0)
+                {
+                    <div>
+                        <p class="text-gray-600 dark:text-gray-400">
+                            目前未設定外部驗證服務。
+                        </p>
+                    </div>
+                }
+                else
+                {
+                    <form id="external-account" asp-page="./ExternalLogin" asp-route-returnUrl="@Model.ReturnUrl" method="post" class="flex flex-col gap-2">
+                        <div>
+                            <p>
+                                @foreach (var provider in Model.ExternalLogins!)
+                                {
+                                    <button type="submit" class="w-full flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-sm text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 dark:bg-gray-700 dark:text-gray-300 dark:hover:bg-gray-600 mb-2" name="provider" value="@provider.Name" title="Log in using your @provider.DisplayName account">
+                                        @provider.DisplayName
+                                    </button>
+                                }
+                            </p>
+                        </div>
+                    </form>
+                }
+            }
+        </section>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

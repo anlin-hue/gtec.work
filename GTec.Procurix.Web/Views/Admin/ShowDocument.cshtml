@@ -1,0 +1,287 @@
+﻿@{
+    Layout = "_Layout";
+    var id = (ViewData["Id"] as string) ?? "";
+}
+
+<link rel="stylesheet" href="@Url.Content("~/css/github-markdown.min.css")" />
+
+<partial name="_DevDocNavPartial" />
+
+<div class="container mx-auto px-6 py-6">
+    <div class="flex items-center gap-3 mb-4">
+        <span class="text-xs text-gray-500">目前檔案：<code id="mdName">@id</code></span>
+    </div>
+    <article id="mdHost" class="markdown-body max-w-none"></article>
+</div>
+
+<!-- 將 CSS 放在 Scripts 區塊之外，避免 Razor 將 CSS 的 '}' 當成區塊收尾 -->
+<style>
+    .markdown-body {
+        box-sizing: border-box;
+        min-width: 200px;
+        margin: 0 auto;
+        padding: 1rem;
+    }
+
+    #mdHost {
+        overflow-x: auto;
+    }
+
+        #mdHost .mermaid {
+            display: flex;
+            justify-content: center;
+            padding: 1em 0;
+        }
+
+    .markdown-body hr {
+        height: 0;
+        border: none;
+        border-top: 1px solid #d0d7de !important;
+        margin-top: 24px !important;
+        margin-bottom: 24px !important;
+    }
+
+    @@media (prefers-color-scheme: dark) {
+        .markdown-body hr {
+            border-top-color: #21262d !important;
+        }
+    }
+
+    article.markdown-body hr {
+        height: 0;
+        border: none;
+        border-top: 1px solid #d0d7de !important;
+        margin-top: 24px !important;
+        margin-bottom: 24px !important;
+    }
+
+    @@media (prefers-color-scheme: dark) {
+        article .markdown-body hr {
+            border-top-color: #21262d !important;
+        }
+    }
+</style>
+
+@section Scripts {
+    <!-- 所有 JS 放在 Scripts 區塊，避免與 CSS 混用 -->
+    <script src="@Url.Content("~/js/mermaid.min.js")"></script>
+
+    <script>
+        const mdHost = document.getElementById('mdHost');
+        const htmlElement = document.documentElement;
+
+        // ===== Marked 多來源載入器 =====
+        async function loadMarked() {
+            if (window.marked) {
+                const parse = pickParse(window.marked);
+                if (parse) return { marked: window.marked, parse: parse };
+            }
+
+            const app = '@Url.Content("~/")'; // 例：/procurix/
+            const esmCandidates = [
+                app + 'js/marked.esm.min.js',
+                app + 'js/marked.min.mjs',
+                app + 'js/marked.mjs',
+                app + 'js/marked.esm.js',
+                app + 'js/marked.min.js',
+                app + 'lib/marked/marked.esm.min.js',
+                app + 'lib/marked/marked.mjs',
+                app + 'lib/marked/marked.min.js'
+            ];
+            for (const url of esmCandidates) {
+                try {
+                    const mod = await import(/* @@vite-ignore */ url);
+                    const cand = mod?.marked ?? mod?.default ?? mod;
+                    const parse = pickParse(cand);
+                    if (parse) { window.marked = cand; return { marked: cand, parse: parse }; }
+                } catch { /* next */ }
+            }
+
+            const umdCandidates = [
+                app + 'js/marked.umd.min.js',
+                app + 'lib/marked/marked.umd.min.js',
+                app + 'lib/marked/marked.min.js'
+            ];
+            for (const url of umdCandidates) {
+                try {
+                    await injectScript(url);
+                    if (window.marked) {
+                        const parse = pickParse(window.marked);
+                        if (parse) return { marked: window.marked, parse: parse };
+                    }
+                } catch { /* next */ }
+            }
+
+            try {
+                const cdnEsm = 'https://cdn.jsdelivr.net/npm/marked@12.0.2/lib/marked.esm.js';
+                const mod = await import(cdnEsm);
+                const cand = mod?.marked ?? mod?.default ?? mod;
+                const parse = pickParse(cand);
+                if (parse) { window.marked = cand; return { marked: cand, parse: parse }; }
+            } catch { /* next */ }
+
+            try {
+                const cdnUmd = 'https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js';
+                await injectScript(cdnUmd);
+                if (window.marked) {
+                    const parse = pickParse(window.marked);
+                    if (parse) return { marked: window.marked, parse: parse };
+                }
+            } catch { /* fail */ }
+
+            return { marked: null, parse: null };
+        }
+
+        function pickParse(candidate) {
+            if (!candidate) return null;
+            if (typeof candidate.parse === 'function') return candidate.parse.bind(candidate);
+            if (candidate.marked && typeof candidate.marked.parse === 'function') return candidate.marked.parse.bind(candidate.marked);
+            if (candidate.default && typeof candidate.default.parse === 'function') return candidate.default.parse.bind(candidate.default);
+            if (typeof candidate === 'function') return candidate; // 舊版 fallback
+            if (window.marked && typeof window.marked.parse === 'function') return window.marked.parse.bind(window.marked);
+            if (window.marked?.marked && typeof window.marked.marked.parse === 'function') return window.marked.marked.parse.bind(window.marked.marked);
+            return null;
+        }
+
+        function injectScript(src) {
+            return new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = src;
+                s.onload = () => resolve();
+                s.onerror = () => reject(new Error('load fail: ' + src));
+                document.head.appendChild(s);
+            });
+        }
+
+        // ===== 主題與 Mermaid =====
+        function applyTheme() {
+            const isDark = htmlElement.classList.contains('dark-mode');
+            mdHost.setAttribute('data-theme', isDark ? 'dark' : 'light');
+
+            const cfg = { startOnLoad: false, securityLevel: "loose" };
+            if (isDark) {
+                cfg.theme = 'base';
+                cfg.themeVariables = {
+                    background: '#000000',
+                    primaryColor: '#000000',
+                    primaryTextColor: '#FFFFFF',
+                    primaryBorderColor: '#FFFFFF',
+                    lineColor: '#FFFFFF',
+                    textColor: '#FFFFFF',
+                    secondaryColor: '#000000',
+                    tertiaryColor: '#000000',
+                    noteBkgColor: '#000000',
+                    noteTextColor: '#FFFFFF',
+                    noteBorderColor: '#FFFFFF'
+                };
+            } else {
+                cfg.theme = 'default';
+            }
+
+            if (typeof mermaid !== 'undefined') {
+                mermaid.initialize(cfg);
+                const nodes = mdHost.querySelectorAll('.mermaid');
+                if (nodes.length) {
+                    nodes.forEach(d => {
+                        const src = decodeURIComponent(d.getAttribute('data-mermaid-code') || '');
+                        if (src) { d.innerHTML = src; d.removeAttribute('data-processed'); }
+                    });
+                    try { mermaid.run({ querySelector: "#mdHost .mermaid" }); } catch (err) { console.error(err); }
+                }
+            }
+        }
+
+        if (htmlElement) {
+            const observer = new MutationObserver(list => {
+                for (const m of list) if (m.attributeName === 'class') applyTheme();
+            });
+            observer.observe(htmlElement, { attributes: true });
+        }
+
+        // ===== Markdown 渲染 =====
+        function renderMarkdown(raw, parse) {
+            try {
+                // 直接用 parse(options) 以避免 setOptions 差異
+                let html = parse(raw, { gfm: true, breaks: true });
+
+                // ```mermaid 轉換
+                html = html.replace(
+                    /<pre><code class="language-mermaid">([\s\S]*?)<\/code><\/pre>/g,
+                    (_, code) => {
+                        const unescaped = code.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+                        const encoded = encodeURIComponent(unescaped);
+                        return `<div class="mermaid" data-mermaid-code="${encoded}">${unescaped}</div>`;
+                    }
+                );
+
+                mdHost.innerHTML = html;
+                applyTheme();
+            } catch (err) {
+                console.error("Markdown processing error:", err);
+                mdHost.innerText = `Error processing Markdown: ${err.message}`;
+            }
+        }
+
+        async function loadById(id) {
+            if (!id) {
+                mdHost.innerHTML = '<p class="text-sm text-gray-500">未提供 id。</p>';
+                return;
+            }
+            const appBase = '@Url.Content("~/")'; // 例：/procurix/
+            const candidates = [`${appBase}content/${id}.md`];
+
+            let text = null;
+            for (const url of candidates) {
+                try {
+                    const res = await fetch(url, { cache: 'no-store' });
+                    if (res.ok) { text = await res.text(); break; }
+                } catch { /* next */ }
+            }
+            if (!text) {
+                mdHost.innerHTML = `<p class="text-sm text-red-600">找不到檔案：${id}.md (已嘗試路徑: ${candidates.join(', ')})</p>`;
+                return;
+            }
+
+            const { parse } = await loadMarked();
+            if (!parse) { mdHost.innerText = "Error: Unsupported marked build."; return; }
+
+            const nameEl = document.getElementById('mdName');
+            if (nameEl) nameEl.textContent = id;
+
+            renderMarkdown(text, parse);
+        }
+
+        function boot() {
+            const theId = '@id';
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', () => loadById(theId));
+            } else {
+                loadById(theId);
+            }
+        }
+        boot();
+
+        // 選檔與重載（存在才綁定）
+        const pickBtn = document.getElementById('pickBtn');
+        const pickFile = document.getElementById('pickFile');
+        const reloadBtn = document.getElementById('reloadBtn');
+
+        if (pickBtn && pickFile) {
+            pickBtn.addEventListener('click', () => pickFile.click());
+            pickFile.addEventListener('change', async e => {
+                const f = e.target.files && e.target.files[0];
+                if (!f) return;
+
+                const { parse } = await loadMarked();
+                if (!parse) { mdHost.innerText = "Error: Unsupported marked build."; return; }
+
+                const nameEl = document.getElementById('mdName');
+                if (nameEl) nameEl.textContent = f.name;
+
+                renderMarkdown(await f.text(), parse);
+                e.target.value = null;
+            });
+        }
+        if (reloadBtn) reloadBtn.addEventListener('click', () => loadById('@id'));
+    </script>
+}

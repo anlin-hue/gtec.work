@@ -1,0 +1,487 @@
+﻿@using GTec.Application.Common.Models
+@using GTec.Application.Masters.Dtos
+@model PagedResult<CompanyListItemDto>
+
+@{
+    ViewData["Title"] = "公司主檔維護";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as CompanyListFilterDto ?? new CompanyListFilterDto();
+    var keyword = filter.Keyword ?? string.Empty;
+    var sortField = filter.SortField ?? "SortOrder";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+
+    var startRow = Model.TotalCount == 0 ? 0 : ((Model.PageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(Model.PageIndex * Model.PageSize, Model.TotalCount);
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var pageWindowStart = Math.Max(1, pageIndex - 2);
+    var pageWindowEnd = Math.Min(totalPages, pageIndex + 2);
+}
+
+<style>
+
+    .company-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+    .company-index-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+    }
+
+    .company-index-table-scope .company-sticky-start {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--kt-page-bg, var(--kt-background, #fff));
+    }
+
+    .company-index-table-scope thead .company-sticky-start {
+        z-index: 3;
+    }
+
+    .company-index-table-scope .company-sticky-end {
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        background: var(--kt-page-bg, var(--kt-background, #fff));
+    }
+
+    .company-index-table-scope thead .company-sticky-end {
+        z-index: 3;
+    }
+
+    .company-index-table-scope .company-action-cell {
+        overflow: visible;
+    }
+
+    .company-index-table-scope .company-action-cell:has(.kt-menu-item.show),
+    .company-index-table-scope .company-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) {
+        z-index: 20;
+    }
+
+    .company-index-table-scope .kt-menu-dropdown {
+        z-index: 30;
+    }
+</style>
+
+<div class="container-fixed">
+        <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">公司主檔維護</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+                主檔管理 / 公司主檔維護
+            </div>
+        </div>
+    </div>
+
+    <partial name="_MasterDataPageToolbar" />
+
+
+
+<div class="grid gap-5 lg:gap-7.5 min-w-0">
+        <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden company-index-table-scope">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-7 px-7 company-card-header-padded flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">公司清單</h3>
+                        <div class="kt-card-description">查詢公司主檔代碼、名稱、統一編號與啟用狀態。</div>
+                    </div>
+
+                    <form method="get"
+                          asp-area="Masters"
+                          asp-controller="Companies"
+                          asp-action="Index"
+                          class="flex items-center ms-auto">
+                        <input type="hidden" name="key" value="master_data_01" />
+                        <input type="hidden" name="PageIndex" value="1" />
+                        <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                        <input type="hidden" name="SortField" value="@sortField" />
+                        <input type="hidden" name="SortDirection" value="@sortDirection" />
+                        <input type="hidden" name="IsActive" value="@filter.IsActive" />
+
+                        <label class="kt-input w-[320px]">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input type="text"
+                                   name="Keyword"
+                                   value="@keyword"
+                                   placeholder="搜尋公司代碼 / 名稱 / 統編"
+                                   onchange="this.form.submit()" />
+                        </label>
+                    </form>
+
+                    <button type="button"
+                            id="company_advanced_search_toggle"
+                            class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                            data-kt-accordion-toggle="true"
+                            data-kt-tooltip="#company_advanced_search_tooltip"
+                            data-kt-tooltip-placement="bottom-start"
+                            aria-controls="company_advanced_search_content"
+                            aria-label="進階搜尋">
+                        <i class="ki-filled ki-filter-search"></i>
+                    </button>
+
+                    <div id="company_advanced_search_tooltip" class="kt-tooltip">
+                        進階搜尋
+                    </div>
+
+                    <div id="company_advanced_search_content"
+                         class="kt-accordion-content hidden basis-full w-full"
+                         aria-labelledby="company_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper">
+                            <div class="border-t border-border pt-5 mt-5">
+                                <form method="get"
+                                      asp-area="Masters"
+                                      asp-controller="Companies"
+                                      asp-action="Index"
+                                      class="grid gap-5">
+                                    <input type="hidden" name="key" value="master_data_01" />
+                                    <input type="hidden" name="Keyword" value="@keyword" />
+                                    <input type="hidden" name="PageIndex" value="1" />
+                                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                                    <input type="hidden" name="SortField" value="@sortField" />
+                                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+
+                                    <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        <span>進階搜尋</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">啟用狀態</label>
+                                            <select name="IsActive" class="kt-select">
+                                                @if (filter.IsActive == false)
+                                                {
+                                                    <option value="">啟用</option>
+                                                    <option value="false" selected>停用</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="" selected>啟用</option>
+                                                    <option value="false">停用</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a class="kt-btn kt-btn-outline"
+                                           asp-area="Masters"
+                                           asp-controller="Companies"
+                                           asp-action="Index"
+                                           asp-route-key="master_data_01"
+                                           asp-route-PageIndex="1"
+                                           asp-route-PageSize="@Model.PageSize"
+                                           asp-route-SortField="@sortField"
+                                           asp-route-SortDirection="@sortDirection">
+                                            清除條件
+                                        </a>
+
+                                        <button type="submit" class="kt-btn kt-btn-primary">
+                                            套用搜尋
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-table min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                    <table id="companies-table" class="kt-table kt-table-border table-fixed min-w-[1020px]" data-kt-datatable-table="true">
+                        <colgroup>
+                            <col class="w-[320px]" />
+                            <col class="w-[180px]" />
+                            <col class="w-[180px]" />
+                            <col class="w-[130px]" />
+                            <col class="w-[140px]" />
+                            <col class="w-[70px]" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="company-sticky-start min-w-[320px] w-[320px] gtec-datatable-sticky-start sticky left-0 bg-background">
+                                    <a class="kt-table-col"
+                                       asp-area="Masters"
+                                       asp-controller="Companies"
+                                       asp-action="Index"
+                                       asp-route-key="master_data_01"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-IsActive="@filter.IsActive"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="CompanyName"
+                                       asp-route-SortDirection='@ToggleSortDirection("CompanyName")'>
+                                        <span class="kt-table-col-label">公司名稱</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+
+                                <th class="min-w-[180px] w-[180px]">
+                                    <a class="kt-table-col"
+                                       asp-area="Masters"
+                                       asp-controller="Companies"
+                                       asp-action="Index"
+                                       asp-route-key="master_data_01"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-IsActive="@filter.IsActive"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="CompanyCode"
+                                       asp-route-SortDirection='@ToggleSortDirection("CompanyCode")'>
+                                        <span class="kt-table-col-label">公司代碼</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+
+                                <th class="min-w-[180px] w-[180px]">
+                                    <span class="kt-table-col">
+                                        <span class="kt-table-col-label">統一編號</span>
+                                    </span>
+                                </th>
+
+                                <th class="min-w-[130px] w-[130px]">
+                                    <span class="kt-table-col">
+                                        <span class="kt-table-col-label">狀態</span>
+                                    </span>
+                                </th>
+
+                                <th class="min-w-[140px] w-[140px]">
+                                    <a class="kt-table-col"
+                                       asp-area="Masters"
+                                       asp-controller="Companies"
+                                       asp-action="Index"
+                                       asp-route-key="master_data_01"
+                                       asp-route-Keyword="@keyword"
+                                       asp-route-IsActive="@filter.IsActive"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize"
+                                       asp-route-SortField="SortOrder"
+                                       asp-route-SortDirection='@ToggleSortDirection("SortOrder")'>
+                                        <span class="kt-table-col-label">排序</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+
+                                <th class="company-sticky-end min-w-[70px] w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">操作</th>
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            @if (!Model.Items.Any())
+                            {
+                                <tr>
+                                    <td colspan="6" class="text-center text-secondary-foreground py-10">
+                                        目前沒有公司資料。
+                                    </td>
+                                </tr>
+                            }
+                            else
+                            {
+                                foreach (var item in Model.Items)
+                                {
+                                    <tr class="hover:bg-muted/50">
+                                        <td class="company-sticky-start min-w-[320px] w-[320px] gtec-datatable-sticky-start sticky left-0 bg-background">
+                                            <div class="flex items-center gap-4 min-w-0">
+                                                <div class="leading-none w-5 shrink-0">
+                                                    <i class="ki-filled ki-office-bag text-xl text-muted-foreground"></i>
+                                                </div>
+
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <a class="leading-none font-medium text-sm text-mono hover:text-primary truncate max-w-[260px]"
+                                                       asp-area="Masters"
+                                                       asp-controller="Companies"
+                                                       asp-action="Details"
+                                                       asp-route-id="@item.Id"
+                                                       asp-route-key="master_data_01">
+                                                        @item.CompanyName
+                                                    </a>
+
+                                                    @if (!string.IsNullOrWhiteSpace(item.CompanyNameEn))
+                                                    {
+                                                        <span class="text-xs text-secondary-foreground font-normal truncate max-w-[260px]">
+                                                            @item.CompanyNameEn
+                                                        </span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+
+                                        <td class="min-w-[180px] w-[180px] text-foreground font-normal whitespace-nowrap">
+                                            @item.CompanyCode
+                                        </td>
+
+                                        <td class="min-w-[180px] w-[180px] text-foreground font-normal whitespace-nowrap">
+                                            @item.TaxId
+                                        </td>
+
+                                        <td class="min-w-[130px] w-[130px] whitespace-nowrap">
+                                            @if (item.IsActive)
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline">啟用</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline">停用</span>
+                                            }
+                                        </td>
+
+                                        <td class="min-w-[140px] w-[140px] text-foreground font-normal whitespace-nowrap text-center">
+                                            @item.SortOrder
+                                        </td>
+
+                                        <td class="company-sticky-end company-action-cell min-w-[70px] w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item"
+                                                     data-kt-menu-item-offset="0, 10px"
+                                                     data-kt-menu-item-placement="bottom-end"
+                                                     data-kt-menu-item-toggle="dropdown"
+                                                     data-kt-menu-item-trigger="click|lg:click">
+                                                    <button type="button"
+                                                            class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                            title="操作"
+                                                            aria-label="操作">
+                                                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                    </button>
+
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                        <div class="kt-menu-item">
+                                                            <a asp-area="Masters"
+                                                               asp-controller="Companies"
+                                                               asp-action="Details"
+                                                               asp-route-id="@item.Id"
+                                                               asp-route-key="master_data_01"
+                                                               class="kt-menu-link">
+                                                                <span class="kt-menu-icon">
+                                                                    <i class="ki-filled ki-eye"></i>
+                                                                </span>
+                                                                <span class="kt-menu-title">明細</span>
+                                                            </a>
+                                                        </div>
+
+                                                        <div class="kt-menu-item">
+                                                            <a asp-area="Masters"
+                                                               asp-controller="Companies"
+                                                               asp-action="Edit"
+                                                               asp-route-id="@item.Id"
+                                                               asp-route-key="master_data_01"
+                                                               class="kt-menu-link">
+                                                                <span class="kt-menu-icon">
+                                                                    <i class="ki-filled ki-pencil"></i>
+                                                                </span>
+                                                                <span class="kt-menu-title">編輯</span>
+                                                            </a>
+                                                        </div>
+
+                                                        <div class="kt-menu-separator"></div>
+
+                                                        <div class="kt-menu-item">
+                                                            <a asp-area="Masters"
+                                                               asp-controller="Companies"
+                                                               asp-action="Delete"
+                                                               asp-route-id="@item.Id"
+                                                               asp-route-key="master_data_01"
+                                                               class="kt-menu-link">
+                                                                <span class="kt-menu-icon">
+                                                                    <i class="ki-filled ki-trash"></i>
+                                                                </span>
+                                                                <span class="kt-menu-title">停用</span>
+                                                            </a>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <form asp-area="Masters"
+                      asp-controller="Companies"
+                      asp-action="Index"
+                      method="get"
+                      class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <input type="hidden" name="key" value="master_data_01" />
+                    <input type="hidden" name="Keyword" value="@keyword" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <input type="hidden" name="PageIndex" value="1" />
+
+                    <div class="flex items-center gap-2 order-2 md:order-1">
+                        顯示
+                        <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                            <option value="10" selected="@(Model.PageSize == 10)">10</option>
+                            <option value="20" selected="@(Model.PageSize == 20)">20</option>
+                            <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                            <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                        </select>
+                        筆 / 頁
+                    </div>
+
+                    <div class="flex items-center gap-4 order-1 md:order-2">
+                        <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                        <div class="kt-datatable-pagination">
+                            <a class="kt-datatable-pagination-button @(pageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                               asp-area="Masters"
+                               asp-controller="Companies"
+                               asp-action="Index"
+                               asp-route-key="master_data_01"
+                               asp-route-Keyword="@keyword"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(Math.Max(1, pageIndex - 1))"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection">
+                                ←
+                            </a>
+
+                            @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                            {
+                                <a class="kt-datatable-pagination-button @(pageNumber == pageIndex ? "active" : string.Empty)"
+                                   asp-area="Masters"
+                                   asp-controller="Companies"
+                                   asp-action="Index"
+                                   asp-route-key="master_data_01"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-PageIndex="@pageNumber"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="@sortField"
+                                   asp-route-SortDirection="@sortDirection">
+                                    @pageNumber
+                                </a>
+                            }
+
+                            <a class="kt-datatable-pagination-button @(pageIndex >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                               asp-area="Masters"
+                               asp-controller="Companies"
+                               asp-action="Index"
+                               asp-route-key="master_data_01"
+                               asp-route-Keyword="@keyword"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(Math.Min(totalPages, pageIndex + 1))"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection">
+                                →
+                            </a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

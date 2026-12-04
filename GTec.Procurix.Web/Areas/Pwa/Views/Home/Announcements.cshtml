@@ -1,0 +1,87 @@
+﻿@using GTec.Application.Common.Models
+@using GTec.Procurix.Web.Areas.Portal.Models
+@model PagedResult<HomeAnnouncementListItemViewModel>
+@{
+    ViewData["Title"] = "全部公告";
+    Layout = "_PwaLayout";
+    var filter = ViewBag.Filter as HomeAnnouncementListFilterViewModel ?? new HomeAnnouncementListFilterViewModel();
+    var hasMore = Model.PageIndex * Model.PageSize < Model.TotalCount;
+}
+
+<div class="flex flex-col gap-5 lg:gap-7.5">
+    <div class="flex items-start justify-between gap-4">
+        <div class="min-w-0 grow flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">全部公告</h1>
+            <p class="text-sm text-secondary-foreground">查看目前已發布的公司公告與附件。</p>
+        </div>
+    </div>
+
+    <section class="flex flex-col gap-4" aria-labelledby="pwa-announcement-list-title">
+        <div class="flex flex-col gap-1">
+            <h2 id="pwa-announcement-list-title" class="text-lg font-semibold text-mono">公告搜尋</h2>
+            <p class="text-sm text-secondary-foreground">依分類或關鍵字查詢已發布公告。</p>
+        </div>
+
+        <form method="get" asp-area="Pwa" asp-controller="Home" asp-action="Announcements" class="flex w-full flex-col gap-3 lg:flex-row lg:items-end">
+            <label class="kt-input w-full lg:flex-1">
+                <i class="ki-filled ki-magnifier text-secondary-foreground"></i>
+                <input type="search" name="Keyword" value="@filter.Keyword" placeholder="全文檢索" />
+            </label>
+            <select class="kt-select w-full lg:w-[180px]" name="CategoryCode">
+                <option value="">全部分類</option>
+                @foreach (var category in HomeAnnouncementOptions.Categories)
+                {
+                    <option value="@category.Value" selected="@(string.Equals(filter.CategoryCode, category.Value, StringComparison.OrdinalIgnoreCase))">@category.Text</option>
+                }
+            </select>
+            <input type="hidden" name="PageIndex" value="1" />
+            <input type="hidden" name="PageSize" value="@Model.PageSize" />
+            <div class="flex flex-wrap items-center gap-2.5 lg:basis-full">
+                @if (!string.IsNullOrWhiteSpace(filter.Keyword) || !string.IsNullOrWhiteSpace(filter.CategoryCode))
+                {
+                    <a class="kt-btn kt-btn-outline" asp-area="Pwa" asp-controller="Home" asp-action="Announcements" asp-route-PageSize="@Model.PageSize">清除</a>
+                }
+                <button type="submit" class="kt-btn kt-btn-primary"><i class="ki-filled ki-magnifier"></i>搜尋</button>
+            </div>
+        </form>
+    </section>
+
+    <div data-pwa-announcement-list="true">
+        <div id="pwa-announcement-items" class="flex flex-col gap-4">
+            @if (!Model.Items.Any())
+            {
+                <div class="px-7 py-12 text-center text-secondary-foreground">目前沒有符合條件的公告。</div>
+            }
+            else
+            {
+                <partial name="_AnnouncementCardItems" model="Model.Items.ToList()" />
+            }
+        </div>
+
+        @if (Model.TotalCount > 0)
+        {
+            <div class="flex flex-col items-center gap-3 py-4"
+                 data-pwa-announcement-footer="true"
+                 data-current-page="@Model.PageIndex"
+                 data-page-size="@Model.PageSize"
+                 data-total-count="@Model.TotalCount"
+                 data-keyword="@filter.Keyword"
+                 data-category-code="@filter.CategoryCode"
+                 data-has-more="@hasMore.ToString().ToLowerInvariant()">
+                <div class="text-sm text-secondary-foreground" data-pwa-announcement-count="true">
+                    已顯示 @Math.Min(Model.PageIndex * Model.PageSize, Model.TotalCount) / @Model.TotalCount 筆
+                </div>
+                <div class="inline-flex items-center gap-2 text-sm text-secondary-foreground" data-pwa-announcement-loading hidden>
+                    <i class="ki-filled ki-loading animate-spin"></i><span>載入中</span>
+                </div>
+                <div class="text-sm text-secondary-foreground" data-pwa-announcement-complete="true" hidden="@(hasMore ? "hidden" : null)">已顯示全部公告</div>
+                <div class="h-1 w-full" data-pwa-announcement-sentinel aria-hidden="true"></div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+    <script src="~/js/pwa-announcement-share.js" asp-append-version="true"></script>
+    <script src="~/js/pwa-announcement-list.js" asp-append-version="true"></script>
+}

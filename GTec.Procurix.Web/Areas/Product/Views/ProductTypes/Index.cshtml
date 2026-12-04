@@ -1,0 +1,97 @@
+﻿@model IReadOnlyList<GTec.Domain.Entities.ProductType>
+@{
+    ViewData["Title"] = "品項類型";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var keyword = ViewBag.Keyword as string ?? string.Empty;
+    var page = ViewBag.Page as int? ?? 1;
+    var pageSize = ViewBag.PageSize as int? ?? 20;
+    var totalCount = ViewBag.TotalCount as int? ?? 0;
+    var totalPages = ViewBag.TotalPages as int? ?? 1;
+    var startRow = totalCount == 0 ? 0 : ((page - 1) * pageSize) + 1;
+    var endRow = Math.Min(page * pageSize, totalCount);
+    string PageUrl(int targetPage) => Url.Action("Index", new { keyword, page = targetPage, pageSize }) ?? "#";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">品項類型</h1>
+            <div class="text-sm font-normal text-secondary-foreground">維護品項的庫存、資產、序號與批號使用規則。</div>
+        </div>
+    </div>
+
+     @await Html.PartialAsync("~/Areas/Product/Views/Shared/_ProductNavigator.cshtml")
+
+    <div class="grid gap-5 lg:gap-7.5 min-w-0">
+        <div class="kt-card kt-card-grid w-full min-w-0 max-w-full gtec-datatable-scope">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-5">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">類型清單</h3>
+                    <div class="kt-card-description">查詢品項類型代碼、名稱與庫存、資產使用規則。</div>
+                </div>
+                <form method="get" class="flex items-center ms-auto">
+                    <input type="hidden" name="page" value="1" />
+                    <input type="hidden" name="pageSize" value="@pageSize" />
+                    <label class="kt-input w-[280px] max-w-full">
+                        <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                        <input name="keyword" value="@keyword" placeholder="搜尋代碼 / 名稱" />
+                    </label>
+                </form>
+            </div>
+
+            <div class="kt-card-table gtec-datatable-scope min-w-0 w-full">
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll w-full">
+                    <table class="kt-table kt-table-border table-fixed w-full" style="width: 100%; min-width: 968px;">
+                        <colgroup><col style="width: 160px; min-width: 160px; max-width: 160px;" /><col style="width: 220px; min-width: 220px; max-width: 220px;" /><col style="width: 130px; min-width: 130px; max-width: 130px;" /><col style="width: 150px; min-width: 150px; max-width: 150px;" /><col style="width: 100px; min-width: 100px; max-width: 100px;" /><col style="width: 120px; min-width: 120px; max-width: 120px;" /><col style="width: 88px; min-width: 88px; max-width: 88px;" /></colgroup>
+                        <thead><tr><th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start"><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">代碼</span></span></th><th class=""><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">名稱</span></span></th><th class=""><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">允許庫存</span></span></th><th class=""><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">允許轉資產</span></span></th><th class=""><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">排序</span></span></th><th class=""><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">狀態</span></span></th><th class="sticky right-0 z-[2] bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell"><span class="kt-table-col"><span class="kt-table-col-label whitespace-nowrap">操作</span></span></th></tr></thead>
+                        <tbody>
+                            @if (Model.Count == 0)
+                            {
+                                <tr><td colspan="7" class="py-10 text-center text-secondary-foreground">目前沒有符合條件的資料。</td></tr>
+                            }
+                            else
+                            {
+                                @foreach (var item in Model)
+                                {
+                                    <tr>
+<td class="sticky left-0 z-[1] bg-background whitespace-nowrap font-medium gtec-datatable-sticky-start">@item.TypeCode</td><td class="whitespace-nowrap">@item.TypeName</td><td class="whitespace-nowrap">@(item.AllowsStock ? "是" : "否")</td><td class="whitespace-nowrap">@(item.AllowsAssetConversion ? "是" : "否")</td><td class="whitespace-nowrap">@item.SortOrder</td><td class="whitespace-nowrap"><span class="kt-badge kt-badge-sm gtec-icon-badge @(item.IsActive ? "kt-badge-success" : "kt-badge-destructive") kt-badge-outline">@(item.IsActive ? "啟用" : "停用")</span></td><td class="sticky right-0 z-[1] bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell">
+<div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作"><i class="ki-filled ki-dots-vertical text-lg"></i></button><div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div><div class="kt-menu-separator"></div><div class="kt-menu-item"><form asp-action="ToggleActive" asp-route-id="@item.Id" method="post" class="w-full" onsubmit="return confirm('確定要' + '@(item.IsActive ? "停用" : "啟用")' + '此品項類型？');">@Html.AntiForgeryToken()<button type="submit" class="kt-menu-link w-full"><span class="kt-menu-icon"><i class="ki-filled ki-toggle-on"></i></span><span class="kt-menu-title">@(item.IsActive ? "停用" : "啟用")</span></button></form></div></div></div></div>
+</td></tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <form method="get" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="keyword" value="@keyword" />
+                <input type="hidden" name="page" value="1" />
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select name="pageSize" class="kt-select w-20" onchange="this.form.submit()">
+                        @foreach (var size in new[] { 10, 20, 50, 100 })
+                        {
+                            if (size == pageSize) { <option value="@size" selected>@size</option> } else { <option value="@size">@size</option> }
+                        }
+                    </select>
+                    筆 / 頁
+                </div>
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @totalCount 筆，顯示 @startRow - @endRow 筆</span>
+                    <div class="kt-datatable-pagination">
+                        @if (page <= 1) { <button type="button" class="kt-datatable-pagination-button disabled" disabled aria-label="上一頁">←</button> }
+                        else { <a class="kt-datatable-pagination-button" href="@PageUrl(page - 1)" aria-label="上一頁">←</a> }
+                        @for (var pageNumber = Math.Max(1, page - 2); pageNumber <= Math.Min(totalPages, page + 2); pageNumber++)
+                        {
+                            if (pageNumber == page) { <button type="button" class="kt-datatable-pagination-button active disabled" disabled>@pageNumber</button> }
+                            else { <a class="kt-datatable-pagination-button" href="@PageUrl(pageNumber)">@pageNumber</a> }
+                        }
+                        @if (page >= totalPages) { <button type="button" class="kt-datatable-pagination-button disabled" disabled aria-label="下一頁">→</button> }
+                        else { <a class="kt-datatable-pagination-button" href="@PageUrl(page + 1)" aria-label="下一頁">→</a> }
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

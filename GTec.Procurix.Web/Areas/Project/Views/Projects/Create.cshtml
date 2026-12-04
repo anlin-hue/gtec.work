@@ -1,0 +1,171 @@
+﻿@* Areas/Project/Views/Projects/Create.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectEditDto
+
+@{
+    ViewData["Title"] = "新增專案";
+    ViewData["ActiveTab"] = "All";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">新增專案</h1>
+        <div class="text-sm font-normal text-secondary-foreground">
+            專案主檔資料維護
+        </div>
+    </div>
+</div>
+
+<partial name="_ProjectCreateNavigator" />
+
+<form asp-area="Project"
+      asp-controller="Projects"
+      asp-action="Create"
+      method="post"
+      class="space-y-6"
+      data-kt-project-form="true">
+    @Html.AntiForgeryToken()
+
+    @if (Model.Id.HasValue)
+    {
+        <input asp-for="Id" type="hidden" />
+    }
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    @await Html.PartialAsync("_ProjectFormPartial", Model)
+
+    <div class="flex justify-end gap-3 mt-6">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            儲存
+        </button>
+
+        <a asp-area="Project"
+               asp-controller="Projects"
+               asp-action="Index"
+               class="kt-btn kt-btn-outline">
+            取消
+        </a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+
+    <script>
+        (function () {
+            function getValidationContainer(element) {
+                return element.closest('.kt-input, .kt-input-group') || element;
+            }
+
+            function syncKtFieldState(element) {
+                if (!element || !element.name) {
+                    return;
+                }
+
+                const message = document.querySelector('[data-valmsg-for="' + element.name.replace(/"/g, '\\"') + '"]');
+                const hasMessage = !!message
+                    && message.classList.contains('field-validation-error')
+                    && message.textContent.trim().length > 0;
+
+                const hasError = element.classList.contains('input-validation-error')
+                    || element.getAttribute('aria-invalid') === 'true'
+                    || hasMessage;
+
+                const state = hasError ? 'true' : 'false';
+
+                element.setAttribute('aria-invalid', state);
+
+                const container = getValidationContainer(element);
+
+                if (container && container !== element) {
+                    container.setAttribute('aria-invalid', state);
+                }
+            }
+
+            function syncKtFormState(form) {
+                form.querySelectorAll('input[name], select[name], textarea[name]').forEach(syncKtFieldState);
+            }
+
+            function initKtValidation() {
+                if (!window.jQuery || !jQuery.validator) {
+                    return;
+                }
+
+                jQuery.validator.setDefaults({
+                    ignore: [],
+                    highlight: function (element) {
+                        element.classList.add('input-validation-error');
+                        element.setAttribute('aria-invalid', 'true');
+
+                        const container = getValidationContainer(element);
+
+                        if (container && container !== element) {
+                            container.setAttribute('aria-invalid', 'true');
+                        }
+                    },
+                    unhighlight: function (element) {
+                        element.classList.remove('input-validation-error');
+                        element.setAttribute('aria-invalid', 'false');
+
+                        const container = getValidationContainer(element);
+
+                        if (container && container !== element) {
+                            container.setAttribute('aria-invalid', 'false');
+                        }
+                    },
+                    invalidHandler: function (event, validator) {
+                        window.setTimeout(function () {
+                            syncKtFormState(event.target);
+
+                            if (validator.errorList && validator.errorList.length > 0) {
+                                validator.errorList[0].element.focus();
+                            }
+                        }, 0);
+                    }
+                });
+
+                jQuery(function ($) {
+                    const forms = $('form[data-kt-project-form="true"]');
+
+                    forms.each(function () {
+                        const form = this;
+
+                        if ($.validator.unobtrusive) {
+                            $(form).removeData('validator');
+                            $(form).removeData('unobtrusiveValidation');
+                            $.validator.unobtrusive.parse(form);
+                        }
+
+                        syncKtFormState(form);
+                    });
+
+                    forms.on('submit', function () {
+                        const form = this;
+                        const isValid = $(form).valid();
+
+                        syncKtFormState(form);
+
+                        if (!isValid) {
+                            window.setTimeout(function () {
+                                syncKtFormState(form);
+                            }, 0);
+
+                            return false;
+                        }
+                    });
+
+                    forms.on('input change focusout', 'input[name], select[name], textarea[name]', function () {
+                        const element = this;
+
+                        window.setTimeout(function () {
+                            syncKtFieldState(element);
+                        }, 0);
+                    });
+                });
+            }
+
+            initKtValidation();
+        })();
+    </script>
+}

@@ -1,0 +1,25 @@
+@model InternalDocumentDto
+@{
+    ViewData["Title"] = "公司文件明細";
+    ViewData["ActiveTab"] = "Documents";
+    ViewData["InternalDocumentsNavigatorMode"] = "Details";
+    var rootNavigation = ViewBag.RootNavigation as InternalDocumentRootNavigationDto;
+    ViewData["InternalDocumentId"] = Model.Id;
+    ViewData["InternalDocumentType"] = Model.DocumentType;
+    ViewData["InternalDocumentKey"] = rootNavigation?.NavigationKey;
+    ViewData["InternalDocumentReturnUrl"] = ViewBag.ReturnUrl as string;
+    ViewData["InternalDocumentShowDownloadCurrentVersion"] = Model.IsActive && Model.IsDownloadable && Model.Status == "Published" && Model.CurrentVersionId.HasValue && !string.IsNullOrWhiteSpace(Model.CurrentVersionNo) && !string.IsNullOrWhiteSpace(Model.CurrentFileName) ? "true" : "false";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">公司文件明細</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0"><span class="truncate">@Model.DocumentCode @Model.DocumentName</span></div>
+    </div>
+</div>
+
+<partial name="~/Areas/Documents/Views/Shared/_InternalDocumentsNavigator.cshtml" />
+<partial name="_DocumentReadonlyPartial" model="Model" />
+@if (Model.DocumentType == InternalDocumentConstants.SopSupport) { <partial name="_SopSupportMetadata" model="Model" /> }
+@if (Model.DocumentType == InternalDocumentConstants.Sop) { <partial name="_SopSupportPanel" model="Model" /> }

@@ -1,0 +1,417 @@
+﻿@model GTec.Application.Project.Dtos.ProjectDocumentIndexDto
+@using GTec.Application.Project.Dtos
+@using GTec.Application.Iso.Dtos
+@{
+    ViewData["Title"] = "專案文件";
+    ViewData["ActiveTab"] = "PROJECT_DOCUMENTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var projectStageCode = (project?.ProjectStageCode ?? "EXECUTING").Trim().ToUpperInvariant();
+    var isBidStage = projectStageCode == "BIDDING" || projectStageCode == "SUBMITTED" || projectStageCode == "AWARDED" || projectStageCode == "LOST" || projectStageCode == "CANCELLED" || projectStageCode == "CONVERTED";
+    var projectId = Model.ProjectId;
+    var projectNo = Model.ProjectNo;
+    var projectName = Model.ProjectNameCN;
+    var projectDocuments = Model.ProjectDocuments ?? Array.Empty<ProjectDocumentListItemDto>();
+    var isoRecords = Model.IsoRecordDocuments?.Items ?? Array.Empty<IsoRecordDocumentListItemDto>();
+    var activeSection = isBidStage ? "PROJECT_DOCUMENTS" : (string.IsNullOrWhiteSpace(Model.ActiveSection) ? "PROJECT_DOCUMENTS" : Model.ActiveSection);
+    var isProjectDocumentsActive = !activeSection.Equals("ISO_RECORD_DOCUMENTS", StringComparison.OrdinalIgnoreCase);
+    var isIsoRecordsActive = !isBidStage && activeSection.Equals("ISO_RECORD_DOCUMENTS", StringComparison.OrdinalIgnoreCase);
+    ViewData["Title"] = isIsoRecordsActive ? "專案 ISO 紀錄文件" : (isBidStage ? "備標文件" : "專案文件");
+    var isoArchiveReturnUrl = Url.Action("Index", "ProjectDocuments", new { area = "Project", projectId, activeSection = "ISO_RECORD_DOCUMENTS" })
+        ?? $"/Project/ProjectDocuments/Index?projectId={projectId}&activeSection=ISO_RECORD_DOCUMENTS";
+    ViewData["ProjectHeaderModuleName"] = isIsoRecordsActive ? "專案 ISO 紀錄文件" : (isBidStage ? "備標文件" : "Project Documents");
+
+    if (isIsoRecordsActive)
+    {
+        ViewData["ProjectDetailNavigatorPrimaryActionText"] = "ISO 紀錄歸檔";
+        ViewData["ProjectDetailNavigatorPrimaryActionIcon"] = "ki-plus";
+        ViewData["ProjectDetailNavigatorPrimaryActionArea"] = "Iso";
+        ViewData["ProjectDetailNavigatorPrimaryActionController"] = "RecordArchives";
+        ViewData["ProjectDetailNavigatorPrimaryActionAction"] = "Create";
+        ViewData["ProjectDetailNavigatorPrimaryActionReturnUrl"] = isoArchiveReturnUrl;
+    }
+    else
+    {
+        ViewData["ProjectDetailNavigatorPrimaryActionText"] = "新增文件";
+        ViewData["ProjectDetailNavigatorPrimaryActionIcon"] = "ki-plus";
+        ViewData["ProjectDetailNavigatorPrimaryActionController"] = "ProjectDocuments";
+        ViewData["ProjectDetailNavigatorPrimaryActionAction"] = "Create";
+    }
+}
+
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string StatusText(string? status)
+    {
+        return status switch
+        {
+            "Archived" => "已歸檔",
+            "Draft" => "草稿",
+            "Void" => "已作廢",
+            "Inactive" => "停用",
+            _ => string.IsNullOrWhiteSpace(status) ? "-" : status
+        };
+    }
+}
+
+@if (project != null)
+{
+    <partial name="_ProjectDocumentProjectHeader" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+
+
+@if (isProjectDocumentsActive)
+{
+    <div class="kt-alert kt-alert-info mb-5" role="alert">
+        <i class="ki-filled ki-information-2"></i>
+        <div>
+            <span class="font-semibold">文件歸屬提醒：</span>
+            本清冊僅存放專案層級文件；合約、上包請款、發票、收款、下包估驗、扣款及付款相關檔案，請至對應業務紀錄的附件區管理。
+        </div>
+    </div>
+
+    <div class="kt-card kt-card-table w-full min-w-0 overflow-hidden">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">文件清單</h3>
+                <div class="kt-card-description">@projectNo｜@projectName</div>
+            </div>
+            <div class="kt-card-toolbar flex items-center gap-2 min-w-0">
+                <div class="kt-input w-full sm:w-80 max-w-full">
+                    <i class="ki-filled ki-magnifier"></i>
+                    <input type="text" placeholder="搜尋文件名稱 / 類別 / 檔名" data-project-document-table-search />
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-content p-0 min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto w-full max-w-full overflow-x-auto">
+                <table class="kt-table kt-table-border table-auto min-w-[1380px]" id="projectDocumentsTable">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background whitespace-nowrap min-w-[280px] gtec-datatable-sticky-start">文件名稱</th>
+                            <th class="whitespace-nowrap min-w-[160px]">文件類別</th>
+                            <th class="whitespace-nowrap min-w-[260px]">原始檔名</th>
+                            <th class="whitespace-nowrap min-w-[100px]">版本</th>
+                            <th class="whitespace-nowrap min-w-[100px]">副檔名</th>
+                            <th class="whitespace-nowrap min-w-[120px]">檔案大小</th>
+                            <th class="whitespace-nowrap min-w-[110px]">下載次數</th>
+                            <th class="whitespace-nowrap min-w-[170px]">上傳時間</th>
+                            <th class="sticky right-0 z-20 bg-background text-end whitespace-nowrap w-[72px] min-w-[72px] gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!projectDocuments.Any())
+                        {
+                            <tr>
+                                <td colspan="9" class="text-center text-muted-foreground py-10">
+                                    目前沒有符合條件的專案文件資料。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in projectDocuments.OrderBy(x => x.SortOrder).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.DisplayName))
+                            {
+                                <tr data-project-document-row data-project-document-search='@($"{item.DisplayName} {item.OriginalFileName} {item.DocumentCategoryName} {item.DocumentCategory} {item.VersionNo} {item.FileExtension}".ToLowerInvariant())'>
+                                    <td class="sticky left-0 z-20 bg-background whitespace-nowrap min-w-[280px] gtec-datatable-sticky-start">
+                                        <div class="flex items-center gap-3 min-w-0 max-w-[260px]">
+                                            <div class="size-10 rounded-lg border border-border bg-muted/30 flex items-center justify-center shrink-0">
+                                                <i class="ki-filled ki-document text-xl text-muted-foreground"></i>
+                                            </div>
+                                            <div class="flex flex-col min-w-0">
+                                                @if (item.FileMasterId > 0)
+                                                {
+                                                    <a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Download" asp-route-fileMasterId="@item.FileMasterId" class="kt-link text-sm font-medium truncate" title="下載 @item.DisplayName 最新版本" data-gtec-download="true">@item.DisplayName</a>
+                                                }
+                                                else
+                                                {
+                                                    <span class="text-sm font-medium truncate">@item.DisplayName</span>
+                                                }
+                                                <span class="text-xs text-secondary-foreground truncate">@TextOrDash(item.DocumentCategoryName)</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap">@TextOrDash(item.DocumentCategoryName)</td>
+                                    <td class="whitespace-nowrap min-w-[260px] max-w-[260px] truncate">@TextOrDash(item.OriginalFileName)</td>
+                                    <td class="whitespace-nowrap">@TextOrDash(item.VersionNo)</td>
+                                    <td class="whitespace-nowrap">@TextOrDash(item.FileExtension)</td>
+                                    <td class="whitespace-nowrap">@item.SizeText</td>
+                                    <td class="whitespace-nowrap">@item.DownloadCount</td>
+                                    <td class="whitespace-nowrap">@item.CreatedAt.ToString("yyyy/MM/dd HH:mm")</td>
+                                    <td class="sticky right-0 z-20 bg-background whitespace-nowrap text-end w-[72px] min-w-[72px] gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">
+                                        <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button"
+                                                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                        title="操作"
+                                                        aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[190px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Details" asp-route-id="@item.DocumentId" asp-route-projectId="@item.ProjectId" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">查看明細</span></a></div>
+                                                    @if (item.FileMasterId > 0)
+                                                    {
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Download" asp-route-fileMasterId="@item.FileMasterId" class="kt-menu-link" data-gtec-download="true">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-exit-down"></i></span>
+                                                            <span class="kt-menu-title">下載最新版本</span>
+                                                        </a>
+                                                    </div>
+                                                    }
+                                                    <div class="kt-menu-item"><a asp-area="Project" asp-controller="ProjectDocuments" asp-action="Edit" asp-route-id="@item.DocumentId" asp-route-projectId="@item.ProjectId" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                    <div class="kt-menu-item">
+                                                        <form asp-area="Project" asp-controller="ProjectDocuments" asp-action="DeleteConfirmed" method="post" class="w-full"><input type="hidden" name="id" value="@item.DocumentId"/><input type="hidden" name="projectId" value="@item.ProjectId"/><button type="submit" class="kt-menu-link w-full" onclick="return confirm('確定停用此專案文件？');"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">停用</span></button></form>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="kt-card-footer flex flex-col md:flex-row md:items-center md:justify-between gap-4 py-5 px-7 text-secondary-foreground text-sm font-medium">
+            <div class="flex items-center gap-2 order-2 md:order-1">
+                顯示
+                <select class="kt-select w-20" disabled>
+                    <option selected>20</option>
+                </select>
+                筆 / 頁
+            </div>
+
+            <div class="flex items-center gap-4 order-1 md:order-2">
+                <span data-project-document-footer-summary>
+                    共 @projectDocuments.Count() 筆，顯示 @(projectDocuments.Any() ? 1 : 0) - @projectDocuments.Count() 筆
+                </span>
+
+                <div class="kt-datatable-pagination">
+                    <button type="button"
+                            class="kt-datatable-pagination-button disabled"
+                            title="上一頁"
+                            aria-label="上一頁"
+                            disabled>
+                        ←
+                    </button>
+                    <button type="button"
+                            class="kt-datatable-pagination-button active disabled"
+                            disabled>
+                        1
+                    </button>
+                    <button type="button"
+                            class="kt-datatable-pagination-button disabled"
+                            title="下一頁"
+                            aria-label="下一頁"
+                            disabled>
+                        →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+else
+{
+    <div class="kt-card kt-card-table w-full min-w-0 overflow-hidden">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">專案 ISO 紀錄文件</h3>
+                <div class="kt-card-description">@projectNo｜@projectName</div>
+            </div>
+            <div class="kt-card-toolbar flex items-center gap-2 min-w-0">
+                <div class="kt-input w-full sm:w-80 max-w-full">
+                    <i class="ki-filled ki-magnifier"></i>
+                    <input type="text" placeholder="搜尋紀錄文件 / 紀錄名稱 / 表單" data-project-iso-record-table-search />
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-content p-0 min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto w-full max-w-full overflow-x-auto">
+                <table class="kt-table kt-table-border table-auto min-w-[1520px]" id="projectIsoRecordDocumentsTable">
+                    <thead>
+                        <tr>
+                            <th class="sticky left-0 z-20 bg-background whitespace-nowrap min-w-[300px] gtec-datatable-sticky-start">紀錄文件</th>
+                            <th class="whitespace-nowrap min-w-[260px]">紀錄名稱</th>
+                            <th class="whitespace-nowrap min-w-[150px]">表單編號</th>
+                            <th class="whitespace-nowrap min-w-[250px]">表單名稱</th>
+                            <th class="whitespace-nowrap min-w-[100px]">版本</th>
+                            <th class="whitespace-nowrap min-w-[140px]">紀錄日期</th>
+                            <th class="whitespace-nowrap min-w-[150px]">歸檔人員</th>
+                            <th class="whitespace-nowrap min-w-[100px]">狀態</th>
+                            <th class="sticky right-0 z-20 bg-background text-end whitespace-nowrap w-[72px] min-w-[72px] gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!isoRecords.Any())
+                        {
+                            <tr>
+                                <td colspan="9" class="text-center text-muted-foreground py-10">
+                                    目前沒有符合條件的專案 ISO 紀錄文件資料。
+                                </td>
+                            </tr>
+                        }
+                        else
+                        {
+                            @foreach (var item in isoRecords.OrderByDescending(x => x.RecordDate).ThenByDescending(x => x.Id))
+                            {
+                                <tr data-project-iso-record-row data-project-iso-record-search='@($"{item.RecordNo} {item.RecordTitle} {item.ReferenceNo} {item.FormCode} {item.FormName} {item.CurrentVersionNo} {item.EmployeeName} {StatusText(item.Status)}".ToLowerInvariant())'>
+                                    <td class="sticky left-0 z-20 bg-background whitespace-nowrap min-w-[300px] gtec-datatable-sticky-start">
+                                        <div class="flex items-center gap-3 min-w-0 max-w-[280px]">
+                                            <div class="size-10 rounded-lg border border-border bg-muted/30 flex items-center justify-center shrink-0">
+                                                <i class="ki-filled ki-archive text-xl text-muted-foreground"></i>
+                                            </div>
+                                            <div class="flex flex-col min-w-0">
+                                                <a asp-area="Project" asp-controller="ProjectDocuments" asp-action="DownloadIsoRecord" asp-route-id="@item.Id" asp-route-projectId="@projectId" class="kt-link text-sm font-medium truncate" title="下載 @item.RecordNo 最新版本" data-gtec-download="true">@item.RecordNo</a>
+                                                <span class="text-xs text-secondary-foreground truncate">@TextOrDash(item.ReferenceNo)</span>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap min-w-[260px] max-w-[260px]">
+                                        <div class="flex flex-col gap-1 min-w-0">
+                                            <a asp-area="Project" asp-controller="ProjectDocuments" asp-action="DownloadIsoRecord" asp-route-id="@item.Id" asp-route-projectId="@projectId" class="font-medium text-foreground hover:text-primary truncate" title="下載 @item.RecordTitle 最新版本" data-gtec-download="true">@item.RecordTitle</a>
+                                            <span class="text-xs text-secondary-foreground truncate">@TextOrDash(item.ReferenceNo)</span>
+                                        </div>
+                                    </td>
+                                    <td class="whitespace-nowrap">@TextOrDash(item.FormCode)</td>
+                                    <td class="whitespace-nowrap min-w-[250px] max-w-[250px] truncate">@TextOrDash(item.FormName)</td>
+                                    <td class="whitespace-nowrap">@TextOrDash(item.CurrentVersionNo)</td>
+                                    <td class="whitespace-nowrap">@DateText(item.RecordDate)</td>
+                                    <td class="whitespace-nowrap">@TextOrDash(item.EmployeeName)</td>
+                                    <td class="whitespace-nowrap text-center">
+                                        <span class="kt-badge kt-badge-outline kt-badge-sm gtec-icon-badge">@StatusText(item.Status)</span>
+                                    </td>
+                                    <td class="sticky right-0 z-20 bg-background whitespace-nowrap text-end w-[72px] min-w-[72px] gtec-datatable-sticky-end gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] text-center">
+                                        <div class="kt-menu flex justify-end" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-offset="0, 10px"
+                                                 data-kt-menu-item-placement="bottom-end"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click|lg:click">
+                                                <button type="button"
+                                                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                        title="操作"
+                                                        aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                </button>
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[170px]" data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Iso" asp-controller="RecordDocuments" asp-action="Details" asp-route-id="@item.Id" class="kt-menu-link">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span>
+                                                            <span class="kt-menu-title">檢視</span>
+                                                        </a>
+                                                    </div>
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Project" asp-controller="ProjectDocuments" asp-action="DownloadIsoRecord" asp-route-id="@item.Id" asp-route-projectId="@projectId" class="kt-menu-link" data-gtec-download="true">
+                                                            <span class="kt-menu-icon"><i class="ki-filled ki-exit-down"></i></span>
+                                                            <span class="kt-menu-title">下載</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="kt-card-footer flex flex-col md:flex-row md:items-center md:justify-between gap-4 py-5 px-7 text-secondary-foreground text-sm font-medium">
+            <div class="flex items-center gap-2 order-2 md:order-1">
+                顯示
+                <select class="kt-select w-20" disabled>
+                    <option selected>20</option>
+                </select>
+                筆 / 頁
+            </div>
+
+            <div class="flex items-center gap-4 order-1 md:order-2">
+                <span data-project-iso-record-footer-summary>
+                    共 @isoRecords.Count() 筆，顯示 @(isoRecords.Any() ? 1 : 0) - @isoRecords.Count() 筆
+                </span>
+
+                <div class="kt-datatable-pagination">
+                    <button type="button"
+                            class="kt-datatable-pagination-button disabled"
+                            title="上一頁"
+                            aria-label="上一頁"
+                            disabled>
+                        ←
+                    </button>
+                    <button type="button"
+                            class="kt-datatable-pagination-button active disabled"
+                            disabled>
+                        1
+                    </button>
+                    <button type="button"
+                            class="kt-datatable-pagination-button disabled"
+                            title="下一頁"
+                            aria-label="下一頁"
+                            disabled>
+                        →
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+
+@section Scripts {
+    <script>
+        (() => {
+            const bindTableSearch = (inputSelector, rowSelector, searchAttribute, summarySelector) => {
+                const input = document.querySelector(inputSelector);
+                const rows = Array.from(document.querySelectorAll(rowSelector));
+                const summary = document.querySelector(summarySelector);
+
+                const refreshFooter = () => {
+                    const visibleCount = rows.filter((row) => !row.classList.contains('hidden')).length;
+                    const start = visibleCount > 0 ? 1 : 0;
+                    if (summary) {
+                        summary.textContent = `共 ${visibleCount} 筆，顯示 ${start} - ${visibleCount} 筆`;
+                    }
+                };
+
+                input?.addEventListener('input', () => {
+                    const keyword = input.value.trim().toLowerCase();
+                    rows.forEach((row) => {
+                        const source = row.getAttribute(searchAttribute) || '';
+                        row.classList.toggle('hidden', keyword.length > 0 && !source.includes(keyword));
+                    });
+                    refreshFooter();
+                });
+            };
+
+            bindTableSearch(
+                '[data-project-document-table-search]',
+                '[data-project-document-row]',
+                'data-project-document-search',
+                '[data-project-document-footer-summary]'
+            );
+
+            bindTableSearch(
+                '[data-project-iso-record-table-search]',
+                '[data-project-iso-record-row]',
+                'data-project-iso-record-search',
+                '[data-project-iso-record-footer-summary]'
+            );
+        })();
+    </script>
+}

@@ -1,0 +1,207 @@
+﻿@model GTec.Application.Project.Dtos.ProjectDocumentVersionEditDto
+@{
+    ViewData["Title"] = "新增文件版本";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">新增文件版本</h1>
+        <p class="text-sm font-normal text-secondary-foreground">建立版本時同步上傳正式檔案。</p>
+    </div>
+    <div class="flex items-center gap-2">
+        <a asp-action="Details" asp-route-id="@Model.ProjectDocumentId" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline kt-btn-icon" title="返回文件明細" aria-label="返回文件明細">
+            <i class="ki-filled ki-abstract-14"></i>
+        </a>
+    </div>
+</div>
+
+<div class="flex min-w-0 max-w-full gap-5 lg:gap-7.5 items-stretch">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="project_document_version_create_menu">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">新增版本</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#version-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    版本基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#version-file">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    版本檔案
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#version-action">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    執行
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <main class="w-0 min-w-0 flex-1 pe-2">
+        <form id="project-document-version-create-form"
+              asp-action="CreateVersion"
+              method="post"
+              enctype="multipart/form-data"
+              class="flex flex-col gap-6">
+            @Html.AntiForgeryToken()
+            <input asp-for="ProjectDocumentId" type="hidden" />
+            <input asp-for="ProjectId" type="hidden" />
+
+            <section id="version-basic" class="kt-card">
+                <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">版本基本資料</h3></div>
+                <div class="kt-card-content p-7">
+                    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="VersionNo" class="kt-form-label required">版本</label>
+                            <input asp-for="VersionNo" class="kt-input w-full" />
+                            <span asp-validation-for="VersionNo" class="kt-form-message"></span>
+                        </div>
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ChangeSummary" class="kt-form-label">變更摘要</label>
+                            <textarea asp-for="ChangeSummary" class="kt-textarea w-full" rows="4"></textarea>
+                            <span asp-validation-for="ChangeSummary" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="version-file" class="kt-card">
+                <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">版本檔案</h3></div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label required" for="projectVersionUploadInput">上傳檔案</label>
+                        <div class="file-upload" data-project-version-create-upload="true">
+                            <input id="projectVersionUploadInput"
+                                   class="hidden"
+                                   type="file"
+                                   name="uploadFile"
+                                   data-project-version-create-input="true" />
+
+                            <div class="dropzone dropzone-clickable"
+                                 data-project-version-create-dropzone="true">
+                                <div class="dropzone-message">
+                                    <div class="dropzone-message-icon">
+                                        <i class="ki-filled ki-cloud-add"></i>
+                                    </div>
+                                    <div class="dropzone-message-text">
+                                        <span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                        <span class="dropzone-message-desc">一個版本對應一個正式檔案，單檔上限 50 MB。</span>
+                                    </div>
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-outline"
+                                            data-project-version-create-browse="true">
+                                        選擇檔案
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="file-upload-list hidden"
+                                 data-project-version-create-list="true">
+                                <div class="dropzone-previews text-sm text-secondary-foreground"></div>
+                            </div>
+                        </div>
+                        <span class="kt-form-message">@Html.ValidationMessage("UploadFile")</span>
+                    </div>
+                </div>
+            </section>
+
+            <div id="version-action" class="flex justify-end gap-3">
+                <button type="submit" class="kt-btn kt-btn-primary">建立版本並上傳檔案</button>
+                <a asp-action="Details" asp-route-id="@Model.ProjectDocumentId" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline">取消</a>
+            </div>
+        </form>
+    </main>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            document.querySelectorAll('[data-project-version-create-upload="true"]:not([data-ready])').forEach(function (upload) {
+                upload.dataset.ready = '1';
+
+                const input = upload.querySelector('[data-project-version-create-input="true"]');
+                const dropzone = upload.querySelector('[data-project-version-create-dropzone="true"]');
+                const browse = upload.querySelector('[data-project-version-create-browse="true"]');
+                const list = upload.querySelector('[data-project-version-create-list="true"]');
+                const preview = upload.querySelector('.dropzone-previews');
+
+                if (!input || !dropzone || !browse || !list || !preview) {
+                    return;
+                }
+
+                const renderSelectedFile = function () {
+                    const file = input.files && input.files.length > 0 ? input.files[0] : null;
+                    list.classList.toggle('hidden', !file);
+                    preview.textContent = '';
+
+                    if (!file) {
+                        return;
+                    }
+
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-between gap-3 py-1';
+
+                    const name = document.createElement('span');
+                    name.className = 'min-w-0 truncate';
+                    name.textContent = '1. ' + file.name;
+
+                    const size = document.createElement('span');
+                    size.className = 'shrink-0 text-secondary-foreground';
+                    size.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+
+                    row.appendChild(name);
+                    row.appendChild(size);
+                    preview.appendChild(row);
+                };
+
+                browse.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    input.click();
+                });
+
+                dropzone.addEventListener('click', function (event) {
+                    if (!event.target.closest('[data-project-version-create-browse="true"]')) {
+                        input.click();
+                    }
+                });
+
+                input.addEventListener('change', renderSelectedFile);
+
+                ['dragenter', 'dragover'].forEach(function (eventName) {
+                    dropzone.addEventListener(eventName, function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        dropzone.classList.add('border-primary', 'bg-primary/5');
+                    });
+                });
+
+                ['dragleave', 'drop'].forEach(function (eventName) {
+                    dropzone.addEventListener(eventName, function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        dropzone.classList.remove('border-primary', 'bg-primary/5');
+                    });
+                });
+
+                dropzone.addEventListener('drop', function (event) {
+                    if (!event.dataTransfer || !event.dataTransfer.files || event.dataTransfer.files.length === 0) {
+                        return;
+                    }
+
+                    const transfer = new DataTransfer();
+                    transfer.items.add(event.dataTransfer.files[0]);
+                    input.files = transfer.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            });
+        })();
+    </script>
+}

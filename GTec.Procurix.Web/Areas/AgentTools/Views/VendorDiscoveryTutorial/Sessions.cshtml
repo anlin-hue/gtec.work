@@ -1,0 +1,92 @@
+﻿@model GTec.Procurix.Web.Areas.AgentTools.Models.VendorDiscoveryTutorialSessionListVm
+@{
+    ViewData["Title"] = $"{Model.Scenario.Code} Session 紀錄";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    static string StatusText(string status) => status switch
+    {
+        "Completed" => "已完成",
+        "InProgress" => "進行中",
+        "Pending" => "待處理",
+        "Skipped" => "略過",
+        _ => status
+    };
+
+    static string TypeText(string type) => type == "Official" ? "正式教學" : "Lab 測試";
+}
+
+<div class="container-fixed">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@Model.Scenario.Code @Model.Scenario.Name</h1>
+            <div class="text-sm font-normal text-secondary-foreground">Session 紀錄</div>
+        </div>
+        <a asp-action="Index" class="kt-btn kt-btn-outline">
+            <i class="ki-filled ki-left"></i>
+            返回使用教學
+        </a>
+    </div>
+
+    <partial name="~/Areas/AgentTools/Views/Shared/_VendorDiscoveryPageTabs.cshtml" />
+
+    <div class="grid gap-5 lg:gap-7.5">
+        <div class="kt-card kt-card-grid kt-card-table min-w-full">
+            <div class="kt-card-header">
+                <div>
+                    <h2 class="kt-card-title">Session 紀錄</h2>
+                    <div class="kt-card-description text-xs">進行中的 Session 可直接繼續；已完成的 Session 保留供後續檢視。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-0 min-w-0">
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll relative block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain"
+                     role="region" aria-label="Session 紀錄，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table table-auto min-w-[1260px]">
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-[4] bg-background gtec-datatable-sticky-start whitespace-nowrap" style="width:250px;min-width:250px;">Session</th>
+                                <th class="whitespace-nowrap" style="width:120px;min-width:120px;">類型</th>
+                                <th class="whitespace-nowrap" style="width:120px;min-width:120px;">狀態</th>
+                                <th class="text-center whitespace-nowrap" style="width:110px;min-width:110px;">進度</th>
+                                <th class="whitespace-nowrap" style="width:190px;min-width:190px;">綁定探索案件</th>
+                                <th class="whitespace-nowrap" style="width:150px;min-width:150px;">建立人</th>
+                                <th class="whitespace-nowrap" style="width:170px;min-width:170px;">建立時間</th>
+                                <th class="whitespace-nowrap" style="width:170px;min-width:170px;">最後更新</th>
+                                <th class="sticky right-0 z-[4] bg-background gtec-datatable-sticky-end gtec-datatable-action-cell text-center whitespace-nowrap" style="width:110px;min-width:110px;">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @if (Model.Sessions.Count == 0)
+                        {
+                            <tr><td colspan="9" class="py-10 text-center text-secondary-foreground">尚無 Session 紀錄。</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var x in Model.Sessions)
+                            {
+                                var inProgress = string.Equals(x.Status, "InProgress", StringComparison.OrdinalIgnoreCase) || string.Equals(x.Status, "Pending", StringComparison.OrdinalIgnoreCase);
+                                <tr>
+                                    <td class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap">
+                                        <div class="font-medium text-mono">@x.SessionNo</div>
+                                    </td>
+                                    <td class="whitespace-nowrap">@TypeText(x.SessionType)</td>
+                                    <td class="whitespace-nowrap"><span class="kt-badge kt-badge-outline">@StatusText(x.Status)</span></td>
+                                    <td class="text-center whitespace-nowrap">@x.ProgressPercent%</td>
+                                    <td class="whitespace-nowrap">@(string.IsNullOrWhiteSpace(x.SearchNo) ? "尚未綁定" : x.SearchNo)</td>
+                                    <td class="whitespace-nowrap">@x.CreatedByName</td>
+                                    <td class="whitespace-nowrap">@x.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                    <td class="whitespace-nowrap">@x.UpdatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                    <td class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end gtec-datatable-action-cell text-center whitespace-nowrap">
+                                        <a class="kt-btn kt-btn-sm @(inProgress ? "kt-btn-primary" : "kt-btn-outline")" asp-action="Session" asp-route-id="@x.Id">
+                                            @(inProgress ? "繼續" : "檢視")
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

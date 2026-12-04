@@ -1,0 +1,215 @@
+﻿@model GTec.Procurix.Web.Areas.Procurement.Models.ProcurementCaseRecommendationViewModel
+@using GTec.Application.Procurement.PR
+@{
+    ViewData["Title"] = "採購建議";
+    ViewData["ActiveTab"] = "RECOMMENDATION";
+    ViewData["ProcurementCaseId"] = Model.Case.ProcurementCaseId;
+    ViewData["ProcurementCaseStatus"] = Model.Case.CaseStatus;
+    ViewData["ProcurementCaseCanProcess"] = Model.Case.CanProcess;
+    ViewData["ComparisonRecommendationStatus"] = Model.Status;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-xl font-medium leading-none text-mono">採購建議</h1>
+            <span class="kt-badge gtec-icon-badge kt-badge-info">@Model.StatusDisplayName</span>
+        </div>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.Case.ProcurementNo｜@Model.Case.PurchaseRequestNo</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("~/Areas/Procurement/Views/ProcurementCases/_ProcurementCaseNavigator.cshtml")
+
+<style>
+    .procurement-case-recommendation-layout {
+        align-items: flex-start;
+        min-height: 0;
+        min-width: 0;
+        max-width: 100%;
+    }
+    .procurement-case-recommendation-layout #procurement_case_recommendation_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+    .procurement-case-recommendation-layout #procurement_case_recommendation_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+    .procurement-case-recommendation-layout [id^="case-recommendation-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+</style>
+
+<div class="procurement-case-recommendation-layout flex grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+    <aside id="procurement_case_recommendation_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="procurement_case_recommendation_inner_menu" class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">採購建議</div>
+                <a href="#case-recommendation-result" class="flex items-center gap-3 py-2.5 text-sm text-secondary-foreground hover:text-primary"><span class="relative z-10 size-2 rounded-full bg-muted-foreground"></span><span>採購結果</span></a>
+                <a href="#case-recommendation-content" class="flex items-center gap-3 py-2.5 text-sm text-secondary-foreground hover:text-primary"><span class="relative z-10 size-2 rounded-full bg-muted-foreground"></span><span>採購建議</span></a>
+                <a href="#case-recommendation-actions" class="flex items-center gap-3 py-2.5 text-sm text-secondary-foreground hover:text-primary"><span class="relative z-10 size-2 rounded-full bg-muted-foreground"></span><span>執行</span></a>
+            </div>
+        </div>
+    </aside>
+
+    <main class="grow min-w-0 max-w-full pe-2 flex flex-col gap-7.5">
+        <section id="case-recommendation-result" class="kt-card kt-card-grid w-full min-w-0 max-w-full overflow-hidden gtec-datatable-scope">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                <div class="kt-card-heading"><h3 class="kt-card-title">採購結果摘要</h3></div>
+                <span class="kt-badge kt-badge-xs kt-badge-success">@Model.FinalResultItems.Count 筆採購分配</span>
+            </div>
+            <div class="kt-card-table w-full min-w-0 max-w-full overflow-hidden pb-5">
+                <div class="kt-scrollable-x-auto relative block w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain gtec-datatable-scroll" tabindex="0">
+                    <table class="kt-table kt-table-border table-fixed text-sm w-full" style="width:100%;min-width:950px;">
+                        <colgroup>
+                            <col style="width:90px" />
+                            <col style="width:330px" />
+                            <col style="width:130px" />
+                            <col style="width:240px" />
+                            <col style="width:120px" />
+                            <col style="width:140px" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap">項次</th>
+                                <th>品項</th>
+                                <th class="whitespace-nowrap">決策輪次</th>
+                                <th>採用廠商</th>
+                                <th class="text-end whitespace-nowrap">採購數量</th>
+                                <th class="sticky right-0 z-[2] bg-background text-end whitespace-nowrap gtec-datatable-sticky-end">未稅金額</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.FinalResultItems)
+                            {
+                                <tr>
+                                    <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start">@item.LineNo</td>
+                                    <td>@item.Description</td>
+                                    <td>第 @item.RoundNo 輪</td>
+                                    <td>@item.VendorName</td>
+                                    <td class="text-end whitespace-nowrap">@item.Quantity.ToString("N2") <span data-gtec-unit="@item.Unit">@item.Unit</span></td>
+                                    <td class="sticky right-0 z-[1] bg-background text-end whitespace-nowrap gtec-datatable-sticky-end">@item.RecommendedAmount.ToString("N0")</td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot>
+                            <tr>
+                                <td colspan="5" class="text-end font-semibold">整案建議未稅總額</td>
+                                <td class="sticky right-0 z-[1] bg-background text-end font-semibold whitespace-nowrap gtec-datatable-sticky-end">@Model.RecommendedSubtotalAmount.ToString("N0") @Model.CurrencyCode</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <form asp-action="SaveCaseRecommendation" asp-route-procurementCaseId="@Model.Case.ProcurementCaseId" method="post" id="case_recommendation_form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="ProcurementCaseId" value="@Model.Case.ProcurementCaseId" />
+            <section id="case-recommendation-content" class="kt-card">
+                <div class="kt-card-header py-5 px-7">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">採購建議內容</h3></div>
+                    <span class="kt-badge gtec-icon-badge kt-badge-outline">@Model.StatusDisplayName</span>
+                </div>
+                <div class="kt-card-content px-7 py-6 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">整案建議未稅總額</label>
+                        <input class="kt-input w-full" readonly value="@Model.RecommendedSubtotalAmount.ToString("N0") @Model.CurrencyCode" />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">採購建議說明</label>
+                        <textarea class="kt-textarea w-full min-h-28" name="RecommendationSummary" maxlength="2000" readonly="@(!Model.CanEdit)" placeholder="本案各請購品項已完成比價及採購決策，彙整各輪最終採用結果形成案件級採購建議。">@Model.RecommendationSummary</textarea>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">採購人員意見</label>
+                        <textarea class="kt-textarea w-full min-h-24" name="ProcurementComment" maxlength="2000" readonly="@(!Model.CanEdit)" placeholder="請依採購結果摘要確認採用廠商、決策輪次及金額後辦理後續核准。">@Model.ProcurementComment</textarea>
+                    </div>
+                    @if (Model.PaperSubmittedAt.HasValue || Model.ReturnedAt.HasValue || Model.ApprovedAt.HasValue)
+                    {
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">送紙本核准時間</label><input class="kt-input" readonly value="@(Model.PaperSubmittedAt?.AddHours(8).ToString("yyyy/MM/dd HH:mm") ?? "-")" /></div>
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">退回時間</label><input class="kt-input" readonly value="@(Model.ReturnedAt?.AddHours(8).ToString("yyyy/MM/dd HH:mm") ?? "-")" /></div>
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">採購核定時間</label><input class="kt-input" readonly value="@(Model.ApprovedAt?.AddHours(8).ToString("yyyy/MM/dd HH:mm") ?? "-")" /></div>
+                        </div>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(Model.ReturnReason))
+                    {
+                        <div class="kt-alert kt-alert-warning" role="alert"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div class="kt-alert-content"><div class="kt-alert-title">紙本核准退回</div><div class="kt-alert-description">@Model.ReturnReason</div></div></div>
+                    }
+                </div>
+            </section>
+
+            <div id="case-recommendation-actions" data-gtec-page-form-actions="true" class="mt-5 scroll-mt-28 flex flex-wrap items-center justify-end gap-3">
+                @if (Model.CanEdit)
+                {
+                    <button type="submit" class="kt-btn kt-btn-outline">儲存採購建議草稿</button>
+                }
+                @if (Model.CanSubmitPaperApproval)
+                {
+                    <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#submit_case_recommendation_modal"><i class="ki-filled ki-arrow-up"></i>送紙本核准</button>
+                }
+                @if (Model.CanReturnPaperApproval)
+                {
+                    <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-toggle="#return_case_recommendation_modal">退回修改</button>
+                }
+                @if (Model.CanCompletePaperApproval)
+                {
+                    <button type="button" class="kt-btn kt-btn-primary" data-kt-modal-toggle="#complete_case_recommendation_modal"><i class="ki-filled ki-check"></i>紙本核准完成</button>
+                }
+            </div>
+        </form>
+
+        <section id="case-recommendation-numbering">
+            @await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")
+        </section>
+    </main>
+</div>
+
+@if (Model.CanSubmitPaperApproval)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="submit_case_recommendation_modal" role="dialog" aria-modal="true">
+        <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            <form asp-action="SubmitCaseRecommendationPaperApproval" asp-route-procurementCaseId="@Model.Case.ProcurementCaseId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header"><div class="flex flex-col gap-1"><h3 class="kt-modal-title">送出採購建議紙本核准？</h3><span class="text-xs text-secondary-foreground">確認採購結果摘要與採購建議內容後送紙本簽核。</span></div><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#submit_case_recommendation_modal"><i class="ki-filled ki-cross text-xl"></i></button></div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#submit_case_recommendation_modal">取消</button><button type="submit" class="kt-btn kt-btn-primary">確認送出</button></div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanReturnPaperApproval)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="return_case_recommendation_modal" role="dialog" aria-modal="true">
+        <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            <form asp-action="ReturnCaseRecommendationPaperApproval" asp-route-procurementCaseId="@Model.Case.ProcurementCaseId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header"><h3 class="kt-modal-title">退回採購建議？</h3><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#return_case_recommendation_modal"><i class="ki-filled ki-cross text-xl"></i></button></div>
+                <div class="kt-modal-body py-5"><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">退回原因</label><textarea class="kt-textarea w-full min-h-24" name="returnReason" maxlength="1000" required></textarea></div></div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#return_case_recommendation_modal">取消</button><button type="submit" class="kt-btn kt-btn-primary">確認退回</button></div>
+            </form>
+        </div>
+    </div>
+}
+
+@if (Model.CanCompletePaperApproval)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="complete_case_recommendation_modal" role="dialog" aria-modal="true">
+        <div class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            <form asp-action="CompleteCaseRecommendationPaperApproval" asp-route-procurementCaseId="@Model.Case.ProcurementCaseId" method="post">
+                @Html.AntiForgeryToken()
+                <div class="kt-modal-header"><div class="flex flex-col gap-1"><h3 class="kt-modal-title">確認紙本核准完成？</h3><span class="text-xs text-secondary-foreground">完成後案件進入採購已核定，可建立後續 PO；需要工程估驗計價時，再由核准 PO 轉下包合約。</span></div><button type="button" class="kt-modal-close" data-kt-modal-dismiss="#complete_case_recommendation_modal"><i class="ki-filled ki-cross text-xl"></i></button></div>
+                <div class="kt-modal-footer justify-end gap-2.5"><button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#complete_case_recommendation_modal">取消</button><button type="submit" class="kt-btn kt-btn-primary">確認完成</button></div>
+            </form>
+        </div>
+    </div>
+}

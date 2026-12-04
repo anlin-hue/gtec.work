@@ -1,0 +1,133 @@
+﻿@* Areas/Project/Views/Projects/CreateBid.cshtml *@
+@model GTec.Application.Project.Dtos.ProjectEditDto
+
+@{
+    ViewData["Title"] = "新增備標";
+    ViewData["ActiveTab"] = "All";
+    ViewData["ProjectFormMode"] = "Bid";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var bidAgentWorkspaceId = ViewData["BidAgentWorkspaceId"]?.ToString();
+    long? bidAgentDurationMs = ViewData["BidAgentDurationMilliseconds"] is long durationValue ? durationValue : null;
+    decimal? bidAgentEstimatedTwdCost = ViewData["BidAgentEstimatedTwdCost"] is decimal costValue ? costValue : null;
+    var bidAgentGenerateCostAnalysis = string.Equals(ViewData["BidAgentGenerateCostAnalysis"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var bidAgentCanGenerateCostAnalysis = string.Equals(ViewData["BidAgentCanGenerateCostAnalysis"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    var bidAgentCostAnalysisReadiness = ViewData["BidAgentCostAnalysisReadiness"]?.ToString() ?? BidAgentCostAnalysisReadiness.Insufficient;
+    var bidAgentMissingInformation = ViewData["BidAgentMissingInformation"] as IReadOnlyList<string> ?? Array.Empty<string>();
+    var bidAgentPartyWarnings = ViewData["BidAgentPartyWarnings"] as IReadOnlyList<string> ?? Array.Empty<string>();
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">新增備標</h1>
+        <div class="text-sm font-normal text-secondary-foreground">
+            建立備標主檔，作為報價授權、投標成本分析、開標結果與得標轉正式專案的流程來源。
+        </div>
+    </div>
+</div>
+
+<partial name="_ProjectCreateNavigator" />
+
+<form asp-area="Project"
+      asp-controller="Projects"
+      asp-action="CreateBid"
+      method="post"
+      class="space-y-6"
+      data-kt-project-form="true">
+    @Html.AntiForgeryToken()
+
+    <input asp-for="ProjectStageCode" type="hidden" value="BIDDING" />
+
+    @if (Model.Id.HasValue)
+    {
+        <input asp-for="Id" type="hidden" />
+    }
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    @if (!string.IsNullOrWhiteSpace(bidAgentWorkspaceId))
+    {
+        <input type="hidden" name="bidAgentWorkspaceId" value="@bidAgentWorkspaceId" />
+        <div class="kt-alert kt-alert-info mb-6">
+            <div class="kt-alert-icon"><i class="ki-filled ki-technology-4"></i></div>
+            <div class="kt-alert-content w-full">
+                <div class="font-semibold">Agent 已完成備標資料預填，請人工確認後再儲存。</div>
+                <div class="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
+                    @if (bidAgentDurationMs.HasValue)
+                    {
+                        <span>分析時間：@TimeSpan.FromMilliseconds(bidAgentDurationMs.Value).ToString(@"mm\:ss")</span>
+                    }
+                    @if (bidAgentEstimatedTwdCost.HasValue)
+                    {
+                        <span>實際估算 API 費用：約 NT$ @bidAgentEstimatedTwdCost.Value.ToString("N2")</span>
+                    }
+                </div>
+                @if (bidAgentPartyWarnings.Count > 0)
+                {
+                    <div class="mt-2 text-sm">@string.Join(" ", bidAgentPartyWarnings)</div>
+                }
+                @if (bidAgentGenerateCostAnalysis)
+                {
+                    if (bidAgentCanGenerateCostAnalysis)
+                    {
+                        if (string.Equals(bidAgentCostAnalysisReadiness, BidAgentCostAnalysisReadiness.Complete, StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="mt-2 text-sm">成本分析資料完整度：COMPLETE。工程投標成本分析表草稿已準備完成；此備標儲存後會同步建立 V01「Agent 初始草稿」。</div>
+                        }
+                        else
+                        {
+                            <div class="mt-2 text-sm">成本分析資料完整度：DRAFTABLE。已有足夠工項／數量／規格或預算框架，可建立 V01 Agent 初始草稿；未知成本將保留待詢價／待確認。</div>
+                            @if (bidAgentMissingInformation.Count > 0)
+                            {
+                                <div class="mt-1 text-sm">待補：@string.Join("、", bidAgentMissingInformation)</div>
+                            }
+                        }
+                    }
+                    else
+                    {
+                        <div class="mt-2 text-sm">
+                            工程投標成本分析表因資料不足未產生。
+                            @if (bidAgentMissingInformation.Count > 0)
+                            {
+                                <span>缺少：@string.Join("、", bidAgentMissingInformation)</span>
+                            }
+                        </div>
+                    }
+                }
+
+                <div class="mt-3 flex justify-end">
+                    <button type="submit" form="deleteBidAgentDraftForm" class="kt-btn kt-btn-sm kt-btn-outline">刪除 Agent 草稿</button>
+                </div>
+            </div>
+        </div>
+    }
+
+    @await Html.PartialAsync("_BidProjectFormPartial", Model)
+
+    <div class="flex justify-end gap-3 mt-6">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            儲存
+        </button>
+
+        <a asp-area="Project"
+           asp-controller="Projects"
+           asp-action="Index"
+           asp-route-key="project_sop_01"
+           asp-route-ProjectKindCode="BID"
+           class="kt-btn kt-btn-outline">
+            取消
+        </a>
+    </div>
+</form>
+
+
+@if (!string.IsNullOrWhiteSpace(bidAgentWorkspaceId))
+{
+    <form id="deleteBidAgentDraftForm" asp-area="Project" asp-controller="Projects" asp-action="DeleteBidAgentDraft" method="post" class="hidden">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="bidAgentWorkspaceId" value="@bidAgentWorkspaceId" />
+    </form>
+}
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+}

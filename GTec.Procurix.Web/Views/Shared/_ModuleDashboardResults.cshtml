@@ -1,0 +1,91 @@
+@model GTec.Procurix.Web.Models.DocumentDashboards.ModuleDashboardViewModel
+@{
+    var f = Model.Filter;
+    var isForms = Model.Module == "Forms";
+    var isCompany = Model.Module == "Company";
+    string Text(string prefix, string value) { var text = SharedText[prefix + value]; return text.ResourceNotFound ? value : text.Value; }
+    var pageStart = Model.TotalCount == 0 ? 0 : (f.PageIndex - 1) * f.PageSize + 1;
+    var pageEnd = Math.Min(f.PageIndex * f.PageSize, Model.TotalCount);
+}
+<div class="kt-card min-w-0 max-w-full">
+    <div class="kt-card-header px-7 flex-wrap gap-3">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">@SharedText[f.FullResults ? "Dashboard.Results" : "Dashboard.Recent"]</h3>
+            @if (f.FullResults) { <span class="kt-card-description">@SharedText["Dashboard.MatchCount", Model.TotalCount]</span> }
+        </div>
+        <a class="kt-btn kt-btn-outline kt-btn-sm" href="@Model.Url(1, all: true)">@SharedText["Dashboard.ViewAll"]</a>
+    </div>
+    <partial name="~/Views/Shared/_ModuleDashboardFilterTags.cshtml" model="Model" />
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="kt-card-content flex flex-col items-center gap-4 py-10 text-center">
+            <i class="ki-filled ki-magnifier text-2xl text-muted-foreground"></i>
+            <p class="text-sm text-secondary-foreground">@SharedText[Model.EmptyKey]</p>
+            <div class="flex gap-2.5">
+                <a class="kt-btn kt-btn-outline" href="@Model.LandingUrl">@SharedText["Dashboard.Clear"]</a>
+                <a class="kt-btn kt-btn-outline" href="@Model.LandingUrl">@SharedText["Dashboard.BackRecent"]</a>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                <table class="kt-table kt-table-border table-fixed min-w-[1200px] text-sm">
+                    <colgroup><col style="width:200px" /><col style="width:300px" /><col style="width:180px" /><col style="width:130px" /><col style="width:150px" /><col style="width:160px" /><col style="width:160px" /><col style="width:72px" /></colgroup>
+                    <thead><tr>
+                        <th class="sticky left-0 z-20 bg-background whitespace-nowrap gtec-datatable-sticky-start"><a class="kt-table-col" href="@Model.SortUrl("DocumentCode")"><span class="kt-table-col-label">@SharedText[isForms ? "Dashboard.FormCode" : "Dashboard.Code"]</span><span class="kt-table-col-sort"></span></a></th>
+                        <th><a class="kt-table-col" href="@Model.SortUrl("DocumentName")"><span class="kt-table-col-label">@SharedText["Dashboard.Name"]</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="whitespace-nowrap">@SharedText[isForms ? "Dashboard.Applicant" : isCompany ? "Dashboard.Category" : "Dashboard.Type"]</th>
+                        <th class="whitespace-nowrap">@if (isForms) { @SharedText["Dashboard.Type"] } else { <a class="kt-table-col" href="@Model.SortUrl("CurrentVersionNo")"><span class="kt-table-col-label">@SharedText["Dashboard.Version"]</span><span class="kt-table-col-sort"></span></a> }</th>
+                        <th class="whitespace-nowrap"><a class="kt-table-col" href="@Model.SortUrl("Status")"><span class="kt-table-col-label">@SharedText["Dashboard.Status"]</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="whitespace-nowrap"><a class="kt-table-col" href="@Model.SortUrl(isForms ? "RequestDate" : "CurrentPublishDate")"><span class="kt-table-col-label">@SharedText[isForms ? "Dashboard.RequestDate" : isCompany ? "Dashboard.PublishDate" : "Dashboard.IsoDate"]</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="whitespace-nowrap"><a class="kt-table-col" href="@Model.SortUrl("UpdatedAt")"><span class="kt-table-col-label">@SharedText["Dashboard.UpdatedAt"]</span><span class="kt-table-col-sort"></span></a></th>
+                        <th class="sticky right-0 z-20 bg-background text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell">@SharedText["Dashboard.Actions"]</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        <tr>
+                            <td class="sticky left-0 z-10 bg-background font-medium whitespace-nowrap gtec-datatable-sticky-start"><a class="text-primary hover:underline" href="@row.DetailUrl">@row.Code</a></td>
+                            <td class="break-words"><a class="text-primary hover:underline" href="@row.DetailUrl">@row.Name</a></td>
+                            <td>@(isForms ? row.Applicant : isCompany ? row.Category : Text("Dashboard.Type.", row.Type))</td>
+                            <td>@(isForms ? Text("Dashboard.Type.", row.Type) : row.Version)</td>
+                            <td><span class="kt-badge kt-badge-sm kt-badge-outline whitespace-nowrap">@Text("Dashboard.Status.", row.Status)</span></td>
+                            <td class="whitespace-nowrap">@(isForms ? row.Date.ToString("yyyy/MM/dd") : row.PublishDate?.ToString("yyyy/MM/dd") ?? "—")</td>
+                            <td class="whitespace-nowrap">@row.UpdatedAt.AddHours(8).ToString("yyyy/MM/dd HH:mm")</td>
+                            <td class="sticky right-0 z-10 bg-background text-center gtec-datatable-sticky-end gtec-datatable-action-cell">
+                                <div class="kt-menu justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                                    <button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="@SharedText["Dashboard.Actions"]"><i class="ki-filled ki-dots-vertical"></i></button>
+                                    <div class="kt-menu-dropdown kt-menu-default gtec-row-action-menu py-2 min-w-[180px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" href="@row.DetailUrl"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Dashboard.Details"]</span></a></div></div>
+                                </div></div>
+                            </td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @if (f.FullResults)
+        {
+            <div class="kt-card-footer py-5 px-7 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3 text-sm text-secondary-foreground">
+                    <span>@SharedText["Dashboard.PageSummary", pageStart, pageEnd, Model.TotalCount]</span>
+                    <form method="get" action="@Model.LandingUrl" class="flex items-center gap-2">
+                        @foreach (var p in f.Parameters().Where(x => x.Key != "PageIndex" && x.Key != "PageSize" && x.Key != "ShowAll")) { <input type="hidden" name="@p.Key" value="@p.Value" /> }
+                        <input type="hidden" name="PageIndex" value="1" /><input type="hidden" name="ShowAll" value="true" />
+                        <select name="PageSize" class="kt-select w-[90px]" onchange="this.form.submit()" aria-label="@SharedText["Dashboard.PageSize"]">
+                            @foreach (var size in new[] { 10, 20, 50, 100 }) { <option value="@size" selected="@(size == f.PageSize)">@size</option> }
+                        </select>
+                        <span>@SharedText["Dashboard.PageSize"]</span>
+                    </form>
+                </div>
+                <div class="flex items-center gap-1">
+                    <a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline @(f.PageIndex <= 1 ? "pointer-events-none opacity-50" : "")" href="@Model.Url(Math.Max(1, f.PageIndex - 1))" aria-label="@SharedText["Dashboard.Previous"]"><i class="ki-filled ki-left"></i></a>
+                    @for (var pageNumber = Math.Max(1, f.PageIndex - 2); pageNumber <= Math.Min(Model.TotalPages, f.PageIndex + 2); pageNumber++) { <a class="kt-btn kt-btn-sm @(pageNumber == f.PageIndex ? "kt-btn-primary" : "kt-btn-outline")" href="@Model.Url(pageNumber)">@(pageNumber)</a> }
+                    <a class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline @(f.PageIndex >= Model.TotalPages ? "pointer-events-none opacity-50" : "")" href="@Model.Url(Math.Min(Model.TotalPages, f.PageIndex + 1))" aria-label="@SharedText["Dashboard.Next"]"><i class="ki-filled ki-right"></i></a>
+                </div>
+            </div>
+        }
+    }
+</div>

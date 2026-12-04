@@ -1,0 +1,519 @@
+﻿@using GTec.Application.Common.Models
+@using GTec.Application.Masters.Dtos
+@model PagedResult<CodeListListItemDto>
+
+@{
+    ViewData["Title"] = "代碼清單維護";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var filter = ViewBag.Filter as CodeListListFilterDto ?? new CodeListListFilterDto();
+    var codeTypes = ViewBag.CodeTypes as IReadOnlyList<string> ?? Array.Empty<string>();
+    var codeGroups = ViewBag.CodeGroups as IReadOnlyList<string> ?? Array.Empty<string>();
+
+    var keyword = filter.Keyword ?? string.Empty;
+    var selectedCodeType = filter.CodeType ?? string.Empty;
+    var selectedCodeGroup = filter.CodeGroup ?? string.Empty;
+    var sortField = filter.SortField ?? "SortOrder";
+    var sortDirection = (filter.SortDirection ?? "asc").ToLowerInvariant();
+
+    string ToggleSortDirection(string field) => string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase) && sortDirection == "asc" ? "desc" : "asc";
+
+    var startRow = Model.TotalCount == 0 ? 0 : ((Model.PageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(Model.PageIndex * Model.PageSize, Model.TotalCount);
+    var pageWindowStart = Math.Max(1, Model.PageIndex - 2);
+    var pageWindowEnd = Math.Min(Model.TotalPages, Model.PageIndex + 2);
+    var hasAdvancedFilter = !string.IsNullOrWhiteSpace(selectedCodeType)
+        || !string.IsNullOrWhiteSpace(selectedCodeGroup)
+        || filter.IsActive == false;
+    var advancedContentClass = hasAdvancedFilter
+        ? "kt-accordion-content basis-full w-full"
+        : "kt-accordion-content hidden basis-full w-full";
+}
+
+<style>
+    .codelist-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+    .codelist-index-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .codelist-index-table-scroll {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        overflow-x: auto;
+        overflow-y: visible;
+        overscroll-behavior-x: contain;
+    }
+
+    .codelist-index-table-scope .codelist-sticky-start {
+        position: sticky;
+        left: 0;
+        width: 340px;
+        min-width: 340px;
+        max-width: 340px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        z-index: 10;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+        box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+    }
+
+    .codelist-index-table-scope .codelist-sticky-end {
+        position: sticky;
+        right: 0;
+        width: 70px;
+        min-width: 70px;
+        max-width: 70px;
+        z-index: 10;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+        box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+    }
+
+    #codelists-table th:not(.codelist-sticky-start):not(.codelist-sticky-end),
+    #codelists-table td:not(.codelist-sticky-start):not(.codelist-sticky-end) {
+        position: relative;
+        z-index: 1;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    #codelists-table thead .codelist-sticky-start,
+    #codelists-table thead .codelist-sticky-end {
+        z-index: 30;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+    }
+
+    #codelists-table tbody .codelist-sticky-start,
+    #codelists-table tbody .codelist-sticky-end {
+        z-index: 20;
+        background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff)));
+    }
+
+    #codelists-table tbody tr:hover .codelist-sticky-start,
+    #codelists-table tbody tr:hover .codelist-sticky-end {
+        background-color: var(--kt-muted, #f8f9fa);
+    }
+
+    .codelist-index-table-scope .codelist-action-cell { overflow: visible; }
+    .codelist-index-table-scope .codelist-action-cell:has(.kt-menu-item.show),
+    .codelist-index-table-scope .codelist-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) { z-index: 40; }
+    .codelist-index-table-scope .kt-menu-dropdown { z-index: 50; }
+</style>
+
+<div class="container-fixed">
+        <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">代碼清單維護</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+                主檔管理 / 代碼清單維護
+            </div>
+        </div>
+    </div>
+
+    <partial name="_MasterDataPageToolbar" />
+
+
+
+<div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden codelist-index-table-scope">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-7 px-7 codelist-card-header-padded flex-wrap gap-2 kt-accordion-item @(hasAdvancedFilter ? "active" : string.Empty)" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">代碼清單</h3>
+                    <div class="kt-card-description">查詢系統代碼類型、群組、代碼名稱與啟用狀態。</div>
+                </div>
+
+                <form method="get"
+                      asp-area="Masters"
+                      asp-controller="CodeLists"
+                      asp-action="Index"
+                      class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="master_data_05" />
+                    <input type="hidden" name="CodeType" value="@selectedCodeType" />
+                    <input type="hidden" name="CodeGroup" value="@selectedCodeGroup" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <input type="hidden" name="SortField" value="@sortField" />
+                    <input type="hidden" name="SortDirection" value="@sortDirection" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                    <label class="kt-input w-[300px]">
+                        <i class="ki-filled ki-magnifier"></i>
+                        <input type="text"
+                               name="Keyword"
+                               value="@keyword"
+                               placeholder="搜尋類型 / 代碼 / 名稱"
+                               onchange="this.form.submit()" />
+                    </label>
+                </form>
+
+                <button type="button"
+                        id="codelist_advanced_search_toggle"
+                        class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                        data-kt-accordion-toggle="true"
+                        data-kt-tooltip="#codelist_advanced_search_tooltip"
+                        data-kt-tooltip-placement="bottom-start"
+                        aria-controls="codelist_advanced_search_content"
+                        aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                </button>
+
+                <div id="codelist_advanced_search_tooltip" class="kt-tooltip">
+                    進階搜尋
+                </div>
+
+                <div id="codelist_advanced_search_content"
+                     class="@advancedContentClass"
+                     aria-labelledby="codelist_advanced_search_toggle">
+                    <div class="kt-accordion-wrapper">
+                        <div class="border-t border-border pt-5 mt-5">
+                            <form method="get"
+                                  asp-area="Masters"
+                                  asp-controller="CodeLists"
+                                  asp-action="Index"
+                                  class="grid gap-5">
+                                <input type="hidden" name="key" value="master_data_05" />
+                                <input type="hidden" name="Keyword" value="@keyword" />
+                                <input type="hidden" name="SortField" value="@sortField" />
+                                <input type="hidden" name="SortDirection" value="@sortDirection" />
+                                <input type="hidden" name="PageIndex" value="1" />
+                                <input type="hidden" name="PageSize" value="@Model.PageSize" />
+
+                                <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                    <i class="ki-filled ki-filter-search"></i>
+                                    <span>進階搜尋</span>
+                                </div>
+
+                                <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">代碼類型</label>
+                                        <select name="CodeType" class="kt-select">
+                                            @if (string.IsNullOrWhiteSpace(selectedCodeType))
+                                            {
+                                                <option value="" selected>全部類型</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="">全部類型</option>
+                                            }
+
+                                            @foreach (var codeType in codeTypes)
+                                            {
+                                                if (string.Equals(selectedCodeType, codeType, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@codeType" selected>@codeType</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@codeType">@codeType</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">代碼群組</label>
+                                        <select name="CodeGroup" class="kt-select">
+                                            @if (string.IsNullOrWhiteSpace(selectedCodeGroup))
+                                            {
+                                                <option value="" selected>全部群組</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="">全部群組</option>
+                                            }
+
+                                            @foreach (var codeGroup in codeGroups)
+                                            {
+                                                if (string.Equals(selectedCodeGroup, codeGroup, StringComparison.OrdinalIgnoreCase))
+                                                {
+                                                    <option value="@codeGroup" selected>@codeGroup</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="@codeGroup">@codeGroup</option>
+                                                }
+                                            }
+                                        </select>
+                                    </div>
+
+                                    <div class="kt-form-item flex flex-col gap-2.5">
+                                        <label class="kt-form-label">啟用狀態</label>
+                                        <select name="IsActive" class="kt-select">
+                                            @if (filter.IsActive == false)
+                                            {
+                                                <option value="">啟用</option>
+                                                <option value="false" selected>停用</option>
+                                            }
+                                            else
+                                            {
+                                                <option value="" selected>啟用</option>
+                                                <option value="false">停用</option>
+                                            }
+                                        </select>
+                                    </div>
+                                </div>
+
+                                <div class="flex items-center justify-end gap-2">
+                                    <a class="kt-btn kt-btn-outline"
+                                       asp-area="Masters"
+                                       asp-controller="CodeLists"
+                                       asp-action="Index"
+                                       asp-route-key="master_data_05"
+                                       asp-route-SortField="@sortField"
+                                       asp-route-SortDirection="@sortDirection"
+                                       asp-route-PageIndex="1"
+                                       asp-route-PageSize="@Model.PageSize">
+                                        清除條件
+                                    </a>
+
+                                    <button type="submit" class="kt-btn kt-btn-primary">
+                                        套用搜尋
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto codelist-index-table-scroll relative max-w-full overflow-x-auto">
+                <table id="codelists-table" class="kt-table kt-table-border table-fixed min-w-[710px]" data-kt-datatable-table="true">
+                    <colgroup>
+                        <col class="w-[340px]" />
+                        <col class="w-[300px]" />
+                        <col class="w-[70px]" />
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th class="codelist-sticky-start min-w-[340px] w-[340px] max-w-[340px] whitespace-nowrap gtec-datatable-sticky-start sticky left-0 bg-background">
+                                <a class="kt-table-col"
+                                   asp-area="Masters"
+                                   asp-controller="CodeLists"
+                                   asp-action="Index"
+                                   asp-route-key="master_data_05"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-CodeType="@selectedCodeType"
+                                   asp-route-CodeGroup="@selectedCodeGroup"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="CodeType"
+                                   asp-route-SortDirection='@ToggleSortDirection("CodeType")'>
+                                    <span class="kt-table-col-label">代碼類型</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="w-[300px] min-w-[300px] max-w-[300px] whitespace-nowrap">
+                                <a class="kt-table-col"
+                                   asp-area="Masters"
+                                   asp-controller="CodeLists"
+                                   asp-action="Index"
+                                   asp-route-key="master_data_05"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-CodeType="@selectedCodeType"
+                                   asp-route-CodeGroup="@selectedCodeGroup"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-PageIndex="1"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="Name"
+                                   asp-route-SortDirection='@ToggleSortDirection("Name")'>
+                                    <span class="kt-table-col-label">名稱</span>
+                                    <span class="kt-table-col-sort"></span>
+                                </a>
+                            </th>
+                            <th class="codelist-sticky-end min-w-[70px] w-[70px] max-w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (!Model.Items.Any())
+                        {
+                            <tr>
+                                <td colspan="3" class="text-center text-secondary-foreground py-10">目前沒有代碼資料。</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var item in Model.Items)
+                            {
+                                <tr class="hover:bg-muted/50">
+                                    <td class="codelist-sticky-start min-w-[340px] w-[340px] max-w-[340px] font-medium text-mono gtec-datatable-sticky-start sticky left-0 bg-background" title="@item.CodeType">@item.CodeType</td>
+                                    <td class="w-[300px] min-w-[300px] max-w-[300px] text-center whitespace-nowrap">
+                                        <a class="block truncate text-sm font-medium text-mono hover:text-primary"
+                                           asp-area="Masters"
+                                           asp-controller="CodeLists"
+                                           asp-action="Details"
+                                           asp-route-id="@item.Id"
+                                           asp-route-key="master_data_05">
+                                            <span title="@item.Name">@item.Name</span>
+                                        </a>
+                                    </td>
+                                    <td class="codelist-sticky-end codelist-action-cell min-w-[70px] w-[70px] max-w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">
+                                        <div class="kt-menu" data-kt-menu="true">
+                                            <div class="kt-menu-item"
+                                                 data-kt-menu-item-toggle="dropdown"
+                                                 data-kt-menu-item-trigger="click">
+                                                <button type="button"
+                                                        class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"
+                                                        aria-label="操作">
+                                                    <i class="ki-filled ki-dots-vertical"></i>
+                                                </button>
+
+                                                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]"
+                                                     data-kt-menu-dismiss="true">
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Masters"
+                                                           asp-controller="CodeLists"
+                                                           asp-action="Details"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="master_data_05"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-eye"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">明細</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Masters"
+                                                           asp-controller="CodeLists"
+                                                           asp-action="Edit"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="master_data_05"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-notepad-edit"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">編輯</span>
+                                                        </a>
+                                                    </div>
+
+                                                    <div class="kt-menu-separator"></div>
+
+                                                    <div class="kt-menu-item">
+                                                        <a asp-area="Masters"
+                                                           asp-controller="CodeLists"
+                                                           asp-action="Delete"
+                                                           asp-route-id="@item.Id"
+                                                           asp-route-key="master_data_05"
+                                                           class="kt-menu-link">
+                                                            <span class="kt-menu-icon">
+                                                                <i class="ki-filled ki-trash"></i>
+                                                            </span>
+                                                            <span class="kt-menu-title">停用</span>
+                                                        </a>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <form asp-area="Masters"
+                  asp-controller="CodeLists"
+                  asp-action="Index"
+                  method="get"
+                  class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="master_data_05" />
+                <input type="hidden" name="Keyword" value="@keyword" />
+                <input type="hidden" name="CodeType" value="@selectedCodeType" />
+                <input type="hidden" name="CodeGroup" value="@selectedCodeGroup" />
+                <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                <input type="hidden" name="SortField" value="@sortField" />
+                <input type="hidden" name="SortDirection" value="@sortDirection" />
+                <input type="hidden" name="PageIndex" value="1" />
+
+                <div class="flex items-center gap-2 order-2 md:order-1">
+                    顯示
+                    <select class="kt-select w-20" name="PageSize" onchange="this.form.submit()">
+                        <option value="10" selected="@(Model.PageSize == 10)">10</option>
+                        <option value="20" selected="@(Model.PageSize == 20)">20</option>
+                        <option value="50" selected="@(Model.PageSize == 50)">50</option>
+                        <option value="100" selected="@(Model.PageSize == 100)">100</option>
+                    </select>
+                    筆 / 頁
+                </div>
+
+                <div class="flex items-center gap-4 order-1 md:order-2">
+                    <span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span>
+
+                    @if (Model.TotalPages > 1)
+                    {
+                        <div class="kt-datatable-pagination">
+                            <a class="kt-datatable-pagination-button @(Model.PageIndex <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                               asp-area="Masters"
+                               asp-controller="CodeLists"
+                               asp-action="Index"
+                               asp-route-key="master_data_05"
+                               asp-route-Keyword="@keyword"
+                               asp-route-CodeType="@selectedCodeType"
+                               asp-route-CodeGroup="@selectedCodeGroup"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(Model.PageIndex - 1)"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection">
+                                ←
+                            </a>
+
+                            @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                            {
+                                <a class="kt-datatable-pagination-button @(pageNumber == Model.PageIndex ? "active" : string.Empty)"
+                                   asp-area="Masters"
+                                   asp-controller="CodeLists"
+                                   asp-action="Index"
+                                   asp-route-key="master_data_05"
+                                   asp-route-Keyword="@keyword"
+                                   asp-route-CodeType="@selectedCodeType"
+                                   asp-route-CodeGroup="@selectedCodeGroup"
+                                   asp-route-IsActive="@filter.IsActive"
+                                   asp-route-PageIndex="@pageNumber"
+                                   asp-route-PageSize="@Model.PageSize"
+                                   asp-route-SortField="@sortField"
+                                   asp-route-SortDirection="@sortDirection">
+                                    @pageNumber
+                                </a>
+                            }
+
+                            <a class="kt-datatable-pagination-button @(Model.PageIndex >= Model.TotalPages ? "disabled pointer-events-none opacity-50" : string.Empty)"
+                               asp-area="Masters"
+                               asp-controller="CodeLists"
+                               asp-action="Index"
+                               asp-route-key="master_data_05"
+                               asp-route-Keyword="@keyword"
+                               asp-route-CodeType="@selectedCodeType"
+                               asp-route-CodeGroup="@selectedCodeGroup"
+                               asp-route-IsActive="@filter.IsActive"
+                               asp-route-PageIndex="@(Model.PageIndex + 1)"
+                               asp-route-PageSize="@Model.PageSize"
+                               asp-route-SortField="@sortField"
+                               asp-route-SortDirection="@sortDirection">
+                                →
+                            </a>
+                        </div>
+                    }
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

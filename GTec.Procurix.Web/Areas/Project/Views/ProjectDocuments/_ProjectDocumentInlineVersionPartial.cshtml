@@ -1,0 +1,104 @@
+@model GTec.Application.Project.Dtos.ProjectDocumentEditDto
+@{
+    var isEdit = Model.Id > 0;
+    var inlineVersionRequiredClass = isEdit ? string.Empty : "required";
+}
+
+<section id="project-document-inline-version" class="kt-card">
+    <div class="kt-card-header py-7 px-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">@(isEdit ? "新增版本" : "第一個版本")</h3>
+            <div class="kt-card-description">@(isEdit ? "如需更新正式檔案，可直接上傳新檔；儲存後會建立新版本並設為目前有效版本。未上傳檔案時只更新文件主檔。" : "新增文件時一併上傳第一個正式檔案，儲存後會建立第一個版本並設為目前有效版本。")</div>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 flex flex-col gap-5">
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="NewVersionNo" class="kt-form-label @inlineVersionRequiredClass">版本</label>
+            <div class="kt-form-control w-full">
+                <input asp-for="NewVersionNo" class="kt-input w-full" maxlength="50" placeholder="例如 1.0、1.1、2.0" />
+                <span asp-validation-for="NewVersionNo" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label class="kt-form-label @inlineVersionRequiredClass" for="projectInlineVersionUploadInput">@(isEdit ? "新增版本檔案" : "第一個版本檔案")</label>
+            <div class="file-upload" data-project-inline-version-upload="true">
+                <input id="projectInlineVersionUploadInput" class="hidden" type="file" name="uploadFile" data-project-inline-version-input="true" />
+                <div class="dropzone dropzone-clickable" data-kt-dropzone="true" data-project-inline-version-dropzone="true">
+                    <div class="dropzone-message">
+                        <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                        <div class="dropzone-message-text">
+                            <span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span>
+                            <span class="dropzone-message-desc">@(isEdit ? "有選擇檔案才會新增版本；既有版本完整保留。單檔上限 50 MB。" : "新增文件時必須建立第一個正式版本，單檔上限 50 MB。")</span>
+                        </div>
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-project-inline-version-browse="true">選擇檔案</button>
+                    </div>
+                </div>
+                <div class="file-upload-list hidden" data-project-inline-version-list="true">
+                    <div class="dropzone-previews text-sm text-secondary-foreground"></div>
+                </div>
+            </div>
+            @Html.ValidationMessage("uploadFile", null, new { @class = "kt-form-message" })
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="NewVersionChangeSummary" class="kt-form-label">版本說明</label>
+            <div class="kt-form-control w-full">
+                <textarea asp-for="NewVersionChangeSummary" class="kt-textarea w-full" rows="3" maxlength="2000" placeholder="例如 建立初版、更新圖說內容"></textarea>
+                <span asp-validation-for="NewVersionChangeSummary" class="kt-form-message"></span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script>
+    (function () {
+        function initProjectInlineVersionUpload() {
+            document.querySelectorAll('[data-project-inline-version-upload="true"]:not([data-ready])').forEach(function (upload) {
+                upload.dataset.ready = '1';
+                const input = upload.querySelector('[data-project-inline-version-input="true"]');
+                const dropzone = upload.querySelector('[data-project-inline-version-dropzone="true"]');
+                const browse = upload.querySelector('[data-project-inline-version-browse="true"]');
+                const list = upload.querySelector('[data-project-inline-version-list="true"]');
+                const preview = upload.querySelector('.dropzone-previews');
+                if (!input || !dropzone || !browse || !list || !preview) return;
+
+                const render = function () {
+                    const file = input.files && input.files.length ? input.files[0] : null;
+                    list.classList.toggle('hidden', !file);
+                    preview.textContent = '';
+                    if (!file) return;
+                    const row = document.createElement('div');
+                    row.className = 'flex justify-between gap-3 py-1';
+                    const name = document.createElement('span');
+                    name.className = 'min-w-0 truncate';
+                    name.textContent = file.name;
+                    const size = document.createElement('span');
+                    size.className = 'shrink-0 text-secondary-foreground';
+                    size.textContent = (file.size / 1024 / 1024).toFixed(2) + ' MB';
+                    row.append(name, size);
+                    preview.appendChild(row);
+                };
+
+                browse.addEventListener('click', function (event) { event.stopPropagation(); input.click(); });
+                dropzone.addEventListener('click', function (event) { if (!event.target.closest('[data-project-inline-version-browse="true"]')) input.click(); });
+                input.addEventListener('change', render);
+                ['dragenter','dragover'].forEach(function (eventName) {
+                    dropzone.addEventListener(eventName, function (event) { event.preventDefault(); event.stopPropagation(); dropzone.classList.add('border-primary','bg-primary/5'); });
+                });
+                ['dragleave','drop'].forEach(function (eventName) {
+                    dropzone.addEventListener(eventName, function (event) { event.preventDefault(); event.stopPropagation(); dropzone.classList.remove('border-primary','bg-primary/5'); });
+                });
+                dropzone.addEventListener('drop', function (event) {
+                    const files = event.dataTransfer?.files;
+                    if (!files || files.length === 0) return;
+                    const transfer = new DataTransfer();
+                    transfer.items.add(files[0]);
+                    input.files = transfer.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            });
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initProjectInlineVersionUpload); else initProjectInlineVersionUpload();
+    })();
+</script>

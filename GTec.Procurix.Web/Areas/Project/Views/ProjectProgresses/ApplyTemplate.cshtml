@@ -1,0 +1,51 @@
+﻿@model GTec.Application.Project.Dtos.ProjectProgressTemplateApplyDto
+@using Microsoft.AspNetCore.Mvc.Rendering
+
+@{
+    var project = ViewBag.ProjectDetail as GTec.Application.Project.Dtos.ProjectDto;
+    var templateOptions = ViewBag.TemplateOptions as List<SelectListItem> ?? new List<SelectListItem>();
+    ViewData["Title"] = "套用專案進度範本";
+    ViewData["ActiveTab"] = "PROJECT_PROGRESS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@if (project != null)
+{
+    <partial name="_ProjectProgressProjectHeader" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+<form asp-area="Project" asp-controller="ProjectProgresses" asp-action="ApplyTemplate" method="post">
+    @Html.AntiForgeryToken()
+    <input asp-for="ProjectId" type="hidden" />
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="kt-card">
+        <div class="kt-card-header py-7 px-7">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">套用專案進度範本</h3>
+                <div class="kt-card-description">將預先維護的範本項目建立為此專案的進度項目。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7 flex flex-col gap-5">
+            <div class="kt-alert kt-alert-warning" role="alert">
+                套用範本會一次建立多筆專案進度。若此專案已經存在進度項目，系統會拒絕套用，以避免重複建立資料。
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="TemplateId" class="kt-form-label"></label>
+                <div class="grow">
+                    <select asp-for="TemplateId" asp-items="templateOptions" class="kt-select"></select>
+                    <span asp-validation-for="TemplateId" class="kt-form-message"></span>
+                    <div class="text-xs text-secondary-foreground mt-1">只會顯示啟用中的專案進度範本。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex justify-end gap-2 mt-5">
+        <button type="submit" class="kt-btn kt-btn-primary">套用範本</button>
+        <a asp-area="Project" asp-controller="ProjectProgresses" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline">取消</a>
+    </div>
+</form>

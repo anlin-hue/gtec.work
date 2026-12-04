@@ -1,0 +1,33 @@
+﻿@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@model InternalDocumentVersionDto
+@{
+    var document = ViewBag.Document as InternalDocumentDto;
+    var rootNavigation = ViewBag.RootNavigation as InternalDocumentRootNavigationDto;
+    var documentType = document?.DocumentType ?? rootNavigation?.DocumentType ?? "REGULATION";
+    var documentKey = rootNavigation?.NavigationKey ?? InternalDocumentConstants.GetNavigationKey(documentType);
+    ViewData["Title"] = "文件版本明細";
+    ViewData["ActiveTab"] = "Documents";
+    ViewData["InternalDocumentsNavigatorMode"] = "VersionDetails";
+    ViewData["InternalDocumentId"] = Model.DocumentId;
+    ViewData["InternalDocumentVersionId"] = Model.Id;
+    ViewData["InternalDocumentType"] = documentType;
+    ViewData["InternalDocumentKey"] = documentKey;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var canEditVersion = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: "Documents.Versions.Edit")).Succeeded;
+    var canManageCurrentDocument = ViewBag.CanManageCurrentDocument as bool? ?? false;
+    ViewData["CanUploadVersionFile"] = canEditVersion && canManageCurrentDocument;
+    ViewData["InternalDocumentKey"] = documentKey;
+    ViewData["InternalDocumentVersionHasFile"] = Model.FileMasterId.HasValue ? "true" : "false";
+}
+
+<div class="flex flex-col w-full max-w-full min-w-0 overflow-x-hidden">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+        <div class="flex flex-col justify-center gap-2 min-w-0"><h1 class="text-xl font-medium leading-none text-mono">文件版本明細</h1><div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground min-w-0"><span class="truncate">@document?.DocumentCode @document?.DocumentName / 版本 @Model.VersionNo</span></div></div>
+    </div>
+
+    <partial name="~/Areas/Documents/Views/Shared/_InternalDocumentsNavigator.cshtml" />
+
+    <partial name="_VersionReadonlyPartial" model="Model" />
+</div>
+
+@if (Model.ApplicableParentVersionId.HasValue) { <div class="kt-card kt-card-content p-5">@SharedText["Documents.SopSupport.Applicable"]: @Model.ApplicableParentVersionNo</div> }

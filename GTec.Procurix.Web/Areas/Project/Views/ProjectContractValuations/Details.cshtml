@@ -1,0 +1,286 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractValuationListItemDto
+@using System.Globalization
+@{
+    ViewData["Title"] = "下包估驗 / 計價明細";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    ViewData["ProjectIndexNavigatorHideAction"] = "false";
+    ViewData["ProjectIndexNavigatorActionMode"] = "CONTRACT_VALUATION_DETAILS";
+    ViewData["ContractValuationDetailsId"] = Model.Id;
+    ViewData["ContractValuationContractId"] = Model.ProjectContractId;
+    ViewData["ContractProjectId"] = Model.ProjectId;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var projectText = $"{Model.ProjectNo} {Model.ProjectNameCN}".Trim();
+    var canCancelApproved = (string.Equals(Model.ValuationStatusCode, "APPROVED", StringComparison.OrdinalIgnoreCase) || string.Equals(Model.ValuationStatusCode, "PAYABLE", StringComparison.OrdinalIgnoreCase))
+        && Model.PaidAmount.GetValueOrDefault() <= 0m && !Model.PaymentDate.HasValue;
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string MoneyText(decimal? value, string? symbol, int decimals) => value.HasValue ? $"{symbol}{value.Value.ToString($"N{Math.Clamp(decimals, 0, 6)}", CultureInfo.InvariantCulture)}" : "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string YesNo(bool value) => value ? "是" : "否";
+    private static string ComplianceText(string? value) => value switch
+    {
+        "COMPLIANT" => "符合",
+        "NON_COMPLIANT" => "不符合",
+        "NOT_APPLICABLE" => "不適用",
+        _ => "-"
+    };
+    private static string PaymentMethodText(string? value) => value switch
+    {
+        "CASH" => "現金",
+        "CONTRACT_TERM" => "依合約規定",
+        "CHECK" => "支票",
+        "BANK_TRANSFER" => "匯款",
+        "OTHER" => "其他",
+        _ => "-"
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@Model.ValuationNo</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.ContractNo｜@Model.ContractName</p>
+    </div>
+</div>
+
+<partial name="_ProjectIndexNavigator" />
+
+<div id="project_contract_valuation_detail_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">估驗明細</div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-detail-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#valuation-detail-inspection-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>估驗檢核</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#valuation-detail-snapshot-card"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>契約條件快照</a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-detail-amount-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    金額資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-detail-payment-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    付款資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-detail-description-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    說明
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#business-attachments-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    估驗附件
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#valuation-detail-contract-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    所屬合約
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="valuation-detail-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">下包估驗 / 計價資料</h3>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">估驗名稱</label>
+                        <input class="kt-input w-full" value="@TextOrDash(Model.ValuationName)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">估驗狀態</label>
+                        <input class="kt-input w-full" value="@TextOrDash(Model.ValuationStatusName)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">估驗期別</label>
+                        <input class="kt-input w-full" value='@(Model.ValuationPeriodNo?.ToString() ?? "-")' readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">估驗日期</label>
+                        <input class="kt-input w-full" value="@DateText(Model.ValuationDate)" readonly />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="valuation-detail-inspection-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">估驗期間與檢核</h3></div>
+            <div class="kt-card-content p-7"><div class="kt-form flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">估驗期間起日</label><input class="kt-input w-full" value="@DateText(Model.ValuationPeriodStartDate)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">估驗期間迄日</label><input class="kt-input w-full" value="@DateText(Model.ValuationPeriodEndDate)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">本次估驗完成日期</label><input class="kt-input w-full" value="@DateText(Model.WorkCompletedDate)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">完工尾款</label><input class="kt-input w-full" value="@YesNo(Model.IsFinalPayment)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">工程進度檢核</label><input class="kt-input w-full" value="@ComplianceText(Model.ProgressComplianceCode)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">品質／規格檢核</label><input class="kt-input w-full" value="@ComplianceText(Model.QualityComplianceCode)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">數量／規格檢核</label><input class="kt-input w-full" value="@ComplianceText(Model.QuantityComplianceCode)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">依估驗明細表計價</label><input class="kt-input w-full" value="@YesNo(Model.IsPricedByValuationDetail)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">估驗檢核結果／處理說明</label><textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.InspectionResultDescription)</textarea></div>
+            </div></div>
+        </section>
+
+        <section id="valuation-detail-snapshot-card" class="kt-card scroll-mt-28 bg-warning/5 shadow-sm" style="border: 1px dashed #f59e0b !important; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.12), 0 4px 12px rgba(245, 158, 11, 0.10);">
+            <div class="kt-card-header py-7 px-7" style="border-bottom: 1px solid rgba(245, 158, 11, 0.45) !important;"><h3 class="kt-card-title text-warning-700"><i class="ki-filled ki-information-2 text-warning me-2"></i>契約金額與付款條件快照</h3></div>
+            <div class="kt-card-content p-7">
+                <div class="kt-alert kt-alert-warning mb-5">
+                    <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                    <div class="kt-alert-content">
+                        <div class="font-semibold">契約條件快照</div>
+                        <div>此資料為建立估驗時保存的歷史條件，不會隨契約後續異動而更新。</div>
+                    </div>
+                </div>
+                <div class="kt-form flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">原始契約金額快照（未稅）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@MoneyText(Model.OriginalContractAmountSnapshot, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">追加金額快照（未稅）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@MoneyText(Model.AdditionAmountSnapshot, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">追減金額快照（未稅）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@MoneyText(Model.ReductionAmountSnapshot, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更後契約金額快照（未稅）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@MoneyText(Model.RevisedContractAmountSnapshot, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">預付款比例快照（%）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@(Model.AdvancePaymentPercentSnapshot?.ToString("N2") ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">期付款比例快照（%）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@(Model.ProgressPaymentPercentSnapshot?.ToString("N2") ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">安裝款比例快照（%）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@(Model.InstallationPaymentPercentSnapshot?.ToString("N2") ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">尾款比例快照（%）</label><input class="kt-input w-full text-end border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@(Model.FinalPaymentPercentSnapshot?.ToString("N2") ?? "-")" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">票期天數快照</label><input class="kt-input w-full border-warning/40 bg-warning/10 text-gray-800 cursor-default" value="@(Model.PaymentTermDaysSnapshot?.ToString() ?? "-")" readonly /></div>
+            </div></div>
+        </section>
+
+        <section id="valuation-detail-amount-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">金額資料</h3>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">稅率（%）</label><input class="kt-input w-full text-end" value="@Model.TaxRate.ToString("N2")" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">本期估驗未稅金額</label><input class="kt-input w-full text-end" value="@MoneyText(Model.ValuationAmountExcludingTax, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">本期估驗稅額</label><input class="kt-input w-full text-end" value="@MoneyText(Model.ValuationTaxAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">預付款扣回</label><input class="kt-input w-full text-end" value="@MoneyText(Model.AdvancePaymentDeductionAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">代扣款</label><input class="kt-input w-full text-end" value="@MoneyText(Model.WithholdingAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">估驗金額</label>
+                        <input class="kt-input w-full" value="@MoneyText(Model.ValuationAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">扣款金額</label>
+                        <input class="kt-input w-full" value="@MoneyText(Model.DeductionAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">保留款</label>
+                        <input class="kt-input w-full" value="@MoneyText(Model.RetentionAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">應付金額</label>
+                        <input class="kt-input w-full" value="@MoneyText(Model.PayableAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">已付金額</label>
+                        <input class="kt-input w-full" value="@MoneyText(Model.PaidAmount, Model.CurrencySymbol, Model.CurrencyDecimalPlaces)" readonly />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="valuation-detail-payment-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">付款資料</h3>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">付款方式</label><input class="kt-input w-full" value="@PaymentMethodText(Model.PaymentMethodCode)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">支票開立日</label><input class="kt-input w-full" value="@DateText(Model.CheckIssueDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">支票到期日</label><input class="kt-input w-full" value="@DateText(Model.CheckDueDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">匯款帳戶末碼</label><input class="kt-input w-full" value="@TextOrDash(Model.BankAccountLastDigits)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">付款參考編號</label><input class="kt-input w-full" value="@TextOrDash(Model.PaymentReferenceNo)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">付款方式說明</label><textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.PaymentMethodDescription)</textarea></div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">付款日期</label>
+                        <input class="kt-input w-full" value="@DateText(Model.PaymentDate)" readonly />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="valuation-detail-description-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">說明</h3>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">說明</label>
+                    <textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.Description)</textarea>
+                </div>
+            </div>
+        </section>
+
+                @await Html.PartialAsync("~/Areas/Project/Views/Shared/_ProjectBusinessAttachmentsPartial.cshtml", new GTec.Application.Project.Dtos.ProjectBusinessAttachmentSectionDto
+        {
+            ReferenceId = Model.Id,
+            ProjectContractId = Model.ProjectContractId,
+            ProjectId = Model.ProjectId,
+            ReferenceType = "PROJECT_CONTRACT_VALUATION",
+            ControllerName = "ProjectContractValuations",
+            Title = "估驗附件",
+            DefaultCategory = "VALUATION_STATEMENT",
+            Files = (ViewBag.Attachments as IReadOnlyList<GTec.Application.Project.Dtos.ProjectBusinessAttachmentDto>) ?? Array.Empty<GTec.Application.Project.Dtos.ProjectBusinessAttachmentDto>()
+        })
+
+<section id="valuation-detail-contract-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <h3 class="kt-card-title">所屬合約</h3>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">合約編號</label>
+                    <input class="kt-input w-full" value="@TextOrDash(Model.ContractNo)" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">合約名稱</label>
+                    <input class="kt-input w-full" value="@TextOrDash(Model.ContractName)" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">專案</label>
+                    <input class="kt-input w-full" value="@projectText" readonly />
+                </div>
+                <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@Model.ProjectContractId" class="kt-btn kt-btn-outline justify-center">查看合約</a>
+            </div>
+        </section>
+    </div>
+</div>
+
+@if (canCancelApproved)
+{
+    <div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="cancel-approved-valuation-modal">
+        <form asp-area="Project" asp-controller="ProjectContractValuations" asp-action="CancelApproved" asp-route-id="@Model.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="projectContractId" value="@Model.ProjectContractId" />
+            <div class="kt-modal-header">
+                <div class="flex items-center gap-3">
+                    <span class="flex size-11 items-center justify-center rounded-full bg-destructive/10 text-destructive"><i class="ki-filled ki-cross-circle text-xl"></i></span>
+                    <div>
+                        <h3 class="kt-modal-title">作廢已核准估驗</h3>
+                        <div class="text-sm text-secondary-foreground mt-1">@Model.ValuationNo｜@Model.ValuationName</div>
+                    </div>
+                </div>
+                <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#cancel-approved-valuation-modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+            </div>
+            <div class="kt-modal-body py-5">
+                <div class="kt-alert kt-alert-warning mb-5">
+                    <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                    <div class="kt-alert-content">作廢後原估驗資料與核准紀錄會保留，狀態改為「已取消」，需重新建立新的估驗單；原估驗編號不會重複使用。</div>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label" for="cancel-approved-valuation-reason">作廢原因 <span class="text-destructive">*</span></label>
+                    <textarea id="cancel-approved-valuation-reason" name="reason" class="kt-textarea min-h-28" required maxlength="500" placeholder="請輸入作廢原因"></textarea>
+                </div>
+            </div>
+            <div class="kt-modal-footer justify-end gap-2.5">
+                <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#cancel-approved-valuation-modal">取消</button>
+                <button type="submit" class="kt-btn kt-btn-destructive">確認作廢</button>
+            </div>
+        </form>
+    </div>
+}

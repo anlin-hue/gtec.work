@@ -1,0 +1,76 @@
+@using GTec.Procurix.Web.Areas.Inventory.Controllers
+@model InventoryAdminController.Maintenance
+@{
+    var row = Model.Row;
+    var action = Model.Remove ? "Delete" : "Edit";
+    var warehouseId = ViewData["WarehouseId"] as int?;
+    var locationId = ViewData["LocationId"] as int?;
+    var title = Model.Remove ? "刪除指定庫存" : "編輯庫存明細";
+    var anchors = new List<(string Id, string Label)> { ("inventory-admin-current", "目前庫存資料") };
+    if (!Model.Remove) anchors.Add(("inventory-admin-location", "目的位置"));
+    anchors.Add(Model.Remove ? ("inventory-admin-delete-confirm", "刪除確認") : ("inventory-admin-correction", "更正資料"));
+    anchors.Add(("inventory-admin-actions", "執行"));
+    ViewData["Title"] = title;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+<div class="container-fixed grid gap-5 min-w-0">
+    <h1 class="text-xl font-medium text-mono">@title</h1>
+    @if (TempData["InventoryAdminError"] is string error) { <p role="alert" class="text-destructive">@error</p> }
+    <div class="flex gap-5 lg:gap-7.5 min-w-0">
+        <partial name="_InventoryAdminPageSidebar" model="anchors" />
+        <div class="flex flex-col gap-5 min-w-0 flex-1">
+            <section id="inventory-admin-current" class="kt-card min-w-0 scroll-mt-28">
+                <div class="kt-card-header"><h2 class="kt-card-title">目前庫存資料</h2></div>
+                <div class="kt-card-content grid gap-4 p-5">
+                    <p class="font-medium">@row.SkuCode · @row.SkuName</p>
+                    <p>@row.Warehouse · @row.Location · @(row.Bin ?? "不放箱子") · @row.Lot · @row.Quantity.ToString("0.####") @row.Unit</p>
+                </div>
+            </section>
+            @if (!Model.Remove)
+            {
+                <section id="inventory-admin-location" class="kt-card min-w-0 scroll-mt-28">
+                    <div class="kt-card-header"><h2 class="kt-card-title">目的位置</h2></div>
+                    <div class="kt-card-content p-5">
+                        <form asp-action="Edit" asp-route-id="@row.Id" method="get" class="grid gap-4 md:grid-cols-3">
+                            <label>目的倉庫<select name="warehouseId" class="kt-select" onchange="this.form.elements.locationId.value='';this.form.submit()">
+                                @foreach (var option in Model.Warehouses) { <option value="@option.Id" selected="@(warehouseId == option.Id)">@option.Label</option> }
+                            </select></label>
+                            <label>目的儲位<select name="locationId" class="kt-select" onchange="this.form.submit()">
+                                <option value="">請選擇</option>
+                                @foreach (var option in Model.Locations) { <option value="@option.Id" selected="@(locationId == option.Id)">@option.Label</option> }
+                            </select></label>
+                            <button class="kt-btn kt-btn-outline self-end" type="submit">更新位置選項</button>
+                        </form>
+                    </div>
+                </section>
+            }
+            <section id="@(Model.Remove ? "inventory-admin-delete-confirm" : "inventory-admin-correction")" class="kt-card min-w-0 scroll-mt-28">
+                <div class="kt-card-header"><h2 class="kt-card-title">@(Model.Remove ? "刪除確認" : "更正資料")</h2></div>
+                <div class="kt-card-content grid gap-4 p-5">
+                    @if (Model.Remove)
+                    {
+                        <p>確認後將本筆有效庫存歸零，並保留原有交易紀錄。</p>
+                    }
+                    <form asp-action="@action" asp-route-id="@row.Id" method="post" class="grid gap-4">
+                        <input type="hidden" name="SkuId" value="@row.SkuId" />
+                        <input type="hidden" name="Version" value="@Convert.ToBase64String(row.Version)" />
+                        @if (!Model.Remove)
+                        {
+                            <input type="hidden" name="WarehouseId" value="@warehouseId" />
+                            <input type="hidden" name="LocationId" value="@locationId" />
+                            <label>箱號<select name="BinId" class="kt-select"><option value="">不放箱子</option>
+                                @foreach (var option in Model.Bins) { <option value="@option.Id" selected="@(row.BinId == option.Id)">@option.Label</option> }
+                            </select></label>
+                            <label>更正後數量<input class="kt-input" type="number" name="Quantity" value="@row.Quantity.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture)" min="0" step="0.0001" required /></label>
+                        }
+                        <label>管理原因<textarea class="kt-textarea" name="Reason" maxlength="900" required></textarea></label>
+                        <div id="inventory-admin-actions" class="flex flex-wrap justify-end gap-2 scroll-mt-28">
+                            <button type="submit" class="kt-btn @(Model.Remove ? "kt-btn-destructive" : "kt-btn-primary")" disabled="@(!Model.Remove && !locationId.HasValue)"><i class="ki-filled @(Model.Remove ? "ki-trash" : "ki-check")" aria-hidden="true"></i>@(Model.Remove ? "確認刪除" : "儲存更正")</button>
+                            <a class="kt-btn kt-btn-outline" asp-action="Details" asp-route-id="@row.Id">取消</a>
+                        </div>
+                    </form>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,102 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+	<PropertyGroup>
+		<TargetFramework>net10.0</TargetFramework>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<!-- 啟用 Razor Tag Helpers 支援 -->
+		<AddRazorSupportForMvc>true</AddRazorSupportForMvc>
+		<UserSecretsId>3b14ad4b-3173-4eba-8e62-15e90e6a3ee5</UserSecretsId>
+		<DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+		<!-- 438: ensure runtime NuGet dependencies such as SharpCompress are copied beside the web executable for local/publish runs. -->
+		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+	</PropertyGroup>
+
+	<!-- 移除 Sources 目錄的 ItemGroup -->
+	<ItemGroup>
+	</ItemGroup>
+
+	<ItemGroup>
+		<!-- Identity UI 支援 -->
+		<PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="10.0.14" />
+		<PackageReference Include="Microsoft.AspNetCore.Identity.UI" Version="10.0.14" />
+
+		<PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.14" />
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.14" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.14">
+			<PrivateAssets>all</PrivateAssets>
+			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+		</PackageReference>
+		<PackageReference Include="Microsoft.VisualStudio.Azure.Containers.Tools.Targets" Version="1.23.0" />
+		<PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+		<PackageReference Include="HtmlSanitizer" Version="9.1.973" />
+		<PackageReference Include="WebPush" Version="1.0.13" />
+		<PackageReference Include="SharpCompress" Version="0.50.8">
+			<PrivateAssets>none</PrivateAssets>
+		</PackageReference>
+		<PackageReference Include="QuestPDF" Version="2026.9.1" />
+
+		<!-- 
+            移除 Microsoft.VisualStudio.Web.CodeGeneration.Design 
+            原因：目前 9.0.0 版本與 .NET 10 SDK 的 Roslyn 分析器有依賴衝突 (NU1608)。
+            此套件僅用於 Scaffolding，移除不影響專案執行。
+        -->
+	</ItemGroup>
+
+	<!--
+		操作文件 Markdown 必須同時進入本機輸出與 publish 輸出。
+		先移除 SDK 預設的 None 項目，再以 Content 明確納入，避免 Linux / Cloud Run 發佈時遺漏。
+	-->
+	<ItemGroup>
+		<None Remove="OperationManuals/**/*.md" />
+		<Content Include="OperationManuals/**/*.md">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>Always</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<Content Include="..\VERSION" Link="VERSION">
+			<CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+			<CopyToPublishDirectory>Always</CopyToPublishDirectory>
+		</Content>
+	</ItemGroup>
+
+	<ItemGroup>
+		<ProjectReference Include="..\GTec.Application\GTec.Application.csproj" />
+		<ProjectReference Include="..\GTec.Domain\GTec.Domain.csproj" />
+		<ProjectReference Include="..\GTec.Infrastructure\GTec.Infrastructure.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<Folder Include="Areas\Admin\Controllers\" />
+		<Folder Include="Areas\Admin\Models\" />
+		<Folder Include="Areas\Admin\Views\" />
+		<Folder Include="Areas\Identity\Data\" />
+		<Folder Include="Areas\Inventory\Controllers\" />
+		<Folder Include="Areas\Inventory\Models\" />
+		<Folder Include="Areas\Inventory\Views\" />
+		<Folder Include="Areas\Masters\Controllers\" />
+		<Folder Include="Areas\Masters\Models\" />
+		<Folder Include="Areas\Masters\Views\" />
+		<Folder Include="Areas\Procurement\Controllers\" />
+		<Folder Include="Areas\Procurement\Models\" />
+		<Folder Include="Areas\Procurement\Views\" />
+		<Folder Include="Areas\Project\Controllers\" />
+		<Folder Include="Areas\Project\Models\" />
+		<Folder Include="Areas\Project\Views\Projects\" />
+	</ItemGroup>
+
+	<!-- 438: fail at build time instead of at Agent PREPARE_FILES runtime when SharpCompress was not copied. -->
+	<Target Name="VerifySharpCompressRuntimeAssembly" AfterTargets="Build">
+		<Error Condition="!Exists('$(TargetDir)SharpCompress.dll')"
+			   Text="SharpCompress.dll was not copied to the runtime output. Run a clean restore/build before starting GTec.Procurix.Web." />
+	</Target>
+
+</Project>

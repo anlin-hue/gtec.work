@@ -1,0 +1,152 @@
+--- R09/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
++++ R10/GTec.Procurix.Web/Areas/Inventory/Controllers/OpeningBalancesController.cs
+@@ -45,7 +45,7 @@
+         TempData.Remove("OpeningValidation");
+         var row=await query.DetailAsync(id,pageIndex,pageSize,ct);return row is null?NotFound():View(row);
+     }
+-    [HttpGet]public async Task<IActionResult> Edit(int? id,CancellationToken ct,bool created=false,string? step=null)
++    [HttpGet]public async Task<IActionResult> Edit(int? id,CancellationToken ct)
+     {
+         var model=new OpeningBatchEditModel {IsCreatePage=!id.HasValue,Date=TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,TimeZoneInfo.FindSystemTimeZoneById("Asia/Taipei")).ToString("yyyy-MM-dd")};
+         if(id.HasValue)
+@@ -54,8 +54,8 @@
+             if(b.Status!="Draft")return RedirectToAction(nameof(Details),new {id});
+             model=new() {Id=b.Id,Code=b.BatchCode,Name=b.BatchName,WarehouseId=b.WarehouseId,Type=b.BatchType,Date=b.OpeningDate.ToString("yyyy-MM-dd"),Remarks=b.Remarks,Version=Convert.ToBase64String(b.RowVersion)};
+         }
+-        model.IsCreatePage=model.Id==0||(created&&model.Code.StartsWith("RCV-",StringComparison.Ordinal));
+-        model.NameCustomized=model.Id>0;model.NextStep=model.Id>0&&model.IsCreatePage&&step=="execute"?"execute":"basic";
++        model.IsCreatePage=model.Id==0;
++        model.NameCustomized=model.Id>0;model.NextStep="basic";
+         if(model.Id==0)model.Name=await DefaultBatchName(model,ct);
+         ViewBag.BatchStatus=model.Id==0?"Draft":await db.OpeningBalanceBatches.Where(x=>x.Id==model.Id).Select(x=>x.Status).FirstOrDefaultAsync(ct);
+         await HeaderLabel(model,ct);return View(model);
+@@ -93,7 +93,6 @@
+                 if(id==0)id=(await service.CreateBatchAsync(request,UserId,ct)).Id;
+                 else await service.UpdateBatchAsync(id,request,Version(model.Version),UserId,ct);
+                 TempData["OpeningSuccess"]="批次入庫已儲存，尚未入庫。";
+-                if(model.IsCreatePage&&model.NextStep=="execute")return RedirectToAction(nameof(Edit),new{id,created=true,step="execute"});
+                 return RedirectToAction(nameof(Details),new {id});
+             }
+             catch(Exception ex) when(BusinessError(ex)){}
+--- R09/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Edit.cshtml
++++ R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/Edit.cshtml
+@@ -6,11 +6,11 @@
+ <div id="inventory-basic-card" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">批次基本資料</h3></div><div class="kt-card-content p-7 flex flex-col gap-5">
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Type" class="kt-form-label">@InventoryText["Inventory.ReceiptSource"] <span class="text-destructive">*</span></label><select asp-for="Type" class="kt-select">@foreach(var source in InventoryDisplay.Options("INV_RECEIPT_SOURCE_TYPE")){<option value="@source.Code">@source.Name</option>}</select><span asp-validation-for="Type" class="text-sm text-destructive"></span></div>
+ @if(Model.Id==0){
+-<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"] <span class="text-destructive">*</span></label><input asp-for="WarehouseId" type="hidden"/><div class="kt-input cursor-pointer" role="button" tabindex="0" data-opening-warehouse="true" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫"><input id="WarehouseId_Text" class="grow cursor-pointer" value='@Model.WarehouseText' readonly tabindex="-1" placeholder="@SharedText["Common.Select"]"/><i class="ki-filled ki-additem" aria-hidden="true"></i></div><span asp-validation-for="WarehouseId" class="text-sm text-destructive"></span></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label" for="WarehouseId_Text">@InventoryText["Inventory.Warehouse"] <span class="text-destructive">*</span></label><input asp-for="WarehouseId" type="hidden"/><div class="kt-input cursor-pointer" data-opening-warehouse-field="true"><input id="WarehouseId_Text" class="grow cursor-pointer" value='@Model.WarehouseText' readonly data-opening-warehouse="true" data-asset-picker-open="true" data-picker-title="選擇倉庫" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" data-picker-url='@Url.Action("Lookup",new {kind="Warehouse"})' aria-label="選擇倉庫" placeholder="@SharedText["Common.Select"]"/><button type="button" class="kt-btn kt-btn-icon kt-btn-ghost" data-asset-picker-clear="true" data-picker-field-id="WarehouseId" data-picker-field-name="WarehouseId_Text" aria-label="清除倉庫" title="清除倉庫"><i class="ki-filled ki-cross" aria-hidden="true"></i></button></div><span asp-validation-for="WarehouseId" class="text-sm text-destructive"></span></div>
+ 
+ }else{<input asp-for="WarehouseId" type="hidden"/><div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@InventoryText["Inventory.Warehouse"]</label><input class="kt-input" value="@Model.WarehouseText" readonly/></div>}
+ 
+-<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Code" class="kt-form-label">@InventoryText["Inventory.BatchNumber"] <span class="text-destructive">*</span></label>@if(Model.IsCreatePage||Model.Code.StartsWith("RCV-",StringComparison.Ordinal)){<input id="Code" class="kt-input" value="@Model.Code" placeholder="儲存草稿時由系統取號" readonly/>}else{<input asp-for="Code" class="kt-input" required/>}<span asp-validation-for="Code" class="text-sm text-destructive"></span></div>
++<div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Code" class="kt-form-label">@InventoryText["Inventory.BatchNumber"] <span class="text-destructive">*</span></label>@if(Model.IsCreatePage||Model.Code.StartsWith("RCV-",StringComparison.Ordinal)){<div class="flex items-center gap-2.5"><input id="Code" class="kt-input grow" value="@Model.Code" placeholder="儲存草稿時由系統取號" readonly/>@if(Model.Id==0){<button type="button" class="kt-btn kt-btn-outline shrink-0" data-opening-preview="true" disabled="@(Model.WarehouseId<=0)" title="請先選擇倉庫">預覽編號</button>}</div><span class="text-sm text-secondary-foreground" data-opening-preview-feedback="true" role="status"></span>}else{<input asp-for="Code" class="kt-input" required/>}<span asp-validation-for="Code" class="text-sm text-destructive"></span></div>
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Name" class="kt-form-label">@InventoryText["Inventory.BatchName"] <span class="text-destructive">*</span></label><input asp-for="Name" class="kt-input" required maxlength="200"/><span asp-validation-for="Name" class="text-sm text-destructive"></span></div>
+ <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Date" class="kt-form-label">@InventoryText["Inventory.ReceiptDate"] <span class="text-destructive">*</span></label><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="Date" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" data-kt-date-picker-input-mode="true" readonly required/></div><span asp-validation-for="Date" class="text-sm text-destructive"></span></div>
+ @if(!Model.IsCreatePage){<div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Common.Status"]</label><input class="kt-input" value="@InventoryDisplay.Batch((string)(ViewBag.BatchStatus??"Draft"))" readonly/></div>}
+--- R09/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_Toolbar.cshtml
++++ R10/GTec.Procurix.Web/Areas/Inventory/Views/OpeningBalances/_Toolbar.cshtml
+@@ -1,7 +1,7 @@
+ @if(ViewData["OpeningCreatePage"] is true){
+ <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+     <div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item active border-b-2 border-b-transparent kt-menu-item-active:border-b-primary"><a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="#inventory-basic-card"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-item-active:text-primary kt-menu-link-hover:text-primary">建立批次入庫</span></a></div></div></div>
+-    <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true"></div>
++    <div class="flex items-center justify-end shrink-0 gap-2.5 pb-2 lg:pb-4" data-gtec-page-tools="true"><a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" aria-label="返回清單" title="返回清單"><i class="ki-filled ki-abstract-14"></i></a></div>
+ </div>
+ }else{
+ <div class="flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10">
+--- R09/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
++++ R10/GTec.Procurix.Web/wwwroot/js/inventory/opening-balances.js
+@@ -25,6 +25,8 @@
+     const customized = field('NameCustomized');
+     const next = field('NextStep');
+     const picker = form.querySelector('[data-opening-warehouse]');
++    const previewButton = form.querySelector('[data-opening-preview]');
++    const previewFeedback = form.querySelector('[data-opening-preview-feedback]');
+     const steps = Array.from(document.querySelectorAll('[data-opening-step]'));
+     const actions = document.getElementById('inventory-form-actions');
+     window.jQuery?.validator?.unobtrusive?.parse(form);
+@@ -47,27 +49,66 @@
+             if (active) link.setAttribute('aria-current', 'step'); else link.removeAttribute('aria-current');
+         });
+     }
++    function updatePreviewButton() {
++        if (!previewButton) return;
++        previewButton.disabled = !Number(warehouse.value);
++        previewButton.title = previewButton.disabled ? '請先選擇倉庫' : '預覽編號，正式編號以儲存成功為準';
++    }
++    function refreshDefaultName() {
++        if (customized.value.toLowerCase() === 'true') return;
++        const label = document.getElementById('WarehouseId_Text')?.value || '';
++        const warehouseName = Number(warehouse.value) ? label.split(' / ').slice(1).join(' / ') : '';
++        const source = field('Type').selectedOptions[0]?.text || '';
++        name.value = (warehouseName ? warehouseName + '－' : '') + source + '－' + field('Date').value.replaceAll('-', '/');
++    }
+     async function preview() {
+         if (Number(form.dataset.openingDraft)) return;
+         const version = ++generation;
+         document.getElementById('Code').value = '';
++        if (previewFeedback) previewFeedback.textContent = '';
++        updatePreviewButton();
++        refreshDefaultName();
+         if (!Number(warehouse.value)) return;
++        if (previewButton) previewButton.disabled = true;
+         try {
+             const url = new URL(form.dataset.previewUrl, window.location.origin);
+             url.search = new URLSearchParams({ warehouseId: warehouse.value, type: field('Type').value, date: field('Date').value });
+             const response = await fetch(url, { headers: { Accept: 'application/json' } });
+-            if (!response.ok) return;
++            if (!response.ok) throw new Error('Preview unavailable');
+             const result = await response.json();
+             if (version !== generation) return;
+             document.getElementById('Code').value = result.code;
+             document.getElementById('WarehouseId_Text').value = result.warehouseText;
+             if (customized.value.toLowerCase() !== 'true') name.value = result.name;
+-        } catch (_) { /* The save endpoint repeats validation and allocates the final number. */ }
++        } catch (_) {
++            if (version === generation && previewFeedback) previewFeedback.textContent = '無法取得編號預覽，請稍後再試。';
++        } finally {
++            if (version === generation) updatePreviewButton();
++        }
+     }
++    updatePreviewButton();
++    previewButton?.addEventListener('click', preview);
+     name.addEventListener('input', () => { customized.value = 'true'; });
+     warehouse.addEventListener('change', () => { if (validator) validator.element(warehouse); preview(); });
+     field('Type').addEventListener('change', preview);
+     field('Date').addEventListener('change', preview);
++    // Focus opens the existing picker; suppress only the native click following
++    // pointer-induced focus so the shared Drawer toggle is not invoked twice.
++    let openedByPointerFocus = false;
++    picker?.addEventListener('pointerdown', () => { openedByPointerFocus = document.activeElement !== picker; });
++    picker?.addEventListener('focus', () => { picker.click(); });
++    picker?.addEventListener('click', event => {
++        if (event.isTrusted && openedByPointerFocus) { openedByPointerFocus = false; event.stopPropagation(); }
++    });
++    form.querySelector('[data-asset-picker-clear="true"]')?.addEventListener('click', event => {
++        event.preventDefault(); event.stopPropagation();
++        warehouse.value = '';
++        if (picker) picker.value = '';
++        warehouse.dispatchEvent(new Event('change', { bubbles: true }));
++    });
++    form.querySelector('[data-opening-warehouse-field]')?.addEventListener('click', event => {
++        if (event.target === event.currentTarget) picker?.focus();
++    });
+     picker?.addEventListener('keydown', event => {
+         if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); picker.click(); }
+     });
+@@ -77,14 +118,8 @@
+         if (link.dataset.openingStep === 'basic') {
+             selectStep('basic'); document.getElementById('inventory-basic-card').scrollIntoView({ behavior: 'smooth' }); return;
+         }
+-        if (!valid()) return;
+-        if (!Number(form.dataset.openingDraft)) {
+-            next.value = 'execute'; form.requestSubmit(); return;
+-        }
+         selectStep('execute'); actions.scrollIntoView({ behavior: 'smooth' }); actions.focus({ preventScroll: true });
+     }));
+-    // A deliberate Save Draft keeps the existing redirect to batch Details.
+-    // requestSubmit() from Execute does not dispatch a button click.
+     form.querySelector('button[type="submit"]')?.addEventListener('click', () => { next.value = 'basic'; });
+     form.addEventListener('submit', event => {
+         if (!valid()) { event.preventDefault(); selectStep('basic'); }

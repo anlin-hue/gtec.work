@@ -1,0 +1,70 @@
+@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@{
+    var controller = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var action = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+    var isIndex = string.Equals(action, "Index", StringComparison.OrdinalIgnoreCase);
+
+    var canEditProducts = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Products.Edit")).Succeeded;
+    var canDisableProducts = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Products.Disable")).Succeeded;
+    var canManageCategories = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Categories.Manage")).Succeeded;
+    var canManageBrands = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Brands.Manage")).Succeeded;
+    var canManageTypes = (await AuthorizationService.AuthorizeAsync(User, null, "Product.Types.Manage")).Succeeded;
+
+    var canCreateCurrent = controller switch
+    {
+        "ProductCategories" => canManageCategories,
+        "ProductBrands" => canManageBrands,
+        "ProductTypes" => canManageTypes,
+        _ => false
+    };
+
+    var createText = controller switch
+    {
+        "ProductCategories" => "新增分類",
+        "ProductBrands" => "新增品牌",
+        "ProductTypes" => "新增類型",
+        _ => "新增"
+    };
+}
+@if (!isIndex || canCreateCurrent)
+{
+    <div class="flex items-center justify-end gap-2.5 mb-5 lg:mb-10">
+        @if (isIndex)
+        {
+            <a class="kt-btn kt-btn-primary" asp-action="Create"><i class="ki-filled ki-plus"></i>@createText</a>
+        }
+        else
+        {
+            @if (controller == "Products" && (action == "Details" || action == "Edit"))
+            {
+                var id = ViewContext.RouteData.Values["id"];
+                @if (action == "Details" && canEditProducts)
+                {
+                    <a class="kt-btn kt-btn-primary" asp-action="Edit" asp-route-id="@id"><i class="ki-filled ki-notepad-edit"></i>編輯品項</a>
+                }
+                @if (canDisableProducts)
+                {
+                    var isActive = Model is GTec.Domain.Entities.Product productModel ? productModel.IsActive : (Model is GTec.Procurix.Web.Areas.Product.Models.ProductEditViewModel editModel ? editModel.IsActive : true);
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline kt-btn-icon" title="品項作業" aria-label="品項作業"><i class="ki-filled ki-dots-vertical"></i></button>
+                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[180px]" data-kt-menu-dismiss="true">
+                                <div class="kt-menu-item">
+                                    <form asp-area="Product" asp-controller="Products" asp-action="ToggleActive" asp-route-id="@id" method="post" class="w-full" onsubmit="return confirm('確定要@(isActive ? "停用" : "啟用")此品項？');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="kt-menu-link w-full">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-toggle-on"></i></span>
+                                            <span class="kt-menu-title">@(isActive ? "停用品項" : "啟用品項")</span>
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                }
+            }
+            <a class="kt-btn kt-btn-outline kt-btn-icon" asp-action="Index" title="返回清單" aria-label="返回清單"><i class="ki-filled ki-abstract-14"></i></a>
+        }
+    </div>
+}

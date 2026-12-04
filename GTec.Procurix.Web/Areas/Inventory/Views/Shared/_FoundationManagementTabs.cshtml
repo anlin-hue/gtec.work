@@ -1,0 +1,21 @@
+@using Microsoft.AspNetCore.Authorization
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService FoundationAuthorization
+@{
+    var canManage = (await FoundationAuthorization.AuthorizeAsync(User, null, "Inventory.Foundation.Manage")).Succeeded;
+    var selected = WarehouseNavigation.Selected(Context.Request.Path.Value ?? "", null, Context.Request.Query["mode"].ToString());
+    var entries = new[] { "warehouses", "locations", "bins" };
+}
+@if (canManage)
+{
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border">
+        <nav class="flex items-center gap-1" aria-label="@InventoryText["Group.masters"]">
+            @foreach (var entry in entries)
+            {
+                var feature = WarehouseNavigation.Find(entry)!;
+                var active = selected == entry;
+                <a href="@feature.EntryUrl" aria-current="@(active ? "page" : null)"
+                   class="px-4 py-3 text-sm border-b-2 @(active ? "border-primary text-primary font-medium" : "border-transparent text-secondary-foreground hover:text-primary")">@InventoryText["Feature." + entry]</a>
+            }
+        </nav>
+    </div>
+}

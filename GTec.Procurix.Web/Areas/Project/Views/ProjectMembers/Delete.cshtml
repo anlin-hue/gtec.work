@@ -1,0 +1,78 @@
+﻿@model GTec.Application.Project.Dtos.ProjectMemberEditDto
+@using GTec.Application.Project.Dtos
+
+@{
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var member = ViewBag.MemberListItem as ProjectMemberListItemDto;
+    ViewData["Title"] = "刪除專案成員";
+    ViewData["ActiveTab"] = "PROJECT_MEMBERS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+@if (project != null)
+{
+    <partial name="_ProjectMemberProjectHeader" model="project" />
+    <partial name="_ProjectDetailNavigator" model="project" />
+}
+
+<div class="flex flex-wrap items-center justify-between gap-5 mb-7">
+    <div class="flex flex-col gap-1">
+        <h1 class="text-xl font-semibold text-foreground">刪除專案成員</h1>
+        <div class="text-sm text-muted-foreground">@(project?.ProjectNo) @(project?.ProjectNameCN)</div>
+    </div>
+    <a asp-area="Project" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline kt-btn-icon" title="返回成員清單" aria-label="返回成員清單" style="order: 99;">
+        <i class="ki-filled ki-abstract-14"></i>
+    </a>
+</div>
+
+<div id="project_member_delete_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">刪除成員</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#project-member-delete-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    確認刪除
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="project-member-delete-card" class="kt-card border-destructive/30 scroll-mt-28">
+            <div class="kt-card-header py-7 px-7">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title text-destructive">確認刪除</h3>
+                    <div class="kt-card-description">刪除後資料會以停用與刪除時間保留，不會實體移除。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-alert kt-alert-warning">
+                    請確認是否刪除此專案成員。
+                </div>
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">成員姓名</label>
+                        <input class="kt-input w-full" value='@(member?.EmployeeName ?? "-")' readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">成員角色</label>
+                        <input class="kt-input w-full" value='@(member != null && member.MemberRoles.Any() ? string.Join("、", member.MemberRoles.Select(x => x.MemberRoleName + (x.IsPrimary ? "（主要）" : string.Empty))) : "-")' readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">部門 / 職稱</label>
+                        <input class="kt-input w-full" value='@($"{member?.DepartmentName ?? "-"} / {member?.JobTitle ?? "-"}")' readonly />
+                    </div>
+                </div>
+            </div>
+            <div class="kt-card-footer justify-end gap-2.5">
+                <a asp-area="Project" asp-controller="ProjectMembers" asp-action="Index" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-outline">取消</a>
+                <form asp-area="Project" asp-controller="ProjectMembers" asp-action="DeleteConfirmed" asp-route-id="@Model.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="projectId" value="@Model.ProjectId" />
+                    <button type="submit" class="kt-btn kt-btn-destructive">確認刪除</button>
+                </form>
+            </div>
+        </section>
+    </div>
+</div>

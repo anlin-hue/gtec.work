@@ -1,0 +1,281 @@
+@using System.Globalization
+@using System.Linq
+@using System.Text
+@using GTec.Procurix.Web.Models.Reports
+@model PaymentRequestReportViewModel
+@{
+    Layout = null;
+    var autoPrint = ViewData["AutoPrint"] as bool? == true;
+    var maxItemRows = string.IsNullOrWhiteSpace(Model.Remark) ? 8 : 7;
+    var itemRows = Model.Items.Take(maxItemRows).ToList();
+    var generatedAt = DateTime.Now;
+    var showPaidWatermark = string.Equals(Model.Status, "PAID", StringComparison.OrdinalIgnoreCase);
+    string Money(decimal value) => value.ToString("#,0.##", CultureInfo.InvariantCulture);
+    string Qty(decimal value) => value.ToString("#,0.####", CultureInfo.InvariantCulture);
+    string RocDate(DateTime value) => $"民國 {value.Year - 1911} 年 {value:MM} 月 {value:dd} 日";
+    var statusBadgeClass = (Model.Status ?? string.Empty).Trim().ToUpperInvariant() switch
+    {
+        "PAID" => "kt-badge-success",
+        "SENT_TO_FINANCE" => "kt-badge-info",
+        "PENDING_APPROVAL" => "kt-badge-warning",
+        "CANCELLED" => "kt-badge-destructive",
+        "DRAFT" => "kt-badge-secondary",
+        _ => "kt-badge-secondary"
+    };
+
+    string FinancialInteger(long value)
+    {
+        if (value == 0) return "零";
+
+        var digits = new[] { "零", "壹", "貳", "參", "肆", "伍", "陸", "柒", "捌", "玖" };
+        var smallUnits = new[] { "", "拾", "佰", "仟" };
+        var groupUnits = new[] { "", "萬", "億", "兆" };
+        var groups = new List<int>();
+        var remaining = value;
+        while (remaining > 0)
+        {
+            groups.Add((int)(remaining % 10000));
+            remaining /= 10000;
+        }
+
+        var result = new StringBuilder();
+        var pendingZero = false;
+        for (var groupIndex = groups.Count - 1; groupIndex >= 0; groupIndex--)
+        {
+            var group = groups[groupIndex];
+            if (group == 0)
+            {
+                if (result.Length > 0) pendingZero = true;
+                continue;
+            }
+
+            if (result.Length > 0 && (pendingZero || group < 1000)) result.Append("零");
+            pendingZero = false;
+
+            var groupText = new StringBuilder();
+            var zeroInside = false;
+            for (var pos = 3; pos >= 0; pos--)
+            {
+                var divisor = (int)Math.Pow(10, pos);
+                var digit = (group / divisor) % 10;
+                if (digit == 0)
+                {
+                    if (groupText.Length > 0 && group % divisor != 0) zeroInside = true;
+                    continue;
+                }
+
+                if (zeroInside)
+                {
+                    groupText.Append("零");
+                    zeroInside = false;
+                }
+                groupText.Append(digits[digit]);
+                groupText.Append(smallUnits[pos]);
+            }
+
+            result.Append(groupText);
+            result.Append(groupUnits[groupIndex]);
+        }
+        return result.ToString();
+    }
+
+    string FinancialMoney(decimal value)
+    {
+        var isNegative = value < 0;
+        var amount = decimal.Round(Math.Abs(value), 2, MidpointRounding.AwayFromZero);
+        var integerPart = (long)decimal.Truncate(amount);
+        var fraction = (int)((amount - integerPart) * 100m);
+        var jiao = fraction / 10;
+        var fen = fraction % 10;
+        var digits = new[] { "零", "壹", "貳", "參", "肆", "伍", "陸", "柒", "捌", "玖" };
+
+        var text = new StringBuilder();
+        if (isNegative) text.Append("負");
+        text.Append(FinancialInteger(integerPart));
+        text.Append("元");
+        if (jiao == 0 && fen == 0)
+        {
+            text.Append("整");
+        }
+        else
+        {
+            if (jiao > 0) text.Append(digits[jiao]).Append("角");
+            if (fen > 0) text.Append(digits[fen]).Append("分");
+        }
+        return text.ToString();
+    }
+}
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>請款單－@Model.RequestNo</title>
+<link href="/assets/vendors/keenicons/styles.bundle.css" rel="stylesheet" />
+<link href="/assets/css/styles.css" rel="stylesheet" />
+<style>
+@@page { size:A4 portrait; margin:0; }
+* { box-sizing:border-box; }
+html,body { margin:0; padding:0; background:#eceef2; color:#111; }
+body { font-family:"DFKai-SB","BiauKai","標楷體","Microsoft JhengHei","Noto Serif CJK TC",serif; }
+.toolbar { width:210mm; margin:10px auto; display:flex; justify-content:flex-end; align-items:center; gap:8px; font-family:"Microsoft JhengHei",sans-serif; }
+.toolbar .kt-btn { text-decoration:none; }
+.toolbar .kt-btn-icon { flex:0 0 auto; }
+.report-page { position:relative; width:210mm; height:297mm; margin:0 auto 12px; background:#fff; overflow:hidden; box-shadow:0 1px 5px rgba(0,0,0,.12); }
+.template-bg { position:absolute; inset:0; width:210mm; height:297mm; z-index:0; display:block; }
+.field { position:absolute; z-index:4; overflow:hidden; color:#111; background:transparent !important; }
+.numeric { font-family:Calibri,Arial,"Microsoft JhengHei",sans-serif; font-variant-numeric:tabular-nums; }
+.fit { display:flex; align-items:center; min-width:0; }
+.fit.wrap { white-space:normal; overflow-wrap:anywhere; word-break:break-word; align-content:center; }
+.center { justify-content:center; text-align:center; }
+.right { justify-content:flex-end; text-align:right; }
+
+/* 108：依使用者手動校正座標套印；保留透明底、欄位內換行、備註小字。 */
+.request-date { left:65mm; top:42mm; width:80mm; height:6.2mm; font-size:11pt; line-height:1; }
+.request-no { left:136mm; top:43.4mm; width:53mm; height:5.7mm; font-size:10pt; line-height:1; }
+.department-project { left:42mm; top:50mm; width:34mm; height:5.1mm; font-size:10pt; line-height:1; }
+
+.item-desc { left:59.2mm; width:74.6mm; height:7.1mm; padding:.3mm 1mm; font-size:10pt; line-height:1.12; align-items:flex-start; }
+.item-amount { left:134.6mm; width:27.8mm; height:7.1mm; padding:.35mm 1.1mm .2mm .5mm; font-size:10pt; line-height:1; }
+.item-remark { left:163.2mm; width:25.5mm; height:7.1mm; padding:.25mm .7mm; font-size:7.4pt; line-height:1.08; align-items:flex-start; }
+.total-amount { left:134.6mm; top:108.45mm; width:27.8mm; height:6.8mm; padding:.2mm 1.1mm .2mm .5mm; font-size:11pt; line-height:1; font-weight:700; }
+
+.payment-amount-zh { left:96mm; top:116.5mm; width:112.5mm; height:6.9mm; padding:0 .8mm; font-size:10.5pt; line-height:1; font-weight:600; }
+.payment-date { left:79mm; top:123.0mm; width:108mm; height:7.2mm; padding:0 .8mm; font-size:10pt; line-height:1; }
+.payment-target { left:79mm; top:132mm; width:108mm; height:7.0mm; padding:0 .8mm; font-size:10pt; line-height:1.05; }
+.payment-meta { left:20mm; top:215mm; width:103.5mm; height:13.8mm; padding:.4mm .8mm; font-size:8pt; line-height:1.12; align-items:flex-start; }
+.report-remark { left:59.2mm; width:129mm; height:7.1mm; padding:.25mm 1mm; font-size:7.2pt; line-height:1.08; align-items:flex-start; }
+.print-note { position:absolute; right:20mm; bottom:8mm; z-index:5; font-family:"Microsoft JhengHei",sans-serif; font-size:7pt; color:#666; text-align:right; white-space:nowrap; }
+/* 已付款章：沿用請購／採購報表浮水印的透明章語彙，改為長方圓角章。 */
+.paid-watermark {
+    position:absolute; left:50%; top:50%; transform:translate(-50%,-50%) rotate(-12deg); z-index:6;
+    display:inline-flex; align-items:center; justify-content:center;
+    min-width:58mm; height:24mm; padding:0 7mm;
+    border:3pt solid rgba(180,35,35,.18); border-radius:5mm;
+    font-family:"Microsoft JhengHei UI","Microsoft JhengHei","微軟正黑體",Arial,sans-serif;
+    font-size:42pt; font-weight:700; letter-spacing:.10em;
+    color:rgba(180,35,35,.18); white-space:nowrap; pointer-events:none;
+}
+
+@@media print {
+    html,body { width:210mm; height:297mm; background:#fff; }
+    .toolbar { display:none!important; }
+    .report-page { margin:0; box-shadow:none; width:210mm; height:297mm; }
+}
+</style>
+</head>
+<body>
+<div class="toolbar">
+    <span class="kt-badge kt-badge-xs kt-badge-outline @statusBadgeClass rounded-full whitespace-nowrap">@Model.StatusDisplayName</span>
+    <button type="button" class="kt-btn kt-btn-primary" onclick="window.print()">
+        <i class="ki-filled ki-printer"></i>
+        <span>列印／另存 PDF</span>
+    </button>
+    <button type="button" class="kt-btn kt-btn-outline kt-btn-icon" title="關閉" aria-label="關閉" onclick="window.close()">
+        <i class="ki-filled ki-cross"></i>
+    </button>
+</div>
+
+<div class="report-page">
+    <img class="template-bg" src="/media/reports/PM-PaymentRequest.svg?v=111" alt="吉大工程請款單 A4 套表" />
+
+    @if (showPaidWatermark)
+    {
+        <div class="paid-watermark">已付款</div>
+    }
+
+    <div class="field fit center request-date" data-fit data-min-font="9.5">@RocDate(Model.RequestDate)</div>
+    <div class="field fit right numeric request-no" data-fit data-min-font="8.8">編號：@Model.RequestNo</div>
+    @if (!string.IsNullOrWhiteSpace(Model.DepartmentProjectText))
+    {
+        <div class="field fit department-project" data-fit data-min-font="9">@Model.DepartmentProjectText</div>
+    }
+
+    @for (var i = 0; i < itemRows.Count; i++)
+    {
+        var item = itemRows[i];
+        var top = 55m + (i * 7.58m);
+        var descTop = top + 2m;
+        var itemRemarkTop = top + 1m;
+        var detailText = !string.IsNullOrWhiteSpace(item.Remark)
+            ? item.Remark
+            : string.Join(" / ", new[] { item.Spec, item.Unit, $"{Qty(item.Quantity)} × {Money(item.UnitPrice)}" }.Where(x => !string.IsNullOrWhiteSpace(x)));
+        <div class="field fit wrap item-desc" data-fit data-min-font="8.5" style="top:@(descTop.ToString(CultureInfo.InvariantCulture))mm">@item.Description</div>
+        <div class="field fit right numeric item-amount" data-fit data-min-font="9" style="top:@(top.ToString(CultureInfo.InvariantCulture))mm">@Money(item.Amount)</div>
+        <div class="field fit wrap item-remark" data-fit data-min-font="6.8" style="top:@(itemRemarkTop.ToString(CultureInfo.InvariantCulture))mm">@detailText</div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(Model.Remark) && itemRows.Count < 8)
+    {
+        var remarkTop = 55.75m + (itemRows.Count * 7.58m);
+        var remarkParts = Model.Remark.Split('；', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        <div class="field fit wrap report-remark" data-fit data-min-font="6.5" style="top:@(remarkTop.ToString(CultureInfo.InvariantCulture))mm">
+            <span>
+                @for (var r = 0; r < remarkParts.Length; r++)
+                {
+                    if (r == 0)
+                    {
+                        <text>備註：@remarkParts[r]@(remarkParts.Length > 1 ? "；" : string.Empty)</text>
+                    }
+                    else
+                    {
+                        <br /><text>@remarkParts[r]@(r < remarkParts.Length - 1 ? "；" : string.Empty)</text>
+                    }
+                }
+            </span>
+        </div>
+    }
+
+    <div class="field fit right numeric total-amount" data-fit data-min-font="9.5">@Money(Model.Amount)</div>
+    <div class="field fit payment-amount-zh" data-fit data-min-font="9.2">@FinancialMoney(Model.Amount)</div>
+    <div class="field fit payment-date">@(Model.PaidAt.HasValue ? $"民國 {Model.PaidAt.Value.Year - 1911} 年 {Model.PaidAt.Value.Month:00} 月 {Model.PaidAt.Value.Day:00} 日" : string.Empty)</div>
+    <div class="field fit wrap payment-target" data-fit data-min-font="9">@(string.IsNullOrWhiteSpace(Model.PaymentTarget) ? Model.VendorName : Model.PaymentTarget)</div>
+    <div class="field fit wrap payment-meta" data-fit data-min-font="8">
+        <span>
+            @if (!string.IsNullOrWhiteSpace(Model.PaymentTerms))
+            {
+                <text>付款條件：@Model.PaymentTerms</text>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.PONo))
+            {
+                <text><br />PO：@Model.PONo</text>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.ReceiptNo))
+            {
+                <text>　到貨：@Model.ReceiptNo</text>
+            }
+        </span>
+    </div>
+    <div class="print-note">列印時間：@generatedAt.ToString("yyyy/MM/dd HH:mm:ss")｜文件編號：@Model.RequestNo</div>
+</div>
+<script>
+(() => {
+    const fitFields = () => {
+        document.querySelectorAll('[data-fit]').forEach(el => {
+            const style = getComputedStyle(el);
+            let size = parseFloat(style.fontSize);
+            const minPt = parseFloat(el.dataset.minFont || '8');
+            const pxPerPt = 96 / 72;
+            const minPx = minPt * pxPerPt;
+            let guard = 0;
+            while ((el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1) && size > minPx && guard++ < 40) {
+                size -= 0.5;
+                el.style.fontSize = `${size}px`;
+                if (el.classList.contains('wrap')) {
+                    const ratio = Math.max(1.02, Math.min(1.16, parseFloat(style.lineHeight) / parseFloat(style.fontSize) || 1.08));
+                    el.style.lineHeight = ratio;
+                }
+            }
+        });
+    };
+    window.addEventListener('load', () => {
+        fitFields();
+        @if (autoPrint)
+        {
+            <text>setTimeout(() => window.print(), 80);</text>
+        }
+    });
+})();
+</script>
+</body>
+</html>

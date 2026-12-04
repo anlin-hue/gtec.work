@@ -1,0 +1,859 @@
+﻿@model IsoDocumentVersionEditDto
+@{
+    var employees = ViewBag.Employees as IReadOnlyList<IsoDocumentOptionDto> ?? Array.Empty<IsoDocumentOptionDto>();
+    string DateInputValue(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy-MM-dd") : string.Empty;
+    string DateTimeInputValue(DateTime? value) => value.HasValue ? value.Value.ToString("yyyy-MM-dd HH:mm") : string.Empty;
+    string SelectedEmployeeText(int? value) => value.HasValue ? (employees.FirstOrDefault(x => x.Id == value.Value)?.DisplayName ?? string.Empty) : string.Empty;
+    var isCreate = !Model.Id.HasValue;
+    var replaceReasonValue = ViewBag.ReplaceReason as string ?? string.Empty;
+    var employeePickerItemsJson = System.Text.Json.JsonSerializer.Serialize(
+        employees.Select(employee => new
+        {
+            id = employee.Id.ToString(),
+            code = employee.Code,
+            name = employee.Name,
+            text = employee.DisplayName,
+            meta = employee.DisplayName
+        }));
+}
+
+<style>
+    .iso-version-form-partial {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .iso-version-form-partial #iso_version_form_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .iso-version-form-partial #iso_version_form_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .iso-version-form-partial #iso_version_form_content {
+        min-width: 0;
+    }
+
+    .iso-version-form-partial [id^="version-"] {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+
+
+    .iso-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+
+    .iso-card-header-padded .kt-card-heading {
+        padding-top: 0.125rem;
+        padding-bottom: 0.125rem;
+    }
+</style>
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+<input type="hidden" asp-for="Id" />
+<input type="hidden" asp-for="DocumentId" />
+<input type="hidden" asp-for="DocumentCode" />
+<input type="hidden" asp-for="DocumentName" />
+<input type="hidden" asp-for="FileMasterId" />
+<input type="hidden" asp-for="OriginalFileName" />
+<input type="hidden" asp-for="DisplayFileName" />
+
+<div id="iso_version_form_partial_content" class="iso-version-form-partial flex grow gap-5 lg:gap-7.5 items-stretch w-full max-w-full min-w-0">
+    <div id="iso_version_form_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+        <div id="iso_version_form_inner_menu"
+             class="w-[230px] kt-scrollable-y-auto">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                    文件版本
+                </div>
+
+                <a class="iso-version-scrollspy-anchor flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#version-basic">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    版本基本資料
+                </a>
+
+                <a class="iso-version-scrollspy-anchor flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#version-file">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    版本檔案
+                </a>
+
+                <a class="iso-version-scrollspy-anchor flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                   data-kt-scrollspy-anchor="true"
+                   href="#version-publish">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    編審發布資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div id="iso_version_form_content" class="grow w-full min-w-0 max-w-full pe-2">
+        <div class="flex flex-col gap-5 lg:gap-7.5">
+        <section id="version-basic" class="scroll-mt-28">
+            <div class="kt-card w-full min-w-0 overflow-hidden">
+                <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">版本基本資料</h3>
+                        <div class="kt-card-description">維護 ISO 文件版次、發布日期、生效日期與版本狀態。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">標準文件 / 表單</label>
+                            <div class="kt-form-control w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10 bg-muted/20">
+                                    <i class="ki-filled ki-document"></i>
+                                    <input type="text" class="grow" value="@Model.DocumentCode @Model.DocumentName" readonly />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Status" class="kt-form-label required"></label>
+                            <div class="kt-form-control w-full">
+                                <select asp-for="Status" class="kt-select w-full">
+                                    <option value="Draft">草稿</option>
+                                    <option value="Reviewing">審核中</option>
+                                    <option value="Approved">已核准</option>
+                                    <option value="Published">已發布</option>
+                                    <option value="Disabled">已停用</option>
+                                    <option value="Obsolete">已廢止</option>
+                                </select>
+                                <span asp-validation-for="Status" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="VersionNo" class="kt-form-label required"></label>
+                            <div class="kt-form-control w-full">
+                                <input asp-for="VersionNo" class="kt-input w-full flex items-center gap-2 h-10" autocomplete="off" maxlength="20" placeholder="例如 1、2、1.1" />
+                                <span asp-validation-for="VersionNo" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="IsCurrent" class="kt-form-label"></label>
+                            <div class="kt-form-control flex items-center gap-2.5">
+                                <input asp-for="IsCurrent" class="kt-checkbox" />
+                                <span class="text-sm text-secondary-foreground">設定為此文件的目前有效版本</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="PublishDate" class="kt-form-label required"></label>
+                            <div class="kt-form-control w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-outline ki-calendar"></i>
+                                    <input asp-for="PublishDate"
+                                           type="text"
+                                           value="@DateInputValue(Model.PublishDate)"
+                                           class="grow"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-format="yyyy-MM-dd"
+                                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-allow-input="false"
+                                           placeholder="YYYY-MM-DD"
+                                           autocomplete="off"
+                                           readonly />
+                                </div>
+                                <span asp-validation-for="PublishDate" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="EffectiveDate" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-outline ki-calendar"></i>
+                                    <input asp-for="EffectiveDate"
+                                           type="text"
+                                           value="@DateInputValue(Model.EffectiveDate)"
+                                           class="grow"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-format="yyyy-MM-dd"
+                                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-allow-input="false"
+                                           placeholder="YYYY-MM-DD"
+                                           autocomplete="off"
+                                           readonly />
+                                </div>
+                                <span asp-validation-for="EffectiveDate" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="RevisionDate" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-outline ki-calendar"></i>
+                                    <input asp-for="RevisionDate"
+                                           type="text"
+                                           value="@DateInputValue(Model.RevisionDate)"
+                                           class="grow"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-format="yyyy-MM-dd"
+                                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-allow-input="false"
+                                           placeholder="YYYY-MM-DD"
+                                           autocomplete="off"
+                                           readonly />
+                                </div>
+                                <span asp-validation-for="RevisionDate" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section id="version-file" class="scroll-mt-28">
+            <div class="kt-card w-full min-w-0 overflow-hidden">
+                <div class="kt-card-header iso-card-header-padded py-7 px-7"><div class="kt-card-heading"><h3 class="kt-card-title">版本檔案</h3><div class="kt-card-description">建立版本時直接上傳正式檔案；編輯既有版本時可直接取代檔案，版本號維持不變。</div></div></div>
+                <div class="kt-card-content p-7">
+                    @if (isCreate)
+                    {
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label required" for="isoVersionUploadFile">上傳檔案</label>
+                            <div class="file-upload" data-iso-version-file-upload="true">
+                                <input id="isoVersionUploadFile" class="hidden" type="file" name="uploadFile" required data-iso-version-file-input="true" />
+                                <div class="dropzone dropzone-clickable" data-iso-version-dropzone="true">
+                                    <div class="dropzone-message">
+                                        <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                                        <div class="dropzone-message-text"><span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span><span class="dropzone-message-desc">一個版本對應一個正式檔案。</span></div>
+                                        <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-iso-version-file-browse="true">選擇檔案</button>
+                                    </div>
+                                </div>
+                                <div class="file-upload-list hidden" data-iso-version-file-list="true"><div class="dropzone-previews text-sm text-secondary-foreground"></div></div>
+                            </div>
+                            <span class="kt-form-message">@Html.ValidationMessage("UploadFile")</span>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="flex flex-col gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label">目前版本檔案</label>
+                                <div class="kt-form-control w-full">
+                                    <input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.DisplayFileName) ? (string.IsNullOrWhiteSpace(Model.OriginalFileName) ? "尚未上傳版本檔案" : Model.OriginalFileName) : Model.DisplayFileName)" readonly />
+                                    <div class="text-xs text-secondary-foreground mt-1">上傳新檔只會取代此版本的檔案內容，不會建立新版本，也不會變更版本號。</div>
+                                </div>
+                            </div>
+
+                            @if (Model.FileMasterId.HasValue)
+                            {
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label required" for="isoVersionReplaceReason">取代原因</label>
+                                    <div class="kt-form-control w-full">
+                                        <textarea id="isoVersionReplaceReason" name="replaceReason" class="kt-textarea w-full" rows="3" maxlength="500" placeholder="請簡述取代版本檔案原因" required>@replaceReasonValue</textarea>
+                                        <span class="kt-form-message">@Html.ValidationMessage("ReplaceReason")</span>
+                                    </div>
+                                </div>
+                            }
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label class="kt-form-label" for="isoVersionUploadFile">@(Model.FileMasterId.HasValue ? "取代版本檔案" : "上傳版本檔案")</label>
+                                <div class="file-upload" data-iso-version-file-upload="true">
+                                    <input id="isoVersionUploadFile" class="hidden" type="file" name="uploadFile" data-iso-version-file-input="true" />
+                                    <div class="dropzone dropzone-clickable" data-iso-version-dropzone="true">
+                                        <div class="dropzone-message">
+                                            <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                                            <div class="dropzone-message-text">
+                                                <span class="dropzone-message-title">拖曳新檔案到這裡，或點擊選擇檔案</span>
+                                                <span class="dropzone-message-desc">未選擇檔案時只儲存版本資料；選擇新檔後會取代目前版本檔案，版本號維持不變。</span>
+                                            </div>
+                                            <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-iso-version-file-browse="true">選擇檔案</button>
+                                        </div>
+                                    </div>
+                                    <div class="file-upload-list hidden" data-iso-version-file-list="true"><div class="dropzone-previews text-sm text-secondary-foreground"></div></div>
+                                </div>
+                                <span class="kt-form-message">@Html.ValidationMessage("UploadFile")</span>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section id="version-publish" class="scroll-mt-28">
+            <div class="kt-card w-full min-w-0 overflow-hidden">
+                <div class="kt-card-header iso-card-header-padded py-7 px-7 flex-wrap gap-2">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">編審發布資訊</h3>
+                        <div class="kt-card-description">維護編製、審查、核准與發布相關人員。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="PreparedByEmployeeId" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <input asp-for="PreparedByEmployeeId" type="hidden" />
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-filled ki-user"></i>
+                                    <input type="text"
+                                           id="PreparedByEmployeeId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedEmployeeText(Model.PreparedByEmployeeId)"
+                                           placeholder="請選擇編製人"
+                                           readonly
+                                           data-iso-version-employee-picker-open="true"
+                                           data-picker-title="選取編製人"
+                                           data-picker-field-id="PreparedByEmployeeId"
+                                           data-picker-field-name="PreparedByEmployeeId_PickerText" />
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                            data-iso-version-employee-picker-clear="true"
+                                            data-picker-field-id="PreparedByEmployeeId"
+                                            data-picker-field-name="PreparedByEmployeeId_PickerText"
+                                            aria-label="清除">
+                                        <i class="ki-filled ki-cross"></i>
+                                    </button>
+                                </div>
+                                <span asp-validation-for="PreparedByEmployeeId" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ReviewedByEmployeeId" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <input asp-for="ReviewedByEmployeeId" type="hidden" />
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-filled ki-user-tick"></i>
+                                    <input type="text"
+                                           id="ReviewedByEmployeeId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedEmployeeText(Model.ReviewedByEmployeeId)"
+                                           placeholder="請選擇審查人"
+                                           readonly
+                                           data-iso-version-employee-picker-open="true"
+                                           data-picker-title="選取審查人"
+                                           data-picker-field-id="ReviewedByEmployeeId"
+                                           data-picker-field-name="ReviewedByEmployeeId_PickerText" />
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                            data-iso-version-employee-picker-clear="true"
+                                            data-picker-field-id="ReviewedByEmployeeId"
+                                            data-picker-field-name="ReviewedByEmployeeId_PickerText"
+                                            aria-label="清除">
+                                        <i class="ki-filled ki-cross"></i>
+                                    </button>
+                                </div>
+                                <span asp-validation-for="ReviewedByEmployeeId" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ApprovedByEmployeeId" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <input asp-for="ApprovedByEmployeeId" type="hidden" />
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-filled ki-user-tick"></i>
+                                    <input type="text"
+                                           id="ApprovedByEmployeeId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedEmployeeText(Model.ApprovedByEmployeeId)"
+                                           placeholder="請選擇核准人"
+                                           readonly
+                                           data-iso-version-employee-picker-open="true"
+                                           data-picker-title="選取核准人"
+                                           data-picker-field-id="ApprovedByEmployeeId"
+                                           data-picker-field-name="ApprovedByEmployeeId_PickerText" />
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                            data-iso-version-employee-picker-clear="true"
+                                            data-picker-field-id="ApprovedByEmployeeId"
+                                            data-picker-field-name="ApprovedByEmployeeId_PickerText"
+                                            aria-label="清除">
+                                        <i class="ki-filled ki-cross"></i>
+                                    </button>
+                                </div>
+                                <span asp-validation-for="ApprovedByEmployeeId" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="ApprovedAt" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-outline ki-calendar"></i>
+                                    <input asp-for="ApprovedAt"
+                                           type="text"
+                                           value="@DateTimeInputValue(Model.ApprovedAt)"
+                                           class="grow"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-selection-time-mode="12"
+                                           placeholder="Select date & time"
+                                           autocomplete="off"
+                                           readonly />
+                                </div>
+                                <span asp-validation-for="ApprovedAt" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="PublishedByEmployeeId" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <input asp-for="PublishedByEmployeeId" type="hidden" />
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-filled ki-user-tick"></i>
+                                    <input type="text"
+                                           id="PublishedByEmployeeId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedEmployeeText(Model.PublishedByEmployeeId)"
+                                           placeholder="請選擇發布人"
+                                           readonly
+                                           data-iso-version-employee-picker-open="true"
+                                           data-picker-title="選取發布人"
+                                           data-picker-field-id="PublishedByEmployeeId"
+                                           data-picker-field-name="PublishedByEmployeeId_PickerText" />
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                            data-iso-version-employee-picker-clear="true"
+                                            data-picker-field-id="PublishedByEmployeeId"
+                                            data-picker-field-name="PublishedByEmployeeId_PickerText"
+                                            aria-label="清除">
+                                        <i class="ki-filled ki-cross"></i>
+                                    </button>
+                                </div>
+                                <span asp-validation-for="PublishedByEmployeeId" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="PublishedAt" class="kt-form-label"></label>
+                            <div class="kt-form-control w-full">
+                                <div class="kt-input w-full flex items-center gap-2 h-10">
+                                    <i class="ki-outline ki-calendar"></i>
+                                    <input asp-for="PublishedAt"
+                                           type="text"
+                                           value="@DateTimeInputValue(Model.PublishedAt)"
+                                           class="grow"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-selection-time-mode="12"
+                                           placeholder="Select date & time"
+                                           autocomplete="off"
+                                           readonly />
+                                </div>
+                                <span asp-validation-for="PublishedAt" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Remark" class="kt-form-label"></label>
+                        <div class="kt-form-control w-full">
+                            <textarea asp-for="Remark" class="kt-textarea w-full" rows="3" maxlength="500" placeholder="輸入版本備註"></textarea>
+                            <span asp-validation-for="Remark" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        </div>
+    </div>
+</div>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#iso_version_employee_picker_drawer"
+        id="iso_version_employee_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="iso_version_employee_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="iso_version_employee_picker_drawer_title">選取人員</span>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true"
+                aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+    <div class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full">
+        <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+            <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                       id="iso_version_employee_picker_search"
+                       placeholder="輸入姓名或員工編號搜尋" />
+                        </label>
+            <div id="iso_version_employee_picker_pending" class="text-xs text-secondary-foreground">
+                尚未暫選資料
+            </div>
+        </div>
+        <div id="iso_version_employee_picker_list"
+             class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+            <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>請輸入姓名、員工編號或關鍵字搜尋人員主檔。</span>
+                        </div>
+        </div>
+        <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+            <button type="button" class="kt-btn kt-btn-primary" data-iso-version-employee-picker-confirm="true" disabled>確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-iso-version-employee-picker-cancel="true">取消</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    (function () {
+        function initIsoVersionFileUpload() {
+            document.querySelectorAll('[data-iso-version-file-upload="true"]').forEach(function (upload) {
+                const input = upload.querySelector('[data-iso-version-file-input="true"]');
+                const dropzone = upload.querySelector('[data-iso-version-dropzone="true"]');
+                const browse = upload.querySelector('[data-iso-version-file-browse="true"]');
+                const list = upload.querySelector('[data-iso-version-file-list="true"]');
+                const previews = list ? list.querySelector('.dropzone-previews') : null;
+
+                if (!input || !dropzone) {
+                    return;
+                }
+
+                function renderFileName() {
+                    if (!previews || !list) {
+                        return;
+                    }
+
+                    if (input.files && input.files.length > 0) {
+                        const file = input.files[0];
+                        previews.innerHTML = '<div class="flex items-center gap-2.5 pt-2"><i class="ki-filled ki-file text-primary text-lg"></i><span class="font-medium text-mono">' + escapeIsoVersionHtml(file.name) + '</span><span>' + Math.ceil(file.size / 1024) + ' KB</span></div>';
+                        list.classList.remove('hidden');
+                    } else {
+                        previews.innerHTML = '';
+                        list.classList.add('hidden');
+                    }
+                }
+
+                dropzone.addEventListener('click', function (event) {
+                    if (event.target.closest('[data-iso-version-file-browse="true"]')) {
+                        return;
+                    }
+
+                    input.click();
+                });
+
+                if (browse) {
+                    browse.addEventListener('click', function () {
+                        input.click();
+                    });
+                }
+
+                dropzone.addEventListener('dragover', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.add('border-primary');
+                });
+
+                dropzone.addEventListener('dragleave', function () {
+                    dropzone.classList.remove('border-primary');
+                });
+
+                dropzone.addEventListener('drop', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.remove('border-primary');
+
+                    if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+                        const dataTransfer = new DataTransfer();
+                        dataTransfer.items.add(event.dataTransfer.files[0]);
+                        input.files = dataTransfer.files;
+                        renderFileName();
+                    }
+                });
+
+                input.addEventListener('change', renderFileName);
+            });
+        }
+
+        function initIsoVersionEmployeePicker() {
+            const employees = @Html.Raw(employeePickerItemsJson);
+            const drawer = document.getElementById('iso_version_employee_picker_drawer');
+            const drawerToggle = document.getElementById('iso_version_employee_picker_drawer_toggle');
+            const drawerTitle = document.getElementById('iso_version_employee_picker_drawer_title');
+            const searchInput = document.getElementById('iso_version_employee_picker_search');
+            const list = document.getElementById('iso_version_employee_picker_list');
+            const pending = document.getElementById('iso_version_employee_picker_pending');
+            const confirmButton = document.querySelector('[data-iso-version-employee-picker-confirm="true"]');
+            let currentFieldId = '';
+            let currentFieldName = '';
+            let pendingSelection = null;
+            let searchTimer = null;
+
+            if (!drawer || !drawerToggle || !drawerTitle || !searchInput || !list || !pending || !confirmButton) {
+                return;
+            }
+
+            function closeDrawer() {
+                const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                    || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                    drawerInstance.hide();
+                    return;
+                }
+
+                const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+                if (closeButton) {
+                    closeButton.click();
+                }
+            }
+
+            function resetPicker(message) {
+                pendingSelection = null;
+                pending.textContent = '尚未暫選資料';
+                confirmButton.disabled = true;
+                list.innerHTML = '<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8"><i class="ki-filled ki-magnifier text-2xl"></i><span>' + escapeIsoVersionHtml(message) + '</span></div>';
+            }
+
+            function renderRows(keyword) {
+                const normalizedKeyword = (keyword || '').trim().toLowerCase();
+
+                if (!normalizedKeyword) {
+                    resetPicker('請輸入姓名、員工編號或關鍵字搜尋人員主檔。');
+                    return;
+                }
+
+                const rows = employees.filter(function (item) {
+                    const code = (item.code || '').toString().toLowerCase();
+                    const name = (item.name || '').toString().toLowerCase();
+                    const text = (item.text || '').toString().toLowerCase();
+                    const meta = (item.meta || '').toString().toLowerCase();
+
+                    return code.includes(normalizedKeyword)
+                        || name.includes(normalizedKeyword)
+                        || text.includes(normalizedKeyword)
+                        || meta.includes(normalizedKeyword);
+                });
+
+                if (rows.length === 0) {
+                    list.innerHTML = '<div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8"><i class="ki-filled ki-magnifier text-2xl"></i><span>查無符合資料</span></div>';
+                    return;
+                }
+
+                list.innerHTML = rows.map(function (item) {
+                    const displayText = item.text || item.name || '';
+                    const value = (item.id || '').toString();
+                    return '<div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-iso-version-employee-picker-row="true" data-picker-row-value="' + escapeIsoVersionHtml(value) + '">' +
+                        '<div class="px-4 py-2.5">' +
+                        '<div class="flex items-center justify-between gap-3">' +
+                        '<div class="grid gap-1 min-w-0">' +
+                        '<div class="flex items-center gap-2 min-w-0">' +
+                        '<span class="text-sm font-medium text-mono truncate">' + escapeIsoVersionHtml(displayText) + '</span>' +
+                        '<span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">' + escapeIsoVersionHtml(item.code || value) + '</span>' +
+                        '</div>' +
+                        '<div class="text-xs text-secondary-foreground">' + escapeIsoVersionHtml(item.meta || '') + '</div>' +
+                        '</div>' +
+                        '<button type="button" class="kt-btn kt-btn-sm kt-btn-outline shrink-0" data-iso-version-employee-picker-select="true" data-picker-value="' + escapeIsoVersionHtml(value) + '" data-picker-text="' + escapeIsoVersionHtml(displayText) + '">選取</button>' +
+                        '</div>' +
+                        '</div>' +
+                        '</div>';
+                }).join('');
+            }
+
+            document.addEventListener('click', function (event) {
+                const clearButton = event.target.closest('[data-iso-version-employee-picker-clear="true"]');
+                if (!clearButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                const idInput = document.getElementById(clearButton.dataset.pickerFieldId || '');
+                const textInput = document.getElementById(clearButton.dataset.pickerFieldName || '');
+
+                if (idInput) {
+                    idInput.value = '';
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (textInput) {
+                    textInput.value = '';
+                    textInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+
+            document.addEventListener('click', function (event) {
+                const openInput = event.target.closest('[data-iso-version-employee-picker-open="true"]');
+                if (!openInput || drawer.contains(openInput)) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                currentFieldId = openInput.dataset.pickerFieldId || '';
+                currentFieldName = openInput.dataset.pickerFieldName || '';
+                drawerTitle.textContent = openInput.dataset.pickerTitle || '選取人員';
+                searchInput.value = '';
+                resetPicker('請輸入姓名、員工編號或關鍵字搜尋人員主檔。');
+                drawerToggle.click();
+
+                window.setTimeout(function () {
+                    searchInput.focus();
+                }, 150);
+            });
+
+            searchInput.addEventListener('input', function () {
+                pendingSelection = null;
+                pending.textContent = '尚未暫選資料';
+                confirmButton.disabled = true;
+                window.clearTimeout(searchTimer);
+                searchTimer = window.setTimeout(function () {
+                    renderRows(searchInput.value);
+                }, 250);
+            });
+
+            document.addEventListener('click', function (event) {
+                const selectButton = event.target.closest('[data-iso-version-employee-picker-select="true"]');
+                if (!selectButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+
+                pendingSelection = {
+                    value: selectButton.dataset.pickerValue || '',
+                    text: selectButton.dataset.pickerText || ''
+                };
+
+                pending.textContent = '已暫選：' + pendingSelection.text;
+                confirmButton.disabled = false;
+
+                document.querySelectorAll('[data-iso-version-employee-picker-row="true"]').forEach(function (row) {
+                    const button = row.querySelector('[data-iso-version-employee-picker-select="true"]');
+                    const selected = row.dataset.pickerRowValue === pendingSelection.value;
+                    row.classList.toggle('border-primary', selected);
+                    if (button) {
+                        button.classList.toggle('kt-btn-primary', selected);
+                        button.classList.toggle('kt-btn-outline', !selected);
+                        button.textContent = selected ? '已選取' : '選取';
+                    }
+                });
+            });
+
+            confirmButton.addEventListener('click', function () {
+                if (!pendingSelection || !currentFieldId || !currentFieldName) {
+                    return;
+                }
+
+                const idInput = document.getElementById(currentFieldId);
+                const textInput = document.getElementById(currentFieldName);
+
+                if (idInput) {
+                    idInput.value = pendingSelection.value;
+                    idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                if (textInput) {
+                    textInput.value = pendingSelection.text;
+                    textInput.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+
+                pendingSelection = null;
+                closeDrawer();
+            });
+
+            document.addEventListener('click', function (event) {
+                const cancelButton = event.target.closest('[data-iso-version-employee-picker-cancel="true"]');
+                if (!cancelButton) {
+                    return;
+                }
+
+                event.preventDefault();
+                pendingSelection = null;
+                closeDrawer();
+            });
+        }
+
+        function initIsoVersionSidebarAnchors() {
+            document.querySelectorAll('.iso-version-scrollspy-anchor[href^="#"]').forEach(function (anchor) {
+                anchor.addEventListener('click', function (event) {
+                    const targetId = anchor.getAttribute('href');
+                    if (!targetId || targetId === '#') {
+                        return;
+                    }
+
+                    const target = document.querySelector(targetId);
+                    if (!target) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+                    if (window.history && window.history.replaceState) {
+                        window.history.replaceState(null, '', window.location.pathname + window.location.search + targetId);
+                    }
+                });
+            });
+        }
+
+        function escapeIsoVersionHtml(value) {
+            return (value || '')
+                .toString()
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        function init() {
+            initIsoVersionFileUpload();
+            initIsoVersionEmployeePicker();
+            initIsoVersionSidebarAnchors();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    })();
+</script>

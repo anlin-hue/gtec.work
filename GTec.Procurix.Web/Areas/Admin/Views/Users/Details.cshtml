@@ -1,0 +1,216 @@
+﻿@model UserDetailsViewModel
+@{
+    ViewData["Title"] = "使用者明細";
+    ViewData["UserNavigatorMode"] = "Details";
+    ViewData["UserNavigatorUserId"] = Model.Id;
+    var isGwsAccount = Model.LoginProviders.Any(x => string.Equals(x, "Google", StringComparison.OrdinalIgnoreCase));
+    ViewData["UserNavigatorCanResetPassword"] = !isGwsAccount;
+    var avatarPreviewUrl = string.IsNullOrWhiteSpace(Model.AvatarUrl)
+        ? null
+        : Url.Action("Avatar", "Users", new { area = "Admin", id = Model.Id });
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">使用者明細</h1>
+        <div class="text-sm font-normal text-secondary-foreground">系統管理 / 使用者管理 / 明細</div>
+    </div>
+</div>
+
+<partial name="_UserPageNavigator" />
+
+<div id="user_detail_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">使用者資料</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#user-detail-account-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    帳號資訊
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#user-detail-employee-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    員工關聯
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#user-detail-role-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    角色與登入
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#user-detail-management-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    管理資訊
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+    <section id="user-detail-account-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">帳號資訊</h3>
+                <div class="kt-card-description">AspNetUsers 與 UserProfile 基本資訊。</div>
+            </div>
+            <div>
+                @if (Model.IsActive && !Model.IsLockedOut)
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">啟用</span>
+                }
+                else
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive">停用</span>
+                }
+            </div>
+        </div>
+        <div class="kt-card-content p-7 flex flex-col gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">頭像</label>
+                <div class="flex items-center gap-4">
+                    <div class="size-20 rounded-full border border-border bg-muted/20 overflow-hidden flex items-center justify-center shrink-0">
+                        @if (!string.IsNullOrWhiteSpace(avatarPreviewUrl))
+                        {
+                            <img src="@avatarPreviewUrl" alt="@Model.DisplayName" class="size-full object-cover" />
+                        }
+                        else
+                        {
+                            <i class="ki-filled ki-user text-3xl text-muted-foreground"></i>
+                        }
+                    </div>
+                    <div class="text-sm text-secondary-foreground">@(string.IsNullOrWhiteSpace(avatarPreviewUrl) ? "尚未設定頭像" : "已設定使用者頭像")</div>
+                </div>
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">顯示名稱</label>
+                <input class="kt-input w-full" value="@Model.DisplayName" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">Email</label>
+                <input class="kt-input w-full" value="@Model.Email" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">UserName</label>
+                <input class="kt-input w-full" value="@Model.UserName" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">UserId</label>
+                <input class="kt-input w-full" value="@Model.Id" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">EmailConfirmed</label>
+                <input class="kt-input w-full" value="@(Model.EmailConfirmed ? "是" : "否")" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">登入方式</label>
+                <input class="kt-input w-full" value="@Model.LoginTypeText" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">AccessFailedCount</label>
+                <input class="kt-input w-full" value="@Model.AccessFailedCount" readonly />
+            </div>
+        </div>
+    </section>
+
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-5 lg:gap-7.5">
+        <section id="user-detail-employee-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">員工關聯</h3>
+                    <div class="kt-card-description">使用者與員工主檔的關聯資訊。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                @if (Model.EmployeeId.HasValue)
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">EmployeeId</label>
+                        <input class="kt-input w-full" value="@Model.EmployeeId" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">員工姓名</label>
+                        <input class="kt-input w-full" value="@Model.EmployeeName" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">員工 Email</label>
+                        <input class="kt-input w-full" value="@Model.EmployeeEmail" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">部門 / 職稱</label>
+                        <input class="kt-input w-full" value="@Model.DepartmentId @Model.JobTitle" readonly />
+                    </div>
+                }
+                else
+                {
+                    <div class="kt-alert kt-alert-warning" role="alert">此使用者尚未關聯員工主檔。</div>
+                }
+            </div>
+        </section>
+
+        <section id="user-detail-role-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">角色與外部登入</h3>
+                    <div class="kt-card-description">目前角色指派與外部登入綁定資訊。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">角色</label>
+                    @if (Model.RoleNames.Any())
+                    {
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (var role in Model.RoleNames)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-info">@role</span>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <input class="kt-input w-full" value="未設定角色" readonly />
+                    }
+                </div>
+
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">外部登入</label>
+                    @if (Model.ExternalLogins.Any())
+                    {
+                        <div class="flex flex-col gap-2">
+                            @foreach (var login in Model.ExternalLogins)
+                            {
+                                <input class="kt-input w-full" value="@login.LoginProvider / @login.ProviderDisplayName" readonly />
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <input class="kt-input w-full" value="沒有外部登入綁定" readonly />
+                    }
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <section id="user-detail-management-card" class="kt-card scroll-mt-28">
+        <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+            <div class="kt-card-heading flex flex-col gap-1.5">
+                <h3 class="kt-card-title">管理資訊</h3>
+                <div class="kt-card-description">UserProfile 建立與更新時間。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-7 flex flex-col gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">建立時間</label>
+                <input class="kt-input w-full" value="@(Model.CreatedAt == DateTime.MinValue ? "尚未建立 UserProfile" : Model.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm"))" readonly />
+            </div>
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">更新時間</label>
+                <input class="kt-input w-full" value="@(Model.UpdatedAt?.ToLocalTime().ToString("yyyy/MM/dd HH:mm") ?? "-")" readonly />
+            </div>
+        </div>
+    </section>
+    </div>
+</div>

@@ -1,0 +1,96 @@
+﻿@model ProjectBudgetEditDto
+@using GTec.Application.Project
+
+@{
+    var projectPermissions = Model.ProjectId > 0
+        ? await ProjectPagePermissionService.GetAsync(User, Model.ProjectId)
+        : new ProjectPagePermissions();
+    var canViewContractAmounts = projectPermissions.CanViewContractAmounts;
+}
+
+@functions {
+    private static string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    private static string AmountText(decimal? value) => value.HasValue ? value.Value.ToString("N0") : "0";
+}
+
+<input asp-for="Id" type="hidden" />
+<input asp-for="ProjectId" type="hidden" />
+<input asp-for="ProjectNo" type="hidden" />
+<input asp-for="ProjectNameCN" type="hidden" />
+<input asp-for="StatusCode" type="hidden" />
+<input asp-for="IsCurrent" type="hidden" />
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div class="grid gap-5">
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label asp-for="BudgetNo" class="kt-form-label">預算編號</label>
+        <div class="grow">
+            <input asp-for="BudgetNo" class="kt-input" />
+            <span asp-validation-for="BudgetNo" class="kt-form-message"></span>
+        </div>
+    </div>
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label asp-for="BudgetName" class="kt-form-label">預算名稱</label>
+        <div class="grow">
+            <input asp-for="BudgetName" class="kt-input" />
+            <span asp-validation-for="BudgetName" class="kt-form-message"></span>
+        </div>
+    </div>
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label asp-for="BudgetVersion" class="kt-form-label">預算版本</label>
+        <div class="grow">
+            <input asp-for="BudgetVersion" class="kt-input" type="number" min="1" />
+            <span asp-validation-for="BudgetVersion" class="kt-form-message"></span>
+        </div>
+    </div>
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label asp-for="BudgetDate" class="kt-form-label">預算日期</label>
+        <div class="grow">
+            <div class="kt-input w-full">
+                <i class="ki-filled ki-calendar"></i>
+                <input asp-for="BudgetDate"
+                       type="text"
+                       value="@(DateValue(Model.BudgetDate))"
+                       class="grow"
+                       data-kt-date-picker="true"
+                       data-kt-date-picker-format="yyyy-MM-dd"
+                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                       data-kt-date-picker-input-mode="true"
+                       data-kt-date-picker-position-to-input="left"
+                       data-kt-date-picker-allow-input="false"
+                       placeholder="yyyy-MM-dd"
+                       readonly />
+            </div>
+            <span asp-validation-for="BudgetDate" class="kt-form-message"></span>
+        </div>
+    </div>
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label class="kt-form-label">預算狀態</label>
+        <div class="grow">
+            <div class="kt-input bg-muted/30 text-muted-foreground">狀態由「送審 / 核准 / 鎖定 / 取消」流程按鈕管理</div>
+            <div class="text-xs text-muted-foreground mt-1">新建預算預設為草稿；核准後可設定為目前版本，鎖定後不可直接修改。</div>
+        </div>
+    </div>
+    @if (canViewContractAmounts)
+    {
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="ContractAmountSnapshot" class="kt-form-label">合約金額快照</label>
+            <div class="grow">
+                <input class="kt-input bg-muted/30 text-muted-foreground" type="text" value="@AmountText(Model.ContractAmountSnapshot)" readonly aria-readonly="true" tabindex="-1" />
+                <div class="text-xs text-muted-foreground mt-1">@ProjectAmountSummarySourceLabels.BudgetContractSnapshot</div>
+            </div>
+        </div>
+    }
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label class="kt-form-label">目前版本</label>
+        <div class="kt-input bg-muted/30 text-muted-foreground">目前版本需由已核准或已鎖定預算透過「設定為目前版本」操作指定。</div>
+    </div>
+    <div class="kt-form-item flex flex-col gap-2.5">
+        <label asp-for="Description" class="kt-form-label">說明</label>
+        <div class="grow">
+            <textarea asp-for="Description" class="kt-textarea" rows="4"></textarea>
+            <span asp-validation-for="Description" class="kt-form-message"></span>
+        </div>
+    </div>
+</div>

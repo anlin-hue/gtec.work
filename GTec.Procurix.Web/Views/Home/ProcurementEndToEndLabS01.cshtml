@@ -1,0 +1,370 @@
+@model GTec.Procurix.Web.Models.Home.ProcurementLabPageViewModel
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "S01 測試資料｜非專案請購 1 對 1 一般採購";
+}
+
+@section Styles {
+<style>
+    .procurement-lab-layout [data-gtec-page-sidebar-sticky="true"] {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1rem);
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+        max-height: calc(100dvh - var(--header-height, 80px) - 2.5rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+    .procurement-lab-layout .gtec-page-section {
+        scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+    }
+    #s01_pdf_source { position: fixed; left: -20000px; top: 0; width: 794px; pointer-events: none; }
+    .s01-pdf-page { width: 794px; min-height: 1123px; background: #fff; color: #111827; padding: 54px 58px; box-sizing: border-box; font-family: Arial, "Microsoft JhengHei", sans-serif; }
+    .s01-pdf-page + .s01-pdf-page { margin-top: 20px; }
+    .s01-pdf-title { font-size: 24px; font-weight: 700; margin-bottom: 8px; }
+    .s01-pdf-subtitle { font-size: 13px; color: #4b5563; margin-bottom: 22px; }
+    .s01-pdf-section-title { font-size: 15px; font-weight: 700; margin: 18px 0 8px; padding-bottom: 6px; border-bottom: 1px solid #d1d5db; }
+    .s01-pdf-text { font-size: 12px; line-height: 1.7; }
+    .s01-pdf-list { margin: 0; padding-left: 22px; font-size: 12px; line-height: 1.7; }
+    .s01-pdf-footer { margin-top: 24px; padding-top: 10px; border-top: 1px solid #e5e7eb; font-size: 10px; color: #6b7280; display:flex; justify-content:space-between; }
+</style>
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">S01 測試資料｜@Model.ScenarioName</h1>
+        <div class="text-sm font-normal text-secondary-foreground">
+            測試資料只讀取目前系統主檔與流程能力；不新增、不修改任何正式請採購資料。已驗證成功的測試資料會進入共用資料池供其他使用者重複使用。
+        </div>
+        <div class="grid gap-1 text-xs font-normal leading-5 text-secondary-foreground">
+            <div><span class="font-medium text-mono">用途：</span>@Model.ScenarioPurpose</div>
+            <div><span class="font-medium text-mono">達成效果：</span>@Model.ScenarioEffect</div>
+        </div>
+    </div>
+</div>
+
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0">
+    <div class="grid min-w-0 max-w-full flex-1">
+        <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 border-b-transparent">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" href="/test/system-complete/procurement">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground">請採購全流程測試</span>
+                    </a>
+                </div>
+                <div class="kt-menu-item border-b-2 border-b-primary active">
+                    <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm text-primary">S01 測試資料</span>
+                    </span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex items-center justify-end shrink-0 pb-2 lg:pb-4 gap-2.5" data-gtec-page-tools="true">
+        <div class="kt-menu" data-kt-menu="true">
+            <div class="kt-menu-item"
+                 data-kt-menu-item-trigger="click|lg:click"
+                 data-kt-menu-item-toggle="dropdown"
+                 data-kt-menu-item-placement="bottom-end"
+                 data-kt-menu-item-offset="0, 10px">
+                <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary">
+                    <i class="ki-filled ki-setting-2"></i>
+                    <span class="kt-menu-title">測試資料操作</span>
+                    <i class="ki-filled ki-down text-xs"></i>
+                </button>
+                <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-52" data-kt-menu-dismiss="true">
+                    <div class="kt-menu-item">
+                        <button type="button" id="s01_generate_menu" class="kt-menu-link w-full text-left" data-kt-modal-toggle="#s01_generate_modal" data-kt-menu-dismiss="true" @(Model.IsOpenAiConfigured ? null : "disabled")>
+                            <span class="kt-menu-icon"><i class="ki-filled ki-artificial-intelligence"></i></span>
+                            <span class="kt-menu-title" id="s01_generate_menu_text">建立最新測試資料</span>
+                        </button>
+                    </div>
+                    <div class="kt-menu-item">
+                        <button type="button" id="s01_random_menu" class="kt-menu-link w-full text-left" data-kt-menu-dismiss="true">
+                            <span class="kt-menu-icon"><i class="ki-filled ki-arrows-circle"></i></span>
+                            <span class="kt-menu-title">換一份既有測試資料</span>
+                        </button>
+                    </div>
+                    <div class="kt-menu-item">
+                        <button type="button" id="s01_pdf_menu" class="kt-menu-link w-full text-left" data-kt-menu-dismiss="true" disabled>
+                            <span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span>
+                            <span class="kt-menu-title">PDF 預覽／列印</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <a href="/test/system-complete/procurement"
+           class="kt-btn kt-btn-outline kt-btn-icon"
+           title="返回測試情境清單"
+           aria-label="返回測試情境清單">
+            <i class="ki-filled ki-abstract-14"></i>
+        </a>
+    </div>
+</div>
+
+<div class="procurement-lab-layout flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+        <div class="w-[230px]" data-gtec-page-sidebar-sticky="true">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                <a class="s01-side-link flex items-center rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#s01-lab-main"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>測試資料</a>
+                <a class="s01-side-link s01-generated-anchor hidden flex items-center rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#s01-baseline"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>測試基準</a>
+                @for (var i = 1; i <= 15; i++)
+                {
+                    <a class="s01-side-link s01-generated-anchor hidden flex items-start rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#s01-step-@i"><span class="mt-2 flex w-1.5 shrink-0 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span><span id="s01-side-step-@i" class="min-w-0 whitespace-normal break-words leading-5">@i.ToString("00")</span></a>
+                }
+                <a class="s01-side-link s01-generated-anchor hidden flex items-center rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#s01-usage"><span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>AI 用量</a>
+            </div>
+        </div>
+    </aside>
+
+    <main id="s01-lab-main" class="gtec-page-section w-0 min-w-0 flex-1">
+        <div class="grid gap-5 lg:gap-7.5">
+            @if (!Model.IsOpenAiConfigured)
+            {
+                <div class="kt-card">
+                    <div class="kt-card-content p-5 lg:p-7.5">
+                        <div class="text-sm leading-6 text-secondary-foreground">尚未設定 OpenAI API Key；仍可使用資料池中既有的有效測試資料，但無法重新產生。</div>
+                    </div>
+                </div>
+            }
+
+            <div id="s01_lab_empty" class="kt-card">
+                <div class="kt-card-header"><h2 class="kt-card-title">S01 測試資料</h2></div>
+                <div class="kt-card-content p-5 lg:p-7.5">
+                    <div class="text-sm leading-7 text-secondary-foreground">目前沒有可重複使用的有效測試資料。請從「測試資料操作」選擇「建立最新測試資料」。</div>
+                </div>
+            </div>
+
+            <div id="s01_lab_content" class="hidden grid gap-5 lg:gap-7.5">
+                <section id="s01-baseline" class="gtec-page-section kt-card">
+                    <div class="kt-card-header">
+                        <div>
+                            <h2 class="kt-card-title">測試基準資料</h2>
+                            <div id="s01_lab_meta" class="kt-card-description"></div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-5 lg:p-7.5"><div id="s01_baseline" class="grid gap-5 md:grid-cols-2 xl:grid-cols-3 text-sm"></div></div>
+                </section>
+
+                <div id="s01_steps" class="grid gap-5 lg:gap-7.5"></div>
+
+                <section id="s01-usage" class="gtec-page-section kt-card">
+                    <div class="kt-card-header"><div><h2 class="kt-card-title">AI 用量與建立效能</h2><div id="s01_usage_note" class="kt-card-description"></div></div></div>
+                    <div class="kt-card-content p-5 lg:p-7.5">
+                        <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+                            <div><div class="font-semibold text-mono">模型</div><div id="s01_usage_model" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">輸入 Token</div><div id="s01_usage_input" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">輸出 Token</div><div id="s01_usage_output" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">總 Token</div><div id="s01_usage_total" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">預估費用</div><div id="s01_usage_cost" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">資料準備</div><div id="s01_usage_prepare" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">OpenAI API</div><div id="s01_usage_api" class="mt-1 text-secondary-foreground">-</div></div>
+                            <div><div class="font-semibold text-mono">總耗時</div><div id="s01_usage_total_time" class="mt-1 text-secondary-foreground">-</div></div>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </div>
+    </main>
+</div>
+
+<div class="kt-modal" data-kt-modal="true" id="s01_generate_modal">
+    <div class="kt-modal-content max-w-[500px] top-[15%]">
+        <div class="kt-modal-header">
+            <h3 class="kt-modal-title">建立 S01 最新測試資料</h3>
+            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" data-kt-modal-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div class="kt-modal-body grid gap-5 px-0 py-5">
+            <div class="flex flex-col px-5 gap-4">
+                <div class="text-sm leading-6 text-secondary-foreground">系統只讀取目前有效主檔與流程能力，交由 OpenAI 建立 15 步測試資料。建立成功並通過 Parser／Schema 驗證後才會寫入共用測試資料池；不會建立或修改任何正式交易資料。</div>
+                <div class="rounded-lg border border-border px-4 py-3 text-sm">
+                    <div class="font-medium text-mono">目前系統版本：@Model.SystemVersion</div>
+                    <div class="mt-1 text-secondary-foreground">AI 模型：@Model.OpenAiModel</div>
+                    <div class="mt-1 text-secondary-foreground">可重複使用測試資料池：@Model.ReusableLabCount 筆</div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" id="s01_generate_confirm" class="kt-btn kt-btn-primary">開始建立</button>
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="true">取消</button>
+        </div>
+    </div>
+</div>
+
+<div id="s01_pdf_source" aria-hidden="true"></div>
+<form id="s01_lab_token_form" class="hidden">@Html.AntiForgeryToken()</form>
+
+@section Scripts {
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js"></script>
+<script>
+(() => {
+    const emptyState = document.getElementById('s01_lab_empty');
+    const labContent = document.getElementById('s01_lab_content');
+    const baseline = document.getElementById('s01_baseline');
+    const stepsHost = document.getElementById('s01_steps');
+    const meta = document.getElementById('s01_lab_meta');
+    const confirmButton = document.getElementById('s01_generate_confirm');
+    const generateMenuText = document.getElementById('s01_generate_menu_text');
+    const randomMenu = document.getElementById('s01_random_menu');
+    const pdfMenu = document.getElementById('s01_pdf_menu');
+    const token = document.querySelector('#s01_lab_token_form input[name="__RequestVerificationToken"]')?.value || '';
+    let currentLab = null;
+    let timerHandle = null;
+    let timerStartedAt = 0;
+
+    const initialLabJson = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.InitialLabJson));
+
+    const make = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined && text !== null) el.textContent = text; return el; };
+    const list = (items, numbered) => { const el = make(numbered ? 'ol' : 'ul', numbered ? 'list-decimal space-y-2 ps-5 text-sm leading-6 text-secondary-foreground' : 'list-disc space-y-2 ps-5 text-sm leading-6 text-secondary-foreground'); (items || []).forEach(x => el.appendChild(make('li', '', x))); return el; };
+    const ms = v => `${((Number(v || 0)) / 1000).toFixed(2)} 秒`;
+    const fmt = v => Number(v || 0).toLocaleString('zh-TW');
+
+    function renderUsage(usage) {
+        const u = usage || {};
+        document.getElementById('s01_usage_model').textContent = u.model || '-';
+        document.getElementById('s01_usage_input').textContent = fmt(u.inputTokens);
+        document.getElementById('s01_usage_output').textContent = fmt(u.outputTokens);
+        document.getElementById('s01_usage_total').textContent = fmt(u.totalTokens);
+        let cost = '-';
+        if (u.estimatedCostUsd !== null && u.estimatedCostUsd !== undefined) {
+            cost = u.estimatedCostTwd !== null && u.estimatedCostTwd !== undefined
+                ? `NT$${Number(u.estimatedCostTwd).toFixed(2)}（US$${Number(u.estimatedCostUsd).toFixed(4)}）`
+                : `US$${Number(u.estimatedCostUsd).toFixed(4)}`;
+        }
+        document.getElementById('s01_usage_cost').textContent = cost;
+        document.getElementById('s01_usage_prepare').textContent = ms(u.prepareDurationMs);
+        document.getElementById('s01_usage_api').textContent = ms(u.apiDurationMs);
+        document.getElementById('s01_usage_total_time').textContent = ms(u.totalDurationMs);
+        const source = u.isFromPool ? `共用測試資料池｜測試資料 #${u.labId || '-'}` : `本次新建立｜測試資料 #${u.labId || '-'}`;
+        const fx = u.exchangeRateUsdTwd ? `｜1 USD = NT$${Number(u.exchangeRateUsdTwd).toFixed(4)}` : '';
+        document.getElementById('s01_usage_note').textContent = `${source}${fx}`;
+    }
+
+    function renderLab(lab) {
+        if (!lab) return;
+        currentLab = lab;
+        emptyState.classList.add('hidden');
+        labContent.classList.remove('hidden');
+        document.querySelectorAll('.s01-generated-anchor').forEach(anchor => {
+            anchor.classList.remove('hidden');
+        });
+        pdfMenu.disabled = false;
+        generateMenuText.textContent = '重新產生測試資料';
+        meta.textContent = `系統版本 ${lab.systemVersion || '-'}｜建立時間 ${lab.generatedAt || '-'}｜測試資料 #${lab.usage?.labId || '-'}`;
+
+        baseline.innerHTML = '';
+        (lab.baselineData || []).sort((a,b) => a.order-b.order).forEach(item => {
+            const box = make('div', 'min-w-0');
+            box.append(make('div', 'font-semibold text-mono', item.label), make('div', 'mt-1 leading-6 text-secondary-foreground break-words', item.value));
+            baseline.appendChild(box);
+        });
+
+        stepsHost.innerHTML = '';
+        (lab.steps || []).sort((a,b) => a.stepNo-b.stepNo).forEach(step => {
+            const sideStep = document.getElementById(`s01-side-step-${step.stepNo}`);
+            if (sideStep) sideStep.textContent = `${String(step.stepNo).padStart(2,'0')} ${step.title || ''}`.trim();
+            const card = make('section', 'gtec-page-section kt-card');
+            card.id = `s01-step-${step.stepNo}`;
+            const header = make('div', 'kt-card-header');
+            const titleWrap = make('div', 'flex items-center gap-3');
+            titleWrap.append(make('span', 'kt-badge kt-badge-xs kt-badge-outline kt-badge-primary rounded-full', `Step ${String(step.stepNo).padStart(2,'0')}`), make('h2', 'kt-card-title', step.title));
+            header.appendChild(titleWrap);
+            const body = make('div', 'kt-card-content p-5 lg:p-7.5 grid gap-5');
+            const op = make('div', 'grid gap-2'); op.append(make('div','text-sm font-semibold text-mono','操作說明'), make('div','text-sm leading-7 text-secondary-foreground',step.operation)); body.append(op);
+            const fields = make('div','grid gap-2 border-t border-border pt-5'); fields.append(make('div','text-sm font-semibold text-mono','要輸入的欄位'), list((step.inputFields || []).sort((a,b)=>a.order-b.order).map(f=>`${f.label}：${f.value}`), true)); body.append(fields);
+            const exp = make('div','grid gap-2 border-t border-border pt-5'); exp.append(make('div','text-sm font-semibold text-mono','預期結果'), list(step.expectedResults || [], false)); body.append(exp);
+            const chk = make('div','grid gap-2 border-t border-border pt-5'); chk.append(make('div','text-sm font-semibold text-mono','狀態／資料檢查'), list(step.dataChecks || [], false)); body.append(chk);
+            card.append(header, body); stepsHost.appendChild(card);
+        });
+        renderUsage(lab.usage);
+    }
+
+    function showToast(message) { if (window.KTToast?.show) window.KTToast.show({ message }); else alert(message); }
+
+    async function postJson(url) {
+        const response = await fetch(url, { method:'POST', headers:{ 'RequestVerificationToken': token, 'X-Requested-With':'XMLHttpRequest' } });
+        const data = await response.json().catch(() => ({ ok:false, message:'系統回傳格式不正確。' }));
+        if (!response.ok || data.ok === false) throw new Error(data.message || '系統處理失敗。');
+        return data;
+    }
+
+    confirmButton?.addEventListener('click', async () => {
+        confirmButton.disabled = true; timerStartedAt = Date.now();
+        timerHandle = setInterval(() => { confirmButton.textContent = `建立中… ${Math.floor((Date.now()-timerStartedAt)/1000)} 秒`; }, 1000);
+        try {
+            const data = await postJson('/test/system-complete/procurement/s01/generate');
+            renderLab(data.lab);
+            document.querySelector('#s01_generate_modal [data-kt-modal-dismiss="true"]')?.click();
+        } catch (e) { showToast(e.message); }
+        finally { clearInterval(timerHandle); confirmButton.disabled = false; confirmButton.textContent = '開始建立'; }
+    });
+
+    randomMenu?.addEventListener('click', async () => {
+        try { const data = await postJson('/test/system-complete/procurement/s01/pool/random'); renderLab(data.lab); }
+        catch (e) { showToast(e.message); }
+    });
+
+    function addPdfSection(page, title, contentNode) {
+        page.append(make('div','s01-pdf-section-title',title), contentNode);
+    }
+
+    function buildPdfPages() {
+        const host = document.getElementById('s01_pdf_source'); host.innerHTML = '';
+        const basePage = make('div','s01-pdf-page');
+        basePage.append(make('div','s01-pdf-title', currentLab.title || 'S01 測試資料'), make('div','s01-pdf-subtitle',`系統版本 ${currentLab.systemVersion || '-'}｜建立時間 ${currentLab.generatedAt || '-'}｜測試資料 #${currentLab.usage?.labId || '-'}`));
+        const baseList = make('ol','s01-pdf-list'); (currentLab.baselineData || []).sort((a,b)=>a.order-b.order).forEach(x=>baseList.append(make('li','',`${x.label}：${x.value}`))); addPdfSection(basePage,'測試基準資料',baseList);
+        basePage.append(make('div','s01-pdf-footer',''),); basePage.lastChild.innerHTML = '<span>GTec.Procurix UAT 測試資料</span><span>測試基準</span>'; host.append(basePage);
+
+        (currentLab.steps || []).sort((a,b)=>a.stepNo-b.stepNo).forEach(step => {
+            const page = make('div','s01-pdf-page');
+            page.append(make('div','s01-pdf-title',`Step ${String(step.stepNo).padStart(2,'0')}｜${step.title}`), make('div','s01-pdf-subtitle',currentLab.title || 'S01 測試資料'));
+            addPdfSection(page,'操作說明',make('div','s01-pdf-text',step.operation));
+            const fields = make('ol','s01-pdf-list'); (step.inputFields || []).sort((a,b)=>a.order-b.order).forEach(f=>fields.append(make('li','',`${f.label}：${f.value}`))); addPdfSection(page,'要輸入的欄位',fields);
+            const expected = make('ol','s01-pdf-list'); (step.expectedResults || []).forEach(x=>expected.append(make('li','',x))); addPdfSection(page,'預期結果',expected);
+            const checks = make('ol','s01-pdf-list'); (step.dataChecks || []).forEach(x=>checks.append(make('li','',x))); addPdfSection(page,'狀態／資料檢查',checks);
+            const footer = make('div','s01-pdf-footer'); footer.innerHTML = `<span>GTec.Procurix UAT 測試資料</span><span>Step ${String(step.stepNo).padStart(2,'0')} / 15</span>`; page.append(footer); host.append(page);
+        });
+    }
+
+    pdfMenu?.addEventListener('click', async () => {
+        if (!currentLab || !window.html2canvas || !window.jspdf?.jsPDF) return;
+        pdfMenu.disabled = true;
+        window.GTecLoading.show({ title: '正在產生 PDF...', message: '正在整理測試資料與建立 PDF，請稍候。' });
+        // 先讓 Loading 畫面完成一次繪製，再開始較耗時的 canvas 產生作業。
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        try {
+            buildPdfPages();
+            const { jsPDF } = window.jspdf;
+            const pdf = new jsPDF({ orientation:'portrait', unit:'mm', format:'a4', compress:true });
+            const pages = [...document.querySelectorAll('#s01_pdf_source .s01-pdf-page')];
+            for (let i=0; i<pages.length; i++) {
+                window.GTecLoading.update({ title: `正在產生 PDF，第 ${i + 1} / ${pages.length} 頁...`, message: '正在整理頁面內容，請稍候。' });
+                if (i > 0) pdf.addPage('a4','portrait');
+                const canvas = await html2canvas(pages[i], { scale: 1.5, backgroundColor:'#ffffff', useCORS:true, logging:false });
+                const img = canvas.toDataURL('image/jpeg', 0.88);
+                pdf.addImage(img, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+            }
+            window.GTecLoading.update({ title: 'PDF 已建立', message: '正在準備預覽，請稍候。' });
+            const blob = pdf.output('blob');
+            const form = new FormData(); form.append('pdf', blob, `S01-UAT-${Date.now()}.pdf`); form.append('__RequestVerificationToken', token);
+            const response = await fetch('/test/system-complete/procurement/s01/pdf-preview', { method:'POST', body:form, headers:{ 'RequestVerificationToken':token } });
+            const data = await response.json(); if (!response.ok || !data.ok) throw new Error(data.message || 'PDF 建立失敗。');
+            window.open(data.viewerUrl, '_blank', 'noopener');
+        } catch (e) { showToast(e.message); }
+        finally {
+            window.GTecLoading.hide();
+            pdfMenu.disabled = false;
+        }
+    });
+
+    if (initialLabJson) {
+        try { renderLab(JSON.parse(initialLabJson)); } catch { /* ignore stale pool payload */ }
+    }
+})();
+</script>
+}

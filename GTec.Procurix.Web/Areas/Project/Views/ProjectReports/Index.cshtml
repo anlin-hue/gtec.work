@@ -1,0 +1,180 @@
+﻿@model ProjectReportIndexDto
+@using GTec.Application.Common.Authorization
+@using GTec.Procurix.Web.Authorization
+@{
+    ViewData["Title"] = "專案報表";
+    ViewData["ActiveTab"] = "PROJECT_REPORTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = ViewBag.ProjectDetail as ProjectDto;
+    var projectPermissions = ViewBag.ProjectPagePermissions as ProjectPagePermissions ?? new ProjectPagePermissions();
+    var contractDataScope = ViewBag.ContractDataScope is ProjectDataScope scope ? scope : ProjectDataScope.None;
+    var canExportProjectReports = projectPermissions.CanExportReports;
+    var canExportContracts = canExportProjectReports
+        && contractDataScope != ProjectDataScope.None
+        && projectPermissions.CanViewContractAmounts
+        && projectPermissions.CanViewBillingPayments;
+    var canExportFinance = canExportProjectReports
+        && contractDataScope >= ProjectDataScope.Project
+        && projectPermissions.CanViewContractAmounts
+        && projectPermissions.CanViewBudgetCosts
+        && projectPermissions.CanViewBillingPayments
+        && projectPermissions.CanViewProfitMargin;
+    var canExportBudget = canExportProjectReports && projectPermissions.CanViewBudgetCosts;
+    var canExportAllProjects = (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: ProjectPermissionCodes.ExportReports)).Succeeded
+        && (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: ProjectPermissionCodes.ViewContractAmounts)).Succeeded
+        && (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: ProjectPermissionCodes.ViewBudgetCosts)).Succeeded
+        && (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: ProjectPermissionCodes.ViewBillingPayments)).Succeeded
+        && (await AuthorizationService.AuthorizeAsync(User, resource: null, policyName: ProjectPermissionCodes.ViewProfitMargin)).Succeeded;
+}
+
+<div class="kt-container-fixed">
+    @if (project != null)
+    {
+        <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+    }
+
+
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">專案報表匯出</h1>
+            <div class="text-sm font-normal text-secondary-foreground">@Model.ProjectNo @Model.ProjectNameCN</div>
+        </div>
+        <div class="flex items-center gap-2.5">
+            <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="kt-btn kt-btn-light kt-btn-sm">返回專案明細</a>
+        </div>
+    </div>
+
+    <div class="kt-card mb-5">
+        <div class="kt-card-content p-4 flex flex-wrap items-center gap-2">
+            <span class="text-sm font-medium text-foreground me-2">報表敏感資料權限</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(projectPermissions.CanViewContractAmounts ? "kt-badge-success" : "kt-badge-secondary")">合約金額：@(projectPermissions.CanViewContractAmounts ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(projectPermissions.CanViewBudgetCosts ? "kt-badge-success" : "kt-badge-secondary")">預算／成本：@(projectPermissions.CanViewBudgetCosts ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(projectPermissions.CanViewBillingPayments ? "kt-badge-success" : "kt-badge-secondary")">請款／收付款：@(projectPermissions.CanViewBillingPayments ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(projectPermissions.CanViewProfitMargin ? "kt-badge-success" : "kt-badge-secondary")">毛利：@(projectPermissions.CanViewProfitMargin ? "可見" : "不可見")</span>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline @(contractDataScope >= ProjectDataScope.Project ? "kt-badge-success" : contractDataScope == ProjectDataScope.Own ? "kt-badge-primary" : "kt-badge-secondary")">合約範圍：@contractDataScope</span>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 lg:gap-7.5">
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex flex-col gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary kt-badge-outline"><i class="ki-filled ki-abstract-14"></i></span>
+                    <div class="grid gap-1">
+                        <h3 class="font-semibold text-foreground">專案清單</h3>
+                        <p class="text-sm text-muted-foreground">匯出啟用專案清單，金額欄位採共用金額統計服務，不再匯出舊版主檔金額。</p>
+                    </div>
+                </div>
+                @if (canExportAllProjects)
+                {
+                    <a asp-area="Project" asp-controller="ProjectReports" asp-action="ExportProjects" class="kt-btn kt-btn-primary kt-btn-sm w-fit" data-gtec-download="true">
+                        <i class="ki-filled ki-exit-up"></i>
+                        匯出 Excel
+                    </a>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex flex-col gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-info kt-badge-outline"><i class="ki-filled ki-document"></i></span>
+                    <div class="grid gap-1">
+                        <h3 class="font-semibold text-foreground">專案合約清單</h3>
+                        <p class="text-sm text-muted-foreground">匯出本專案合約、金額、請款 / 估驗與文件狀態。</p>
+                    </div>
+                </div>
+                @if (canExportContracts)
+                {
+                    <a asp-area="Project" asp-controller="ProjectReports" asp-action="ExportContracts" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-primary kt-btn-sm w-fit" data-gtec-download="true">
+                        <i class="ki-filled ki-exit-up"></i>
+                        匯出 Excel
+                    </a>
+                }
+                else
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary w-fit">需同時具備合約金額與請收付款權限</span>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex flex-col gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success kt-badge-outline"><i class="ki-filled ki-chart-line-up"></i></span>
+                    <div class="grid gap-1">
+                        <h3 class="font-semibold text-foreground">專案財務摘要</h3>
+                        <p class="text-sm text-muted-foreground">匯出收入端合約、有效請款 / 估驗、目前預算與財務管控摘要。</p>
+                    </div>
+                </div>
+                @if (canExportFinance)
+                {
+                    <a asp-area="Project" asp-controller="ProjectReports" asp-action="ExportFinance" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-primary kt-btn-sm w-fit" data-gtec-download="true">
+                        <i class="ki-filled ki-exit-up"></i>
+                        匯出 Excel
+                    </a>
+                }
+                else
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary w-fit">需具備 Project 合約範圍與全部四項財務敏感資料權限</span>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex flex-col gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning kt-badge-outline"><i class="ki-filled ki-dollar"></i></span>
+                    <div class="grid gap-1">
+                        <h3 class="font-semibold text-foreground">專案預算明細</h3>
+                        <p class="text-sm text-muted-foreground">匯出目前有效預算版本的明細與分類資訊。</p>
+                    </div>
+                </div>
+                @if (canExportBudget)
+                {
+                    <a asp-area="Project" asp-controller="ProjectReports" asp-action="ExportBudget" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-primary kt-btn-sm w-fit" data-gtec-download="true">
+                        <i class="ki-filled ki-exit-up"></i>
+                        匯出 Excel
+                    </a>
+                }
+                else
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary w-fit">需具備預算／成本權限</span>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex flex-col gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary kt-badge-outline"><i class="ki-filled ki-archive"></i></span>
+                    <div class="grid gap-1">
+                        <h3 class="font-semibold text-foreground">專案文件清冊</h3>
+                        <p class="text-sm text-muted-foreground">匯出一般專案文件與本專案 ISO 紀錄文件清冊。</p>
+                    </div>
+                </div>
+                <a asp-area="Project" asp-controller="ProjectReports" asp-action="ExportDocuments" asp-route-projectId="@Model.ProjectId" project-permission="@ProjectPermissionCodes.ExportReports" project-id="@Model.ProjectId" class="kt-btn kt-btn-primary kt-btn-sm w-fit" data-gtec-download="true">
+                    <i class="ki-filled ki-exit-up"></i>
+                    匯出 Excel
+                </a>
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-content p-5 flex flex-col gap-4">
+                <div class="flex items-start gap-3">
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-destructive kt-badge-outline"><i class="ki-filled ki-picture"></i></span>
+                    <div class="grid gap-1">
+                        <h3 class="font-semibold text-foreground">專案照片清冊</h3>
+                        <p class="text-sm text-muted-foreground">匯出照片分類、群組、拍攝資訊、Metadata 與檔案資訊。</p>
+                    </div>
+                </div>
+                <a asp-area="Project" asp-controller="ProjectReports" asp-action="ExportPhotos" asp-route-projectId="@Model.ProjectId" project-permission="@ProjectPermissionCodes.ExportReports" project-id="@Model.ProjectId" class="kt-btn kt-btn-primary kt-btn-sm w-fit" data-gtec-download="true">
+                    <i class="ki-filled ki-exit-up"></i>
+                    匯出 Excel
+                </a>
+            </div>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,170 @@
+﻿@model AssetFileUploadDto
+@{
+    var assetMenuKey = ViewData["AssetMenuKey"]?.ToString() ?? "general_asset_01";
+    ViewData["Title"] = "新增資產附件";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var assetLabel = string.IsNullOrWhiteSpace(Model.AssetNo) ? Model.AssetName : $"{Model.AssetNo} {Model.AssetName}";
+
+    ViewData["AssetHeaderTitle"] = "新增資產附件";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "FILES";
+    ViewData["AssetNavigatorMode"] = "FILE_CREATE";
+}
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="Model.AssetId" />
+
+<form id="asset-file-upload-form" asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Create" asp-route-key="@assetMenuKey" method="post" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <input asp-for="AssetId" type="hidden" />
+    <input asp-for="AssetNo" type="hidden" />
+    <input asp-for="AssetName" type="hidden" />
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div id="asset_file_upload_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">新增附件</div>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-file-upload-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        附件資料
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-file-help-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        上傳說明
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+            <section id="asset-file-upload-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7 min-h-0">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">附件資料</h3>
+                        <div class="kt-card-description">沿用專案管理的標準 FileUpload UI 與既有 Cloud Storage 流程。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7">
+                    <div class="kt-form grid grid-cols-1 gap-5">
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="FileCategory" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full"><select asp-for="FileCategory" asp-items="ViewBag.FileCategories" class="kt-select w-full" data-kt-select="true"></select></div>
+                            <span asp-validation-for="FileCategory" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label required" for="assetFileUploadInput">上傳檔案</label>
+                            <div class="file-upload" data-asset-file-upload="true">
+                                <input id="assetFileUploadInput" name="uploadFile" type="file" class="hidden" data-asset-file-input="true" />
+                                <div class="dropzone dropzone-clickable" data-asset-file-dropzone="true">
+                                    <div class="dropzone-message">
+                                        <div class="dropzone-message-icon"><i class="ki-filled ki-cloud-add"></i></div>
+                                        <div class="dropzone-message-text">
+                                            <span class="dropzone-message-title">選擇單一檔案或拖拉到這裡</span>
+                                            <span class="dropzone-message-desc">支援 PDF、Office 文件、圖片、壓縮檔與常用工程檔案，單檔上限 50 MB。</span>
+                                        </div>
+                                        <button class="kt-btn kt-btn-sm kt-btn-primary dropzone-browse-btn" type="button" data-asset-file-browse="true">瀏覽檔案</button>
+                                    </div>
+                                </div>
+                                <div class="file-upload-list hidden" data-asset-file-list="true"><div class="dropzone-previews text-sm text-secondary-foreground"></div></div>
+                            </div>
+                            <span class="kt-form-message">@Html.ValidationMessage("UploadFile")</span>
+                        </div>
+
+                        <div class="grid grid-cols-1 xl:grid-cols-2 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="DisplayName" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full"><input asp-for="DisplayName" class="kt-input w-full" placeholder="空白時使用原始檔名" /></div>
+                                <span asp-validation-for="DisplayName" class="kt-form-message"></span>
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="VersionNo" class="kt-form-label"></label>
+                                <div class="kt-form-control grow w-full"><input asp-for="VersionNo" class="kt-input w-full" placeholder="例如 V1.0 / Rev.A" /></div>
+                                <span asp-validation-for="VersionNo" class="kt-form-message"></span>
+                            </div>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="SortOrder" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full"><input asp-for="SortOrder" class="kt-input w-full" type="number" min="0" /></div>
+                            <span asp-validation-for="SortOrder" class="kt-form-message"></span>
+                        </div>
+
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label asp-for="Description" class="kt-form-label"></label>
+                            <div class="kt-form-control grow w-full"><textarea asp-for="Description" class="kt-textarea w-full min-h-[120px]" placeholder="可填寫文件用途、設備位置或補充說明"></textarea></div>
+                            <span asp-validation-for="Description" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="asset-file-help-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-7 px-7 min-h-0"><h3 class="kt-card-title">上傳說明</h3></div>
+                <div class="kt-card-content p-7 text-sm text-secondary-foreground space-y-3">
+                    <p>檔案會寫入既有 doc.FileMaster，Storage 路徑使用 general-assets / 資產編號（或 Asset Id）。</p>
+                    <p>附件類型使用既有 cmn.CodeList，這次只新增 ASSET_FILE_CATEGORY 代碼，不建立獨立附件主檔。</p>
+                    <p>刪除採既有 Cloud Storage 邏輯刪除流程，資產主檔與附件資料維持分離。</p>
+                </div>
+            </section>
+
+            <div id="asset-file-form-actions" class="scroll-mt-28 flex justify-end gap-3" data-gtec-page-form-actions="true">
+                <button type="submit" class="kt-btn kt-btn-primary">儲存</button>
+                <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Index" asp-route-key="@assetMenuKey" asp-route-assetId="@Model.AssetId" class="kt-btn kt-btn-outline">取消</a>
+            </div>
+        </div>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+    <script>
+        (function () {
+            document.querySelectorAll('[data-asset-file-upload="true"]').forEach(function (upload) {
+                const input = upload.querySelector('[data-asset-file-input="true"]');
+                const dropzone = upload.querySelector('[data-asset-file-dropzone="true"]');
+                const browse = upload.querySelector('[data-asset-file-browse="true"]');
+                const list = upload.querySelector('[data-asset-file-list="true"]');
+                const preview = upload.querySelector('.dropzone-previews');
+
+                if (!input || !dropzone || !browse || !list || !preview) {
+                    return;
+                }
+
+                function renderSelectedFile() {
+                    const file = input.files && input.files.length > 0 ? input.files[0] : null;
+                    if (!file) {
+                        list.classList.add('hidden');
+                        preview.textContent = '';
+                        return;
+                    }
+
+                    list.classList.remove('hidden');
+                    preview.textContent = file.name;
+                }
+
+                browse.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    input.click();
+                });
+                dropzone.addEventListener('click', function () { input.click(); });
+                dropzone.addEventListener('dragover', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.add('border-primary');
+                });
+                dropzone.addEventListener('dragleave', function () { dropzone.classList.remove('border-primary'); });
+                dropzone.addEventListener('drop', function (event) {
+                    event.preventDefault();
+                    dropzone.classList.remove('border-primary');
+                    if (event.dataTransfer?.files?.length > 0) {
+                        input.files = event.dataTransfer.files;
+                        renderSelectedFile();
+                    }
+                });
+                input.addEventListener('change', renderSelectedFile);
+            });
+        })();
+    </script>
+}

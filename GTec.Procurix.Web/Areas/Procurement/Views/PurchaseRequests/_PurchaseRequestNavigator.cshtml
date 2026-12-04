@@ -1,0 +1,72 @@
+﻿@using GTec.Application.Procurement.PR
+@{
+    var activeTab = ViewData["ActiveTab"]?.ToString() ?? "INDEX";
+    var canCreate = ViewBag.CanCreate is bool b && b;
+    var createProjectId = ViewBag.CreateProjectId;
+    var requestId = ViewData["PurchaseRequestId"];
+    var requestStatus = ViewData["PurchaseRequestStatus"]?.ToString() ?? string.Empty;
+    var isDetails = activeTab == "DETAILS";
+    var isSubmitted = PurchaseRequestStatusCodes.IsSubmitted(requestStatus);
+    var isApproved = PurchaseRequestStatusCodes.IsApproved(requestStatus);
+    var isStarted = PurchaseRequestStatusCodes.IsProcurementStarted(requestStatus);
+    int? procurementCaseId = ViewBag.ProcurementCaseId is int caseIdValue ? caseIdValue : null;
+}
+<div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10 w-full max-w-full min-w-0">
+    <div class="grid min-w-0 max-w-full flex-1">
+        <div class="kt-scrollable-x-auto max-w-full overflow-x-auto">
+            <div class="kt-menu gap-3 min-w-max" data-kt-menu="true">
+                <div class="kt-menu-item border-b-2 @(activeTab == "INDEX" ? "border-b-primary active" : "border-b-transparent")">
+                    <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Index">
+                        <span class="kt-menu-title text-nowrap font-bold text-sm @(activeTab == "INDEX" ? "text-primary" : "text-secondary-foreground") kt-menu-link-hover:text-primary">請採購單</span>
+                    </a>
+                </div>
+                @if (activeTab == "CREATE" || activeTab == "EDIT" || activeTab == "DETAILS")
+                {
+                    <div class="kt-menu-item border-b-2 border-b-primary active"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">請購流程</span></span></div>
+                }
+                @if (isApproved || isStarted)
+                {
+                    <div class="kt-menu-item border-b-2 border-b-transparent">
+                        @if (procurementCaseId.HasValue)
+                        {
+                            <a class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2" asp-area="Procurement" asp-controller="ProcurementCases" asp-action="Details" asp-route-id="@procurementCaseId"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground kt-menu-link-hover:text-primary">採購流程</span></a>
+                        }
+                        else
+                        {
+                            <span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-secondary-foreground">採購流程</span></span>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+    <div class="flex items-center justify-end shrink-0 pb-2 lg:pb-4 gap-2.5">
+        @if (activeTab == "INDEX" && canCreate)
+        {
+            <a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Create" asp-route-projectId="@createProjectId" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i><span>新增請購單</span></a>
+        }
+        else if (isDetails)
+        {
+            @if (isSubmitted || isApproved || isStarted)
+            {
+                <div class="kt-menu" data-kt-menu="true">
+                    <div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px">
+                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-outline">
+                            <i class="ki-filled ki-document"></i>請採購單列印<i class="ki-filled ki-down text-xs"></i>
+                        </button>
+                        <div class="kt-menu-dropdown kt-menu-default py-2 min-w-[220px]" data-kt-menu-dismiss="true">
+                            <div class="kt-menu-item"><a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Report" asp-route-id="@requestId" target="_self" rel="noopener" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">預覽請採購單</span></a></div>
+                            <div class="kt-menu-item"><a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Report" asp-route-id="@requestId" asp-route-autoPrint="true" target="_self" rel="noopener" class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-printer"></i></span><span class="kt-menu-title">列印／另存 PDF</span></a></div>
+                        </div>
+                    </div>
+                </div>
+            }
+            @await Html.PartialAsync("_PurchaseRequestActions")
+            <a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-icon" title="返回請購單清單" aria-label="返回請購單清單"><i class="ki-filled ki-abstract-14"></i></a>
+        }
+        else
+        {
+            <a asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-icon" title="返回請購單清單" aria-label="返回請購單清單"><i class="ki-filled ki-abstract-14"></i></a>
+        }
+    </div>
+</div>

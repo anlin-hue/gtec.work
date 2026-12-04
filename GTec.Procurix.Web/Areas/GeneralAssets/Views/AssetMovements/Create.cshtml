@@ -1,0 +1,409 @@
+﻿@model AssetMovementEditDto
+@using System.Globalization
+@using Microsoft.AspNetCore.Mvc.ModelBinding
+@{
+    ViewData["Title"] = "資產異動";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var asset = ViewBag.Asset as AssetDto ?? new AssetDto();
+    var movementTypes = ViewBag.MovementTypeOptions as IReadOnlyList<AssetLookupOptionDto> ?? Array.Empty<AssetLookupOptionDto>();
+    var statusOptions = ViewBag.AssetStatusOptions as IReadOnlyList<AssetLookupOptionDto> ?? Array.Empty<AssetLookupOptionDto>();
+    var assetLabel = string.IsNullOrWhiteSpace(asset.AssetNo) ? asset.AssetName : $"{asset.AssetNo} {asset.AssetName}";
+    var inventoryDifferenceResultName = ViewBag.InventoryDifferenceResultName as string;
+    var inventoryId = ViewBag.InventoryId is int linkedInventoryId ? linkedInventoryId : (int?)null;
+    var assetControllerName = ViewBag.AssetControllerName as string ?? "Assets";
+    var assetMenuKey = ViewBag.AssetMenuKey as string ?? "general_asset_01";
+    var assetRequestKey = ViewBag.AssetRequestKey as string ?? assetMenuKey;
+    var assetDomainTitle = ViewBag.AssetDomainTitle as string ?? "電腦資產";
+
+    ViewData["AssetHeaderTitle"] = "資產異動";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "MOVEMENTS";
+    ViewData["AssetNavigatorMode"] = "MOVEMENT_CREATE";
+}
+@functions {
+    private string Invalid(string fieldName)
+    {
+        if (!ViewData.ModelState.TryGetValue(fieldName, out var entry))
+        {
+            return "false";
+        }
+
+        return entry.ValidationState == ModelValidationState.Invalid ? "true" : "false";
+    }
+
+    private static string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? string.Empty;
+    private static string TextValue(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value;
+
+    private static string SelectedText(IEnumerable<SelectListItem>? items, int? value)
+    {
+        if (!value.HasValue)
+        {
+            return string.Empty;
+        }
+
+        return items?.FirstOrDefault(x => string.Equals(x.Value, value.Value.ToString(), StringComparison.OrdinalIgnoreCase))?.Text ?? string.Empty;
+    }
+}
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="asset.Id" />
+
+<form asp-area="GeneralAssets" asp-controller="AssetMovements" asp-action="Create" asp-route-key="@assetRequestKey" method="post">
+    @Html.AntiForgeryToken()
+    <input asp-for="AssetId" type="hidden" />
+    <input asp-for="InventoryItemId" type="hidden" />
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    @if (Model.InventoryItemId.HasValue)
+    {
+        <div class="kt-alert kt-alert-info">
+            <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+            <div class="kt-alert-content">
+                <div class="kt-alert-title">盤點差異處理</div>
+                <div class="kt-alert-description">
+                    目前差異：@(string.IsNullOrWhiteSpace(inventoryDifferenceResultName) ? "盤點差異" : inventoryDifferenceResultName)。
+                    異動類型與差異目標已依盤點結果固定；完成後會自動標記為已處理。
+                </div>
+            </div>
+        </div>
+    }
+
+    <div id="asset_movement_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+            <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body"
+                     data-gtec-page-sidebar-auto-action="false">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">@assetDomainTitle</div>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#asset-movement-basic-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        異動資料
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#asset-movement-before-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        異動前狀態
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#asset-movement-after-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        異動後狀態
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg"
+                       data-kt-scrollspy-anchor="true" href="#asset-movement-reason-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        原因與備註
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="asset_movement_content" class="grow w-full min-w-0 max-w-full pe-2">
+            <div class="flex flex-col gap-5 lg:gap-7.5">
+                <section id="asset-movement-basic-card" class="kt-card scroll-mt-28">
+                    <div class="kt-card-header py-7 px-7 min-h-0">
+                        <div class="kt-card-heading flex flex-col gap-1.5">
+                            <h3 class="kt-card-title">異動資料</h3>
+                            <div class="kt-card-description">僅顯示目前狀態允許的異動類型；固定流程會自動套用對應的資產狀態。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="kt-form grid grid-cols-1 xl:grid-cols-2 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="MovementTypeId" class="kt-form-label"></label>
+                                <select asp-for="MovementTypeId" class="kt-select w-full" data-kt-select="true" data-asset-movement-type="true" aria-invalid="@Invalid(nameof(Model.MovementTypeId))">
+                                    <option value="">請選擇異動類型</option>
+                                    @foreach (var option in movementTypes)
+                                    {
+                                        if (option.Id == Model.MovementTypeId)
+                                        {
+                                            <option value="@option.Id" data-code="@option.Code" data-description="@option.SecondaryText" selected>@option.Name</option>
+                                        }
+                                        else
+                                        {
+                                            <option value="@option.Id" data-code="@option.Code" data-description="@option.SecondaryText">@option.Name</option>
+                                        }
+                                    }
+                                </select>
+                                <div class="text-xs text-secondary-foreground" data-asset-movement-type-description>請先選擇異動類型。</div>
+                                <span asp-validation-for="MovementTypeId" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="MovementDate" class="kt-form-label"></label>
+                                <div class="kt-input" aria-invalid="@Invalid(nameof(Model.MovementDate))">
+                                    <i class="ki-filled ki-calendar"></i>
+                                    <input asp-for="MovementDate"
+                                           type="text"
+                                           value="@DateValue(Model.MovementDate)"
+                                           class="grow"
+                                           data-kt-date-picker="true"
+                                           data-kt-date-picker-format="yyyy-MM-dd"
+                                           data-kt-date-picker-date-format="yyyy-MM-dd"
+                                           data-kt-date-picker-input-mode="true"
+                                           data-kt-date-picker-position-to-input="left"
+                                           data-kt-date-picker-allow-input="false"
+                                           placeholder="請選擇異動日期"
+                                           readonly />
+                                </div>
+                                <div class="text-xs text-secondary-foreground">異動日期不可早於此資產最後一筆異動日期。</div>
+                                <span asp-validation-for="MovementDate" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="asset-movement-before-card" class="kt-card scroll-mt-28">
+                    <div class="kt-card-header py-7 px-7 min-h-0">
+                        <div class="kt-card-heading flex flex-col gap-1.5">
+                            <h3 class="kt-card-title">異動前狀態</h3>
+                            <div class="kt-card-description">由資產目前狀態自動帶入，儲存時後端會重新讀取最新資料。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="kt-form grid grid-cols-1 xl:grid-cols-2 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前公司</label><input class="kt-input w-full bg-muted/40" value="@TextValue(asset.CompanyName)" readonly /></div>
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前部門</label><input class="kt-input w-full bg-muted/40" value="@TextValue(asset.DepartmentName)" readonly /></div>
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前使用人</label><input class="kt-input w-full bg-muted/40" value="@TextValue(asset.AssignedEmployeeName)" readonly /></div>
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前地點</label><input class="kt-input w-full bg-muted/40" value="@TextValue(asset.AssetLocationName)" readonly /></div>
+                            <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">目前狀態</label><input class="kt-input w-full bg-muted/40" value="@TextValue(asset.AssetStatusName)" readonly /></div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="asset-movement-after-card" class="kt-card scroll-mt-28">
+                    <div class="kt-card-header py-7 px-7 min-h-0">
+                        <div class="kt-card-heading flex flex-col gap-1.5">
+                            <h3 class="kt-card-title">異動後狀態</h3>
+                            <div class="kt-card-description">公司、部門與使用人使用既有主檔 Picker；儲存後會同步更新資產主檔。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="kt-form grid grid-cols-1 xl:grid-cols-2 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ToCompanyId" class="kt-form-label"></label>
+                                <input asp-for="ToCompanyId" type="hidden" id="CompanyId" aria-invalid="@Invalid(nameof(Model.ToCompanyId))" />
+                                <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ToCompanyId))">
+                                    <i class="ki-filled ki-office-bag"></i>
+                                    <input type="text"
+                                           id="CompanyId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedText(ViewBag.CompanyOptions as IEnumerable<SelectListItem>, Model.ToCompanyId)"
+                                           placeholder="請選擇異動後公司"
+                                           readonly
+                                           data-asset-picker-open="true"
+                                           data-picker-type="Company"
+                                           data-picker-title="選取異動後公司"
+                                           data-picker-field-id="CompanyId"
+                                           data-picker-field-name="CompanyId_PickerText"
+                                           data-picker-url="@Url.Action("CompanyLookup", assetControllerName, new { area = "GeneralAssets" })" />
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="CompanyId" data-picker-field-name="CompanyId_PickerText" aria-label="清除公司"><i class="ki-filled ki-cross"></i></button>
+                                </div>
+                                <span asp-validation-for="ToCompanyId" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ToDepartmentId" class="kt-form-label"></label>
+                                <input asp-for="ToDepartmentId" type="hidden" id="DepartmentId" aria-invalid="@Invalid(nameof(Model.ToDepartmentId))" />
+                                <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ToDepartmentId))">
+                                    <i class="ki-filled ki-abstract-26"></i>
+                                    <input type="text"
+                                           id="DepartmentId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedText(ViewBag.DepartmentOptions as IEnumerable<SelectListItem>, Model.ToDepartmentId)"
+                                           placeholder="請選擇異動後部門"
+                                           readonly
+                                           data-asset-picker-open="true"
+                                           data-picker-type="Department"
+                                           data-picker-title="選取異動後部門"
+                                           data-picker-field-id="DepartmentId"
+                                           data-picker-field-name="DepartmentId_PickerText"
+                                           data-picker-url="@Url.Action("DepartmentLookup", assetControllerName, new { area = "GeneralAssets" })" />
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="DepartmentId" data-picker-field-name="DepartmentId_PickerText" aria-label="清除部門"><i class="ki-filled ki-cross"></i></button>
+                                </div>
+                                <span asp-validation-for="ToDepartmentId" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ToAssignedEmployeeId" class="kt-form-label"></label>
+                                <input asp-for="ToAssignedEmployeeId" type="hidden" id="AssignedEmployeeId" aria-invalid="@Invalid(nameof(Model.ToAssignedEmployeeId))" />
+                                <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ToAssignedEmployeeId))">
+                                    <i class="ki-filled ki-user"></i>
+                                    <input type="text"
+                                           id="AssignedEmployeeId_PickerText"
+                                           class="grow cursor-pointer"
+                                           value="@SelectedText(ViewBag.EmployeeOptions as IEnumerable<SelectListItem>, Model.ToAssignedEmployeeId)"
+                                           placeholder="請選擇異動後使用人"
+                                           readonly
+                                           data-asset-picker-open="true"
+                                           data-picker-type="Employee"
+                                           data-picker-title="選取異動後使用人"
+                                           data-picker-field-id="AssignedEmployeeId"
+                                           data-picker-field-name="AssignedEmployeeId_PickerText"
+                                           data-picker-url="@Url.Action("EmployeeLookup", assetControllerName, new { area = "GeneralAssets" })" />
+                                    <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="AssignedEmployeeId" data-picker-field-name="AssignedEmployeeId_PickerText" aria-label="清除使用人"><i class="ki-filled ki-cross"></i></button>
+                                </div>
+                                <span asp-validation-for="ToAssignedEmployeeId" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ToAssetLocationId" class="kt-form-label"></label>
+                                <select asp-for="ToAssetLocationId" asp-items="ViewBag.AssetLocationOptions" class="kt-select w-full" data-kt-select="true" aria-invalid="@Invalid(nameof(Model.ToAssetLocationId))"></select>
+                                <span asp-validation-for="ToAssetLocationId" class="kt-form-message"></span>
+                            </div>
+
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="ToAssetStatusId" class="kt-form-label"></label>
+                                <select asp-for="ToAssetStatusId" class="kt-select w-full" data-kt-select="true" data-asset-status-select="true" aria-invalid="@Invalid(nameof(Model.ToAssetStatusId))">
+                                    <option value="">請選擇異動後狀態</option>
+                                    @foreach (var option in statusOptions)
+                                    {
+                                        if (option.Id == Model.ToAssetStatusId)
+                                        {
+                                            <option value="@option.Id" data-code="@option.Code" selected>@option.Name</option>
+                                        }
+                                        else
+                                        {
+                                            <option value="@option.Id" data-code="@option.Code">@option.Name</option>
+                                        }
+                                    }
+                                </select>
+                                <div class="text-xs text-secondary-foreground">領用、歸還、送修、維修完成、待汰換與報廢會依異動類型自動校正狀態。</div>
+                                <span asp-validation-for="ToAssetStatusId" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section id="asset-movement-reason-card" class="kt-card scroll-mt-28">
+                    <div class="kt-card-header py-7 px-7 min-h-0">
+                        <div class="kt-card-heading flex flex-col gap-1.5">
+                            <h3 class="kt-card-title">原因與備註</h3>
+                            <div class="kt-card-description">記錄本次異動的原因、單據或其他補充資訊。</div>
+                        </div>
+                    </div>
+                    <div class="kt-card-content p-7">
+                        <div class="kt-form grid grid-cols-1 gap-5">
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Reason" class="kt-form-label"></label>
+                                <textarea asp-for="Reason" class="kt-textarea w-full min-h-[110px]" placeholder="請輸入本次異動原因" aria-invalid="@Invalid(nameof(Model.Reason))"></textarea>
+                                <span asp-validation-for="Reason" class="kt-form-message"></span>
+                            </div>
+                            <div class="kt-form-item flex flex-col gap-2.5">
+                                <label asp-for="Remarks" class="kt-form-label"></label>
+                                <textarea asp-for="Remarks" class="kt-textarea w-full min-h-[110px]" placeholder="可填寫領用單、維修單號或其他補充資訊" aria-invalid="@Invalid(nameof(Model.Remarks))"></textarea>
+                                <span asp-validation-for="Remarks" class="kt-form-message"></span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div id="asset-movement-form-actions" class="scroll-mt-28 flex justify-end gap-3" data-gtec-page-form-actions="true">
+                    @if (Model.InventoryItemId.HasValue && inventoryId.HasValue)
+                    {
+                        <a asp-area="GeneralAssets" asp-controller="AssetInventories" asp-action="Details" asp-route-id="@inventoryId.Value" asp-route-key="general_asset_02" asp-fragment="asset-inventory-differences" class="kt-btn kt-btn-outline">取消</a>
+                    }
+                    else
+                    {
+                        <a asp-area="GeneralAssets" asp-controller="@assetControllerName" asp-action="Details" asp-route-id="@asset.Id" asp-route-key="@assetMenuKey" class="kt-btn kt-btn-outline">取消</a>
+                    }
+                    <button type="submit" class="kt-btn kt-btn-primary">
+                        <i class="ki-filled ki-check"></i>
+                        確認異動
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</form>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />
+
+<script>
+    (function () {
+        const movementTypeSelect = document.querySelector('[data-asset-movement-type="true"]');
+        const statusSelect = document.querySelector('[data-asset-status-select="true"]');
+        const typeDescription = document.querySelector('[data-asset-movement-type-description]');
+        const employeeId = document.getElementById('AssignedEmployeeId');
+        const employeeText = document.getElementById('AssignedEmployeeId_PickerText');
+        const currentAssignedEmployeeId = '@(asset.AssignedEmployeeId?.ToString() ?? string.Empty)';
+        const currentStatusCode = '@asset.AssetStatusCode'.toUpperCase();
+
+        if (!movementTypeSelect || !statusSelect) {
+            return;
+        }
+
+        function setStatusByCode(code) {
+            const option = Array.from(statusSelect.options).find(function (item) {
+                return (item.dataset.code || '').toUpperCase() === code;
+            });
+
+            if (!option) {
+                return;
+            }
+
+            statusSelect.value = option.value;
+            statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        function clearEmployee() {
+            if (employeeId) {
+                employeeId.value = '';
+                employeeId.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+            if (employeeText) {
+                employeeText.value = '';
+            }
+        }
+
+        function refreshMovementPreset() {
+            const selected = movementTypeSelect.options[movementTypeSelect.selectedIndex];
+            const code = (selected?.dataset.code || '').toUpperCase();
+            const description = selected?.dataset.description || '';
+
+            if (typeDescription) {
+                typeDescription.textContent = description || '請確認異動後狀態與異動原因。';
+            }
+
+            switch (code) {
+                case 'ISSUE':
+                    setStatusByCode('IN_USE');
+                    break;
+                case 'RETURN':
+                    clearEmployee();
+                    setStatusByCode('SPARE');
+                    break;
+                case 'EMPLOYEE_TRANSFER':
+                    setStatusByCode('IN_USE');
+                    break;
+                case 'DEPARTMENT_TRANSFER':
+                case 'LOCATION_TRANSFER':
+                    setStatusByCode(currentStatusCode);
+                    break;
+                case 'SEND_REPAIR':
+                    setStatusByCode('REPAIR');
+                    break;
+                case 'REPAIR_COMPLETE':
+                    setStatusByCode((employeeId?.value || currentAssignedEmployeeId) ? 'IN_USE' : 'SPARE');
+                    break;
+                case 'RETIRE':
+                    setStatusByCode('RETIRED');
+                    break;
+                case 'DISPOSE':
+                    clearEmployee();
+                    setStatusByCode('DISPOSED');
+                    break;
+            }
+        }
+
+        movementTypeSelect.addEventListener('change', refreshMovementPreset);
+        refreshMovementPreset();
+    })();
+</script>
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+}

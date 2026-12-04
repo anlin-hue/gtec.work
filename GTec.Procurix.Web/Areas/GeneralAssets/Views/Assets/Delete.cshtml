@@ -1,0 +1,104 @@
+﻿@model AssetDto
+@{
+    ViewData["Title"] = "封存電腦資產";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var assetLabel = string.IsNullOrWhiteSpace(Model.AssetNo) ? Model.AssetName : $"{Model.AssetNo} {Model.AssetName}";
+
+    ViewData["AssetHeaderTitle"] = "封存電腦資產";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "DETAILS";
+    ViewData["AssetNavigatorMode"] = "DELETE";
+}
+
+<style>
+    .asset-delete-page {
+        align-items: stretch;
+        min-height: 0;
+    }
+
+    .asset-delete-page #asset_delete_menu_column {
+        align-self: stretch;
+        min-height: 100%;
+    }
+
+    .asset-delete-page #asset_delete_inner_menu {
+        position: sticky;
+        top: calc(var(--header-height, 80px) + 1.5rem);
+        max-height: calc(100vh - var(--header-height, 80px) - 3rem);
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        width: 230px;
+        flex-shrink: 0;
+        align-self: flex-start;
+    }
+
+    .asset-delete-page [id^="asset-delete-"] {
+        scroll-margin-top: calc(var(--header-height) + 1.5rem);
+    }
+</style>
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="Model.Id" />
+
+<div id="asset_delete_page" class="asset-delete-page flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div id="asset_delete_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="asset_delete_inner_menu" class="w-[230px]">
+            <div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">
+                資料封存
+            </div>
+            <div class="flex flex-col grow relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body"
+                 data-gtec-page-sidebar-auto-action="false">
+                <a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-delete-confirm-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    確認封存
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="asset-delete-confirm-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 flex-wrap gap-2">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title text-destructive">確認封存</h3>
+                    <div class="kt-card-description">封存僅適用於誤建、重複或匯入錯誤資料；正常生命周期結束請使用資產異動中的「報廢」。封存後資料與相關檔案仍會保留。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">財產編號</label>
+                        <input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.AssetNo) ? "-" : Model.AssetNo)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">資產名稱</label>
+                        <input class="kt-input w-full" value="@Model.AssetName" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">目前使用人</label>
+                        <input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.AssignedEmployeeName) ? "-" : Model.AssignedEmployeeName)" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">目前狀態</label>
+                        <input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.AssetStatusName) ? "-" : Model.AssetStatusName)" readonly />
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <form asp-area="GeneralAssets"
+              asp-controller="Assets"
+              asp-action="DeleteConfirmed"
+              asp-route-id="@Model.Id"
+              method="post"
+              class="flex justify-end gap-3 mt-6"
+              data-gtec-page-form-actions="true">
+            @Html.AntiForgeryToken()
+            <a asp-area="GeneralAssets" asp-controller="Assets" asp-action="Details" asp-route-id="@Model.Id" asp-route-key="general_asset_01" class="kt-btn kt-btn-outline">取消</a>
+            <button type="submit" class="kt-btn kt-btn-destructive">確認封存</button>
+        </form>
+    </div>
+</div>

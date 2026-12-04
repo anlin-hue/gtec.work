@@ -1,0 +1,46 @@
+﻿@model GTec.Procurix.Web.Models.DocumentDashboards.ModuleDashboardViewModel
+@using GTec.Procurix.Web.Models.DocumentDashboards
+@{
+    ViewData["Title"] = SharedText[Model.TitleKey].Value;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var f = (IsoDashboardFilter)Model.Filter;
+    string OptionText(DashboardOption option) { if (option.Text != null) return option.Text; var text = SharedText[option.TextKey]; return text.ResourceNotFound ? option.Value : text.Value; }
+}
+<partial name="~/Views/Shared/_ModuleDashboardSummary.cshtml" model="Model" />
+<div class="grid gap-5 lg:gap-7.5 min-w-0">
+    <div class="kt-card min-w-0">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3 kt-accordion-item @(f.HasFilters ? "active" : "")" data-kt-accordion-item="true">
+                <h3 class="kt-card-title">@SharedText["Dashboard.Search"]</h3>
+                <button type="button" class="kt-accordion-toggle kt-btn kt-btn-outline" data-kt-accordion-toggle="true" aria-controls="dashboard_advanced"><i class="ki-filled ki-filter-search"></i>@SharedText["Dashboard.Advanced"]</button>
+                <form method="get" action="@Model.LandingUrl" class="flex flex-wrap items-center gap-3 ms-auto">
+                    @foreach (var p in f.Parameters().Where(x => x.Key != "Keyword" && x.Key != "PageIndex")) { <input type="hidden" name="@p.Key" value="@p.Value" /> }
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <label class="kt-input w-[340px] max-w-full"><i class="ki-filled ki-magnifier"></i><input type="search" name="Keyword" value="@f.Keyword" placeholder="@SharedText["Dashboard.Keyword"]" aria-label="@SharedText["Dashboard.Keyword"]" /></label>
+                    <button type="submit" class="kt-btn kt-btn-primary">@SharedText["Dashboard.Search"]</button>
+                </form>
+                <div id="dashboard_advanced" class="kt-accordion-content @(f.HasFilters ? "" : "hidden") basis-full w-full">
+                    <div class="kt-accordion-wrapper border-t border-border pt-5 mt-5">
+                        <form method="get" action="@Model.LandingUrl" class="grid gap-5">
+                            <input type="hidden" name="Keyword" value="@f.Keyword" /><input type="hidden" name="PageIndex" value="1" />
+                            <input type="hidden" name="PageSize" value="@f.PageSize" /><input type="hidden" name="SortField" value="@f.SortField" /><input type="hidden" name="SortDirection" value="@f.SortDirection" /><input type="hidden" name="ShowAll" value="@f.ShowAll.ToString()" />
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Dashboard.Status"]</label><select name="Status" class="kt-select w-full"><option value="">@SharedText["Dashboard.All"]</option>
+                                    @foreach (var option in Model.Statuses) { <option value="@option.Value" selected="@(option.Value == f.Status)">@OptionText(option)</option> }
+                                </select></div>
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Dashboard.Type"]</label><select name="Type" class="kt-select w-full"><option value="">@SharedText["Dashboard.All"]</option>
+                                    @foreach (var option in Model.Types) { <option value="@option.Value" selected="@(option.Value == f.Type)">@OptionText(option)</option> }
+                                </select></div>
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Dashboard.Version"]</label><input class="kt-input" name="Version" value="@f.Version" /></div>
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Dashboard.UpdatedFrom"]</label><input class="kt-input" type="date" name="DateFrom" value="@(f.DateFrom?.ToString("yyyy-MM-dd"))" /></div>
+                                <div class="flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Dashboard.UpdatedTo"]</label><input class="kt-input" type="date" name="DateTo" value="@(f.DateTo?.ToString("yyyy-MM-dd"))" /></div>
+                            </div>
+                            <div class="flex justify-end gap-2.5"><a class="kt-btn kt-btn-outline" href="@Model.LandingUrl">@SharedText["Dashboard.Clear"]</a><button type="submit" class="kt-btn kt-btn-primary">@SharedText["Dashboard.Apply"]</button></div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <partial name="~/Views/Shared/_ModuleDashboardResults.cshtml" model="Model" />
+</div>

@@ -1,0 +1,101 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractChangeListItemDto
+@using System.Globalization
+@{
+    ViewData["Title"] = "合約變更明細";
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var projectText = $"{Model.ProjectNo} {Model.ProjectNameCN}".Trim();
+}
+@functions {
+    private static string DateText(DateTime? value) => value?.ToString("yyyy/MM/dd") ?? "-";
+    private static string MoneyText(decimal? value, string? symbol) => value.HasValue ? $"{symbol}{value.Value.ToString("N0", CultureInfo.InvariantCulture)}" : "-";
+    private static string TextOrDash(string? value) => !string.IsNullOrWhiteSpace(value) ? value : "-";
+    private static string ChangeApplicationText(bool value) => value ? "已備齊" : "未備齊";
+    private static string ActiveText(bool value) => value ? "啟用" : "停用";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@Model.ChangeNo</h1>
+        <p class="text-sm font-normal text-secondary-foreground">@Model.ContractNo｜@Model.ContractName</p>
+    </div>
+    <div class="flex items-center gap-2.5">
+        <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@Model.ProjectContractId" class="kt-btn kt-btn-outline">返回合約</a>
+        <a asp-action="Edit" asp-route-id="@Model.Id" project-permission="@ProjectPermissionCodes.ManageContractChanges" project-id="@Model.ProjectId" class="kt-btn kt-btn-primary">編輯</a>
+    </div>
+</div>
+
+<div id="project_contract_change_detail_page" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">變更明細</div>
+
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#change-detail-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    變更資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#change-detail-amount-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    金額資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#change-detail-description-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    變更說明
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#change-detail-contract-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    所屬合約
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="change-detail-basic-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">變更資料</h3></div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更類型</label><input class="kt-input w-full" value="@TextOrDash(Model.ChangeTypeName)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更日期</label><input class="kt-input w-full" value="@DateText(Model.ChangeDate)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更申請單</label><input class="kt-input w-full" value="@ChangeApplicationText(Model.HasChangeApplication)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">啟用</label><input class="kt-input w-full" value="@ActiveText(Model.IsActive)" readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="change-detail-amount-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">金額資料</h3></div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更金額</label><input class="kt-input w-full" value="@MoneyText(Model.SignedChangeAmount, Model.CurrencySymbol)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更前金額</label><input class="kt-input w-full" value="@MoneyText(Model.OriginalContractAmount, Model.CurrencySymbol)" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">變更後金額</label><input class="kt-input w-full" value="@MoneyText(Model.NewContractAmount, Model.CurrencySymbol)" readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <section id="change-detail-description-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">變更說明</h3></div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">變更說明</label>
+                    <textarea class="kt-textarea w-full min-h-24" readonly>@TextOrDash(Model.Description)</textarea>
+                </div>
+            </div>
+        </section>
+
+        <section id="change-detail-contract-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7"><h3 class="kt-card-title">所屬合約</h3></div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">合約編號</label><input class="kt-input w-full" value="@TextOrDash(Model.ContractNo)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">合約名稱</label><input class="kt-input w-full" value="@TextOrDash(Model.ContractName)" readonly /></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">專案</label><input class="kt-input w-full" value="@projectText" readonly /></div>
+                <a asp-area="Project" asp-controller="ProjectContracts" asp-action="Details" asp-route-id="@Model.ProjectContractId" class="kt-btn kt-btn-outline justify-center">查看合約</a>
+            </div>
+        </section>
+    </div>
+</div>

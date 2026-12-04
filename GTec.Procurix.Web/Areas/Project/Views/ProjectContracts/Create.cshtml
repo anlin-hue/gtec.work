@@ -1,0 +1,64 @@
+﻿@model GTec.Application.Project.Dtos.ProjectContractEditDto
+@{
+    var scopeTitle = ViewBag.ScopeTitle as string ?? "合約";
+    if (scopeTitle == "合約總覽")
+    {
+        scopeTitle = "合約";
+    }
+
+    var pageTitle = $"新增{scopeTitle}";
+    var returnProjectId = Model.ProjectId > 0 ? Model.ProjectId.ToString() : null;
+    var createAction = Model.SourcePurchaseOrderId.HasValue ? "CreateFromPurchaseOrder" : "Create";
+
+    ViewData["Title"] = pageTitle;
+    ViewData["ActiveTab"] = "PROJECT_CONTRACTS";
+    ViewData["ProjectIndexNavigatorHideAction"] = "true";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 min-w-0">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">@pageTitle</h1>
+        <p class="text-sm font-normal text-secondary-foreground">
+            由合約管理模組集中維護專案合約，並作為後續請款、估驗、變更與附件管理依據。
+        </p>
+    </div>
+</div>
+
+<partial name="_ProjectIndexNavigator" />
+
+<form asp-action="@createAction" method="post" class="flex flex-col gap-5 lg:gap-7.5 min-w-0">
+    <input asp-for="SourcePurchaseOrderId" type="hidden" />
+    @if (Model.SourcePurchaseOrderId.HasValue)
+    {
+        <div class="kt-alert kt-alert-info" role="alert">
+            <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+            <div class="kt-alert-content">
+                <div class="kt-alert-title">由核准採購單轉入</div>
+                <div class="kt-alert-description">來源採購單：@(Model.SourcePurchaseOrderNo ?? $"#{Model.SourcePurchaseOrderId}")。專案、甲方／發包方、乙方／承攬廠商與核准未稅金額已自動帶入，儲存後會建立 1:1 來源關聯。</div>
+            </div>
+        </div>
+    }
+    <partial name="_ProjectContractFormPartial" model="Model" />
+
+    <div class="flex items-center justify-end gap-2.5">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            儲存
+        </button>
+        @if (Model.SourcePurchaseOrderId.HasValue)
+        {
+            <a asp-area="Procurement" asp-controller="PurchaseOrders" asp-action="Index" asp-route-keyword="@Model.SourcePurchaseOrderNo" class="kt-btn kt-btn-outline">取消轉換</a>
+        }
+        else
+        {
+            <a asp-area="Project"
+               asp-controller="ProjectContracts"
+               asp-action="Index"
+               asp-route-projectId="@returnProjectId"
+               asp-route-contractTypeCode="@Model.ContractTypeCode"
+               class="kt-btn kt-btn-outline">
+                取消
+            </a>
+        }
+    </div>
+</form>

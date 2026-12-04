@@ -1,0 +1,110 @@
+@using GTec.Domain.Entities
+@model IReadOnlyList<PwaNotificationRecipient>
+@{
+    ViewData["Title"] = "通知";
+    Layout = "_PwaLayout";
+    var tab = ViewBag.Tab as string ?? "all";
+}
+<div class="pb-5 flex flex-wrap items-center justify-between gap-3">
+    <div>
+        <h1 class="text-xl font-medium leading-none text-mono">通知</h1>
+        <p class="mt-2 text-sm text-secondary-foreground">查看 GTec Hub 系統與工作通知。</p>
+    </div>
+    <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <form id="pwa-notifications-antiforgery" class="hidden">@Html.AntiForgeryToken()</form>
+        <button class="kt-btn kt-btn-primary kt-btn-sm" type="button" data-pwa-mark-all-read>
+            <i class="ki-filled ki-check"></i>全部已讀
+        </button>
+        <button class="kt-btn kt-btn-outline kt-btn-sm" type="button" data-pwa-hide-all>
+            <i class="ki-filled ki-eye-slash"></i>全部隱藏
+        </button>
+    </div>
+</div>
+
+<div class="kt-tabs kt-tabs-line mb-4" data-kt-tabs="true">
+    <a class="kt-tab-toggle py-3 @(tab=="all"?"active":"")" href="/Pwa/Notifications?tab=all">全部</a>
+    <a class="kt-tab-toggle py-3 @(tab=="unread"?"active":"")" href="/Pwa/Notifications?tab=unread">未讀</a>
+</div>
+
+<div class="grid gap-3" data-pwa-notification-list>
+@if (Model.Count == 0)
+{
+    <div class="kt-card">
+        <div class="kt-card-content px-5 py-12 text-center text-sm text-secondary-foreground">
+            <i class="ki-filled ki-notification-status mb-3 block text-3xl"></i>目前沒有通知。
+        </div>
+    </div>
+}
+else
+{
+    @foreach (var item in Model)
+    {
+        var n = item.Notification;
+        var sent = n.SentAt ?? n.CreatedAt;
+        var targetUrl = string.IsNullOrWhiteSpace(n.TargetUrl) ? "/Pwa/Notifications" : n.TargetUrl;
+        var iconClass = n.NotificationType == "System" ? "ki-setting-2" : n.NotificationType == "Document" ? "ki-document" : "ki-notification-status";
+        <article class="kt-card min-w-0 transition-colors hover:bg-muted/50 @(item.IsRead ? "" : "bg-primary/5")"
+                 data-pwa-notification-card
+                 data-recipient-id="@item.Id"
+                 data-target-url="@targetUrl">
+            <div class="kt-card-content p-0">
+                <div class="flex min-w-0 flex-nowrap items-start gap-4 px-5 py-5">
+                    <button type="button"
+                            class="flex min-w-0 flex-1 items-start gap-4 text-start"
+                            data-pwa-notification-item
+                            data-recipient-id="@item.Id"
+                            data-target-url="@targetUrl">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-full border border-primary/15 bg-primary/10 text-primary">
+                            <i class="ki-filled @iconClass text-xl"></i>
+                        </span>
+                        <span class="min-w-0 flex-1">
+                            <span class="mb-2 flex flex-wrap items-center gap-2">
+                                @if (item.IsRead)
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-outline kt-badge-secondary" data-pwa-read-badge>已讀</span>
+                                }
+                                else
+                                {
+                                    <span class="kt-badge kt-badge-sm kt-badge-primary" data-pwa-read-badge>未讀</span>
+                                }
+                                <span class="kt-badge kt-badge-sm kt-badge-outline kt-badge-secondary">@sent.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</span>
+                            </span>
+                            <span class="block break-words text-sm font-semibold text-mono">@n.Title</span>
+                            <span class="mt-1 block break-words text-sm leading-5 text-secondary-foreground">@n.Body</span>
+                        </span>
+                    </button>
+
+                    <div class="kt-menu flex shrink-0 self-start" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-trigger="click|lg:click"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-offset="0, 10px">
+                            <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="通知操作">
+                                <i class="ki-filled ki-dots-vertical text-lg"></i>
+                            </button>
+                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-[160px]" data-kt-menu-dismiss="true">
+                                @if (!item.IsRead)
+                                {
+                                    <div class="kt-menu-item" data-pwa-mark-read-menu-item>
+                                        <button type="button" class="kt-menu-link w-full text-start" data-pwa-mark-read="@item.Id">
+                                            <span class="kt-menu-icon"><i class="ki-filled ki-check"></i></span>
+                                            <span class="kt-menu-title">標示已讀</span>
+                                        </button>
+                                    </div>
+                                }
+                                <div class="kt-menu-item">
+                                    <button type="button" class="kt-menu-link w-full text-start" data-pwa-hide-notification="@item.Id">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-eye-slash"></i></span>
+                                        <span class="kt-menu-title">隱藏通知</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </article>
+    }
+}
+</div>

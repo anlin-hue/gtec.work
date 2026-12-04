@@ -1,0 +1,63 @@
+﻿@model AssetMaintenanceCreateDto
+@{
+    ViewData["Title"] = "建立報修單";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var asset = ViewBag.Asset as AssetDto;
+    var vendors = ViewBag.VendorOptions as IEnumerable<SelectListItem> ?? Enumerable.Empty<SelectListItem>();
+    var assetController = ViewBag.AssetControllerName?.ToString() ?? "Assets";
+    var assetMenuKey = ViewBag.AssetMenuKey?.ToString() ?? "general_asset_01";
+    string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    string SelectedText(IEnumerable<SelectListItem> items, int? value)
+        => value.HasValue
+            ? items.FirstOrDefault(x => string.Equals(x.Value, value.Value.ToString(), StringComparison.OrdinalIgnoreCase))?.Text ?? string.Empty
+            : string.Empty;
+}
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5"><div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">建立報修單</h1><div class="text-sm font-normal text-secondary-foreground">@asset?.AssetName / @(asset?.AssetNo ?? "-")</div></div></div>
+    <div class="gtec-page-navigation flex items-center flex-wrap md:flex-nowrap lg:items-end justify-between border-b border-b-border gap-3 lg:gap-6 mb-5 lg:mb-10"><div class="kt-scrollable-x-auto"><div class="kt-menu gap-3" data-kt-menu="true"><div class="kt-menu-item border-b-2 border-b-transparent active"><span class="kt-menu-link gap-1.5 pb-2 lg:pb-4 px-2"><span class="kt-menu-title text-nowrap font-bold text-sm text-primary">新增報修</span></span></div></div></div><div class="flex items-center gap-2.5 pb-2 lg:pb-4"><button type="submit" form="maintenance-create-form" class="kt-btn kt-btn-primary"><i class="ki-filled ki-check"></i>建立報修單</button><a class="kt-btn kt-btn-outline kt-btn-icon kt-btn-secondary" asp-area="GeneralAssets" asp-controller="AssetDashboard" asp-action="Index" asp-route-key="general_asset_00" title="資產儀表板" aria-label="資產儀表板" style="order: 98; margin-right: -0.625rem; border-top-right-radius: 0; border-bottom-right-radius: 0;"><i class="ki-filled ki-status"></i></a><a class="kt-btn kt-btn-outline kt-btn-icon" asp-controller="@assetController" asp-action="Details" asp-route-id="@Model.AssetId" asp-route-key="@assetMenuKey" asp-fragment="asset-detail-maintenance-card" style="order: 99; border-top-left-radius: 0; border-bottom-left-radius: 0;"><i class="ki-filled ki-abstract-14"></i></a></div></div>
+    <form id="maintenance-create-form" asp-action="Create" asp-route-key="@assetMenuKey" method="post">
+        @Html.AntiForgeryToken()<input asp-for="AssetId" type="hidden" />
+        @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+        <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0"><div class="hidden lg:block w-[230px] shrink-0"><div class="sticky top-[calc(var(--header-height,80px)+1.5rem)]"><div class="text-sm font-semibold text-mono px-2.5 py-2.5 mb-1">維修管理</div><div class="flex flex-col relative before:absolute before:left-[15px] before:top-0 before:bottom-0 before:border-l before:border-border"><a class="flex items-center rounded-lg pl-6 pr-2.5 py-2.5 gap-3.5 active text-sm text-foreground" href="#maintenance-request"><span class="flex w-1.5 relative before:absolute before:size-1.5 before:rounded-full before:bg-primary before:-translate-x-2/4"></span>報修資訊</a></div></div></div>
+            <div class="grow min-w-0 pe-2"><section id="maintenance-request" class="kt-card scroll-mt-28"><div class="kt-card-header py-7 px-7 min-h-0"><div class="kt-card-heading flex flex-col gap-1.5"><h3 class="kt-card-title">報修資訊</h3><div class="kt-card-description">建立報修不會立即變更資產狀態；開始維修時才會建立送修異動。</div></div></div><div class="kt-card-content p-7"><div class="kt-form grid grid-cols-1 gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="ReportedDate" class="kt-form-label"></label><div class="kt-input"><i class="ki-filled ki-calendar"></i><input asp-for="ReportedDate" type="text" value="@DateValue(Model.ReportedDate)" class="grow" data-kt-date-picker="true" data-kt-date-picker-format="yyyy-MM-dd" data-kt-date-picker-date-format="yyyy-MM-dd" readonly /></div><span asp-validation-for="ReportedDate" class="kt-form-message"></span></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="FaultDescription" class="kt-form-label"></label><textarea asp-for="FaultDescription" class="kt-textarea min-h-[150px]" placeholder="說明故障現象、發生情況與影響"></textarea><span asp-validation-for="FaultDescription" class="kt-form-message"></span></div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label asp-for="VendorId" class="kt-form-label"></label>
+                    <input asp-for="VendorId" type="hidden" />
+                    <div class="kt-input">
+                        <i class="ki-filled ki-shop"></i>
+                        <input type="text"
+                               id="VendorId_PickerText"
+                               class="grow cursor-pointer"
+                               value="@SelectedText(vendors, Model.VendorId)"
+                               placeholder="請選擇維修廠商"
+                               readonly
+                               data-asset-picker-open="true"
+                               data-picker-type="Vendor"
+                               data-picker-title="選取維修廠商"
+                               data-picker-field-id="VendorId"
+                               data-picker-field-name="VendorId_PickerText"
+                               data-picker-url="@Url.Action("VendorLookup", "Assets", new { area = "GeneralAssets" })" />
+                        <button type="button"
+                                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                data-asset-picker-clear="true"
+                                data-picker-field-id="VendorId"
+                                data-picker-field-name="VendorId_PickerText"
+                                aria-label="清除維修廠商">
+                            <i class="ki-filled ki-cross"></i>
+                        </button>
+                    </div>
+                    <span asp-validation-for="VendorId" class="kt-form-message"></span>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="EstimatedCost" class="kt-form-label"></label><input asp-for="EstimatedCost" class="kt-input w-full" type="number" min="0" step="1" placeholder="未確定可留白" /><span asp-validation-for="EstimatedCost" class="kt-form-message"></span></div>
+                <div class="kt-form-item flex flex-col gap-2.5"><label asp-for="Remarks" class="kt-form-label"></label><textarea asp-for="Remarks" class="kt-textarea min-h-[120px]"></textarea><span asp-validation-for="Remarks" class="kt-form-message"></span></div>
+            </div></div></section></div>
+        </div>
+    </form>
+</div>
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetMasterPickerDrawerPartial.cshtml" />
+
+@section Scripts {
+    <partial name="~/Views/Shared/_ValidationScriptsPartial.cshtml" />
+}

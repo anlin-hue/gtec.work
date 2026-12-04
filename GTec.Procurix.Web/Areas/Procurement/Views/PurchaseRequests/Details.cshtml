@@ -1,0 +1,548 @@
+﻿@using GTec.Application.Procurement.PR
+@using GTec.Application.Procurement.PR.Dtos
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model PurchaseRequestDto
+
+@{
+    ViewData["Title"] = "請購流程";
+    ViewData["ActiveTab"] = "DETAILS";
+    ViewData["PurchaseRequestId"] = Model.Id;
+    ViewData["PurchaseRequestStatus"] = Model.Status;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var isDraft = PurchaseRequestStatusCodes.IsDraft(Model.Status);
+    var isSubmitted = PurchaseRequestStatusCodes.IsSubmitted(Model.Status);
+    var isApproved = PurchaseRequestStatusCodes.IsApproved(Model.Status);
+    var isProcurementStarted = PurchaseRequestStatusCodes.IsProcurementStarted(Model.Status);
+    var isRejected = PurchaseRequestStatusCodes.IsReturned(Model.Status);
+    var isCancelled = string.Equals(Model.Status, PurchaseRequestStatusCodes.Cancelled, StringComparison.OrdinalIgnoreCase);
+    var accountingText = !string.IsNullOrWhiteSpace(Model.AccountingCode) || !string.IsNullOrWhiteSpace(Model.AccountingName)
+        ? $"{Model.AccountingCode} {Model.AccountingName}".Trim()
+        : "未設定";
+    var accountingTypeText = Model.AccountingTypeCode == "PROJECT" ? "專案編號" : (Model.AccountingTypeCode == "COST_CENTER" || Model.AccountingTypeCode == "DEPARTMENT") ? "成本中心" : "未指定";
+    var requestedByText = !string.IsNullOrWhiteSpace(Model.RequestedByUserName) ? Model.RequestedByUserName : "未設定";
+    var currencyText = !string.IsNullOrWhiteSpace(Model.CurrencyCode) ? Model.CurrencyCode : "未設定";
+    var categoryText = (Model.RequestCategoryCode ?? "OTHER").ToUpperInvariant() switch
+    {
+        "RAW_MATERIAL" => "原料",
+        "MATERIAL" => "物料",
+        "EQUIPMENT" => "設備",
+        "OPERATING_EXPENSE" => "營業費用",
+        "MANUFACTURING_EXPENSE" => "製造費用",
+        _ => "其他"
+    };
+    var budgetAmountText = Model.BudgetAmount.HasValue ? Model.BudgetAmount.Value.ToString("#,0.##") : "未設定";
+    var totalAmountText = Model.TotalAmount.HasValue ? Model.TotalAmount.Value.ToString("#,0.##") : "未計算";
+    var remarkText = !string.IsNullOrWhiteSpace(Model.Remark) ? Model.Remark : "無";
+    var canEdit = ViewBag.CanEdit is bool canEditValue && canEditValue;
+    var canConfirmPaperApproval = ViewBag.CanConfirmPaperApproval is bool canConfirmValue && canConfirmValue;
+    var canReturnPaperApproval = ViewBag.CanReturnPaperApproval is bool canReturnValue && canReturnValue;
+    var canCancel = ViewBag.CanCancel is bool canCancelValue && canCancelValue;
+    var lastReturnReason = ViewBag.LastReturnReason as string;
+    var lastReturnBy = ViewBag.LastReturnBy as string;
+    DateTime? lastReturnAt = ViewBag.LastReturnAt is DateTime returnAt ? returnAt : null;
+    var procurementBuyerName = ViewBag.ProcurementBuyerName as string;
+    DateTime? procurementStartedAt = ViewBag.ProcurementStartedAt is DateTime startedAt ? startedAt : null;
+    var procurementCaseNo = ViewBag.ProcurementCaseNo as string;
+    int? procurementCaseId = ViewBag.ProcurementCaseId is int caseIdValue ? caseIdValue : null;
+    var lastReturnAtText = lastReturnAt.HasValue ? lastReturnAt.Value.AddHours(8).ToString("yyyy/MM/dd HH:mm") : string.Empty;
+    var procurementStartedAtText = procurementStartedAt.HasValue ? procurementStartedAt.Value.AddHours(8).ToString("yyyy/MM/dd HH:mm") : "-";
+    var isOrdered = string.Equals(Model.Status, PurchaseRequestStatusCodes.Ordered, StringComparison.OrdinalIgnoreCase);
+    var isCompleted = string.Equals(Model.Status, PurchaseRequestStatusCodes.Completed, StringComparison.OrdinalIgnoreCase);
+    var purchaseRequestSopCurrentStep = isDraft ? 0
+        : isSubmitted ? 1
+        : isApproved ? 2
+        : isProcurementStarted ? 3
+        : isOrdered ? 10
+        : isCompleted ? 13
+        : 0;
+    var workflowHistory = ViewBag.WorkflowHistory as List<PurchaseRequestHistoryItemViewModel> ?? new List<PurchaseRequestHistoryItemViewModel>();
+    var statusBadgeClass = isDraft ? "kt-badge gtec-icon-badge kt-badge-outline" :
+        isSubmitted ? "kt-badge gtec-icon-badge kt-badge-warning" :
+        isRejected ? "kt-badge gtec-icon-badge kt-badge-destructive" :
+        isProcurementStarted ? "kt-badge gtec-icon-badge kt-badge-info" :
+        isApproved ? "kt-badge gtec-icon-badge kt-badge-success" :
+        isOrdered ? "kt-badge gtec-icon-badge kt-badge-primary" :
+        isCompleted ? "kt-badge gtec-icon-badge kt-badge-success kt-badge-outline" :
+        isCancelled ? "kt-badge gtec-icon-badge kt-badge-secondary" : "kt-badge gtec-icon-badge kt-badge-outline";
+
+
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2">
+        <h1 class="text-xl font-medium leading-none text-mono">@Model.PRNumber</h1>
+        <p class="text-sm font-normal text-secondary-foreground">請採購單明細與請購簽核流程。</p>
+    </div>
+</div>
+
+@await Html.PartialAsync("_PurchaseRequestNavigator", Model, ViewData)
+
+<section id="purchase-request-sop" class="kt-card mb-5 lg:mb-7.5">
+    <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+        <div class="kt-card-heading"><h3 class="kt-card-title">請採購作業 SOP</h3></div>
+        <span class="text-xs text-secondary-foreground">請購至採購結案的標準流程</span>
+    </div>
+    <div class="kt-card-content px-7 py-6">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+            @{ var sopSteps = new[] { "請購", "初次紙本核准", "採購接手", "詢價", "報價", "比價", "選商／採購建議", "採購建議核准", "建立 PO 草稿", "請採購單紙本核准", "合約／正式下單", "到貨／驗收", "請款／估驗", "結案" }; }
+            @for (var i = 0; i < sopSteps.Length; i++)
+            {
+                var sopDone = i < purchaseRequestSopCurrentStep;
+                var sopCurrent = i == purchaseRequestSopCurrentStep;
+                <span class="kt-badge gtec-icon-badge @(sopDone ?"kt-badge-success" : sopCurrent ? "kt-badge-primary" : "kt-badge-outline")">@(i + 1). @sopSteps[i]</span>
+                @if (i < sopSteps.Length - 1) { <i class="ki-filled ki-right text-muted-foreground"></i> }
+            }
+        </div>
+        <div class="mt-4 text-xs leading-5 text-secondary-foreground">請採購單完成第一次紙本核准後由採購接手；完成詢價、報價、比價與選商後建立 PO 草稿並列印完整請採購單送紙本核准。核准後依採購性質正式下單或轉下包合約；一般採購完成到貨驗收後請款，下包合約進入估驗，最後結案。</div>
+    </div>
+</section>
+
+<form id="purchase-request-submit-form" asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Submit" asp-route-id="@Model.Id" method="post" class="hidden">
+    @Html.AntiForgeryToken()
+</form>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="purchase-request-confirm-paper-modal">
+    <form asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="ConfirmPaperApproval" asp-route-id="@Model.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="comment" value="確認紙本簽核完成，等待採購人員接手" />
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-primary/10 text-primary shrink-0">
+                    <i class="ki-filled ki-check-circle text-xl"></i>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                    <h3 class="kt-modal-title">確認紙本簽核完成</h3>
+                    <span class="text-xs text-muted-foreground">確認紙本已完成核准並送交採購辦理</span>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#purchase-request-confirm-paper-modal">
+                <i class="ki-filled ki-cross text-xl"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-5">
+            <div class="kt-alert kt-alert-info" role="alert">
+                <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                <div class="kt-alert-content">
+                    <div class="kt-alert-title">@Model.PRNumber</div>
+                    <div class="kt-alert-description">確認後，單據將進入「等待採購接手」，並保留本次操作於流程歷程。</div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#purchase-request-confirm-paper-modal">取消</button>
+            <button type="submit" class="kt-btn kt-btn-primary">
+                <i class="ki-filled ki-check-circle"></i>
+                確認完成
+            </button>
+        </div>
+    </form>
+</div>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="purchase-request-return-modal">
+    <form asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="ReturnPaperApproval" asp-route-id="@Model.Id" method="post" class="kt-modal-content mx-auto" style="width:min(640px,calc(100vw - 2rem));max-width:640px;">
+        @Html.AntiForgeryToken()
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-destructive/10 text-destructive shrink-0">
+                    <i class="ki-filled ki-arrow-left text-xl"></i>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                    <h3 class="kt-modal-title">退回申請人</h3>
+                    <span class="text-xs text-muted-foreground">申請人修改後可重新送出紙本簽核</span>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#purchase-request-return-modal">
+                <i class="ki-filled ki-cross text-xl"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-5">
+            <div class="flex flex-col gap-4">
+                <div class="kt-alert kt-alert-warning" role="alert">
+                    <div class="kt-alert-icon">
+                        <i class="ki-filled ki-information-2"></i>
+                    </div>
+                    <div class="kt-alert-content">
+                        <div class="kt-alert-description">
+                            退回後，此請採購單會回到申請人，由申請人修改後重新送出紙本簽核。
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-form-item flex flex-col gap-2">
+                    <label class="kt-form-label" for="purchase-request-return-reason">退回原因 <span class="text-destructive">*</span></label>
+                    <textarea id="purchase-request-return-reason" name="reason" class="kt-textarea min-h-[120px] resize-y" maxlength="1000" required placeholder="請輸入退回原因，例如：費用歸屬需重新確認、品項規格需補充等。"></textarea>
+                    <div class="text-xs text-muted-foreground">退回原因會保留於流程紀錄，申請人可在請採購明細中查看。</div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#purchase-request-return-modal">取消</button>
+            <button type="submit" class="kt-btn kt-btn-destructive">
+                <i class="ki-filled ki-arrow-left"></i>
+                確認退回
+            </button>
+        </div>
+    </form>
+</div>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="purchase-request-accept-procurement-modal">
+    <form id="purchase-request-accept-procurement-form" asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="AcceptProcurement" asp-route-id="@Model.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+        @Html.AntiForgeryToken()
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-primary/10 text-primary shrink-0">
+                    <i class="ki-filled ki-delivery text-xl"></i>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                    <h3 class="kt-modal-title">接手採購</h3>
+                    <span class="text-xs text-muted-foreground">建立採購案件並指定目前使用者為採購承辦人</span>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#purchase-request-accept-procurement-modal">
+                <i class="ki-filled ki-cross text-xl"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-5">
+            <div class="flex flex-col gap-4">
+                <div class="kt-alert kt-alert-info" role="alert">
+                    <div class="kt-alert-icon">
+                        <i class="ki-filled ki-information-2"></i>
+                    </div>
+                    <div class="kt-alert-content">
+                        <div class="kt-alert-description">
+                            接手後將建立正式採購案件，並由目前登入使用者擔任採購承辦人。
+                        </div>
+                    </div>
+                </div>
+                <div class="grid gap-3 text-sm">
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-muted-foreground">請採購單</span>
+                        <span class="font-medium text-mono text-right">@Model.PRNumber</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-4">
+                        <span class="text-muted-foreground">目前狀態</span>
+                        <span class="kt-badge gtec-icon-badge kt-badge-success kt-badge-outline">紙本已核准</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#purchase-request-accept-procurement-modal">取消</button>
+            <button type="submit" class="kt-btn kt-btn-primary">
+                <i class="ki-filled ki-delivery"></i>
+                確認接手
+            </button>
+        </div>
+    </form>
+</div>
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="purchase-request-delete-modal">
+    <form asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="DeleteConfirmed" asp-route-id="@Model.Id" method="post" class="kt-modal-content mx-auto" style="width:min(560px,calc(100vw - 2rem));max-width:560px;">
+        @Html.AntiForgeryToken()
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex items-center justify-center size-10 rounded-full bg-destructive/10 text-destructive shrink-0">
+                    <i class="ki-filled ki-trash text-xl"></i>
+                </div>
+                <div class="flex flex-col gap-0.5">
+                    <h3 class="kt-modal-title">刪除請採購單</h3>
+                    <span class="text-xs text-muted-foreground">此操作無法復原</span>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="關閉" data-kt-modal-dismiss="#purchase-request-delete-modal">
+                <i class="ki-filled ki-cross text-xl"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-5">
+            <div class="kt-alert kt-alert-destructive" role="alert">
+                <div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div>
+                <div class="kt-alert-content">
+                    <div class="kt-alert-title">@Model.PRNumber</div>
+                    <div class="kt-alert-description">確定要刪除此請採購單嗎？相關草稿資料也會一併移除。</div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#purchase-request-delete-modal">取消</button>
+            <button type="submit" class="kt-btn kt-btn-destructive">
+                <i class="ki-filled ki-trash"></i>
+                確認刪除
+            </button>
+        </div>
+    </form>
+</div>
+<form id="purchase-request-cancel-form" asp-area="Procurement" asp-controller="PurchaseRequests" asp-action="Cancel" asp-route-id="@Model.Id" method="post" class="hidden">
+    @Html.AntiForgeryToken()
+    <input type="hidden" name="reason" value="" />
+</form>
+
+<div class="container-fixed">
+<style>
+    .purchase-request-details-layout #purchase_request_details_inner_menu { position: sticky; top: calc(var(--header-height, 80px) + 1rem); width: 230px; flex-shrink: 0; align-self: flex-start; }
+    .purchase-request-details-layout [id^="purchase-request-"] { scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem); }
+</style>
+<div class="purchase-request-details-layout flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div id="purchase_request_details_inner_menu" class="w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">請採購單明細</div>
+                @foreach (var anchor in new[] { ("purchase-request-basic", "基本資料"), ("purchase-request-items", "請採購明細"), ("purchase-request-vendors", "建議廠商"), ("purchase-request-history", "流程歷程") })
+                {
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium" data-kt-scrollspy-anchor="true" href="#@anchor.Item1">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>@anchor.Item2
+                    </a>
+                }
+            </div>
+        </div>
+    </aside>
+    <div class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full pe-2">
+        <div id="purchase-request-basic" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                <div class="kt-card-heading">
+                    <h3 class="kt-card-title">基本資料</h3>
+                </div>
+                <span class="@statusBadgeClass">@Model.StatusDisplayName</span>
+            </div>
+            <div class="kt-card-content p-7 flex flex-col gap-5">
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">單號</label>
+                    <input class="kt-input w-full" value="@Model.PRNumber" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">申請日期</label>
+                    <input class="kt-input w-full" value="@Model.RequestDate.ToString("yyyy/MM/dd")" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">費用歸屬</label>
+                    <input class="kt-input w-full" value="@($"{accountingTypeText}｜{accountingText}")" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">申請人</label>
+                    <input class="kt-input w-full" value="@requestedByText" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">採購類別</label>
+                    <input class="kt-input w-full" value="@categoryText" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">幣別</label>
+                    <input class="kt-input w-full" value="@currencyText" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">預算金額</label>
+                    <input class="kt-input w-full" value="@budgetAmountText" readonly />
+                </div>
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">預估未稅總額</label>
+                    <input class="kt-input w-full" value="@totalAmountText" readonly />
+                </div>
+                @if (!string.IsNullOrWhiteSpace(procurementBuyerName))
+                {
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">採購承辦</label>
+                        <input class="kt-input w-full" value="@procurementBuyerName" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">接手時間</label>
+                        <input class="kt-input w-full" value="@procurementStartedAtText" readonly />
+                    </div>
+                }
+                <div class="kt-form-item flex flex-col gap-2.5">
+                    <label class="kt-form-label">備註</label>
+                    <textarea class="kt-textarea w-full" rows="3" readonly>@remarkText</textarea>
+                </div>
+            </div>
+        </div>
+
+
+
+
+    <div id="purchase-request-items" class="kt-card min-w-0 max-w-full scroll-mt-28">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">請採購明細</h3>
+            </div>
+        </div>
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            @if (Model.Items != null && Model.Items.Any())
+            {
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll" role="region" aria-label="請採購明細，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table kt-table-border min-w-[1320px] text-sm">
+                        <thead>
+                            <tr>
+                                <th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start w-[80px] min-w-[80px] whitespace-nowrap">項次</th>
+                                <th class="w-[300px] min-w-[300px] whitespace-nowrap">品名 / 說明</th>
+                                <th class="w-[220px] min-w-[220px] whitespace-nowrap">規格</th>
+                                <th class="w-[100px] min-w-[100px] whitespace-nowrap">單位</th>
+                                <th class="w-[120px] min-w-[120px] text-end whitespace-nowrap">數量</th>
+                                <th class="w-[140px] min-w-[140px] text-end whitespace-nowrap">單價</th>
+                                <th class="w-[150px] min-w-[150px] text-end whitespace-nowrap">金額</th>
+                                <th class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end w-[210px] min-w-[210px] whitespace-nowrap">備註</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Items.OrderBy(i => i.LineNo))
+                            {
+                                var materialText = !string.IsNullOrWhiteSpace(item.MaterialCode) || !string.IsNullOrWhiteSpace(item.MaterialName)
+                                    ? $"{item.MaterialName} {item.MaterialCode}".Trim()
+                                    : item.Description;
+                                <tr>
+                                    <td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start whitespace-nowrap">@item.LineNo</td>
+                                    <td class="align-top">@materialText</td>
+                                    <td class="align-top">@(string.IsNullOrWhiteSpace(item.Spec) ? "-" : item.Spec)</td>
+                                    <td class="align-top whitespace-nowrap">@if (string.IsNullOrWhiteSpace(item.Unit)) { <text>-</text> } else { <span data-gtec-unit="@item.Unit">@item.Unit</span> }</td>
+                                    <td class="text-end align-top whitespace-nowrap">@item.Quantity.ToString("#,0.##")</td>
+                                    <td class="text-end align-top whitespace-nowrap">@(item.UnitPrice.HasValue ? item.UnitPrice.Value.ToString("#,0.###") : "-")</td>
+                                    <td class="text-end align-top whitespace-nowrap">@(item.Amount.HasValue ? item.Amount.Value.ToString("#,0.##") : "-")</td>
+                                    <td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end">@item.Remark</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="p-7 text-center text-sm text-secondary-foreground">目前沒有符合條件的資料。</div>
+            }
+        </div>
+    </div>
+    <div id="purchase-request-vendors" class="kt-card min-w-0 max-w-full scroll-mt-28">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">建議廠商</h3>
+            </div>
+        </div>
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            @if (Model.SuggestedVendors != null && Model.SuggestedVendors.Any())
+            {
+                <div class="kt-scrollable-x-auto gtec-datatable-scroll" role="region" aria-label="建議廠商，可左右捲動檢視全部欄位" tabindex="0">
+                    <table class="kt-table kt-table-border min-w-[1280px] text-sm">
+                        <thead>
+                            <tr>
+                                <th class="w-[180px] min-w-[180px] whitespace-nowrap">簡稱</th>
+                                <th class="w-[480px] min-w-[480px] whitespace-nowrap">廠商名稱</th>
+                                <th class="w-[220px] min-w-[220px] whitespace-nowrap">聯絡人</th>
+                                <th class="w-[220px] min-w-[220px] whitespace-nowrap">聯絡電話</th>
+                                <th class="w-[180px] min-w-[180px] whitespace-nowrap">備註</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var vendor in Model.SuggestedVendors.OrderBy(x => x.SortOrder))
+                        {
+                            <tr>
+                                <td class="whitespace-nowrap font-medium">@(string.IsNullOrWhiteSpace(vendor.VendorShortNameSnapshot) ? "-" : vendor.VendorShortNameSnapshot)</td>
+                                <td class="align-top whitespace-nowrap">@(string.IsNullOrWhiteSpace(vendor.VendorNameSnapshot) ? "-" : vendor.VendorNameSnapshot)</td>
+                                <td class="align-top whitespace-nowrap">@(string.IsNullOrWhiteSpace(vendor.ContactPerson) ? "-" : vendor.ContactPerson)</td>
+                                <td class="align-top whitespace-nowrap">@(string.IsNullOrWhiteSpace(vendor.ContactPhone) ? "-" : vendor.ContactPhone)</td>
+                                <td class="align-top break-words">@(string.IsNullOrWhiteSpace(vendor.Remark) ? "-" : vendor.Remark)</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+            else
+            {
+                <div class="p-7 text-center text-sm text-secondary-foreground">目前沒有符合條件的資料。</div>
+            }
+        </div>
+    </div>
+
+<section id="purchase-request-history" class="kt-card min-w-0 max-w-full flex flex-col scroll-mt-28" style="height: 520px; max-height: 520px; overflow: hidden;">
+        <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+            <div class="kt-card-heading">
+                <h3 class="kt-card-title">流程歷程</h3>
+            </div>
+            <span class="kt-badge gtec-icon-badge kt-badge-outline">共 @workflowHistory.Count 筆</span>
+        </div>
+        <div class="kt-card-content p-7 grow min-h-0 kt-scrollable-y-auto overflow-y-auto" style="flex: 1 1 auto; min-height: 0; overflow-y: auto;">
+            @if (workflowHistory.Count == 0)
+            {
+                <div class="py-4 text-center text-sm text-secondary-foreground">目前沒有符合條件的資料。</div>
+            }
+            else
+            {
+                <div class="flex flex-col">
+                    @for (var historyIndex = 0; historyIndex < workflowHistory.Count; historyIndex++)
+                    {
+                        var history = workflowHistory[historyIndex];
+                        var historyIsReturn = PurchaseRequestStatusCodes.IsReturned(history.NewStatus)
+                            || string.Equals(history.Action, "ReturnPaperApproval", StringComparison.OrdinalIgnoreCase);
+                        var historyIsSubmit = PurchaseRequestStatusCodes.IsSubmitted(history.NewStatus);
+                        var historyIsApproved = PurchaseRequestStatusCodes.IsApproved(history.NewStatus);
+                        var historyIsProcurement = PurchaseRequestStatusCodes.IsProcurementStarted(history.NewStatus);
+                        var historyIsDraft = PurchaseRequestStatusCodes.IsDraft(history.NewStatus);
+                        var historyIsCancelled = string.Equals(history.NewStatus, PurchaseRequestStatusCodes.Cancelled, StringComparison.OrdinalIgnoreCase);
+                        var historyStatusDisplayName = historyIsReturn ? "已退回"
+                            : historyIsSubmit ? "紙本簽核中"
+                            : historyIsApproved ? "紙本已核准"
+                            : historyIsProcurement ? "採購辦理中"
+                            : historyIsDraft ? "草稿"
+                            : historyIsCancelled ? "已作廢"
+                            : string.Equals(history.NewStatus, PurchaseRequestStatusCodes.Ordered, StringComparison.OrdinalIgnoreCase) ? "已下單"
+                            : string.Equals(history.NewStatus, PurchaseRequestStatusCodes.Completed, StringComparison.OrdinalIgnoreCase) ? "已完成"
+                            : history.NewStatus;
+                        var historyStatusTextClass = historyIsReturn ? "text-destructive"
+                            : historyIsSubmit ? "text-warning"
+                            : historyIsApproved ? "text-success"
+                            : historyIsProcurement ? "text-info"
+                            : historyIsDraft ? "text-muted-foreground"
+                            : historyIsCancelled ? "text-secondary-foreground"
+                            : string.Equals(history.NewStatus, PurchaseRequestStatusCodes.Ordered, StringComparison.OrdinalIgnoreCase) ? "text-primary"
+                            : string.Equals(history.NewStatus, PurchaseRequestStatusCodes.Completed, StringComparison.OrdinalIgnoreCase) ? "text-success"
+                            : "text-muted-foreground";
+                        var historyStatusIcon = historyIsReturn ? "ki-arrow-left"
+                            : historyIsSubmit ? "ki-time"
+                            : historyIsApproved ? "ki-check-circle"
+                            : historyIsProcurement ? "ki-briefcase"
+                            : historyIsDraft ? "ki-document"
+                            : historyIsCancelled ? "ki-cross-circle"
+                            : "ki-check-circle";
+                        var historyTimeText = history.ChangedAt.AddHours(8).ToString("yyyy/MM/dd HH:mm");
+                        var historyActor = string.IsNullOrWhiteSpace(history.ChangedByName) ? "系統" : history.ChangedByName;
+                        var isLastHistory = historyIndex == workflowHistory.Count - 1;
+                        <div class="flex items-start relative">
+                            @if (!isLastHistory)
+                            {
+                                <div class="w-9 start-0 top-9 absolute bottom-0 rtl:-translate-x-1/2 translate-x-1/2 border-s border-s-input"></div>
+                            }
+                            <div class="relative z-[1] flex items-center justify-center shrink-0 rounded-full bg-accent/60 border border-input size-9 text-secondary-foreground">
+                                <i class="ki-filled @historyStatusIcon text-base"></i>
+                            </div>
+                            <div class="ps-2.5 mb-7 min-w-0 grow">
+                                <div class="flex flex-col">
+                                    <div class="text-sm text-foreground min-w-0 break-words">
+                                        @if (historyIsReturn && !string.IsNullOrWhiteSpace(history.Remark))
+                                        {
+                                            <span class="font-medium text-destructive">退回原因：</span>
+                                            @history.Remark
+                                        }
+                                        else
+                                        {
+                                            @(string.IsNullOrWhiteSpace(history.Remark) ? "-" : history.Remark)
+                                        }
+                                    </div>
+                                    <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-2xs font-medium text-muted-foreground">
+                                        <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                            <i class="ki-filled ki-calendar text-xs"></i>
+                                            @historyTimeText
+                                        </span>
+                                        <span class="inline-flex items-center gap-1.5 whitespace-nowrap @historyStatusTextClass">
+                                            <i class="ki-filled @historyStatusIcon text-xs"></i>
+                                            <span>@(string.IsNullOrWhiteSpace(historyStatusDisplayName) ? "-" : historyStatusDisplayName)</span>
+                                        </span>
+                                        <span class="inline-flex items-center gap-1.5 min-w-0">
+                                            <i class="ki-filled ki-user text-xs"></i>
+                                            <span class="break-all">@historyActor</span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </section>
+
+        @await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")
+    </div>
+</div>
+</div>

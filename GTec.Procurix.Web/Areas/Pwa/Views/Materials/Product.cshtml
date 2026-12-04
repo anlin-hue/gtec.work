@@ -1,0 +1,75 @@
+@model GTec.Procurix.Web.Areas.Pwa.Models.PwaProductDetailViewModel
+@{
+    ViewData["Title"] = "物料明細";
+    ViewData["MaterialCartReturn"] = Context.Request.Path + Context.Request.QueryString;
+    var fields = new[] { ("物料代碼", Model.Code), ("分類", Model.Category), ("品牌", Model.Brand),
+        ("型號", Model.Model), ("別名", string.Join("、", Model.Aliases)), ("規格摘要", Model.Summary) };
+}
+<div id="pwa-material-product" class="grid min-w-0 gap-5" data-product-id="@Model.Id"
+     data-cart-user="@User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value"
+     data-return-url="@Model.ReturnUrl" data-matched-sku="@Model.MatchedSkuId" data-sku-url="@Url.Action("ProductSkus", new { id = Model.Id })"
+     data-cart-set-url="@Url.Action("Set", "MaterialCart", new { area = "Pwa" })">
+    <h1 class="text-xl font-medium text-mono break-words">@Model.Name</h1>
+    <partial name="_PwaPhotoGallery" model="Model.Gallery" />
+
+    <section class="pwa-product-basics grid min-w-0 gap-3 border-t border-border pt-5" aria-labelledby="pwa-product-basics-title">
+        <h2 class="font-medium text-mono" id="pwa-product-basics-title">基本資料</h2>
+        <dl class="grid gap-2 text-sm">
+            @foreach (var (name, value) in fields.Where(field => !string.IsNullOrWhiteSpace(field.Item2)))
+            {
+                <div class="grid grid-cols-[6rem_minmax(0,1fr)] gap-2">
+                    <dt class="font-medium text-secondary-foreground">@name</dt><dd>@value</dd>
+                </div>
+            }
+        </dl>
+    </section>
+
+    <section class="grid min-w-0 gap-3 border-t border-border pt-5" data-product-sku-card aria-labelledby="pwa-product-skus-title">
+        <h2 class="font-medium text-mono" id="pwa-product-skus-title">品項規格清單</h2>
+        @Html.AntiForgeryToken()
+        <ul class="divide-y divide-border" data-product-skus></ul>
+        <p class="text-sm text-secondary-foreground" role="status" data-product-loading></p>
+        <button type="button" class="kt-btn kt-btn-outline w-fit" data-product-more hidden>載入更多品項</button>
+    </section>
+    <template data-product-sku-template>
+        <li class="min-w-0">
+            <label class="pwa-sku-selection flex items-center gap-3 rounded-md py-3 px-2 min-w-0">
+                <span data-material-photo class="relative flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted">
+                    <i class="ki-filled ki-picture" data-material-placeholder aria-hidden="true"></i><img alt="" />
+                </span>
+                <span class="min-w-0 flex-1 grid gap-1">
+                    <span class="font-medium text-mono" data-sku-name></span>
+                    <span class="text-sm text-secondary-foreground" data-sku-code></span>
+                    <span class="flex flex-wrap items-center gap-1">
+                        <span class="text-sm text-secondary-foreground" data-sku-unit></span>
+                        <span class="kt-badge kt-badge-sm kt-badge-outline" data-sku-match hidden>搜尋命中</span>
+                        <span class="kt-badge kt-badge-sm kt-badge-outline" data-sku-added hidden>已加入</span>
+                        <span class="kt-badge kt-badge-sm kt-badge-outline" data-sku-disabled hidden>已停用</span>
+                    </span>
+                </span>
+                <input class="kt-checkbox shrink-0" type="checkbox" data-sku-select />
+            </label>
+        </li>
+    </template>
+</div>
+<partial name="~/Views/Shared/_PhotoGalleryDialogs.cshtml" />
+
+@section MaterialDetailActions {
+    <div id="material-detail-actions" class="shrink-0 border-t border-border bg-background" data-product-actions>
+        <div class="kt-container-fixed grid gap-1 py-2">
+            <p class="text-sm" role="status" data-product-status hidden></p>
+            <button type="button" class="kt-btn kt-btn-primary w-full" data-product-add disabled>加入購物車</button>
+        </div>
+    </div>
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/photo-gallery.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/pwa-material-product.css" asp-append-version="true" />
+}
+@section Scripts {
+    <script src="~/js/inventory/pwa-material-gallery.js" asp-append-version="true"></script>
+    <script src="~/js/inventory/pwa-material-photo.js" asp-append-version="true"></script>
+    <script src="~/js/inventory/pwa-material-product.js" asp-append-version="true"></script>
+    <script src="~/js/photo-gallery.js" asp-append-version="true"></script>
+}

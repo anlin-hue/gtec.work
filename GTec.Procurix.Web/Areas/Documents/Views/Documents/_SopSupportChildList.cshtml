@@ -1,0 +1,70 @@
+@model InternalDocumentListItemDto
+@inject Microsoft.AspNetCore.Authorization.IAuthorizationService AuthorizationService
+@{
+    var returnUrl = ViewData["SopReturnUrl"] as string;
+    var scope = InternalDocumentManagementScope.FromPrincipal(User);
+    var canCreate = (await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Create")).Succeeded && scope.CanManageRoot(InternalDocumentConstants.SopSupport);
+    var canEdit = (await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Edit")).Succeeded;
+    var canDownload = (await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Download")).Succeeded;
+    var canVersions = (await AuthorizationService.AuthorizeAsync(User, null, "Documents.Versions.View")).Succeeded;
+    var canDelete = (await AuthorizationService.AuthorizeAsync(User, null, "Documents.Documents.Delete")).Succeeded;
+}
+@foreach (var item in Model.SopSupports)
+{
+    var downloadAllowed = canDownload && item.SupportCanDownload && item.CurrentFileMasterId.HasValue && item.Status == "Published";
+    <tr class="hidden bg-muted/20" data-internal-document-child-row="@Model.Id">
+        <td class="sticky left-0 z-30 bg-muted/20 whitespace-nowrap gtec-datatable-sticky-start" style="width:240px;min-width:240px;max-width:240px;">
+            <div class="flex items-center gap-2 whitespace-nowrap ps-4">
+                <i class="ki-filled ki-arrow-turn-down-right text-secondary-foreground shrink-0"></i>
+                <a class="text-sm font-medium text-mono hover:text-primary" asp-action="Details" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl">@item.DocumentCode</a>
+            </div>
+        </td>
+        <td class="whitespace-nowrap overflow-hidden" style="width:420px;min-width:420px;max-width:420px;">
+            <div class="min-w-0 pl-5">
+                @if (downloadAllowed) {
+                    <a class="text-sm font-medium text-foreground hover:text-primary overflow-hidden text-ellipsis block" title="@item.DocumentName" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id" data-gtec-download="true">@item.DocumentName</a>
+                } else {
+                    <a class="text-sm font-medium text-foreground hover:text-primary overflow-hidden text-ellipsis block" title="@item.DocumentName" asp-action="Details" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl">@item.DocumentName</a>
+                }
+                <div class="text-xs text-secondary-foreground">@SharedText["Documents.SopSupport.Applicable"]: @(item.ApplicableParentVersionNo ?? "—")</div>
+            </div>
+        </td>
+        <td class="whitespace-nowrap" style="width:160px;min-width:160px;max-width:160px;">
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline" data-badge-icon="ki-document">@SharedText["Documents.Type.SOP_SUPPORT"]</span>
+        </td>
+        <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width:220px;min-width:220px;max-width:220px;" title="@item.SupportTypeName">@item.SupportTypeName</td>
+        <td class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;">
+            <div class="flex flex-col gap-1">
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-light" data-badge-icon="ki-price-tag">@(item.CurrentVersionNo ?? "—")</span>
+            </div>
+        </td>
+        <td class="whitespace-nowrap" style="width:140px;min-width:140px;max-width:140px;">@(item.CurrentPublishDate?.ToString("yyyy/MM/dd") ?? "—")</td>
+        <td class="whitespace-nowrap" style="width:120px;min-width:120px;max-width:120px;">
+            <span class="kt-badge kt-badge-sm gtec-icon-badge @(item.Status == "Published" ? "kt-badge-success" : item.Status == "Archived" ? "kt-badge-secondary" : "kt-badge-outline")" data-badge-icon="ki-price-tag">@SharedText["Documents.SopSupport.Status." + item.Status]</span>
+        </td>
+        <td class="sticky right-0 z-30 bg-muted/20 text-center whitespace-nowrap gtec-datatable-sticky-end gtec-datatable-action-cell" style="width:90px;min-width:90px;max-width:90px;">
+                <div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                    <button class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" type="button" aria-label="@SharedText["Documents.SopSupport.Actions"]"><i class="ki-filled ki-dots-vertical text-lg"></i></button>
+                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-44">
+                        <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Documents.SopSupport.View"]</span></a></div>
+                        @if (canEdit && scope.CanManage(item.DocumentType, item.CategoryCode)) {
+                            <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">@SharedText["Documents.SopBatch.Edit"]</span></a></div>
+                        }
+                        @if (canVersions) {
+                            <div class="kt-menu-item"><a class="kt-menu-link" asp-controller="DocumentVersions" asp-action="Index" asp-route-documentId="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-document"></i></span><span class="kt-menu-title">@SharedText["Documents.SopSupport.History"]</span></a></div>
+                        }
+                        @if (canDownload && item.SupportCanDownload && item.CurrentFileMasterId.HasValue && item.Status == "Published") {
+                            <div class="kt-menu-item"><a class="kt-menu-link" asp-action="DownloadCurrentVersion" asp-route-id="@item.Id" data-gtec-download="true"><span class="kt-menu-icon"><i class="ki-filled ki-file-down"></i></span><span class="kt-menu-title">@SharedText["Documents.SopSupport.Download"]</span></a></div>
+                        }
+                        @if (canCreate) {
+                            <div class="kt-menu-item"><a class="kt-menu-link" asp-action="BatchSupportUpload" asp-route-parentId="@Model.Id" asp-route-returnUrl="@returnUrl"><span class="kt-menu-icon"><i class="ki-filled ki-file-up"></i></span><span class="kt-menu-title">@SharedText["Documents.SopBatch.Title"]</span></a></div>
+                        }
+                        @if (canDelete && scope.CanManage(item.DocumentType, item.CategoryCode)) {
+                            <div class="kt-menu-separator"></div>
+                            <div class="kt-menu-item"><a class="kt-menu-link" asp-action="Delete" asp-route-id="@item.Id"><span class="kt-menu-icon"><i class="ki-filled ki-archive"></i></span><span class="kt-menu-title">@SharedText["Documents.SopBatch.Archive"]</span></a></div>
+                        }
+                    </div>
+                </div></div>
+            </td>
+    </tr>
+}

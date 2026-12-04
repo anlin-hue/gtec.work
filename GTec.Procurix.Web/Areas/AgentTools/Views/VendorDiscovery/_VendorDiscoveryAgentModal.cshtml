@@ -1,0 +1,156 @@
+﻿@{
+    var initialSearchId = ViewData["VendorDiscoveryAgentSearchId"] is int searchIdValue ? searchIdValue : (int?)null;
+    var initialExecutionId = ViewData["VendorDiscoveryAgentExecutionId"] is int executionIdValue ? executionIdValue : (int?)null;
+}
+
+<div class="kt-modal overflow-hidden" data-kt-modal="true" id="vendor_discovery_agent_modal">
+    <div class="kt-modal-content top-6 mx-auto flex flex-col min-h-0 overflow-hidden bg-background" style="width:min(680px,calc(100vw - 32px));max-width:680px;max-height:calc(100dvh - 48px);">
+        <div class="kt-modal-header shrink-0">
+            <div class="flex flex-col gap-1 min-w-0"><h3 class="kt-modal-title">供應商探索 Agent</h3><span id="vendor_agent_modal_subtitle" class="text-xs text-secondary-foreground">讀取執行狀態中…</span></div>
+            <button type="button" class="kt-modal-close" data-kt-modal-dismiss="#vendor_discovery_agent_modal" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+        </div>
+        <div class="kt-modal-body kt-scrollable-y-auto grow min-h-0 overflow-y-auto overscroll-contain px-5 py-5 grid gap-5" data-kt-scrollable="true" data-kt-scrollable-max-height="auto" data-kt-scrollable-offset="170px">
+            <div id="vendor_agent_error" class="hidden kt-alert kt-alert-destructive"><div class="kt-alert-icon"><i class="ki-filled ki-information-2"></i></div><div id="vendor_agent_error_text" class="kt-alert-content whitespace-pre-wrap break-words"></div></div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                <div class="rounded-lg border border-border p-3"><div class="text-secondary-foreground">案件編號</div><div id="vendor_agent_search_no" class="font-semibold text-mono mt-1">-</div></div>
+                <div class="rounded-lg border border-border p-3"><div class="text-secondary-foreground">執行次數</div><div id="vendor_agent_sequence" class="font-semibold text-mono mt-1">-</div></div>
+            </div>
+            <div class="rounded-lg border border-border p-4 grid gap-3">
+                <div class="flex items-start justify-between gap-4 text-sm">
+                    <div class="min-w-0"><div class="text-xs text-secondary-foreground mb-1">目前工作</div><div id="vendor_agent_stage" class="font-medium break-words">準備中</div></div>
+                    <div class="text-end shrink-0"><div class="text-xs text-secondary-foreground mb-1">已耗用時間</div><div id="vendor_agent_elapsed" class="font-semibold text-mono tabular-nums">00:00:00</div></div>
+                </div>
+                <div class="flex items-center justify-between gap-3 text-xs text-secondary-foreground"><span>執行進度</span><span id="vendor_agent_progress_text">0%</span></div>
+                <div class="h-2 rounded-full bg-muted overflow-hidden"><div id="vendor_agent_progress" class="h-full bg-primary transition-all duration-300" style="width:0%"></div></div>
+                <div class="flex flex-wrap items-center gap-2 text-xs"><span id="vendor_agent_status" class="kt-badge kt-badge-sm kt-badge-outline">-</span><span id="vendor_agent_parser_status" class="kt-badge kt-badge-sm kt-badge-outline">Parser：-</span></div>
+            </div>
+            <div id="vendor_agent_result" class="hidden rounded-lg border border-border p-4 grid gap-3">
+                <div id="vendor_agent_result_title" class="font-semibold text-mono">供應商探索完成</div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm"><div><div class="text-secondary-foreground">候選數</div><div id="vendor_agent_candidate_count" class="font-semibold mt-1">0</div></div><div><div class="text-secondary-foreground">AI 推薦</div><div id="vendor_agent_recommended_count" class="font-semibold mt-1">0</div></div><div><div class="text-secondary-foreground">部分符合</div><div id="vendor_agent_partial_count" class="font-semibold mt-1">0</div></div><div><div class="text-secondary-foreground">待查證</div><div id="vendor_agent_pending_count" class="font-semibold mt-1">0</div></div></div>
+                <div class="border-t border-border pt-3 grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
+                    <div><div class="text-secondary-foreground">總耗時</div><div id="vendor_agent_total_elapsed" class="font-semibold mt-1 text-mono tabular-nums">-</div></div>
+                    <div><div class="text-secondary-foreground">Input Tokens</div><div id="vendor_agent_input_tokens" class="font-semibold mt-1">0</div></div>
+                    <div><div class="text-secondary-foreground">Output Tokens</div><div id="vendor_agent_output_tokens" class="font-semibold mt-1">0</div></div>
+                    <div><div class="text-secondary-foreground">本次使用金額</div><div id="vendor_agent_cost" class="font-semibold mt-1">NT$0.00</div></div>
+                </div>
+            </div>
+            <div class="grid gap-2">
+                <div class="flex justify-end">
+                    <button id="vendor_agent_copy_button" type="button" class="kt-btn kt-btn-sm kt-btn-primary shrink-0" disabled><i class="ki-filled ki-copy"></i>複製診斷資訊</button>
+                </div>
+                <div class="kt-accordion grid gap-3" data-kt-accordion="true" data-kt-accordion-expand-all="true" id="vendor_agent_diagnostics_accordion">
+                    <div class="kt-accordion-item rounded-lg border border-border overflow-hidden" data-kt-accordion-item="true" aria-expanded="false">
+                        <button type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="vendor_agent_execution_content">
+                            <span class="kt-accordion-title">執行資訊</span>
+                            <span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span>
+                        </button>
+                        <div id="vendor_agent_execution_content" class="kt-accordion-content hidden" data-kt-accordion-content="true"><div class="kt-accordion-wrapper py-3"><div id="vendor_agent_execution_rows" class="grid gap-2 text-sm"></div></div></div>
+                    </div>
+                    <div id="vendor_agent_provider_section" class="kt-accordion-item rounded-lg border border-border overflow-hidden" data-kt-accordion-item="true" aria-expanded="false">
+                        <button type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="vendor_agent_provider_content">
+                            <span class="kt-accordion-title">搜尋來源執行 <span id="vendor_agent_provider_count" class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary ms-2">0</span></span>
+                            <span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span>
+                        </button>
+                        <div id="vendor_agent_provider_content" class="kt-accordion-content hidden" data-kt-accordion-content="true"><div class="kt-accordion-wrapper py-3"><div id="vendor_agent_provider_rows" class="grid gap-3 text-sm"></div></div></div>
+                    </div>
+                    <div id="vendor_agent_parser_error_section" class="kt-accordion-item rounded-lg border border-border overflow-hidden hidden" data-kt-accordion-item="true" aria-expanded="false">
+                        <button type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="vendor_agent_parser_error_content">
+                            <span class="kt-accordion-title">解析錯誤</span>
+                            <span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span>
+                        </button>
+                        <div id="vendor_agent_parser_error_content" class="kt-accordion-content hidden" data-kt-accordion-content="true"><div class="kt-accordion-wrapper py-3"><div id="vendor_agent_parser_error_rows" class="grid gap-2 text-sm"></div></div></div>
+                    </div>
+                    <div class="kt-accordion-item rounded-lg border border-border overflow-hidden" data-kt-accordion-item="true" aria-expanded="false">
+                        <button id="vendor_agent_raw_toggle" type="button" class="kt-accordion-toggle" data-kt-accordion-toggle="true" aria-controls="vendor_agent_raw_content">
+                            <span class="kt-accordion-title">AI 原始回應 <span id="vendor_agent_raw_format" class="kt-badge kt-badge-xs kt-badge-outline kt-badge-secondary ms-2 hidden">JSON</span></span>
+                            <span class="kt-accordion-indicator" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-on"><path d="M5 12h14"/><path d="M12 5v14"/></svg><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kt-accordion-indicator-off"><path d="M5 12h14"/></svg></span>
+                        </button>
+                        <div id="vendor_agent_raw_content" class="kt-accordion-content hidden" data-kt-accordion-content="true"><div class="kt-accordion-wrapper py-3"><pre id="vendor_agent_raw" class="w-full min-w-0 text-xs leading-5 text-secondary-foreground whitespace-pre-wrap break-words max-h-[360px] overflow-y-auto overflow-x-hidden font-mono" style="overflow-wrap:anywhere;word-break:break-word;">展開後載入原始回應。</pre></div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-modal-footer shrink-0 justify-end gap-2.5 flex-wrap">
+            <form id="vendor_agent_token_form" class="hidden">@Html.AntiForgeryToken()</form>
+            <button id="vendor_agent_reparse_button" type="button" class="kt-btn kt-btn-outline hidden"><i class="ki-filled ki-arrows-circle"></i>重新解析</button>
+            <button id="vendor_agent_research_button" type="button" class="kt-btn kt-btn-outline hidden"><i class="ki-filled ki-rocket"></i>重新探索</button>
+            <button id="vendor_agent_cancel_button" type="button" class="kt-btn kt-btn-destructive hidden"><i class="ki-filled ki-cross-circle"></i>取消分析</button>
+            <button id="vendor_agent_result_button" type="button" class="kt-btn kt-btn-primary hidden">查看結果</button>
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#vendor_discovery_agent_modal">關閉</button>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    if (window.vendorDiscoveryAgent) return;
+    const modalElement=document.getElementById('vendor_discovery_agent_modal');
+    if(!modalElement)return;
+    const byId=id=>document.getElementById(id);
+    const urls={status:'@Url.Action("ExecutionStatus","VendorDiscovery",new{area="AgentTools"})',raw:'@Url.Action("ExecutionRawResponse","VendorDiscovery",new{area="AgentTools"})',reparse:'@Url.Action("ReparseExecution","VendorDiscovery",new{area="AgentTools"})',research:'@Url.Action("Research","VendorDiscovery",new{area="AgentTools",id=0})',cancel:'@Url.Action("Cancel","VendorDiscovery",new{area="AgentTools",id=0})'};
+    const token=()=>document.querySelector('#vendor_agent_token_form input[name="__RequestVerificationToken"]')?.value||'';
+    let executionId=@(initialExecutionId?.ToString()??"null"),searchId=@(initialSearchId?.ToString()??"null"),detailsUrl='',pollTimer=null,elapsedTimer=null,polling=false,hasRawResponse=false,latestData=null;
+    const rawCache=new Map(),rawRequests=new Map();
+    const modal=()=>window.KTModal?.getInstance?.(modalElement)||(window.KTModal?new KTModal(modalElement):null);
+    const setText=(id,value)=>{const el=byId(id);if(el)el.textContent=value??'-';};
+    const setHidden=(id,hidden)=>byId(id)?.classList.toggle('hidden',hidden);
+    const meaningful=value=>value!==null&&value!==undefined&&String(value).trim()!==''&&String(value).trim().toLowerCase()!=='null';
+    const stageNames={Prepare:'建立執行','Parse Specifications':'解析規格','Match Existing Vendors':'比對既有供應商','Discover External Vendors':'搜尋候選','Parse AI Response':'解析結果','Semantic Specification Review':'語意規格複核','Verify Company Identity':'公司身分查證','Verify Sources':'來源查證','Evaluate Specifications':'規格比對與評分','Save Results':'儲存結果',Complete:'完成',Cancelled:'已取消'};
+    const post=async(url,body)=>{const response=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'RequestVerificationToken':token(),'X-Requested-With':'XMLHttpRequest'},body});const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(data.message||`HTTP ${response.status}`);return data;};
+    const forSearch=(template,id)=>template.replace(/0$/,encodeURIComponent(id));
+    const showError=message=>{setText('vendor_agent_error_text',message||'操作失敗。');setHidden('vendor_agent_error',false);};
+    const initializeAccordions=()=>modalElement.querySelectorAll('[data-kt-accordion="true"]').forEach(element=>{try{if(window.KTAccordion?.getOrCreateInstance)window.KTAccordion.getOrCreateInstance(element);else if(window.KTAccordion)new KTAccordion(element);}catch(error){console.warn('KTAccordion init failed',error);}});
+    const renderRows=(id,rows)=>{const container=byId(id);if(!container)return;container.replaceChildren();rows.filter(row=>meaningful(row.value)).forEach(row=>{const item=document.createElement('div');item.className='flex items-start gap-2';const label=document.createElement('span');label.className='text-secondary-foreground shrink-0';label.textContent=`${row.label}：`;const value=document.createElement('span');value.className='min-w-0 break-words';value.textContent=String(row.value);item.append(label,value);container.append(item);});};
+    const displayReceivedAt=value=>{if(!meaningful(value))return null;const date=new Date(value);return Number.isNaN(date.getTime())?value:date.toLocaleString();};
+    const formatElapsed=value=>{const total=Math.max(0,Math.floor(Number(value||0)/1000));const h=Math.floor(total/3600),m=Math.floor((total%3600)/60),s=total%60;return [h,m,s].map(x=>String(x).padStart(2,'0')).join(':');};
+    const formatNumber=value=>Number(value||0).toLocaleString();
+    const formatCost=value=>`NT$${Number(value||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}`;
+    const refreshElapsed=()=>{if(!latestData)return;let ms=Number(latestData.elapsedMilliseconds||0);if(latestData.status==='Analyzing'&&meaningful(latestData.startedAt)){const start=new Date(latestData.startedAt).getTime();if(!Number.isNaN(start))ms=Math.max(ms,Date.now()-start);}setText('vendor_agent_elapsed',formatElapsed(ms));if(latestData.status!=='Analyzing')setText('vendor_agent_total_elapsed',formatElapsed(ms));};
+    const renderProviderExecutions=items=>{
+        const host=byId('vendor_agent_provider_rows');if(!host)return;const list=Array.isArray(items)?items:[];setText('vendor_agent_provider_count',String(list.length));host.replaceChildren();
+        if(!list.length){const empty=document.createElement('div');empty.className='text-secondary-foreground';empty.textContent='尚無 Search Provider 執行紀錄。';host.appendChild(empty);return;}
+        list.forEach(item=>{const card=document.createElement('div');card.className='rounded-lg border border-border p-3 grid gap-2';const head=document.createElement('div');head.className='flex items-start justify-between gap-3';const title=document.createElement('div');title.className='min-w-0';const name=document.createElement('div');name.className='font-semibold text-mono break-words';name.textContent=`${item.sourceName||item.sourceCode||'-'}${item.sourceCode?` (${item.sourceCode})`:''}`;const meta=document.createElement('div');meta.className='text-xs text-secondary-foreground mt-1 break-words';meta.textContent=[item.adapter,item.aiProvider,item.aiModel].filter(meaningful).join(' · ')||'-';title.append(name,meta);const badge=document.createElement('span');badge.className='kt-badge kt-badge-xs kt-badge-outline shrink-0';badge.textContent=item.status||'-';head.append(title,badge);card.appendChild(head);
+            const grid=document.createElement('div');grid.className='grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs';[["候選數",formatNumber(item.candidateCount)],["HTTP",item.httpStatus??'-'],["耗時",formatElapsed(item.durationMs)],["完成時間",displayReceivedAt(item.completedAt)||'-']].forEach(([label,value])=>{const box=document.createElement('div');const l=document.createElement('div');l.className='text-secondary-foreground';l.textContent=label;const v=document.createElement('div');v.className='font-medium mt-0.5 break-words';v.textContent=value;box.append(l,v);grid.appendChild(box);});card.appendChild(grid);if(meaningful(item.message)){const msg=document.createElement('div');msg.className='text-xs text-secondary-foreground whitespace-pre-wrap break-words';msg.textContent=item.message;card.appendChild(msg);}host.appendChild(card);});
+    };
+    const renderRawResponse=value=>{const raw=String(value??'');let display=raw,isJson=false;if(raw.trim()){try{display=JSON.stringify(JSON.parse(raw),null,2);isJson=true;}catch{display=raw;}}setText('vendor_agent_raw',display||'無可用的 AI 原始回應。');byId('vendor_agent_raw_format')?.classList.toggle('hidden',!isJson);};
+    const resetRawDisplay=()=>{const cached=rawCache.get(executionId);if(rawCache.has(executionId)){renderRawResponse(cached||'');return;}byId('vendor_agent_raw_format')?.classList.add('hidden');setText('vendor_agent_raw',hasRawResponse?'展開後載入原始回應。':'無可用的 AI 原始回應。');};
+    const loadRawResponse=async()=>{
+        if(rawCache.has(executionId))return rawCache.get(executionId)||'';
+        if(!hasRawResponse){rawCache.set(executionId,'');resetRawDisplay();return '';}
+        if(rawRequests.has(executionId))return rawRequests.get(executionId);
+        const requestedExecutionId=executionId;setText('vendor_agent_raw','載入中…');
+        const request=(async()=>{const response=await fetch(`${urls.raw}?executionId=${encodeURIComponent(requestedExecutionId)}`,{headers:{Accept:'text/plain'}});if(!response.ok)throw new Error('原始回應讀取失敗。');const raw=await response.text();rawCache.set(requestedExecutionId,raw);if(executionId===requestedExecutionId)resetRawDisplay();return raw;})().finally(()=>rawRequests.delete(requestedExecutionId));
+        rawRequests.set(requestedExecutionId,request);return request;
+    };
+    const render=data=>{
+        latestData=data;executionId=data.executionId;searchId=data.searchId;detailsUrl=data.detailsUrl||detailsUrl;hasRawResponse=Boolean(data.hasRawResponse);byId('vendor_agent_copy_button').disabled=false;
+        setText('vendor_agent_modal_subtitle',`第 ${data.sequenceNo} 次執行｜${data.status}`);setText('vendor_agent_search_no',data.searchNo);setText('vendor_agent_sequence',`第 ${data.sequenceNo} 次`);
+        const progress=Math.max(0,Math.min(100,Number(data.progress||0)));setText('vendor_agent_stage',stageNames[data.stage]||data.stage||'-');setText('vendor_agent_progress_text',`${progress}%`);byId('vendor_agent_progress').style.width=`${progress}%`;
+        setText('vendor_agent_status',data.hasPartialErrors?'部分完成':data.status);setText('vendor_agent_parser_status',`Parser：${data.parserStatus||'-'}`);
+        renderRows('vendor_agent_execution_rows',[{label:'Provider',value:data.provider},{label:'Model',value:data.model},{label:'目前工作',value:stageNames[data.stage]||data.stage},{label:'開始時間',value:displayReceivedAt(data.startedAt)},{label:'完成時間',value:displayReceivedAt(data.completedAt)},{label:'總耗時',value:data.status!=='Analyzing'?formatElapsed(data.elapsedMilliseconds):null},{label:'Input Tokens',value:formatNumber(data.inputTokens)},{label:'Output Tokens',value:formatNumber(data.outputTokens)},{label:'使用金額',value:formatCost(data.totalApiCost)},{label:'HTTP Status',value:data.httpStatus},{label:'Content-Type',value:data.contentType},{label:'執行次數',value:meaningful(data.sequenceNo)?`第 ${data.sequenceNo} 次`:null},{label:'ReceivedAt',value:displayReceivedAt(data.receivedAt)},{label:'Parser Status',value:data.parserStatus}]);
+        renderProviderExecutions(data.providerExecutions);
+        const hasParserError=data.parserStatus==='Failed'||meaningful(data.parserError)||meaningful(data.failure);setHidden('vendor_agent_parser_error_section',!hasParserError);renderRows('vendor_agent_parser_error_rows',[{label:'Parser Error',value:data.parserError},{label:'Failure Message',value:data.failure},{label:'Failed Stage',value:hasParserError?(stageNames[data.stage]||data.stage):null}]);
+        resetRawDisplay();
+        const terminal=data.status!=='Analyzing';const partial=Boolean(data.hasPartialErrors);const completed=data.status==='Completed'&&!partial;const canResearch=terminal&&(data.status==='Failed'||data.status==='Cancelled'||partial);
+        setHidden('vendor_agent_reparse_button',!data.canReparse);setHidden('vendor_agent_research_button',!canResearch);setHidden('vendor_agent_cancel_button',data.status!=='Analyzing');setHidden('vendor_agent_result_button',!(completed||partial||Number(data.candidateCount)>0));
+        setHidden('vendor_agent_result',!terminal);setText('vendor_agent_result_title',partial?'供應商探索部分完成':data.status==='Completed'?'供應商探索完成':data.status==='Cancelled'?'供應商探索已取消':'供應商探索失敗');
+        setText('vendor_agent_candidate_count',data.candidateCount);setText('vendor_agent_recommended_count',data.recommendedCount);setText('vendor_agent_partial_count',data.partialCount);setText('vendor_agent_pending_count',data.pendingCount);
+        setText('vendor_agent_input_tokens',formatNumber(data.inputTokens));setText('vendor_agent_output_tokens',formatNumber(data.outputTokens));setText('vendor_agent_cost',formatCost(data.totalApiCost));refreshElapsed();
+        initializeAccordions();if(terminal&&pollTimer){clearTimeout(pollTimer);pollTimer=null;}if(terminal&&elapsedTimer){clearInterval(elapsedTimer);elapsedTimer=null;}
+    };
+    const poll=async()=>{if(!executionId||polling)return;polling=true;try{const response=await fetch(`${urls.status}?executionId=${encodeURIComponent(executionId)}`,{headers:{Accept:'application/json'}});if(!response.ok)throw new Error(`狀態讀取失敗（HTTP ${response.status}）`);const data=await response.json();render(data);if(data.status==='Analyzing')pollTimer=setTimeout(poll,2000);}catch(error){showError(error.message);pollTimer=setTimeout(poll,4000);}finally{polling=false;}};
+    const open=(nextExecutionId,nextSearchId)=>{executionId=Number(nextExecutionId)||executionId;searchId=Number(nextSearchId)||searchId;hasRawResponse=false;latestData=null;byId('vendor_agent_copy_button').disabled=true;setHidden('vendor_agent_error',true);resetRawDisplay();setText('vendor_agent_elapsed','00:00:00');setText('vendor_agent_total_elapsed','-');setText('vendor_agent_input_tokens','0');setText('vendor_agent_output_tokens','0');setText('vendor_agent_cost','NT$0.00');modal()?.show();initializeAccordions();requestAnimationFrame(initializeAccordions);clearTimeout(pollTimer);pollTimer=null;if(elapsedTimer)clearInterval(elapsedTimer);elapsedTimer=setInterval(refreshElapsed,1000);poll();};
+    document.addEventListener('click',async event=>{
+        const start=event.target.closest('[data-vendor-discovery-agent-start]');
+        if(start){event.preventDefault();if(start.disabled)return;start.disabled=true;setHidden('vendor_agent_error',true);modal()?.show();try{const form=start.closest('form');const data=await post(start.dataset.vendorDiscoveryAgentStart,form?new FormData(form):new FormData());open(data.executionId,data.searchId);}catch(error){showError(error.message);}finally{start.disabled=false;}return;}
+        const opener=event.target.closest('[data-vendor-discovery-agent-open]');if(opener){event.preventDefault();open(opener.dataset.vendorDiscoveryAgentOpen,opener.dataset.vendorDiscoverySearchId);return;}
+    });
+    byId('vendor_agent_raw_toggle')?.addEventListener('click',()=>{loadRawResponse().catch(error=>showError(error.message));});
+    byId('vendor_agent_copy_button')?.addEventListener('click',async event=>{const button=event.currentTarget;try{const data=latestData||{};const raw=await loadRawResponse();const hasParserError=data.parserStatus==='Failed'||meaningful(data.parserError)||meaningful(data.failure);const executionLines=[`案件編號：${data.searchNo||'-'}`,`執行次數：${meaningful(data.sequenceNo)?`第 ${data.sequenceNo} 次`:'-'}`,`Provider：${data.provider||'-'}`,`Model：${data.model||'-'}`,`目前工作：${stageNames[data.stage]||data.stage||'-'}`,`總耗時：${formatElapsed(data.elapsedMilliseconds)}`,`Input Tokens：${formatNumber(data.inputTokens)}`,`Output Tokens：${formatNumber(data.outputTokens)}`,`使用金額：${formatCost(data.totalApiCost)}`,`HTTP Status：${data.httpStatus??'-'}`,`Content-Type：${data.contentType||'-'}`,`ReceivedAt：${displayReceivedAt(data.receivedAt)||'-'}`,`Parser Status：${data.parserStatus||'-'}`];const providerLines=(Array.isArray(data.providerExecutions)&&data.providerExecutions.length)?data.providerExecutions.map(x=>`${x.sourceCode||'-'}｜${x.sourceName||'-'}｜${x.status||'-'}｜候選 ${formatNumber(x.candidateCount)}｜耗時 ${formatElapsed(x.durationMs)}${meaningful(x.aiModel)?`｜${x.aiModel}`:''}`):['無'];const errorLines=hasParserError?[`Parser Error：${data.parserError||'-'}`,`Failure Message：${data.failure||'-'}`,`Failed Stage：${stageNames[data.stage]||data.stage||'-'}`]:['無'];const text=['【執行資訊】',...executionLines,'','【搜尋來源執行】',...providerLines,'','【解析錯誤】',...errorLines,'','【AI 原始回應】',raw||'無可用的 AI 原始回應。'].join('\n');await navigator.clipboard.writeText(text);const original=button.innerHTML;button.textContent='已複製';setTimeout(()=>button.innerHTML=original,1200);}catch(error){showError(error.message||'複製失敗。');}});
+    byId('vendor_agent_reparse_button')?.addEventListener('click',async()=>{try{await post(`${urls.reparse}?executionId=${encodeURIComponent(executionId)}`,new FormData());open(executionId,searchId);}catch(error){showError(error.message);}});
+    byId('vendor_agent_research_button')?.addEventListener('click',()=>{modal()?.hide();window.vendorDiscoveryResearchDrawer?.open(searchId);});
+    byId('vendor_agent_cancel_button')?.addEventListener('click',async()=>{try{await post(forSearch(urls.cancel,searchId),new FormData());poll();}catch(error){showError(error.message);}});
+    byId('vendor_agent_result_button')?.addEventListener('click',()=>{if(!detailsUrl)return;const target=new URL(detailsUrl,window.location.origin);if(target.pathname===window.location.pathname){modal()?.hide();window.location.reload();return;}window.location.assign(target.href);});
+    initializeAccordions();window.vendorDiscoveryAgent={open};
+})();
+</script>

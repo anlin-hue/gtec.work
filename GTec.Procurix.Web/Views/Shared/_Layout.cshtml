@@ -1,0 +1,1709 @@
+@* /Views/Shared/_Layout.cshtml *@
+<!DOCTYPE html>
+<html class="h-full" data-kt-theme="true" data-kt-theme-mode="light" dir="ltr" lang="@System.Globalization.CultureInfo.CurrentUICulture.Name">
+
+<head>
+    <base href="@Url.Content("~/")" />
+    <title>@ViewData["Title"] - GTec Procurix Web</title>
+    <meta charset="utf-8" />
+    <meta content="follow, index" name="robots" />
+    <meta content="width=device-width, initial-scale=1, shrink-to-fit=no" name="viewport" />
+    <meta content="GTec 工程專案物料管理系統" name="description" />
+    <meta content="zh_TW" property="og:locale" />
+    <meta content="website" property="og:type" />
+    <meta content="GTec SI" property="og:site_name" />
+    <meta content="GTec Procurix Web" property="og:title" />
+    <meta content="GTec 工程專案物料管理系統" property="og:description" />
+    <link href="/pwa/icons/gtec-app-180.png?v=658-white" rel="apple-touch-icon" sizes="180x180" />
+    <link href="/images/favicon-32x32.png" rel="icon" sizes="32x32" type="image/png" />
+    <link href="/images/favicon-16x16.png" rel="icon" sizes="16x16" type="image/png" />
+    <link href="/images/favicon.ico" rel="shortcut icon" />
+    @if (ViewData["PwaInstallLanding"] as bool? == true)
+    {
+        <meta name="theme-color" content="#ffffff" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="GTec Hub" />
+        <meta name="application-name" content="GTec Hub" />
+        <link rel="manifest" href="/pwa/manifest.webmanifest?v=046" />
+        <link rel="apple-touch-icon" sizes="180x180" href="/pwa/icons/gtec-app-180.png?v=658-white" />
+        <script>
+            (function () {
+                const normalizedPath = (window.location.pathname || '').replace(/\/+$/, '').toLowerCase();
+                if (normalizedPath === '/pwa') {
+                    const isStandalone =
+                        window.matchMedia('(display-mode: standalone)').matches ||
+                        window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+                        window.navigator.standalone === true;
+                    if (isStandalone) window.location.replace('/Pwa/Home');
+                }
+
+                window.gtecPwaInstallPrompt = null;
+                window.gtecPwaInstallPromptSeen = false;
+                window.addEventListener('beforeinstallprompt', function (event) {
+                    event.preventDefault();
+                    window.gtecPwaInstallPrompt = event;
+                    window.gtecPwaInstallPromptSeen = true;
+                    window.dispatchEvent(new CustomEvent('gtec:pwa-install-ready'));
+                });
+                window.addEventListener('appinstalled', function () {
+                    window.gtecPwaInstallPrompt = null;
+                    window.dispatchEvent(new CustomEvent('gtec:pwa-installed'));
+                });
+            })();
+        </script>
+    }
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="/assets/vendors/apexcharts/apexcharts.css" rel="stylesheet" />
+    <link href="/assets/vendors/keenicons/styles.bundle.css" rel="stylesheet" />
+    <link href="/assets/css/styles.css" rel="stylesheet" />
+
+
+
+    <style>
+            .gtec-toast-container {
+                position: fixed;
+                top: 1.25rem;
+                right: 1.25rem;
+                z-index: 1200;
+                display: flex;
+                flex-direction: column;
+                gap: 0.75rem;
+                width: min(24rem, calc(100vw - 2.5rem));
+                pointer-events: none;
+            }
+
+            .gtec-toast {
+                pointer-events: auto;
+                opacity: 0;
+                transform: translateY(-0.5rem);
+                transition: opacity 180ms ease, transform 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+                backdrop-filter: blur(8px); /* 玻璃效果 */
+            }
+
+                .gtec-toast.gtec-toast-show {
+                    opacity: 1;
+                    transform: translateY(0);
+                }
+
+                .gtec-toast.gtec-toast-hide {
+                    opacity: 0;
+                    transform: translateY(-0.5rem);
+                }
+
+            .gtec-toast-success {
+                background-color: rgba(22, 163, 74, 0.10) !important;
+                border-color: rgba(22, 163, 74, 0.28) !important;
+                border-left: 0.25rem solid var(--color-success, #16a34a) !important;
+            }
+
+            .gtec-toast-info {
+                background-color: rgba(37, 99, 235, 0.10) !important;
+                border-color: rgba(37, 99, 235, 0.28) !important;
+                border-left: 0.25rem solid var(--color-info, #2563eb) !important;
+            }
+
+            .gtec-toast-warning {
+                background-color: rgba(245, 158, 11, 0.14) !important;
+                border-color: rgba(245, 158, 11, 0.34) !important;
+                border-left: 0.25rem solid var(--color-warning, #f59e0b) !important;
+            }
+
+            .gtec-toast-destructive {
+                background-color: rgba(220, 38, 38, 0.10) !important;
+                border-color: rgba(220, 38, 38, 0.28) !important;
+                border-left: 0.25rem solid var(--color-destructive, #dc2626) !important;
+            }
+
+
+
+
+
+            /* GTec 全站共用 Loading：整頁輕度模糊、中央顯示處理狀態。 */
+            .gtec-global-loading {
+                position: fixed;
+                inset: 0;
+                z-index: 2000;
+                display: none;
+                align-items: center;
+                justify-content: center;
+                padding: 1.5rem;
+                background: rgba(255, 255, 255, 0.38);
+                -webkit-backdrop-filter: blur(4px);
+                backdrop-filter: blur(4px);
+                pointer-events: auto;
+            }
+
+            .gtec-global-loading.gtec-global-loading-show {
+                display: flex;
+            }
+
+            .gtec-global-loading__content {
+                display: flex;
+                max-width: 32rem;
+                flex-direction: column;
+                align-items: center;
+                gap: 0.75rem;
+                text-align: center;
+            }
+
+            .gtec-global-loading__spinner {
+                font-size: 2.5rem;
+                line-height: 1;
+            }
+
+            .gtec-global-loading__title {
+                font-size: 1rem;
+                font-weight: 600;
+                color: var(--tw-foreground, var(--color-foreground, #111827));
+            }
+
+            .gtec-global-loading__message {
+                font-size: 0.875rem;
+                line-height: 1.5rem;
+                color: var(--tw-secondary-foreground, var(--color-secondary-foreground, #4b5563));
+            }
+
+            html[data-kt-theme-mode="dark"] .gtec-global-loading {
+                background: rgba(15, 23, 42, 0.38);
+            }
+
+            body.gtec-global-loading-open {
+                overflow: hidden !important;
+            }
+
+            /* GTec global z-index policy
+               Sidebar / header / page navigation must stay above page content and DataTable sticky cells.
+               DataTable sticky columns are intentionally kept low and isolated inside their own card. */
+            :root {
+                --gtec-z-table-sticky-body: 4;
+                --gtec-z-table-sticky-head: 6;
+                --gtec-z-table-dropdown: 44;
+                --gtec-z-table-dropdown-context: 39;
+                --gtec-z-page-navigation: 35;
+                --gtec-z-header: 40;
+                --gtec-z-sidebar: 45;
+                --gtec-z-sidebar-toggle: 46;
+                --gtec-z-mobile-sidebar-drawer: 1200;
+            }
+
+            #sidebar.kt-sidebar {
+                z-index: var(--gtec-z-sidebar) !important;
+                isolation: isolate;
+            }
+
+            /* Metronic 9 / KTUI Drawer minimal correction:
+               Keep the template drawer markup, backdrop blur, and runtime behavior unchanged.
+               Only keep the mobile sidebar drawer above the backdrop so the menu remains clickable. */
+            /* The desktop sidebar must stay below KTUI drawer overlays.
+               Only the mobile sidebar itself is promoted when it becomes a drawer. */
+            @@media (max-width: 1023px) {
+                #sidebar[data-kt-drawer="true"] {
+                    z-index: var(--gtec-z-mobile-sidebar-drawer) !important;
+                    pointer-events: auto !important;
+                }
+
+                body.gtec-sidebar-mobile-open #sidebar {
+                    display: flex !important;
+                    visibility: visible !important;
+                    transform: translateX(0) !important;
+                    pointer-events: auto !important;
+                }
+
+                body.gtec-sidebar-mobile-open {
+                    overflow: hidden;
+                }
+
+                .gtec-sidebar-mobile-backdrop {
+                    position: fixed;
+                    inset: 0;
+                    z-index: 1190;
+                    display: none;
+                    background: rgba(15, 23, 42, 0.42);
+                }
+
+                body.gtec-sidebar-mobile-open .gtec-sidebar-mobile-backdrop {
+                    display: block;
+                }
+            }
+
+            #sidebar_toggle {
+                z-index: var(--gtec-z-sidebar-toggle) !important;
+            }
+
+            /* Keep normal page chrome below the desktop sidebar, while native KTUI
+               drawer backdrops remain above it. This prevents Page Tab/Header from
+               covering the sidebar without making the sidebar clickable through a drawer. */
+            .kt-drawer-backdrop,
+            .kt-drawer-overlay,
+            [data-kt-drawer-backdrop],
+            [data-kt-drawer-overlay] {
+                z-index: 1000 !important;
+            }
+
+            .kt-drawer:not(#sidebar)[data-kt-drawer="true"] {
+                z-index: 1100 !important;
+            }
+
+            /* Global KTUI standard: when a Modal is opened from a Drawer, the Modal
+               must stay clear above a full-screen blurred backdrop. The backdrop
+               itself is above every normal Drawer so both page and Drawer are muted. */
+            .gtec-modal-over-drawer {
+                z-index: 1300 !important;
+            }
+
+            .gtec-modal-over-drawer-backdrop {
+                position: fixed !important;
+                inset: 0 !important;
+                z-index: 1290 !important;
+                background: rgba(15, 23, 42, 0.32) !important;
+                -webkit-backdrop-filter: blur(4px);
+                backdrop-filter: blur(4px);
+            }
+
+            .kt-header {
+                z-index: var(--gtec-z-header) !important;
+            }
+
+            .gtec-page-navigation {
+                position: relative;
+                z-index: var(--gtec-z-page-navigation);
+                background: var(--kt-page-bg, var(--kt-background, #ffffff));
+                isolation: isolate;
+            }
+
+
+            /* 393 Page Tab global standardization.
+               Use the Metronic 9 / KTUI primary active state consistently across all modules. */
+            .gtec-page-navigation .kt-menu-item.active {
+                border-bottom-color: var(--kt-primary, var(--color-primary, #1b84ff)) !important;
+            }
+
+            .gtec-page-navigation .kt-menu-item.active .kt-menu-title {
+                color: var(--kt-primary, var(--color-primary, #1b84ff)) !important;
+            }
+
+            .gtec-page-navigation .kt-menu-title {
+                transition: color 0.15s ease;
+            }
+
+            .gtec-page-navigation .kt-menu-link:hover .kt-menu-title {
+                color: var(--kt-primary, var(--color-primary, #1b84ff));
+            }
+
+            .kt-card-table,
+            .kt-scrollable-x-auto,
+            .kt-table {
+                position: relative;
+                z-index: 0;
+            }
+
+            .kt-card-table {
+                isolation: isolate;
+            }
+
+            .kt-table th.sticky,
+            .kt-table td.sticky,
+            .kt-table th[class*="sticky-start"],
+            .kt-table td[class*="sticky-start"],
+            .kt-table th[class*="sticky-end"],
+            .kt-table td[class*="sticky-end"] {
+                z-index: var(--gtec-z-table-sticky-body) !important;
+            }
+
+            .kt-table thead th.sticky,
+            .kt-table thead th[class*="sticky-start"],
+            .kt-table thead th[class*="sticky-end"] {
+                z-index: var(--gtec-z-table-sticky-head) !important;
+            }
+
+            .kt-card-table .kt-table .kt-menu-dropdown {
+                z-index: var(--gtec-z-table-dropdown) !important;
+            }
+
+
+
+
+            /* 084 DataTable sticky/scroller standardization.
+               Keep table sticky cells below sidebar; only the row action menu floats above table rows. */
+            .kt-card.kt-card-grid,
+            .kt-card-table,
+            .kt-card-table > .kt-scrollable-x-auto,
+            .gtec-datatable-scope,
+            .gtec-datatable-scroll {
+                min-width: 0;
+                max-width: 100%;
+            }
+
+            .kt-card-table > .kt-scrollable-x-auto,
+            .gtec-datatable-scroll {
+                width: 100%;
+                overflow-x: auto;
+                overscroll-behavior-x: contain;
+            }
+
+            /* 449 Standard management DataTable Card Header spacing.
+               Use on list cards that combine title/description with search and advanced filter tools. */
+            .gtec-datatable-card-header {
+                padding-top: 1.75rem !important;
+                padding-bottom: 1.75rem !important;
+                min-height: auto !important;
+                align-items: flex-start !important;
+            }
+
+            .gtec-datatable-card-header .kt-card-heading {
+                padding-top: 0.125rem;
+                padding-bottom: 0.125rem;
+            }
+
+            .kt-card-table .kt-table th.gtec-datatable-sticky-start,
+            .kt-card-table .kt-table td.gtec-datatable-sticky-start,
+            .kt-card-table .kt-table th.sticky.left-0,
+            .kt-card-table .kt-table td.sticky.left-0,
+            .kt-card-table .kt-table th[class*="sticky-start"],
+            .kt-card-table .kt-table td[class*="sticky-start"] {
+                position: sticky !important;
+                inset-inline-start: 0 !important;
+                background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff))) !important;
+                z-index: var(--gtec-z-table-sticky-body) !important;
+                box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+            }
+
+            /* 176 Scenario DataTable: second desktop start column.
+               Mobile/tablet is released by the shared [class*="sticky-start"] media rule below. */
+            .kt-card-table .kt-table th.gtec-datatable-sticky-start-secondary,
+            .kt-card-table .kt-table td.gtec-datatable-sticky-start-secondary {
+                position: sticky !important;
+                inset-inline-start: 110px !important;
+                background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff))) !important;
+                z-index: var(--gtec-z-table-sticky-body) !important;
+                box-shadow: 1px 0 0 var(--kt-border, #e5e7eb);
+            }
+
+            .kt-card-table .kt-table thead th.gtec-datatable-sticky-start-secondary {
+                z-index: var(--gtec-z-table-sticky-head) !important;
+            }
+
+            .kt-card-table .kt-table th.gtec-datatable-sticky-end,
+            .kt-card-table .kt-table td.gtec-datatable-sticky-end,
+            .kt-card-table .kt-table th.sticky.right-0,
+            .kt-card-table .kt-table td.sticky.right-0,
+            .kt-card-table .kt-table th[class*="sticky-end"],
+            .kt-card-table .kt-table td[class*="sticky-end"] {
+                position: sticky !important;
+                inset-inline-end: 0 !important;
+                background-color: var(--kt-card-bg, var(--kt-body-bg, var(--kt-background, #fff))) !important;
+                z-index: var(--gtec-z-table-sticky-body) !important;
+                box-shadow: -1px 0 0 var(--kt-border, #e5e7eb);
+            }
+
+            .kt-card-table .kt-table thead th.gtec-datatable-sticky-start,
+            .kt-card-table .kt-table thead th.gtec-datatable-sticky-end,
+            .kt-card-table .kt-table thead th.sticky.left-0,
+            .kt-card-table .kt-table thead th.sticky.right-0,
+            .kt-card-table .kt-table thead th[class*="sticky-start"],
+            .kt-card-table .kt-table thead th[class*="sticky-end"] {
+                z-index: var(--gtec-z-table-sticky-head) !important;
+            }
+
+            .kt-card-table .kt-table td.gtec-datatable-action-cell,
+            .kt-card-table .kt-table td:has(.gtec-row-action-menu),
+            .kt-card-table .kt-table td:has(.kt-menu-dropdown) {
+                overflow: visible;
+            }
+
+            .kt-card-table .kt-table td.gtec-datatable-action-cell:has(.kt-menu-item.show),
+            .kt-card-table .kt-table td.gtec-datatable-action-cell:has(.kt-menu-dropdown.show),
+            .kt-card-table .kt-table td:has(.kt-menu-item.show),
+            .kt-card-table .kt-table td:has(.kt-menu-dropdown.show) {
+                z-index: calc(var(--gtec-z-table-dropdown) - 1) !important;
+            }
+
+            .kt-card-table .kt-menu-dropdown.gtec-row-action-menu,
+            .kt-card-table .kt-menu-dropdown {
+                z-index: var(--gtec-z-table-dropdown) !important;
+            }
+
+            /* Keep an opened row-action dropdown above Page Navigation/Page Tools while
+               preserving Header/Sidebar priority. The card normally stays at z-index 0;
+               promote only the active dropdown stacking context. */
+            .kt-card-table:has(.kt-menu-item.show),
+            .kt-card-table:has(.kt-menu-dropdown.show) {
+                z-index: var(--gtec-z-table-dropdown-context) !important;
+            }
+
+            /* 577 Responsive DataTable sticky columns.
+               Desktop keeps the first/last columns fixed; mobile and tablet use normal cells
+               so sticky columns do not cover the horizontally scrollable table content. */
+            @@media (max-width: 1023.98px) {
+                .kt-card-table .kt-table th.gtec-datatable-sticky-start,
+                .kt-card-table .kt-table td.gtec-datatable-sticky-start,
+                .kt-card-table .kt-table th.gtec-datatable-sticky-end,
+                .kt-card-table .kt-table td.gtec-datatable-sticky-end,
+                .kt-card-table .kt-table th.sticky.left-0,
+                .kt-card-table .kt-table td.sticky.left-0,
+                .kt-card-table .kt-table th.sticky.right-0,
+                .kt-card-table .kt-table td.sticky.right-0,
+                .kt-card-table .kt-table th[class*="sticky-start"],
+                .kt-card-table .kt-table td[class*="sticky-start"],
+                .kt-card-table .kt-table th[class*="sticky-end"],
+                .kt-card-table .kt-table td[class*="sticky-end"] {
+                    position: static !important;
+                    inset-inline-start: auto !important;
+                    inset-inline-end: auto !important;
+                    left: auto !important;
+                    right: auto !important;
+                    z-index: auto !important;
+                    box-shadow: none !important;
+                }
+            }
+
+            .gtec-back-to-top {
+                position: fixed;
+                right: 1.5rem;
+                bottom: calc(1.5rem + var(--gtec-gototop-collision-offset, 0px));
+                z-index: 1200;
+                width: 2.5rem;
+                height: 2.5rem;
+                border-radius: 0.375rem;
+                opacity: 0;
+                visibility: hidden;
+                pointer-events: none;
+                transform: translateY(0.5rem);
+                transition: opacity 180ms ease, visibility 180ms ease, transform 180ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
+            }
+
+                .gtec-back-to-top.gtec-back-to-top-show {
+                    opacity: 0.65;
+                    visibility: visible;
+                    pointer-events: auto;
+                    transform: translateY(0);
+                }
+
+                    .gtec-back-to-top.gtec-back-to-top-show:hover {
+                        opacity: 1;
+                        background-color: var(--color-orange-400) !important;
+                        border-color: var(--color-orange-400) !important;
+                        color: #ffffff !important;
+                    }
+
+                        .gtec-back-to-top.gtec-back-to-top-show:hover .ki-filled {
+                            color: #ffffff !important;
+                        }
+            #back_to_top.gtec-gototop-suppressed {
+                visibility: hidden;
+                pointer-events: none;
+                transition: none;
+            }
+    </style>
+
+
+
+
+
+    @RenderSection("Styles", required: false)
+
+    <script>
+            (function () {
+                const storageKey = 'kt-sidebar-collapse';
+
+                try {
+                    const savedValue = localStorage.getItem(storageKey);
+
+                    if (savedValue === 'true') {
+                        document.documentElement.setAttribute('data-kt-sidebar-collapse', 'true');
+                    } else if (savedValue === 'false') {
+                        document.documentElement.setAttribute('data-kt-sidebar-collapse', 'false');
+                    }
+                } catch (e) {
+                    // ignore
+                }
+            })();
+    </script>
+
+    <!-- Theme Mode -->
+    <script>
+            (function () {
+                const themeMode = 'light';
+
+                if (document.documentElement) {
+                    document.documentElement.classList.remove('dark', 'light');
+                    document.documentElement.classList.add(themeMode);
+                }
+
+                try {
+                    localStorage.setItem('kt-theme', themeMode);
+                } catch (e) {
+                    // ignore
+                }
+            })();
+    </script>
+    <!-- End of Theme Mode -->
+
+    <script>
+            (function () {
+                const storageKey = 'kt-sidebar-theme';
+                const defaultSidebarTheme = 'dark';
+
+                function updateSidebarThemeToggle(theme) {
+                    const toggle = document.getElementById('sidebar_theme_toggle');
+                    const icon = document.getElementById('sidebar_theme_toggle_icon');
+                    const text = document.getElementById('sidebar_theme_toggle_text');
+                    const nextThemeLabel = theme === 'dark' ? 'Light Mode' : 'Dark Mode';
+                    const actionText = `切換 ${nextThemeLabel}`;
+
+                    if (toggle) {
+                        toggle.setAttribute('aria-label', actionText);
+                        toggle.setAttribute('title', actionText);
+                    }
+
+                    if (text) {
+                        text.textContent = actionText;
+                    }
+
+                    if (icon) {
+                        icon.classList.remove('ki-sun', 'ki-moon');
+                        icon.classList.add(theme === 'dark' ? 'ki-sun' : 'ki-moon');
+                    }
+                }
+
+                function setSidebarTheme(theme) {
+                    const sidebar = document.getElementById('sidebar');
+                    const normalizedTheme = theme === 'light' ? 'light' : 'dark';
+
+                    if (!sidebar) {
+                        return;
+                    }
+
+                    sidebar.classList.toggle('dark', normalizedTheme === 'dark');
+                    updateSidebarThemeToggle(normalizedTheme);
+                }
+
+                window.toggleSidebarTheme = function () {
+                    const sidebar = document.getElementById('sidebar');
+
+                    if (!sidebar) {
+                        return;
+                    }
+
+                    const nextTheme = sidebar.classList.contains('dark') ? 'light' : 'dark';
+
+                    setSidebarTheme(nextTheme);
+
+                    try {
+                        localStorage.setItem(storageKey, nextTheme);
+                    } catch (e) {
+                        // ignore
+                    }
+                };
+
+                function initSidebarTheme() {
+                    let sidebarTheme = defaultSidebarTheme;
+
+                    try {
+                        sidebarTheme = localStorage.getItem(storageKey) || defaultSidebarTheme;
+                    } catch (e) {
+                        sidebarTheme = defaultSidebarTheme;
+                    }
+
+                    setSidebarTheme(sidebarTheme);
+                }
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', initSidebarTheme);
+                } else {
+                    initSidebarTheme();
+                }
+            })();
+    </script>
+</head>
+
+
+
+<body class="antialiased flex h-full text-base text-foreground bg-background demo1 kt-sidebar-fixed kt-header-fixed kt-sidebar-collapse">
+    <script>
+            (function () {
+                const storageKey = 'kt-sidebar-collapse';
+                const className = 'kt-sidebar-collapse';
+
+                function applySavedSidebarState() {
+                    // R05: the native toggle is temporarily open, not a saved preference.
+                    if (window.gtecSidebarNavigationHold === true) return;
+                    try {
+                        const savedValue =
+                            document.documentElement.getAttribute('data-kt-sidebar-collapse') ??
+                            localStorage.getItem(storageKey);
+
+                        if (savedValue === 'true') {
+                            document.body.classList.add(className);
+                        } else if (savedValue === 'false') {
+                            document.body.classList.remove(className);
+                        }
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+
+                function saveSidebarState() {
+                    if (window.gtecSidebarNavigationHold === true) return;
+                    try {
+                        const isCollapsed = document.body.classList.contains(className);
+                        localStorage.setItem(storageKey, isCollapsed ? 'true' : 'false');
+                    } catch (e) {
+                        // ignore
+                    }
+                }
+
+                function initSidebarStatePersistence() {
+                    applySavedSidebarState();
+
+                    const observer = new MutationObserver(function (mutations) {
+                        for (const mutation of mutations) {
+                            if (mutation.type === 'attributes' && mutation.attributeName === 'class') {
+                                saveSidebarState();
+                            }
+                        }
+                    });
+
+                    observer.observe(document.body, {
+                        attributes: true,
+                        attributeFilter: ['class']
+                    });
+
+                    window.addEventListener('beforeunload', saveSidebarState);
+
+                    document.addEventListener('click', function () {
+                        window.setTimeout(saveSidebarState, 0);
+                    });
+
+                    // R07: consumers must apply navigation Hold AFTER saved preferences.
+                    window.gtecSidebarStateReady = true;
+                    document.dispatchEvent(new Event('gtec:sidebar-state-ready'));
+                }
+
+                if (document.readyState === 'loading') {
+                    document.addEventListener('DOMContentLoaded', initSidebarStatePersistence);
+                } else {
+                    initSidebarStatePersistence();
+                }
+            })();
+    </script>
+
+
+    @await Html.PartialAsync("_ToastMessagesPartial")
+
+    @{
+        var pageSidebarDrawerId = ViewData["PageSidebarDrawerId"]?.ToString();
+    }
+
+    <!-- Page -->
+    <!-- Main -->
+    <div class="flex grow">
+        <!-- Sidebar -->
+        @await Html.PartialAsync("_Sidebar")
+        <!-- End of Sidebar -->
+        <!-- Wrapper -->
+        <div class="kt-wrapper flex grow flex-col">
+            <!-- Header -->
+            <header class="kt-header fixed top-0 z-[40] start-0 end-0 flex items-stretch shrink-0 bg-background" data-kt-sticky="true" data-kt-sticky-class="border-b border-border" data-kt-sticky-name="header" id="header">
+                <!-- Container -->
+                <div class="kt-container-fixed flex justify-between items-stretch lg:gap-4" id="headerContainer">
+                    <!-- Mobile Logo -->
+                    <div class="flex gap-2.5 lg:hidden items-center -ms-1">
+                        <a class="shrink-0" href="/">
+                            <img class="max-h-[25px] w-full" src="/images/mini-logo.svg" />
+                        </a>
+                        <div class="flex items-center">
+                            <button class="kt-btn kt-btn-icon kt-btn-ghost"
+                                    type="button"
+                                    data-kt-drawer-toggle="#sidebar"
+                                    data-gtec-sidebar-toggle="true"
+                                    aria-controls="sidebar"
+                                    aria-expanded="false"
+                                    aria-label="開啟主選單">
+                                <i class="ki-filled ki-menu">
+                                </i>
+                            </button>
+                            @if (!string.IsNullOrWhiteSpace(pageSidebarDrawerId))
+                            {
+                                <button class="kt-btn kt-btn-icon kt-btn-ghost"
+                                        type="button"
+                                        data-kt-drawer-toggle="@($"#{pageSidebarDrawerId}")"
+                                        aria-controls="@pageSidebarDrawerId"
+                                        aria-expanded="false"
+                                        aria-label="開啟本頁導覽"
+                                        title="本頁導覽">
+                                    <i class="ki-filled ki-element-3"></i>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    <!-- End of Mobile Logo -->
+                    <!-- Breadcrumbs -->
+                    @await Html.PartialAsync("_Breadcrumbs")
+                    <!-- End of Breadcrumbs -->
+                    @await Html.PartialAsync("_LoginPartial")
+
+                    <!-- Topbar -->
+                    @* @await Html.PartialAsync("_Topbar") *@
+                    <!-- End of Topbar -->
+                </div>
+                <!-- End of Container -->
+            </header>
+            <!-- End of Header -->
+            <!-- Content -->
+            <main class="grow pt-5 pb-5" id="content" role="content">
+                <!-- Container -->
+                <div class="kt-container-fixed" id="contentContainer">
+                    @await Html.PartialAsync("_GlobalTechnicalErrorCardPartial")
+                    <partial name="_ProductionTestingNotice" />
+                    @RenderBody()
+                </div>
+                <!-- End of Container -->
+            </main>
+            <!-- End of Content -->
+            <!-- Footer -->
+            @await Html.PartialAsync("_Footer")
+            <!-- End of Footer -->
+        </div>
+        <!-- End of Wrapper -->
+    </div>
+    <button type="button"
+            class="gtec-sidebar-mobile-backdrop"
+            data-gtec-sidebar-backdrop="true"
+            aria-label="關閉主選單"></button>
+    <!-- End of Main -->
+    <!-- Search Modal -->
+    <!-- End of Page -->
+    <!-- Back to Top -->
+    <button type="button"
+            id="back_to_top"
+            class="gtec-back-to-top kt-btn kt-btn-ghost kt-btn-icon bg-background/70 border border-border shadow-sm hover:bg-background hover:[&_i]:text-primary"
+            data-kt-tooltip="true"
+            data-kt-tooltip-placement="top"
+            data-kt-tooltip-trigger="hover"
+            title="回到最前"
+            aria-label="回到最前">
+        <i class="ki-filled ki-arrow-up text-lg"></i>
+        <span class="kt-tooltip" data-kt-tooltip-content="true">
+            回到最前
+        </span>
+    </button>
+    <!-- End of Back to Top -->
+    <!-- Scripts -->
+    <script>
+        (function () {
+            const mobileBreakpoint = 1024;
+
+            function setSidebarOpen(open) {
+                if (window.innerWidth >= mobileBreakpoint) {
+                    open = false;
+                }
+
+                document.body.classList.toggle('gtec-sidebar-mobile-open', open);
+                document.querySelectorAll('[data-gtec-sidebar-toggle="true"]').forEach(function (button) {
+                    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    button.setAttribute('aria-label', open ? '關閉主選單' : '開啟主選單');
+                });
+            }
+
+            document.addEventListener('click', function (event) {
+                const toggle = event.target.closest('[data-gtec-sidebar-toggle="true"]');
+                if (toggle && window.innerWidth < mobileBreakpoint) {
+                    setSidebarOpen(!document.body.classList.contains('gtec-sidebar-mobile-open'));
+                    return;
+                }
+
+                if (event.target.closest('[data-gtec-sidebar-backdrop="true"]')) {
+                    setSidebarOpen(false);
+                    return;
+                }
+
+                if (window.innerWidth < mobileBreakpoint
+                    && event.target.closest('#sidebar a.kt-menu-link')) {
+                    setSidebarOpen(false);
+                }
+            });
+
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') {
+                    setSidebarOpen(false);
+                }
+            });
+
+            window.addEventListener('resize', function () {
+                if (window.innerWidth >= mobileBreakpoint) {
+                    setSidebarOpen(false);
+                }
+            });
+        })();
+
+        (function () {
+            function isVisible(element) {
+                if (!element) {
+                    return false;
+                }
+
+                if (element.hidden || element.getAttribute('aria-hidden') === 'true') {
+                    return false;
+                }
+
+                const style = window.getComputedStyle(element);
+                return style.display !== 'none' && style.visibility !== 'hidden';
+            }
+
+            function isFormActionPage() {
+                const path = window.location.pathname || '';
+
+                if (/\/(Details|Overview|Index)(\/|$)/i.test(path)) {
+                    return false;
+                }
+
+                return /\/(Create|Edit|Delete|CreateBid|CreateFormal|ConvertBidToFormalProject|Upload|Apply|Archive|Void|Cancel)(\/|$)/i.test(path);
+            }
+
+            function findFormActionTarget() {
+                if (!isFormActionPage()) {
+                    return null;
+                }
+
+                const explicitTarget = document.querySelector('[data-gtec-page-form-actions="true"]');
+
+                if (explicitTarget && isVisible(explicitTarget)) {
+                    return explicitTarget;
+                }
+
+                const submitButtons = Array.from(document.querySelectorAll('main form button[type="submit"], main form input[type="submit"]'))
+                    .filter(isVisible)
+                    .filter(function (button) {
+                        return !button.closest('.kt-drawer, .modal, [data-kt-drawer="true"], [data-project-picker-cancel="true"], [data-project-picker-confirm="true"], .kt-menu-dropdown, .kt-menu');
+                    });
+
+                if (!submitButtons.length) {
+                    return null;
+                }
+
+                const lastSubmitButton = submitButtons[submitButtons.length - 1];
+                const preferredTarget = lastSubmitButton.closest('.kt-card-footer, [data-gtec-form-footer="true"], .flex.items-center.justify-end, .flex.justify-end, .flex.justify-end.gap-3, .flex.justify-end.gap-2, .flex.gap-2.justify-end') || lastSubmitButton.parentElement;
+
+                if (!preferredTarget || !isVisible(preferredTarget)) {
+                    return null;
+                }
+
+                if (!preferredTarget.id) {
+                    preferredTarget.id = 'gtec-page-form-actions';
+                }
+
+                preferredTarget.setAttribute('data-gtec-page-form-actions', 'true');
+                return preferredTarget;
+            }
+
+            function getTemplateAnchor(sidebar) {
+                return sidebar.querySelector('a[data-kt-scrollspy-anchor="true"][href^="#"]');
+            }
+
+            function buildSidebarAnchor(sidebar, targetId) {
+                const templateAnchor = getTemplateAnchor(sidebar);
+
+                if (!templateAnchor) {
+                    return null;
+                }
+
+                const actionLink = templateAnchor.cloneNode(true);
+                actionLink.classList.remove('active');
+                actionLink.href = '#' + targetId;
+                actionLink.setAttribute('data-kt-scrollspy-anchor', 'true');
+                actionLink.setAttribute('data-gtec-page-sidebar-action-link', 'true');
+
+                Array.from(actionLink.childNodes).forEach(function (node) {
+                    if (node.nodeType === Node.TEXT_NODE) {
+                        node.remove();
+                    }
+                });
+
+                const labelNode = document.createTextNode('執行');
+                actionLink.appendChild(labelNode);
+                return actionLink;
+            }
+
+
+            function appendSidebarActionAnchor(sidebar, target) {
+                if (!sidebar || !target || sidebar.getAttribute('data-gtec-page-sidebar-auto-action') === 'false') {
+                    return;
+                }
+
+                if (sidebar.querySelector('[data-gtec-page-sidebar-action-link="true"]')) {
+                    return;
+                }
+
+                const targetHref = '#' + target.id;
+                const existingTargetAnchor = Array.from(sidebar.querySelectorAll('a[data-kt-scrollspy-anchor="true"][href^="#"]'))
+                    .find(function (anchor) {
+                        return anchor.getAttribute('href') === targetHref;
+                    });
+
+                if (existingTargetAnchor) {
+                    existingTargetAnchor.setAttribute('data-gtec-page-sidebar-action-link', 'true');
+                    return;
+                }
+
+                const actionAnchor = buildSidebarAnchor(sidebar, target.id);
+
+                if (!actionAnchor) {
+                    return;
+                }
+
+                sidebar.appendChild(actionAnchor);
+            }
+
+            function initPageSidebarActionAnchors() {
+                const target = findFormActionTarget();
+
+                if (!target || !target.id) {
+                    return;
+                }
+
+                const sidebars = Array.from(document.querySelectorAll('[data-kt-scrollspy="true"]'));
+
+                if (!sidebars.length) {
+                    return;
+                }
+
+                sidebars.forEach(function (sidebar) {
+                    appendSidebarActionAnchor(sidebar, target);
+                });
+
+            }
+
+            initPageSidebarActionAnchors();
+        })();
+    </script>
+
+    <script>
+        (function () {
+            function findPageSidebarColumn() {
+                const scrollspies = Array.from(document.querySelectorAll('[data-kt-scrollspy="true"]'));
+
+                for (const scrollspy of scrollspies) {
+                    const column = scrollspy.closest('.shrink-0');
+                    if (column && column.parentElement && column.parentElement.classList.contains('flex')) {
+                        return column;
+                    }
+                }
+
+                return null;
+            }
+
+            function findPageToolsContainer(navigation) {
+                if (!navigation) {
+                    return null;
+                }
+
+                const explicit = navigation.querySelector(':scope > [data-gtec-page-tools="true"]');
+                if (explicit) {
+                    explicit.classList.add('shrink-0');
+                    return explicit;
+                }
+
+                const existing = Array.from(navigation.children).find(function (child) {
+                    return child.classList.contains('justify-end')
+                        && (child.classList.contains('pb-2')
+                            || child.classList.contains('lg:pb-4')
+                            || child.classList.contains('lg:grow-0'));
+                });
+
+                if (existing) {
+                    existing.classList.add('shrink-0');
+                    existing.setAttribute('data-gtec-page-tools', 'true');
+                    return existing;
+                }
+
+                const tools = document.createElement('div');
+                tools.className = 'flex items-center justify-end shrink-0 pb-2 lg:pb-4 gap-2.5';
+                tools.setAttribute('data-gtec-page-tools', 'true');
+                navigation.appendChild(tools);
+                return tools;
+            }
+
+            function initPageSidebarToggle() {
+                const sidebar = findPageSidebarColumn();
+                const navigation = document.querySelector('.gtec-page-navigation');
+
+                if (!sidebar || !navigation) {
+                    return;
+                }
+
+                if (!sidebar.id) {
+                    sidebar.id = 'gtec-page-sidebar';
+                }
+
+                const tools = findPageToolsContainer(navigation);
+                if (!tools) {
+                    return;
+                }
+
+                const explicitToggle = navigation.querySelector('[data-gtec-page-sidebar-toggle="true"]');
+                const button = explicitToggle || document.createElement('button');
+                if (!explicitToggle) {
+                    button.type = 'button';
+                    button.className = 'kt-btn kt-btn-outline kt-btn-icon hidden lg:inline-flex';
+                    button.setAttribute('data-gtec-page-sidebar-toggle', 'true');
+                    const icon = document.createElement('i');
+                    icon.className = 'ki-filled ki-element-3';
+                    button.appendChild(icon);
+                }
+                button.setAttribute('aria-controls', sidebar.id);
+                button.setAttribute('aria-expanded', 'true');
+
+                let collapsed = false;
+
+                function syncButton() {
+                    button.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+                    button.title = explicitToggle ? '切換頁面側欄' : (collapsed ? '展開頁面導覽' : '收合頁面導覽');
+                    button.setAttribute('aria-label', button.title);
+                }
+
+                button.addEventListener('click', function () {
+                    collapsed = !collapsed;
+
+                    if (collapsed) {
+                        sidebar.style.setProperty('display', 'none');
+                    } else {
+                        sidebar.style.removeProperty('display');
+                    }
+
+                    syncButton();
+                });
+
+                syncButton();
+                if (explicitToggle) return;
+
+                // Page icon tools are one connected group at the right edge:
+                // Page Sidebar Switch -> overview/dashboard -> list (three-line).
+                const explicitIconGroup = tools.querySelector(':scope > [data-gtec-page-icon-group="true"]');
+                const directTools = Array.from(tools.children).filter(function (child) {
+                    return child.matches('a, button');
+                });
+                const groupedTools = Array.from(tools.querySelectorAll(':scope > .kt-toggle-group > a, :scope > .kt-toggle-group > button'));
+                const toolCandidates = directTools.concat(groupedTools);
+                const overviewTool = toolCandidates.find(function (child) {
+                    const title = child.getAttribute('title') || '';
+                    const ariaLabel = child.getAttribute('aria-label') || '';
+                    const tooltip = child.getAttribute('data-kt-tooltip') || '';
+                    return title.includes('總覽')
+                        || ariaLabel.includes('總覽')
+                        || title.includes('儀表板')
+                        || ariaLabel.includes('儀表板')
+                        || tooltip.includes('overview')
+                        || tooltip.includes('dashboard');
+                });
+                const listTool = toolCandidates.find(function (child) {
+                    const title = child.getAttribute('title') || '';
+                    const ariaLabel = child.getAttribute('aria-label') || '';
+                    return title.includes('清單')
+                        || ariaLabel.includes('清單')
+                        || child.querySelector('.ki-abstract-14');
+                });
+                let iconGroup = explicitIconGroup
+                    || overviewTool?.closest('.kt-toggle-group')
+                    || listTool?.closest('.kt-toggle-group');
+
+                if (!iconGroup && (overviewTool || listTool)) {
+                    iconGroup = document.createElement('div');
+                    iconGroup.className = 'kt-toggle-group shrink-0';
+                    tools.appendChild(iconGroup);
+
+                    if (overviewTool) {
+                        iconGroup.appendChild(overviewTool);
+                    }
+                    if (listTool) {
+                        iconGroup.appendChild(listTool);
+                    }
+                }
+
+                if (iconGroup) {
+                    iconGroup.classList.add('shrink-0');
+                    iconGroup.setAttribute('data-gtec-page-icon-group', 'true');
+                    if (overviewTool && overviewTool.parentElement === iconGroup) {
+                        iconGroup.insertBefore(button, overviewTool);
+                    } else if (listTool && listTool.parentElement === iconGroup) {
+                        iconGroup.insertBefore(button, listTool);
+                    } else {
+                        iconGroup.appendChild(button);
+                    }
+                    if (listTool && listTool.parentElement !== iconGroup) {
+                        iconGroup.appendChild(listTool);
+                    }
+                    tools.appendChild(iconGroup);
+                } else {
+                    const fallbackGroup = document.createElement('div');
+                    fallbackGroup.className = 'kt-toggle-group shrink-0';
+                    fallbackGroup.appendChild(button);
+                    tools.appendChild(fallbackGroup);
+                }
+            }
+
+            initPageSidebarToggle();
+        })();
+    </script>
+
+    <script>
+        (function () {
+            function isBlockedPagerLink(target) {
+                if (!(target instanceof Element)) {
+                    return null;
+                }
+
+                return target.closest(
+                    'a.kt-datatable-pagination-button.disabled, a.kt-datatable-pagination-button.active'
+                );
+            }
+
+            document.addEventListener('click', function (event) {
+                const blockedLink = isBlockedPagerLink(event.target);
+
+                if (!blockedLink) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+            }, true);
+        })();
+    </script>
+
+    <script src="/assets/js/core.bundle.js"></script>
+    <script src="/assets/vendors/ktui/ktui.min.js"></script>
+    <script src="/assets/vendors/apexcharts/apexcharts.min.js"></script>
+    <script src="/assets/js/layouts/demo1.js"></script>
+    <script src="~/js/gtec-sidebar-navigation-hold.js" asp-append-version="true"></script>
+    <!-- End of Scripts -->
+
+    <script>
+        (function () {
+            function visibleModalBackdrops() {
+                return Array.from(document.querySelectorAll('.kt-modal-backdrop, .kt-modal-overlay, [data-kt-modal-backdrop]'))
+                    .filter(function (element) {
+                        return element instanceof HTMLElement && element.offsetParent !== null;
+                    });
+            }
+
+            window.gtecRaiseModalAboveDrawer = function (modalOrId) {
+                const modal = typeof modalOrId === 'string'
+                    ? document.getElementById(modalOrId)
+                    : modalOrId;
+
+                if (!(modal instanceof HTMLElement)) {
+                    return;
+                }
+
+                modal.classList.add('gtec-modal-over-drawer');
+                document.body.appendChild(modal);
+
+                const applyBackdrop = function () {
+                    const backdrops = visibleModalBackdrops();
+                    const backdrop = backdrops[backdrops.length - 1];
+
+                    if (backdrop) {
+                        backdrop.classList.add('gtec-modal-over-drawer-backdrop');
+                        document.body.appendChild(backdrop);
+                        document.body.appendChild(modal);
+                    }
+                };
+
+                window.requestAnimationFrame(applyBackdrop);
+                window.setTimeout(applyBackdrop, 30);
+            };
+
+            document.addEventListener('click', function (event) {
+                if (!(event.target instanceof Element)) {
+                    return;
+                }
+
+                const dismiss = event.target.closest('[data-kt-modal-dismiss]');
+                const modal = dismiss?.closest('.gtec-modal-over-drawer');
+
+                if (!modal) {
+                    return;
+                }
+
+                window.setTimeout(function () {
+                    modal.classList.remove('gtec-modal-over-drawer');
+                    document.querySelectorAll('.gtec-modal-over-drawer-backdrop').forEach(function (backdrop) {
+                        backdrop.classList.remove('gtec-modal-over-drawer-backdrop');
+                    });
+                }, 120);
+            }, true);
+        })();
+    </script>
+    <script src="~/js/gtec-gototop.js" asp-append-version="true"></script>
+    <script>
+        (function () {
+            const defaultToastSettings = {
+                success: { autoClose: true, timeout: 4500 },
+                info: { autoClose: true, timeout: 8000 },
+                warning: { autoClose: false, timeout: 0 },
+                destructive: { autoClose: false, timeout: 0 }
+            };
+
+            function normalizeToastType(type) {
+                if (type === 'error' || type === 'danger') {
+                    return 'destructive';
+                }
+
+                if (type === 'success' || type === 'info' || type === 'warning' || type === 'destructive') {
+                    return type;
+                }
+
+                return 'info';
+            }
+
+            function getToastSettings(type, options) {
+                const normalizedType = normalizeToastType(type);
+                const defaults = defaultToastSettings[normalizedType] || defaultToastSettings.info;
+                const settings = {
+                    autoClose: defaults.autoClose,
+                    timeout: defaults.timeout
+                };
+
+                if (options && typeof options.autoClose === 'boolean') {
+                    settings.autoClose = options.autoClose;
+                }
+
+                if (options && Object.prototype.hasOwnProperty.call(options, 'timeout')) {
+                    const timeout = Number(options.timeout);
+
+                    if (Number.isFinite(timeout) && timeout > 0) {
+                        settings.autoClose = true;
+                        settings.timeout = timeout;
+                    } else {
+                        settings.autoClose = false;
+                        settings.timeout = 0;
+                    }
+                }
+
+                return settings;
+            }
+
+            function getToastSettingsFromElement(toast) {
+                const type = normalizeToastType(toast.getAttribute('data-gtec-toast-type'));
+                const autoCloseAttr = toast.getAttribute('data-gtec-toast-auto-close');
+                const timeoutAttr = toast.getAttribute('data-gtec-toast-timeout');
+                const options = {};
+
+                if (autoCloseAttr === 'true') {
+                    options.autoClose = true;
+                } else if (autoCloseAttr === 'false') {
+                    options.autoClose = false;
+                }
+
+                if (timeoutAttr !== null && timeoutAttr !== '') {
+                    options.timeout = timeoutAttr;
+                }
+
+                return getToastSettings(type, options);
+            }
+
+            function closeToast(toast) {
+                if (!toast) {
+                    return;
+                }
+
+                const timerId = toast.getAttribute('data-gtec-toast-timer-id');
+
+                if (timerId && window.gtecToastTimers && window.gtecToastTimers[timerId]) {
+                    window.clearTimeout(window.gtecToastTimers[timerId]);
+                    delete window.gtecToastTimers[timerId];
+                }
+
+                toast.classList.remove('gtec-toast-show');
+                toast.classList.add('gtec-toast-hide');
+
+                window.setTimeout(function () {
+                    toast.remove();
+                }, 200);
+            }
+
+            function ensureToastContainer() {
+                let container = document.querySelector('[data-gtec-toast-container="true"]');
+
+                if (!container) {
+                    container = document.createElement('div');
+                    container.className = 'gtec-toast-container';
+                    container.setAttribute('aria-live', 'polite');
+                    container.setAttribute('aria-atomic', 'true');
+                    container.setAttribute('data-gtec-toast-container', 'true');
+                    document.body.appendChild(container);
+                }
+
+                return container;
+            }
+
+            function createToastElement(options) {
+                const type = normalizeToastType(options.type || 'info');
+                const settings = getToastSettings(type, options);
+                const icons = {
+                    success: ['ki-check-circle', 'text-success', '作業完成'],
+                    info: ['ki-information-2', 'text-info', '系統提示'],
+                    warning: ['ki-information-2', 'text-warning', '注意事項'],
+                    destructive: ['ki-cross-circle', 'text-destructive', '作業失敗']
+                };
+                const meta = icons[type] || icons.info;
+                const toast = document.createElement('div');
+
+                toast.className = 'gtec-toast gtec-toast-' + type + ' kt-card border shadow-lg';
+                toast.setAttribute('role', type === 'destructive' ? 'alert' : 'status');
+                toast.setAttribute('data-gtec-toast', 'true');
+                toast.setAttribute('data-gtec-toast-type', type);
+                toast.setAttribute('data-gtec-toast-auto-close', settings.autoClose ? 'true' : 'false');
+                toast.setAttribute('data-gtec-toast-timeout', String(settings.timeout));
+
+                const content = document.createElement('div');
+                content.className = 'kt-card-content p-4 flex items-start gap-3';
+
+                const icon = document.createElement('i');
+                icon.className = 'ki-filled ' + meta[0] + ' ' + meta[1] + ' text-xl mt-0.5 shrink-0';
+
+                const textWrapper = document.createElement('div');
+                textWrapper.className = 'flex flex-col gap-2 grow min-w-0';
+
+                const messageBlock = document.createElement('div');
+                messageBlock.className = 'flex flex-col gap-1';
+
+                const title = document.createElement('span');
+                title.className = 'text-sm font-semibold text-mono';
+                title.textContent = options.title || meta[2];
+
+                const message = document.createElement('span');
+                message.className = 'text-sm text-secondary-foreground whitespace-pre-line break-words';
+                message.textContent = options.message || '';
+
+                messageBlock.appendChild(title);
+                messageBlock.appendChild(message);
+                textWrapper.appendChild(messageBlock);
+
+
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0';
+                button.setAttribute('aria-label', '關閉通知');
+                button.setAttribute('data-gtec-toast-dismiss', 'true');
+
+                const closeIcon = document.createElement('i');
+                closeIcon.className = 'ki-filled ki-cross';
+
+                button.appendChild(closeIcon);
+                content.appendChild(icon);
+                content.appendChild(textWrapper);
+                content.appendChild(button);
+                toast.appendChild(content);
+
+                return toast;
+            }
+
+            function showToast(toast, settings) {
+                window.setTimeout(function () {
+                    toast.classList.add('gtec-toast-show');
+                }, 50);
+
+                if (!settings || !settings.autoClose || !settings.timeout) {
+                    return;
+                }
+
+                window.gtecToastTimers = window.gtecToastTimers || {};
+                const timerId = String(Date.now()) + '-' + String(Math.random()).slice(2);
+                toast.setAttribute('data-gtec-toast-timer-id', timerId);
+                window.gtecToastTimers[timerId] = window.setTimeout(function () {
+                    closeToast(toast);
+                }, settings.timeout);
+            }
+
+            window.gtecShowToast = function (options) {
+                const normalizedOptions = options || {};
+                const type = normalizeToastType(normalizedOptions.type || 'info');
+                const settings = getToastSettings(type, normalizedOptions);
+                const container = ensureToastContainer();
+                const toast = createToastElement({ ...normalizedOptions, type: type });
+
+                container.appendChild(toast);
+                showToast(toast, settings);
+            };
+
+            function copyErrorDetails(button) {
+                const wrapper = button.closest('[data-gtec-toast="true"], [data-gtec-form-action-message="true"], .kt-alert, .kt-card, section') || document;
+                const sources = wrapper.querySelectorAll('[data-gtec-copy-source="true"]');
+                const text = Array.from(sources).map(function (source) { return source.textContent || ''; }).join('\n\n').trim();
+
+                if (!text) {
+                    return;
+                }
+
+                const setCopiedState = function () {
+                    button.dataset.originalHtml = button.dataset.originalHtml || button.innerHTML;
+                    button.innerHTML = '<i class="ki-filled ki-check"></i>已複製';
+                    window.setTimeout(function () {
+                        button.innerHTML = button.dataset.originalHtml || '<i class="ki-filled ki-copy"></i>複製錯誤資訊';
+                    }, 1600);
+                };
+
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text).then(setCopiedState).catch(function () {
+                        window.prompt('請手動複製錯誤資訊', text);
+                    });
+                    return;
+                }
+
+                window.prompt('請手動複製錯誤資訊', text);
+            }
+
+            function initGtecToasts() {
+                document.querySelectorAll('[data-gtec-toast="true"]').forEach(function (toast) {
+                    if (toast.getAttribute('data-gtec-toast-ready') === 'true') {
+                        return;
+                    }
+
+                    toast.setAttribute('data-gtec-toast-ready', 'true');
+                    showToast(toast, getToastSettingsFromElement(toast));
+                });
+
+                document.addEventListener('click', function (event) {
+                    const copyButton = event.target.closest('[data-gtec-copy-error-detail="true"]');
+
+                    if (copyButton) {
+                        copyErrorDetails(copyButton);
+                        return;
+                    }
+
+                    const formMessageDismissButton = event.target.closest('[data-gtec-dismiss-form-action-message="true"]');
+
+                    if (formMessageDismissButton) {
+                        formMessageDismissButton
+                            .closest('[data-gtec-form-action-message="true"]')
+                            ?.remove();
+                        return;
+                    }
+
+                    const dismissButton = event.target.closest('[data-gtec-toast-dismiss="true"]');
+
+                    if (!dismissButton) {
+                        return;
+                    }
+
+                    closeToast(dismissButton.closest('[data-gtec-toast="true"]'));
+                });
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initGtecToasts);
+            } else {
+                initGtecToasts();
+            }
+        })();
+    </script>
+
+
+    <style>
+        [data-gtec-page-form-actions="true"] {
+            scroll-margin-top: calc(var(--header-height, 80px) + 1.5rem);
+        }
+    </style>
+
+    <script>
+        (function () {
+            const pickerDrawerSelector = '[data-kt-drawer="true"][id*="picker" i]';
+            let syncTimer = 0;
+
+            function isPickerDrawerVisible(drawer) {
+                if (!drawer || drawer.getAttribute('aria-hidden') === 'true') {
+                    return false;
+                }
+
+                const style = window.getComputedStyle(drawer);
+                if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity || '1') === 0) {
+                    return false;
+                }
+
+                const rect = drawer.getBoundingClientRect();
+                return rect.width > 1
+                    && rect.height > 1
+                    && rect.right > 0
+                    && rect.left < window.innerWidth
+                    && rect.bottom > 0
+                    && rect.top < window.innerHeight;
+            }
+
+            function hasPickerActionAttribute(element, action) {
+                if (!element || !element.attributes) {
+                    return false;
+                }
+
+                return Array.from(element.attributes).some(function (attribute) {
+                    return attribute.name.startsWith('data-')
+                        && attribute.name.endsWith(`picker-${action}`)
+                        && attribute.value !== 'false';
+                });
+            }
+
+            function findPickerAction(root, action) {
+                if (!root || !root.querySelectorAll) {
+                    return null;
+                }
+
+                return Array.from(root.querySelectorAll('button, [role="button"]')).find(function (element) {
+                    return hasPickerActionAttribute(element, action);
+                }) || null;
+            }
+
+            function isSingleSelectPicker(drawer) {
+                return drawer?.dataset?.pickerSelectionMode !== 'multiple';
+            }
+
+            function standardizePickerFooter(root) {
+                const scope = root && root.querySelectorAll ? root : document;
+                scope.querySelectorAll(pickerDrawerSelector).forEach(function (drawer) {
+                    const confirm = findPickerAction(drawer, 'confirm');
+                    const cancel = findPickerAction(drawer, 'cancel');
+
+                    if (cancel) {
+                        cancel.classList.remove('kt-btn-primary');
+                        cancel.classList.add('kt-btn-outline');
+                    }
+
+                    if (!confirm) {
+                        return;
+                    }
+
+                    confirm.classList.remove('kt-btn-outline');
+                    confirm.classList.add('kt-btn-primary');
+
+                    if (isSingleSelectPicker(drawer)) {
+                        confirm.classList.add('hidden');
+                        confirm.setAttribute('aria-hidden', 'true');
+                        confirm.setAttribute('tabindex', '-1');
+                        return;
+                    }
+
+                    confirm.classList.remove('hidden');
+                    confirm.removeAttribute('aria-hidden');
+                    confirm.removeAttribute('tabindex');
+
+                    if (cancel && confirm.parentElement === cancel.parentElement) {
+                        const footer = confirm.parentElement;
+                        if (footer.firstElementChild !== confirm || confirm.nextElementSibling !== cancel) {
+                            footer.insertBefore(confirm, cancel);
+                        }
+                    }
+                });
+            }
+
+            function getPickerSelectButton(target) {
+                const button = target?.closest?.('button, [role="button"]');
+                return hasPickerActionAttribute(button, 'select') ? button : null;
+            }
+
+            function commitSinglePickerSelection(selectButton) {
+                const drawer = selectButton?.closest?.(pickerDrawerSelector);
+                if (!drawer || !isSingleSelectPicker(drawer)) {
+                    return;
+                }
+
+                window.setTimeout(function () {
+                    const confirm = findPickerAction(drawer, 'confirm');
+                    if (confirm && !confirm.disabled) {
+                        confirm.click();
+                    }
+                }, 0);
+            }
+
+            function syncPickerDrawerState() {
+                window.clearTimeout(syncTimer);
+                syncTimer = window.setTimeout(function () {
+                    standardizePickerFooter(document);
+                    const hasVisiblePickerDrawer = Array.from(document.querySelectorAll(pickerDrawerSelector)).some(isPickerDrawerVisible);
+                    document.body.classList.toggle('gtec-picker-drawer-open', hasVisiblePickerDrawer);
+
+                }, 20);
+            }
+
+            function initPickerDrawerStandardization() {
+                standardizePickerFooter(document);
+                syncPickerDrawerState();
+
+                document.addEventListener('click', function (event) {
+                    const selectButton = getPickerSelectButton(event.target);
+                    if (selectButton) {
+                        commitSinglePickerSelection(selectButton);
+                    }
+
+                    if (event.target.closest('[data-kt-drawer-toggle*="picker" i], [data-kt-drawer-dismiss="true"], [data-asset-picker-cancel], [data-user-employee-picker-cancel], [data-contract-picker-cancel], [data-project-picker-cancel], [data-iso-picker-cancel], [data-product-picker-cancel], [data-document-picker-cancel], [data-employee-picker-cancel], [data-department-picker-cancel]')) {
+                        window.setTimeout(syncPickerDrawerState, 0);
+                        window.setTimeout(syncPickerDrawerState, 80);
+                        window.setTimeout(syncPickerDrawerState, 250);
+                    }
+                }, true);
+
+                document.addEventListener('keydown', function (event) {
+                    if (event.key === 'Escape') {
+                        window.setTimeout(syncPickerDrawerState, 50);
+                        window.setTimeout(syncPickerDrawerState, 250);
+                    }
+                });
+
+                window.addEventListener('resize', syncPickerDrawerState);
+
+                const observer = new MutationObserver(function (mutations) {
+                    let relevant = false;
+                    for (const mutation of mutations) {
+                        if (mutation.type === 'childList' || mutation.type === 'attributes') {
+                            relevant = true;
+                            break;
+                        }
+                    }
+                    if (relevant) {
+                        syncPickerDrawerState();
+                    }
+                });
+
+                observer.observe(document.body, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['class', 'style', 'aria-hidden', 'data-kt-drawer-open']
+                });
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initPickerDrawerStandardization);
+            } else {
+                initPickerDrawerStandardization();
+            }
+        })();
+    </script>
+
+
+    @* File upload drag/drop is initialized by each upload View or partial.
+       Do not add project-wide file input interception here: inferred drop zones can
+       capture drop events before the page-specific uploader receives them. *@
+
+    <div id="gtec_global_loading" class="gtec-global-loading" role="status" aria-live="polite" aria-busy="true" aria-hidden="true">
+        <div class="gtec-global-loading__content">
+            <i class="ki-filled ki-loading animate-spin text-primary gtec-global-loading__spinner" aria-hidden="true"></i>
+            <div id="gtec_global_loading_title" class="gtec-global-loading__title">正在處理...</div>
+            <div id="gtec_global_loading_message" class="gtec-global-loading__message">請稍候。</div>
+        </div>
+    </div>
+    <script src="~/js/gtec-loading.js" asp-append-version="true"></script>
+    <script src="~/js/gtec-download.js" asp-append-version="true"></script>
+
+    @RenderSection("Scripts", required: false)
+    @if (ViewContext.RouteData.Values["area"]?.ToString() == "Procurement")
+    {
+        <script src="~/js/procurement-numeric-input.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/gtec-unit-display.js" asp-append-version="true"></script>
+    <script src="~/js/gtec-money-input.js" asp-append-version="true"></script>
+    <script src="~/js/gtec-icon-badge.js" asp-append-version="true"></script>
+    <script src="~/js/gtec-sidebar-active-scroll.js" asp-append-version="true"></script>
+</body>
+</html>

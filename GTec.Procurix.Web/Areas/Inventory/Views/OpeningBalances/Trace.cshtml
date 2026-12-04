@@ -1,0 +1,205 @@
+@model OpeningTraceModel
+@{
+    ViewData["Title"] = "批次入庫來源追溯";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var item = Model.Row.Item;
+    var page = new BatchRelatedPage("trace", Model.Batch.Id, item.Id);
+    ViewData["BatchRelatedPage"] = page;
+    ViewData["OpeningDetails"] = true;
+    var hasSource = Model.SourceRow is not null || Model.ExcelSource is not null || Model.ImageSources.Count > 0;
+    var hasHistory = Model.Ledger.Count > 0 || Model.Balances.Count > 0;
+    var sections = new List<(string, string)> { ("trace-summary", "來源摘要"), ("trace-draft", "Draft 來源與人工確認") };
+    if (hasSource) sections.Add(("trace-document", "原始文件／匯入來源"));
+    if (hasHistory) sections.Add(("trace-history", "追溯歷程"));
+    ViewData["OpeningSidebarLinks"] = sections.ToArray();
+    var itemReturnUrl = GTec.Procurix.Web.Inventory.Lookup.StockLookupNavigation.ItemReturnUrl(Url, Context.Request.Query["returnUrl"]);
+    var tools = new List<(string, string?, string)>
+    {
+        (itemReturnUrl == null ? "返回批次" : "返回庫存品項明細", itemReturnUrl ?? Url.Action("Details", new { id = Model.Batch.Id, itemId = item.Id }), "ki-arrow-left")
+    };
+    if (Model.CanViewCapture)
+        tools.Add(("查看 Capture 來源", Url.Action("Trace", "FormalReceive", new { itemId = item.Id }), "ki-time"));
+    var formalType = Model.FormalSourceType switch
+    {
+        "OpeningBalance" => "期初入庫（OpeningBalance）",
+        "Receive" => "正式入庫（Receive）",
+        _ => null
+    };
+    var summary = new (string, string?)[]
+    {
+        ("倉庫", Model.Warehouse), ("儲位", Model.Row.Location), ("箱號", item.BinId.HasValue ? Model.Row.Bin : InventoryText["Bin.Loose"].Value),
+        ("SKU／代碼", Model.Row.Sku), ("品名", Model.Row.Product), ("規格", Model.Row.Specification),
+        ("數量", item.CountedQuantity.ToString("0.####")), ("單位", Model.Row.Unit),
+        ("批號", Model.Row.Lot), ("序號", item.SerialNumber),
+        ("入庫來源", InventoryDisplay.Type(Model.Batch.BatchType)), ("來源類型", formalType), ("來源編號", Model.Batch.BatchCode),
+        ("批次 ID", Model.Batch.Id.ToString()), ("明細 ID", item.Id.ToString()),
+        ("批次狀態", InventoryDisplay.Batch(Model.Batch.Status)), ("明細狀態", InventoryDisplay.Item(item.Status))
+    };
+    var draft = new (string, string?)[]
+    {
+        ("來源說明", item.SourceDescription), ("檢查狀態", item.ValidationStatus), ("檢查訊息", item.ValidationMessage)
+    };
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/gtec-page-sidebar.css" asp-append-version="true"/>
+    <link rel="stylesheet" href="~/css/inventory/opening-batch-related.css" asp-append-version="true"/>
+}
+<div class="container-fixed opening-related-pages min-w-0 max-w-full">
+    <partial name="_BatchRelatedHeader" model='new BatchRelatedHeader(page, "查閱選取明細、原始匯入資料與相關庫存歷程。", tools.ToArray())'/>
+    <div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <partial name="_OpeningSidebar"/>
+        <div class="flex flex-col items-stretch grow gap-5 lg:gap-7.5 w-0 min-w-0 max-w-full pe-2">
+            <section id="trace-summary" class="kt-card gtec-page-section">
+                <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">來源摘要</h2></div>
+                <div class="kt-card-content p-7"><partial name="_BatchRelatedSummary" model="summary"/></div>
+            </section>
+            <section id="trace-draft" class="kt-card gtec-page-section min-w-0">
+                <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">Draft 來源與人工確認</h2></div>
+                <div class="kt-card-content p-7 grid gap-5 min-w-0">
+                    <partial name="_BatchRelatedSummary" model="draft"/>
+                    @if(Model.SourceRow is { } draftRow)
+                    {
+                        using var payload=System.Text.Json.JsonDocument.Parse(draftRow.OriginalValuesJson);
+                        var snapshot=payload.RootElement.ValueKind==System.Text.Json.JsonValueKind.Object
+                            ?System.Text.Json.JsonSerializer.Deserialize<GTec.Application.Inventory.OpeningSourceValues>(draftRow.OriginalValuesJson)
+                            :null;
+                        var originalValues=snapshot?.Raw??System.Text.Json.JsonSerializer.Deserialize<string?[]>(draftRow.OriginalValuesJson)??[];
+                        var current=new Dictionary<string,string?>
+                        {
+                            ["Sku"]=Model.Row.Sku,["Name"]=Model.Row.Product,["Specification"]=Model.Row.Specification,["Location"]=Model.Row.Location,
+                            ["BinCode"]=Model.Row.Bin,["Quantity"]=Model.Row.Item.CountedQuantity.ToString("0.####",System.Globalization.CultureInfo.InvariantCulture),
+                            ["Unit"]=Model.Row.Unit,["Serial"]=Model.Row.Item.SerialNumber
+                        };
+                        @if(snapshot is not null)
+                        {
+                            <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                                <table class="kt-table opening-related-value">
+                                    <thead><tr><th>欄位</th><th>原始值</th><th>目前明細</th><th>差異</th></tr></thead>
+                                    <tbody>
+                                        @foreach(var field in GTec.Application.Inventory.OpeningExcelFields.All.Where(x=>current.ContainsKey(x.Key) && snapshot.Mapped.ContainsKey(x.Key)))
+                                        {
+                                            var original=snapshot.Mapped[field.Key]?.Trim()??"";
+                                            var confirmed=current[field.Key]?.Trim()??"";
+                                            var changed=!string.Equals(original,confirmed,StringComparison.OrdinalIgnoreCase);
+                                            <tr class="@(changed?"bg-warning/10":null)"><th>@field.Label</th><td>@original</td><td>@confirmed</td><td>@(changed?"已調整":"—")</td></tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        <div class="grid gap-4 md:grid-cols-2">
+                            <div class="min-w-0">
+                                <h4 class="font-medium">原始欄位</h4>
+                                <table class="kt-table opening-related-value">
+                                    <tbody>
+                                    @for(var index=0;index<originalValues.Count;index++)
+                                    {
+                                        <tr><th scope="row">@(index+1)</th><td class="whitespace-pre-wrap break-all">@originalValues[index]</td></tr>
+                                    }
+                                    </tbody>
+                                </table>
+                            </div>
+                            <dl class="grid gap-2 content-start min-w-0">
+                                <dt class="font-medium">目前明細</dt>
+                                <dd class="break-all">SKU · @(Model.Row.Sku??"未指定")</dd>
+                                <dd class="break-all">數量 · @Model.Row.Item.CountedQuantity.ToString("0.####") @Model.Row.Unit</dd>
+                                <dd class="break-all">位置 · @(Model.Row.Location??"未指定") · @(Model.Row.Bin??"不放箱子")</dd>
+                            </dl>
+                        </div>
+                    }
+                    <a class="kt-btn kt-btn-outline w-fit" asp-controller="MaterialReview" asp-action="Review" asp-route-kind="Draft" asp-route-id="@item.Id">查看物料判斷／清理紀錄</a>
+                    <p class="text-sm text-secondary-foreground">匯入來源不代表已入庫，正式庫存以庫存流水為準。已完成批次維持唯讀。</p>
+                </div>
+            </section>
+            @if (hasSource)
+            {
+                <section id="trace-document" class="kt-card gtec-page-section min-w-0">
+                    <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">原始文件／匯入來源</h2></div>
+                    <div class="kt-card-content p-7 grid gap-5 min-w-0">
+                        @if (Model.SourceRow is { } sourceRow)
+                        {
+                            var document = new (string, string?)[]
+                            {
+                                ("文件名稱", Model.SourceDocumentFileName), ("來源文件 ID", sourceRow.SourceDocumentId.ToString()),
+                                ("工作表", sourceRow.WorksheetName), ("頁碼", sourceRow.PageNumber?.ToString()), ("來源列號", sourceRow.RowNumber.ToString())
+                            };
+                            <partial name="_BatchRelatedSummary" model="document"/>
+                            <div class="flex flex-wrap gap-3"><a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="SourceDocument" asp-route-batchId="@Model.Batch.Id" asp-route-documentId="@sourceRow.SourceDocumentId">下載原始文件</a>
+                                @if(Model.SourceDocumentType=="Excel")
+                                {
+                                    <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PreviewSourceExcel" asp-route-batchId="@Model.Batch.Id"
+                                       asp-route-documentId="@sourceRow.SourceDocumentId" asp-route-worksheet="@sourceRow.WorksheetName"
+                                       asp-route-rowNumber="@sourceRow.RowNumber" asp-fragment="@($"source-row-{sourceRow.RowNumber}")">檢視原始列</a>
+                                }
+                                @if(Model.SourceDocumentType=="PDF")
+                                {
+                                    <a class="kt-btn kt-btn-outline kt-btn-sm" asp-action="PreviewSourcePdf" asp-route-batchId="@Model.Batch.Id"
+                                       asp-route-documentId="@sourceRow.SourceDocumentId" target="_blank" rel="noopener">預覽原始 PDF</a>
+                                }
+                            </div>
+                        }
+                        @if (Model.ExcelSource is { } excel)
+                        {
+                            var session = new (string, string?)[]
+                            {
+                                ("Excel 匯入紀錄 ID", excel.Id.ToString()), ("文件名稱", excel.OriginalFileName), ("工作表", excel.WorksheetName),
+                                ("標題列", excel.HeaderRow.ToString()), ("匯入人", excel.CreatedBy), ("匯入時間（UTC）", excel.ImportedAt?.ToString("yyyy/MM/dd HH:mm:ss"))
+                            };
+                            <partial name="_BatchRelatedSummary" model="session"/>
+                        }
+                        @foreach (var image in Model.ImageSources)
+                        {
+                            var imageFields = new (string, string?)[]
+                            {
+                                ("圖片", image.FileName), ("圖片 ID", image.ImageId.ToString()), ("候選 ID", image.CandidateId.ToString()), ("來源列號", image.Sequence.ToString()),
+                                ("狀態", OpeningImageStatus.Text(image.Status)), ("上傳人", image.UploadedBy),
+                                ("上傳時間（UTC）", image.UploadedAt.ToString("yyyy/MM/dd HH:mm:ss")), ("拍照時間（UTC）", image.CapturedAt?.ToString("yyyy/MM/dd HH:mm:ss"))
+                            };
+                            <div class="grid gap-3">
+                                <partial name="_BatchRelatedSummary" model="imageFields"/>
+                                <a class="kt-btn kt-btn-outline w-fit" asp-controller="OpeningImageImport" asp-action="Image" asp-route-batchId="@Model.Batch.Id" asp-route-imageId="@image.ImageId" target="_blank" rel="noopener">@(image.Pwa ? "開啟 PWA 原始圖片" : "開啟 AI 原始圖片")</a>
+                            </div>
+                        }
+                    </div>
+                </section>
+            }
+            @if (hasHistory)
+            {
+                <section id="trace-history" class="kt-card gtec-page-section min-w-0">
+                    <div class="kt-card-header py-7 px-7"><h2 class="kt-card-title">追溯歷程</h2></div>
+                    <div class="kt-card-content p-7 grid gap-5 min-w-0">
+                        @if (Model.Ledger.Count > 0)
+                        {
+                            <div>
+                                <h3 class="font-semibold mb-3">業務流程歷程</h3>
+                                <ol class="grid gap-4">
+                                    @foreach (var entry in Model.Ledger.OrderBy(x => x.CreatedAt).ThenBy(x => x.Id))
+                                    {
+                                        <li class="border-s-2 border-primary/30 ps-4 py-1 opening-related-value">
+                                            <div class="flex flex-wrap items-start justify-between gap-3">
+                                                <div class="font-medium text-sm">@entry.TransactionType · @InventoryDisplay.Stock(entry.InventoryStatus)</div>
+                                                <time class="text-xs text-secondary-foreground whitespace-nowrap" datetime="@entry.CreatedAt.ToString("O")">@entry.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</time>
+                                            </div>
+                                            <div class="text-xs text-secondary-foreground mt-2">流水 #@entry.Id · @entry.Quantity.ToString("0.####") @Model.Row.Unit · @(entry.CreatedBy ?? "—")</div>
+                                        </li>
+                                    }
+                                </ol>
+                            </div>
+                        }
+                        <div class="kt-card min-w-0 max-w-full mb-5"><div class="kt-card-header"><h3 class="kt-card-title">不可變庫存流水</h3></div><div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll"><table class="kt-table kt-table-border table-fixed opening-related-ledger-table" data-kt-datatable-table="true"><colgroup>@for(var n=0;n<9;n++){<col class="w-[160px]"/>}</colgroup><thead><tr><th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start">Ledger ID</th><th>類型</th><th>庫存狀態</th><th>Quantity</th><th>Cost</th><th>異動日期</th><th>建立人</th><th>建立時間</th><th class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end">原流水 ID</th></tr></thead><tbody>
+                        @if(Model.Ledger.Count==0){<tr><td colspan="9" class="text-center py-10 text-secondary-foreground">目前沒有符合條件的資料。</td></tr>}
+                        @foreach(var t in Model.Ledger){<tr><td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@t.Id</td><td>@t.TransactionType</td><td>@InventoryDisplay.Stock(t.InventoryStatus)</td><td class="text-right">@t.Quantity.ToString("0.####")</td><td class="text-right">@(t.UnitCost?.ToString("0.####")??"未知")</td><td>@t.OccurredAt.ToString("yyyy/MM/dd")</td><td>@t.CreatedBy</td><td>@t.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td><td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end">@t.ReversalOfTransactionId</td></tr>}
+                        </tbody></table></div></div></div>
+                        <div class="kt-card min-w-0 max-w-full"><div class="kt-card-header"><h3 class="kt-card-title">同一 SKU／儲位／批號的目前庫存餘額</h3></div><div class="kt-card-table gtec-datatable-scope min-w-0"><div class="kt-scrollable-x-auto gtec-datatable-scroll"><table class="kt-table kt-table-border table-fixed opening-related-balance-table" data-kt-datatable-table="true"><colgroup><col class="w-[160px]"/><col class="w-[200px]"/><col class="w-[160px]"/></colgroup><thead><tr><th class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start">Balance ID</th><th>Inventory Status</th><th class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-right">Quantity</th></tr></thead><tbody>
+                        @if(Model.Balances.Count==0){<tr><td colspan="3" class="text-center py-10 text-secondary-foreground">目前沒有符合條件的資料。</td></tr>}
+                        @foreach(var balance in Model.Balances){<tr><td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@balance.Id</td><td>@InventoryDisplay.Stock(balance.InventoryStatus)</td><td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end text-right">@balance.Quantity.ToString("0.####")</td></tr>}
+                        </tbody></table></div></div></div>
+                    </div>
+                </section>
+            }
+        </div>
+    </div>
+</div>
+@section Scripts {
+    <script src="~/js/inventory/opening-batch-details.js" asp-append-version="true"></script>
+}

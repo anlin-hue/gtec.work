@@ -1,0 +1,50 @@
+@using GTec.Infrastructure.Services.Products
+@model GTec.Procurix.Web.Areas.Product.Models.ProductSkuDesktopViewModel
+@{
+    var skuCreate = ViewData["SkuCreate"] is true;
+    var draft = ViewData["ReceiveDraft"] is true;
+    var productCreate = ViewData["ProductCreate"] is true;
+    var skuLayout = skuCreate || (Model.IsSku && !draft);
+    var verticalFields = productCreate || skuCreate || (Model.IsSku && !draft);
+    var pickerId = draft ? (Model.IsSku ? "ReceiveSkuAttributeId" : "ReceiveProductAttributeId") : "EditAttributeId";
+    var tooltipId = pickerId + "-hint";
+    var pickerUrl = skuCreate ? Url.Action("CreateSkuAttributePicker", new { productId = Model.Id }) : productCreate ? Url.Action("CreateAttributePicker", "Products", new { area = "Product" }) : draft ? "/Inventory/SingleReceive/Picker/attribute" : "/Product/Products/" + (Model.IsSku ? "SkuAttributePicker" : "ProductAttributePicker") + "/" + Model.Id;
+}
+<div class="@(skuLayout ? "grid gap-5" : "kt-card")" data-attribute-editor data-sku-attribute-layout="@(skuLayout ? "true" : null)" data-attribute-create-layout="@(verticalFields ? "true" : null)">
+    <div class="@(skuLayout ? "flex items-center justify-between gap-2.5" : "kt-card-header")"><h3 class="@(skuLayout ? "text-base font-semibold" : "kt-card-title")">@(skuLayout ? "規格屬性" : "既有屬性")</h3><div class="kt-card-toolbar"><button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-outline" aria-label="加入屬性" data-asset-picker-open="true" data-picker-type="Attribute" data-picker-page-index="@(skuCreate || (Model.IsSku && !draft) ? "true" : null)" data-picker-title="選取屬性主檔" data-picker-field-id="@pickerId" data-picker-field-name="@(pickerId)_PickerText" data-picker-url="@pickerUrl" data-kt-tooltip="#@tooltipId" data-kt-tooltip-placement="top" data-kt-tooltip-trigger="hover" data-kt-tooltip-container="body"><i class="ki-filled ki-plus"></i><span id="@tooltipId" class="kt-tooltip" role="tooltip" data-kt-tooltip-content="true">加入屬性</span></button></div></div>
+    <input type="hidden" id="@pickerId" data-attribute-picker /><input type="hidden" id="@(pickerId)_PickerText" />
+    <script type="application/json" data-attribute-masters>@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.AttributeMasters.Select(master => new { id = master.Id, text = master.AttributeName, type = master.DataType, required = Model.RequiredAttributeIds.Contains(master.Id), options = ProductSkuCrudService.AttributeOptions(master) })))</script>
+    <div class="@(skuLayout ? "grid gap-5" : "kt-card-content grid gap-5 p-5")">
+    <p class="text-sm text-secondary-foreground">名稱由屬性主檔選取；品項層級優先於同名物料屬性，變更後可重新檢查建議名稱。</p>
+    @if (draft) { <span class="kt-form-message text-destructive" data-valmsg-for="Attributes"></span> }
+    <div class="@(skuLayout ? "grid gap-5 divide-y divide-border" : "grid gap-5")" data-attribute-rows>
+        @for (var i = 0; i < Model.Attributes.Count; i++) {
+            var row = Model.Attributes[i]; var master = Model.AttributeMasters.FirstOrDefault(x => x.Id == row.AttributeId); var type = master?.DataType.ToUpperInvariant();
+            var valueMember = type is "NUMBER" or "DECIMAL" or "INTEGER" ? "Number" : type is "BOOLEAN" or "BOOL" ? "Boolean" : type is "DATE" or "DATETIME" ? "Date" : "Text";
+            var fieldId = verticalFields ? $"CreateAttributeValue-{i}" : null;
+            <div class="@(verticalFields ? "kt-form-item flex flex-col gap-2.5" : "grid grid-cols-1 lg:grid-cols-3 gap-3") @(skuLayout ? "pb-5" : "border-b border-border pb-5")" data-attribute-row data-attribute-id="@row.AttributeId">
+                @if (verticalFields)
+                {
+                    <div class="@(skuLayout ? "flex items-center justify-between gap-2.5" : null)"><label for="@fieldId" class="kt-form-label">@(master?.AttributeName ?? "既有屬性")@if (Model.RequiredAttributeIds.Contains(row.AttributeId) || type == "OPTION") { <span class="text-destructive"> *</span> }</label>
+                    @if (skuLayout) { <button type="button" class="kt-btn kt-btn-sm kt-btn-outline" data-remove-attribute>移除關聯</button> }
+                    </div>
+                    <input type="hidden" name="Attributes[@i].AttributeId" value="@row.AttributeId" />
+                }
+                else
+                {
+                    <div><input type="hidden" name="Attributes[@i].AttributeId" value="@row.AttributeId" /><span class="kt-form-label">@(master?.AttributeName ?? "既有屬性")@if (Model.RequiredAttributeIds.Contains(row.AttributeId)) { <span class="text-destructive">*</span> }</span></div>
+                }
+                <div class="flex flex-col gap-2.5 @(verticalFields ? null : "lg:col-span-2")">
+                    @if (type is "NUMBER" or "DECIMAL" or "INTEGER") { <input class="kt-input" type="text" inputmode="decimal" required="@(Model.RequiredAttributeIds.Contains(row.AttributeId))" id="@fieldId" name="Attributes[@i].Number" value="@row.Number?.ToString(type == "INTEGER" ? "0" : "F2", System.Globalization.CultureInfo.InvariantCulture)" data-decimal-original="@row.Number?.ToString(System.Globalization.CultureInfo.InvariantCulture)" data-decimal-display="@row.Number?.ToString(type == "INTEGER" ? "0" : "F2", System.Globalization.CultureInfo.InvariantCulture)" aria-label="@(master?.AttributeName)" /> }
+                    else if (type is "BOOLEAN" or "BOOL") { <select class="kt-select" required="@(Model.RequiredAttributeIds.Contains(row.AttributeId))" id="@fieldId" name="Attributes[@i].Boolean" aria-label="@(master?.AttributeName)"><option value="">未指定</option><option value="true" selected="@(row.Boolean == true)">是</option><option value="false" selected="@(row.Boolean == false)">否</option></select> }
+                    else if (type is "DATE" or "DATETIME") { <input class="kt-input" type="date" required="@(Model.RequiredAttributeIds.Contains(row.AttributeId))" id="@fieldId" name="Attributes[@i].Date" value="@row.Date?.ToString("yyyy-MM-dd")" aria-label="@(master?.AttributeName)" /> }
+                    else if (type == "OPTION") { <select class="kt-select" id="@fieldId" name="Attributes[@i].Text" aria-label="@(master?.AttributeName)" required><option value="">選擇主檔選項</option>@foreach (var choice in ProductSkuCrudService.AttributeOptions(master!)) { <option value="@choice" selected="@(choice == row.Text)">@choice</option> }</select> }
+                    else { <input class="kt-input" required="@(Model.RequiredAttributeIds.Contains(row.AttributeId))" id="@fieldId" name="Attributes[@i].Text" value="@row.Text" maxlength="1000" aria-label="@(master?.AttributeName)" /> }
+                    @Html.ValidationMessage($"Attributes[{i}].{valueMember}", null, new { @class = "kt-form-message text-destructive" })
+                    @if (!skuLayout) { <button type="button" class="kt-btn kt-btn-sm kt-btn-outline self-start" data-remove-attribute>移除關聯</button> }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+</div>

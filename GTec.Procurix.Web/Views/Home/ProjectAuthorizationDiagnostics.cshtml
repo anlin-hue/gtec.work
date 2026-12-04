@@ -1,0 +1,401 @@
+﻿@model GTec.Procurix.Web.Models.Home.ProjectAuthorizationDiagnosticsViewModel
+@using GTec.Application.Common.Authorization
+@using GTec.Domain.Authorization
+@{
+    ViewData["Title"] = "專案授權核心診斷";
+    var snapshot = Model.Snapshot;
+    var canViewProjectList = snapshot.IsSystemAdministrator || snapshot.GlobalPermissionCodes.Contains("Project.Projects.View");
+    var canViewProjectDetails = snapshot.HasPermission(ProjectPermissionCodes.ViewProjectDetails);
+    var canViewContracts = snapshot.HasPermission(ProjectPermissionCodes.ViewContracts);
+    var selectedProjectText = Model.Projects.FirstOrDefault(x => x.ProjectId == Model.SelectedProjectId) is { } selectedProject
+        ? $"{selectedProject.ProjectNo}－{selectedProject.ProjectName}{(selectedProject.IsActive ? string.Empty : "－已停用")}"
+        : string.Empty;
+    string ScopeName(ProjectDataScope scope) => scope switch
+    {
+        ProjectDataScope.All => "All／跨專案",
+        ProjectDataScope.Project => "Project／專案全部",
+        ProjectDataScope.Own => "Own／本人資料",
+        _ => "None／無資料"
+    };
+    string ScopeBadge(ProjectDataScope scope) => scope switch
+    {
+        ProjectDataScope.All => "kt-badge-danger",
+        ProjectDataScope.Project => "kt-badge-success",
+        ProjectDataScope.Own => "kt-badge-primary",
+        _ => "kt-badge-secondary"
+    };
+    var financialPermissions = new[]
+    {
+        (Code: ProjectPermissionCodes.ViewContractAmounts, Name: "合約金額"),
+        (Code: ProjectPermissionCodes.ViewBudgetCosts, Name: "預算／成本"),
+        (Code: ProjectPermissionCodes.ViewBillingPayments, Name: "請款／收付款"),
+        (Code: ProjectPermissionCodes.ViewProfitMargin, Name: "毛利／毛利率")
+    };
+}
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5 mb-10">
+    <div class="flex flex-col justify-center gap-2">
+        <h3 class="text-2xl font-semibold text-mono">專案授權核心診斷</h3>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">功能測試 / 238 Site＋Project 權限、資料範圍與授權診斷</div>
+    </div>
+    <a class="kt-btn kt-btn-outline" asp-controller="Home" asp-action="TestPages" style="order: 99;">
+        <i class="ki-filled ki-abstract-14"></i>
+        返回功能測試
+    </a>
+</div>
+
+@await Html.PartialAsync("_PermissionTestTabs", "diagnostics")
+
+<form method="get" asp-controller="Home" asp-action="ProjectAuthorizationDiagnostics" class="kt-card mb-5 lg:mb-7.5">
+    <div class="kt-card-header">
+        <h3 class="kt-card-title">選擇診斷對象</h3>
+    </div>
+    <div class="kt-card-content p-7">
+        <div class="grid grid-cols-1 gap-5">
+            <div>
+                <label class="kt-form-label mb-2" for="diagnostic-user">使用者</label>
+                <select id="diagnostic-user" class="kt-select" name="userId">
+                    @foreach (var user in Model.Users)
+                    {
+                        <option value="@user.UserId" selected='@(user.UserId == Model.SelectedUserId ? "selected" : null)'>
+                            @user.DisplayName（@user.Email）@(user.IsActive ? null : "－已停用")
+                        </option>
+                    }
+                </select>
+            </div>
+            <div>
+                <label class="kt-form-label mb-2" for="diagnostic-project">專案</label>
+                <input type="hidden" id="diagnostic-project" name="projectId" value="@Model.SelectedProjectId" />
+                <div class="kt-input w-full flex items-center gap-2 h-10">
+                    <i class="ki-filled ki-briefcase"></i>
+                    <input type="text" id="diagnostic-project_PickerText" class="grow cursor-pointer" value="@selectedProjectText" placeholder="請選擇專案" readonly
+                           data-asset-picker-open="true" data-picker-type="Project" data-picker-title="選取診斷專案"
+                           data-picker-field-id="diagnostic-project" data-picker-field-name="diagnostic-project_PickerText"
+                           data-picker-url="@Url.Action("ProjectLookup", "Projects", new { area = "Project" })" />
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="kt-card-footer justify-end">
+        <button type="submit" class="kt-btn kt-btn-primary">
+            <i class="ki-filled ki-search-list"></i>
+            執行診斷
+        </button>
+    </div>
+</form>
+
+<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 lg:gap-7.5 mb-5 lg:mb-7.5">
+    <div class="kt-card">
+        <div class="kt-card-content p-5">
+            <div class="text-sm text-secondary-foreground">使用者</div>
+            <div class="text-lg font-semibold text-mono mt-2">@(string.IsNullOrWhiteSpace(snapshot.DisplayName) ? "找不到使用者" : snapshot.DisplayName)</div>
+            <div class="text-xs text-secondary-foreground mt-2 break-all">@snapshot.Email</div>
+        </div>
+    </div>
+    <div class="kt-card">
+        <div class="kt-card-content p-5">
+            <div class="text-sm text-secondary-foreground">專案</div>
+            <div class="text-lg font-semibold text-mono mt-2">@(snapshot.ProjectExists ? snapshot.ProjectNo : "找不到專案")</div>
+            <div class="text-xs text-secondary-foreground mt-2">@snapshot.ProjectName</div>
+        </div>
+    </div>
+    <div class="kt-card">
+        <div class="kt-card-content p-5">
+            <div class="text-sm text-secondary-foreground">專案成員狀態</div>
+            <div class="mt-2">
+                @if (snapshot.ProjectMemberIsEffective)
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">有效成員</span>
+                }
+                else if (snapshot.ProjectMemberExists)
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">未生效</span>
+                }
+                else
+                {
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">非專案成員</span>
+                }
+            </div>
+            <div class="text-xs text-secondary-foreground mt-2">@(snapshot.ProjectMemberInactiveReason ?? "日期、帳號與員工狀態均有效")</div>
+        </div>
+    </div>
+    <div class="kt-card">
+        <div class="kt-card-content p-5">
+            <div class="text-sm text-secondary-foreground">最終有效權限</div>
+            <div class="text-2xl font-semibold text-mono mt-2">@Model.Permissions.Count(x => x.IsEffective) / @Model.Permissions.Count</div>
+            <div class="text-xs text-secondary-foreground mt-2">系統角色＋專案角色聯集</div>
+        </div>
+    </div>
+</div>
+
+<div class="kt-card mb-5 lg:mb-7.5">
+    <div class="kt-card-header flex-wrap gap-3">
+        <div>
+            <h3 class="kt-card-title">238 合約／請購資料範圍</h3>
+            <p class="text-sm text-secondary-foreground mt-1">同一個 ProjectId 內再區分 Own、Project；具 Site 權限者為 All。</p>
+        </div>
+        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">Row-level scope</span>
+    </div>
+    <div class="kt-card-content p-7">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-xl border border-border p-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="text-sm font-medium text-mono">合約資料範圍</div>
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge @ScopeBadge(Model.ContractDataScope)">@ScopeName(Model.ContractDataScope)</span>
+                </div>
+                <div class="text-xs text-secondary-foreground mt-3"><code>@ProjectPermissionCodes.ViewOwnContracts</code></div>
+                <div class="text-xs text-secondary-foreground mt-1"><code>@ProjectPermissionCodes.ViewProjectContracts</code></div>
+            </div>
+            <div class="rounded-xl border border-border p-5">
+                <div class="flex items-center justify-between gap-3">
+                    <div class="text-sm font-medium text-mono">請購資料範圍</div>
+                    <span class="kt-badge kt-badge-sm gtec-icon-badge @ScopeBadge(Model.PurchaseRequestDataScope)">@ScopeName(Model.PurchaseRequestDataScope)</span>
+                </div>
+                <div class="text-xs text-secondary-foreground mt-3"><code>@ProjectPermissionCodes.ViewOwnPurchaseRequests</code></div>
+                <div class="text-xs text-secondary-foreground mt-1"><code>@ProjectPermissionCodes.ViewProjectPurchaseRequests</code></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="kt-card mb-5 lg:mb-7.5">
+    <div class="kt-card-header flex-wrap gap-3">
+        <div>
+            <h3 class="kt-card-title">234／238 專案讀取範圍</h3>
+            <p class="text-sm text-secondary-foreground mt-1">一般 User 只保留專案清單；有效專案成員或具全域權限的系統角色才能讀取指定專案。</p>
+        </div>
+        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">ProjectId：@Model.SelectedProjectId</span>
+    </div>
+    <div class="kt-card-content p-7">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div class="rounded-xl border border-border p-5">
+                <div class="text-sm text-secondary-foreground">專案清單</div>
+                <div class="mt-3">
+                    @if (canViewProjectList)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">允許</span>
+                    }
+                    else
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">拒絕</span>
+                    }
+                </div>
+                <div class="text-xs text-secondary-foreground mt-3"><code>Project.Projects.View</code></div>
+            </div>
+            <div class="rounded-xl border border-border p-5">
+                <div class="text-sm text-secondary-foreground">專案總覽與子模組</div>
+                <div class="mt-3">
+                    @if (canViewProjectDetails)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">允許</span>
+                    }
+                    else
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">拒絕</span>
+                    }
+                </div>
+                <div class="text-xs text-secondary-foreground mt-3"><code>@ProjectPermissionCodes.ViewProjectDetails</code></div>
+                <div class="text-xs text-muted-foreground mt-2">@(string.Join("、", snapshot.GetPermissionSources(ProjectPermissionCodes.ViewProjectDetails).DefaultIfEmpty("無授權來源")))</div>
+            </div>
+            <div class="rounded-xl border border-border p-5">
+                <div class="text-sm text-secondary-foreground">該專案合約清單</div>
+                <div class="mt-3">
+                    @if (canViewContracts)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">允許</span>
+                    }
+                    else
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">拒絕</span>
+                    }
+                </div>
+                <div class="text-xs text-secondary-foreground mt-3"><code>@ProjectPermissionCodes.ViewContracts</code></div>
+                <div class="text-xs text-muted-foreground mt-2">@(string.Join("、", snapshot.GetPermissionSources(ProjectPermissionCodes.ViewContracts).DefaultIfEmpty("無授權來源")))</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="kt-card mb-5 lg:mb-7.5">
+    <div class="kt-card-header flex-wrap gap-3">
+        <div>
+            <h3 class="kt-card-title">238 財務敏感資料可見範圍</h3>
+            <p class="text-sm text-secondary-foreground mt-1">有效專案成員可以進入總覽，但合約、預算成本、請收付款與毛利資料分開授權。</p>
+        </div>
+        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">四級敏感資料</span>
+    </div>
+    <div class="kt-card-content p-7">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            @foreach (var financialPermission in financialPermissions)
+            {
+                var allowed = snapshot.HasPermission(financialPermission.Code);
+                <div class="rounded-xl border border-border p-5">
+                    <div class="text-sm font-medium text-mono">@financialPermission.Name</div>
+                    <div class="mt-3">
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge @(allowed ? "kt-badge-success" : "kt-badge-secondary")">@(allowed ? "可見" : "不可見")</span>
+                    </div>
+                    <div class="text-xs text-secondary-foreground mt-3"><code>@financialPermission.Code</code></div>
+                    <div class="text-xs text-muted-foreground mt-2">@(string.Join("、", snapshot.GetPermissionSources(financialPermission.Code).DefaultIfEmpty("無授權來源")))</div>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="grid grid-cols-1 xl:grid-cols-2 gap-5 lg:gap-7.5 mb-5 lg:mb-7.5">
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">系統角色</h3>
+                <p class="text-sm text-secondary-foreground mt-1">跨專案 Site Role 權限優先保留。</p>
+            </div>
+            @if (snapshot.IsSystemAdministrator)
+            {
+                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">SYSTEM_ADMINISTRATOR</span>
+            }
+        </div>
+        <div class="kt-card-content p-7">
+            @if (snapshot.SystemRoles.Count == 0)
+            {
+                <div class="text-sm text-secondary-foreground">未指派任何系統角色。</div>
+            }
+            else
+            {
+                <div class="flex flex-wrap gap-2">
+                    @foreach (var role in snapshot.SystemRoles)
+                    {
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">@role.DisplayName（@role.RoleCode）</span>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header flex-wrap gap-3">
+            <div>
+                <h3 class="kt-card-title">專案成員與角色</h3>
+                <p class="text-sm text-secondary-foreground mt-1">主要負責人只顯示業務標記，不增加權限。</p>
+            </div>
+            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">EmployeeId：@(snapshot.EmployeeId?.ToString() ?? "未關聯")</span>
+        </div>
+        <div class="kt-card-content p-7">
+            <div class="text-sm text-secondary-foreground mb-4">
+                成員期間：@(snapshot.MemberStartDate?.ToString("yyyy/MM/dd") ?? "未限制") ～ @(snapshot.MemberEndDate?.ToString("yyyy/MM/dd") ?? "未限制")
+            </div>
+            @if (snapshot.ProjectRoles.Count == 0)
+            {
+                <div class="text-sm text-secondary-foreground">沒有專案角色指派。</div>
+            }
+            else
+            {
+                <div class="flex flex-col gap-3">
+                    @foreach (var role in snapshot.ProjectRoles)
+                    {
+                        <div class="rounded-lg border border-border p-4">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="font-medium text-mono">@role.RoleName</span>
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">@role.RoleCode</span>
+                                @if (role.IsPrimary)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-secondary">主要負責人</span>
+                                }
+                                @if (role.IsEffective)
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">有效</span>
+                                }
+                                else
+                                {
+                                    <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-warning">@role.InactiveReason</span>
+                                }
+                            </div>
+                            <div class="text-xs text-secondary-foreground mt-2">授予 @role.PermissionCodes.Count 項專案權限</div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="kt-card">
+    <div class="kt-card-header flex-wrap gap-3">
+        <div>
+            <h3 class="kt-card-title">@Model.Permissions.Count 項專案功能權限計算結果</h3>
+            <p class="text-sm text-secondary-foreground mt-1">綠色代表最終允許；來源欄可確認是系統角色、專案角色或最高權限。</p>
+        </div>
+        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline kt-badge-primary">單次 Request 快取</span>
+    </div>
+    <div class="kt-card-content p-0 overflow-x-auto">
+        <table class="kt-table align-middle text-sm text-nowrap min-w-max">
+            <thead>
+                <tr>
+                    <th class="sticky start-0 bg-background z-10 min-w-[160px]">功能群組</th>
+                    <th class="min-w-[290px]">權限代碼</th>
+                    <th class="min-w-[180px]">權限名稱</th>
+                    <th class="text-center min-w-[110px]">系統角色</th>
+                    <th class="text-center min-w-[110px]">專案角色</th>
+                    <th class="text-center min-w-[100px]">結果</th>
+                    <th class="min-w-[420px]">授權來源</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var permission in Model.Permissions)
+                {
+                    <tr>
+                        <td class="sticky start-0 bg-background z-10"><span class="font-medium text-mono">@permission.GroupName</span></td>
+                        <td><code>@permission.PermissionCode</code></td>
+                        <td>@permission.PermissionName</td>
+                        <td class="text-center">
+                            @if (permission.GrantedBySystemRole)
+                            {
+                                <i class="ki-filled ki-check-circle text-success"></i>
+                            }
+                            else
+                            {
+                                <span class="text-muted-foreground">—</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (permission.GrantedByProjectRole)
+                            {
+                                <i class="ki-filled ki-check-circle text-success"></i>
+                            }
+                            else
+                            {
+                                <span class="text-muted-foreground">—</span>
+                            }
+                        </td>
+                        <td class="text-center">
+                            @if (permission.IsEffective)
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-success">允許</span>
+                            }
+                            else
+                            {
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-secondary">拒絕</span>
+                            }
+                        </td>
+                        <td class="whitespace-normal">
+                            @if (permission.Sources.Count == 0)
+                            {
+                                <span class="text-secondary-foreground">無授權來源</span>
+                            }
+                            else
+                            {
+                                <div class="flex flex-col gap-1">
+                                    @foreach (var source in permission.Sources)
+                                    {
+                                        <span class="text-secondary-foreground">@source</span>
+                                    }
+                                </div>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />

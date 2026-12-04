@@ -1,0 +1,152 @@
+﻿@model GTec.Application.Common.Models.PagedResult<UnitListItemDto>
+@inject GTec.Application.Localization.ILocalizationLookupService LocalizationLookup
+@{
+    ViewData["Title"] = SharedText["Units.Title"].Value;
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var localizedUnits = await LocalizationLookup.UnitsAsync(Model.Items.Select(x => x.Id),Context.RequestAborted);
+    var filter = ViewBag.Filter as UnitListFilterDto ?? new UnitListFilterDto();
+    var totalPages = Math.Max(1, Model.TotalPages);
+    var pageIndex = Math.Min(Math.Max(1, Model.PageIndex), totalPages);
+    var startRow = Model.TotalCount == 0 ? 0 : ((pageIndex - 1) * Model.PageSize) + 1;
+    var endRow = Math.Min(pageIndex * Model.PageSize, Model.TotalCount);
+    var p1 = Math.Max(1, pageIndex - 2);
+    var p2 = Math.Min(totalPages, pageIndex + 2);
+    var advancedActive = !string.IsNullOrWhiteSpace(filter.Category) || filter.IsAutoCreated.HasValue || filter.IsActive == false;
+}
+<div class="container-fixed">
+    <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@SharedText["Units.Title"]</h1>
+            <div class="text-sm font-normal text-secondary-foreground">@SharedText["Menu.MasterManagement"] / @SharedText["Units.Title"]</div>
+        </div>
+    </div>
+    <partial name="_MasterDataPageToolbar" />
+
+    @if (TempData["UnitSuccess"] is string success) { <div class="kt-alert kt-alert-success mb-5">@success</div> }
+    @if (TempData["UnitError"] is string error) { <div class="kt-alert kt-alert-danger mb-5">@error</div> }
+
+    <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden">
+        <div class="kt-accordion" data-kt-accordion="true">
+            <div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title">@SharedText["Units.List"]</h3>
+                    <div class="kt-card-description">工程、採購與 Agent 共用的唯一單位主檔。</div>
+                </div>
+                <form method="get" asp-action="Index" class="flex items-center ms-auto">
+                    <input type="hidden" name="key" value="master_data_08" />
+                    <input type="hidden" name="PageIndex" value="1" />
+                    <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                    <input type="hidden" name="Category" value="@filter.Category" />
+                    <input type="hidden" name="IsAutoCreated" value="@filter.IsAutoCreated" />
+                    <input type="hidden" name="IsActive" value="@filter.IsActive" />
+                    <label class="kt-input w-[300px]"><i class="ki-filled ki-magnifier"></i><input name="Keyword" value="@filter.Keyword" placeholder="@SharedText["Units.Search"]" onchange="this.form.submit()" /></label>
+                </form>
+                <button type="button" id="unit_advanced_toggle" class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon relative" data-kt-accordion-toggle="true" aria-label="進階搜尋">
+                    <i class="ki-filled ki-filter-search"></i>
+                    @if (advancedActive) { <span class="absolute -top-1 -right-1 size-2 rounded-full bg-primary"></span> }
+                </button>
+                <div id="unit_advanced_content" class="kt-accordion-content hidden basis-full w-full">
+                    <div class="kt-accordion-wrapper border-t border-border pt-5 mt-5">
+                        <form method="get" asp-action="Index" class="grid gap-5">
+                            <input type="hidden" name="key" value="master_data_08" />
+                            <input type="hidden" name="Keyword" value="@filter.Keyword" />
+                            <input type="hidden" name="PageIndex" value="1" />
+                            <input type="hidden" name="PageSize" value="@Model.PageSize" />
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">@SharedText["Units.Category"]</label><select class="kt-select" name="Category"><option value="">@SharedText["Common.All"]</option><option value="LENGTH" selected="@(filter.Category=="LENGTH")">長度</option><option value="AREA" selected="@(filter.Category=="AREA")">面積</option><option value="VOLUME" selected="@(filter.Category=="VOLUME")">體積</option><option value="WEIGHT" selected="@(filter.Category=="WEIGHT")">重量</option><option value="COUNT" selected="@(filter.Category=="COUNT")">計數</option><option value="OTHER" selected="@(filter.Category=="OTHER")">其他</option></select></div>
+                                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">來源</label><select class="kt-select" name="IsAutoCreated"><option value="">@SharedText["Common.All"]</option><option value="false" selected="@(filter.IsAutoCreated==false)">人工主檔</option><option value="true" selected="@(filter.IsAutoCreated==true)">Agent 自動擴充</option></select></div>
+                                <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">啟用狀態</label><select class="kt-select" name="IsActive"><option value="" selected="@(!filter.IsActive.HasValue)">@SharedText["Common.Active"]</option><option value="true" selected="@(filter.IsActive==true)">@SharedText["Common.Active"]</option><option value="false" selected="@(filter.IsActive==false)">@SharedText["Common.Inactive"]</option></select></div>
+                                <div></div>
+                            </div>
+                            <div class="flex justify-end gap-2"><a asp-action="Index" asp-route-key="master_data_08" asp-route-PageSize="@Model.PageSize" class="kt-btn kt-btn-outline">@SharedText["Common.ClearFilters"]</a><button type="submit" class="kt-btn kt-btn-primary">@SharedText["Common.ApplyFilters"]</button></div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="kt-card-table min-w-0 overflow-hidden">
+            <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                <table class="kt-table kt-table-border table-fixed min-w-[980px]" data-kt-datatable-table="true">
+                    <colgroup><col class="w-[150px]"/><col class="w-[180px]"/><col class="w-[140px]"/><col class="w-[140px]"/><col class="w-[150px]"/><col class="w-[100px]"/><col class="w-[70px]"/></colgroup>
+                    <thead><tr><th class="sticky left-0 bg-background z-10">@SharedText["Units.Code"]</th><th>@SharedText["Units.Name"]</th><th>@SharedText["Units.Symbol"]</th><th>類別</th><th>來源</th><th>@SharedText["Common.Status"]</th><th class="sticky right-0 bg-background z-10 text-center">@SharedText["Common.Actions"]</th></tr></thead>
+                    <tbody>
+                    @if (Model.Items.Count == 0) { <tr><td colspan="7" class="text-center py-10 text-secondary-foreground">@SharedText["Units.Empty"]</td></tr> }
+                    else foreach (var item in Model.Items) {
+                        localizedUnits.TryGetValue(item.Id,out var localizedUnit);
+                        <tr>
+                            <td class="sticky left-0 bg-background z-[5] font-medium"><a class="text-primary hover:underline" asp-action="Details" asp-route-id="@item.Id" asp-route-key="master_data_08">@item.UnitCode</a></td>
+                            <td>@(localizedUnit?.UnitName??item.UnitName)</td>
+                            <td><span class="font-semibold text-mono" data-unit-code="@item.UnitCode">@(localizedUnit?.DisplaySymbol??item.DisplaySymbol)</span></td>
+                            <td>@(item.Category ?? "-")</td>
+                            <td>@if(item.IsAutoCreated){<span class="kt-badge kt-badge-outline kt-badge-info">Agent 自動</span>}else{<span class="kt-badge kt-badge-outline">人工主檔</span>}</td>
+                            <td>@if(item.IsActive){<span class="kt-badge kt-badge-success kt-badge-outline">@SharedText["Common.Active"]</span>}else{<span class="kt-badge kt-badge-secondary kt-badge-outline">@SharedText["Common.Inactive"]</span>}</td>
+                            <td class="sticky right-0 bg-background z-[5] text-center gtec-datatable-action-cell"><div class="kt-menu flex justify-center" data-kt-menu="true"><div class="kt-menu-item" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-placement="bottom-end"><button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost"><i class="ki-filled ki-dots-vertical"></i></button><div class="kt-menu-dropdown kt-menu-default w-[170px]" data-kt-menu-dismiss="true"><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Details" asp-route-id="@item.Id" asp-route-key="master_data_08"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">@SharedText["Common.Details"]</span></a></div><div class="kt-menu-item"><a class="kt-menu-link" asp-action="Edit" asp-route-id="@item.Id" asp-route-key="master_data_08"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">@SharedText["Common.Edit"]</span></a></div><div class="kt-menu-separator"></div><div class="kt-menu-item"><button type="button" class="kt-menu-link w-full text-left text-destructive unit-disable-toggle" data-kt-modal-toggle="#unit-disable-modal" data-unit-id="@item.Id" data-unit-code="@item.UnitCode" data-unit-name="@(localizedUnit?.UnitName??item.UnitName)"><span class="kt-menu-icon"><i class="ki-filled ki-cross-circle"></i></span><span class="kt-menu-title">@SharedText["Common.Inactive"]</span></button></div></div></div></div></td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+            <form method="get" asp-action="Index" class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                <input type="hidden" name="key" value="master_data_08"/><input type="hidden" name="Keyword" value="@filter.Keyword"/><input type="hidden" name="Category" value="@filter.Category"/><input type="hidden" name="IsAutoCreated" value="@filter.IsAutoCreated"/><input type="hidden" name="IsActive" value="@filter.IsActive"/><input type="hidden" name="PageIndex" value="1"/>
+                <div class="flex items-center gap-2">顯示<select class="kt-select w-20" name="PageSize" onchange="this.form.submit()"><option value="10" selected="@(Model.PageSize==10)">10</option><option value="20" selected="@(Model.PageSize==20)">20</option><option value="50" selected="@(Model.PageSize==50)">50</option><option value="100" selected="@(Model.PageSize==100)">100</option></select>筆 / 頁</div>
+                <div class="flex items-center gap-4"><span>共 @Model.TotalCount 筆，顯示 @startRow - @endRow 筆</span><div class="kt-datatable-pagination"><a class="kt-datatable-pagination-button @(pageIndex<=1?"disabled pointer-events-none opacity-50":"")" asp-action="Index" asp-route-key="master_data_08" asp-route-Keyword="@filter.Keyword" asp-route-Category="@filter.Category" asp-route-IsAutoCreated="@filter.IsAutoCreated" asp-route-IsActive="@filter.IsActive" asp-route-PageIndex="@(pageIndex-1)" asp-route-PageSize="@Model.PageSize">←</a>@for(var p=p1;p<=p2;p++){<a class="kt-datatable-pagination-button @(p==pageIndex?"active":"")" asp-action="Index" asp-route-key="master_data_08" asp-route-Keyword="@filter.Keyword" asp-route-Category="@filter.Category" asp-route-IsAutoCreated="@filter.IsAutoCreated" asp-route-IsActive="@filter.IsActive" asp-route-PageIndex="@p" asp-route-PageSize="@Model.PageSize">@p</a>}<a class="kt-datatable-pagination-button @(pageIndex>=totalPages?"disabled pointer-events-none opacity-50":"")" asp-action="Index" asp-route-key="master_data_08" asp-route-Keyword="@filter.Keyword" asp-route-Category="@filter.Category" asp-route-IsAutoCreated="@filter.IsAutoCreated" asp-route-IsActive="@filter.IsActive" asp-route-PageIndex="@(pageIndex+1)" asp-route-PageSize="@Model.PageSize">→</a></div></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="kt-modal kt-modal-center" data-kt-modal="true" data-kt-modal-backdrop-static="true" id="unit-disable-modal">
+    <form id="unit-disable-form" method="post" class="kt-modal-content mx-auto" style="width:min(540px,calc(100vw - 2rem));max-width:540px;">
+        @Html.AntiForgeryToken()
+        <div class="kt-modal-header">
+            <div class="flex items-center gap-3">
+                <div class="flex size-10 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                    <i class="ki-filled ki-cross-circle text-xl"></i>
+                </div>
+                <div>
+                    <h3 class="kt-modal-title">停用單位</h3>
+                    <div class="text-sm text-secondary-foreground mt-1">停用後不會刪除既有交易或標單資料。</div>
+                </div>
+            </div>
+            <button type="button" class="kt-modal-close" aria-label="@SharedText["Common.Close"]" data-kt-modal-dismiss="#unit-disable-modal">
+                <i class="ki-filled ki-cross"></i>
+            </button>
+        </div>
+        <div class="kt-modal-body py-6">
+            <div class="kt-alert kt-alert-destructive mb-5">
+                <i class="ki-filled ki-information-2"></i>
+                <div>此操作只會將單位設為停用，不會刪除既有資料。</div>
+            </div>
+            <div class="rounded-lg border border-border bg-muted/30 px-5 py-4">
+                <div class="text-sm text-secondary-foreground mb-1">準備停用</div>
+                <div id="unit-disable-target" class="text-base font-semibold text-mono">-</div>
+            </div>
+        </div>
+        <div class="kt-modal-footer justify-end gap-2.5">
+            <button type="button" class="kt-btn kt-btn-outline" data-kt-modal-dismiss="#unit-disable-modal">@SharedText["Common.Cancel"]</button>
+            <button type="submit" class="kt-btn kt-btn-destructive">
+                <i class="ki-filled ki-cross-circle"></i>
+                確認停用
+            </button>
+        </div>
+    </form>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('unit-disable-form');
+    const target = document.getElementById('unit-disable-target');
+    const actionBase = '@Url.Content("~/Masters/Unit/DeleteConfirmed/")';
+
+    document.querySelectorAll('.unit-disable-toggle').forEach(function (button) {
+        button.addEventListener('click', function () {
+            const id = button.dataset.unitId || '';
+            const code = button.dataset.unitCode || '';
+            const name = button.dataset.unitName || '';
+            form.action = actionBase + encodeURIComponent(id);
+            target.textContent = code + (name ? ' · ' + name : '');
+        });
+    });
+});
+</script>
+

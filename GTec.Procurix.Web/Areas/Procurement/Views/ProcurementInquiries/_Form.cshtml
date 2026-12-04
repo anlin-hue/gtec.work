@@ -1,0 +1,548 @@
+﻿@using GTec.Application.Procurement.PR
+@using GTec.Procurix.Web.Areas.Procurement.Models
+@model ProcurementInquiryEditViewModel
+@{
+    var selectedVendors = Model.SelectedVendorIds.ToHashSet();
+    var selectedItems = Model.SelectedItemIds.ToHashSet();
+}
+<div asp-validation-summary="ModelOnly" class="mb-5 text-sm text-danger"></div>
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+        <div class="sticky top-[calc(var(--header-height,80px)+1rem)] max-h-[calc(100vh-var(--header-height,80px)-2rem)] overflow-y-auto kt-scrollable-y-auto w-[230px]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <div class="pl-6 pr-2.5 py-2.5 mb-1 text-sm font-semibold text-mono">建立詢價</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-basic-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    詢價基本資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-vendor-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    詢價廠商
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-item-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    詢價品項
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-case-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    採購案件資料
+                </a>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                   data-kt-scrollspy-anchor="true" href="#inquiry-execution">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    執行
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <div class="flex flex-col grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+                    <section id="inquiry-basic-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header py-5 px-7">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">詢價基本資料</h3></div>
+                    @if (Model.IsEdit)
+                    {
+                        <span class="kt-badge gtec-icon-badge kt-badge-outline">@ProcurementInquiryStatusCodes.GetDisplayName(ProcurementInquiryStatusCodes.Draft)</span>
+                    }
+                </div>
+                <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                    @if (Model.IsEdit)
+                    {
+                        <div class="kt-form-item flex flex-col gap-2.5">
+                            <label class="kt-form-label">詢價編號</label>
+                            <input class="kt-input w-full" value="@Model.InquiryNo" readonly />
+                        </div>
+                    }
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="InquiryDate" class="kt-form-label">詢價日期 <span class="text-danger">*</span></label>
+                        <div class="kt-input w-full flex items-center gap-2">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="InquiryDate"
+                                   type="text"
+                                   value="@Model.InquiryDate.ToString("yyyy-MM-dd")"
+                                   class="grow bg-transparent border-0 outline-none"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇詢價日期"
+                                   autocomplete="off"
+                                   readonly />
+                        </div>
+                        <span asp-validation-for="InquiryDate" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="QuoteDueDate" class="kt-form-label">報價截止日</label>
+                        <div class="kt-input w-full flex items-center gap-2">
+                            <i class="ki-outline ki-calendar"></i>
+                            <input asp-for="QuoteDueDate"
+                                   type="text"
+                                   value="@(Model.QuoteDueDate?.ToString("yyyy-MM-dd") ?? string.Empty)"
+                                   class="grow bg-transparent border-0 outline-none"
+                                   data-kt-date-picker="true"
+                                   data-kt-date-picker-format="yyyy-MM-dd"
+                                   data-kt-date-picker-date-format="yyyy-MM-dd"
+                                   data-kt-date-picker-input-mode="true"
+                                   data-kt-date-picker-position-to-input="left"
+                                   data-kt-date-picker-allow-input="false"
+                                   placeholder="請選擇報價截止日"
+                                   autocomplete="off"
+                                   readonly />
+                        </div>
+                        <span asp-validation-for="QuoteDueDate" class="kt-form-message"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="CurrencyCode" class="kt-form-label">幣別 <span class="text-danger">*</span></label>
+                        <select asp-for="CurrencyCode" class="kt-select w-full">
+                            <option value="TWD">TWD｜新臺幣</option>
+                            <option value="USD">USD｜美元</option>
+                            <option value="JPY">JPY｜日圓</option>
+                            <option value="CNY">CNY｜人民幣</option>
+                            <option value="EUR">EUR｜歐元</option>
+                        </select>
+                        <span asp-validation-for="CurrencyCode" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="TaxModeCode" class="kt-form-label">稅別 <span class="text-danger">*</span></label>
+                        <select asp-for="TaxModeCode" class="kt-select w-full">
+                            <option value="@ProcurementInquiryTaxModes.Exclusive">未稅</option>
+                            <option value="@ProcurementInquiryTaxModes.Inclusive">含稅</option>
+                        </select>
+                        <span asp-validation-for="TaxModeCode" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Subject" class="kt-form-label">詢價主旨</label>
+                        <input asp-for="Subject" class="kt-input w-full" maxlength="200" />
+                        <span asp-validation-for="Subject" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Description" class="kt-form-label">詢價說明</label>
+                        <textarea asp-for="Description" class="kt-textarea w-full" rows="4" maxlength="2000"></textarea>
+                        <span asp-validation-for="Description" class="text-xs text-danger"></span>
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Remark" class="kt-form-label">內部備註</label>
+                        <textarea asp-for="Remark" class="kt-textarea w-full" rows="3" maxlength="1000"></textarea>
+                        <span asp-validation-for="Remark" class="text-xs text-danger"></span>
+                    </div>
+                </div>
+            </section>
+
+            <section id="inquiry-vendor-card" class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">詢價廠商</h3></div>
+                    <div class="kt-menu" data-kt-menu="true">
+                        <div class="kt-menu-item"
+                             data-kt-menu-item-offset="0, 10px"
+                             data-kt-menu-item-placement="bottom-end"
+                             data-kt-menu-item-placement-rtl="bottom-start"
+                             data-kt-menu-item-toggle="dropdown"
+                             data-kt-menu-item-trigger="click">
+                            <button type="button"
+                                    class="kt-menu-toggle kt-btn kt-btn-xs kt-btn-outline kt-btn-icon"
+                                    title="操作"
+                                    aria-label="操作">
+                                <i class="ki-filled ki-dots-vertical text-lg"></i>
+                            </button>
+                            <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[200px]" data-kt-menu-dismiss="true">
+                                <div class="kt-menu-item">
+                                    <button type="button"
+                                            class="kt-menu-link w-full"
+                                            data-kt-drawer-toggle="#inquiry_vendor_drawer"
+                                            onclick="inquiryVendorDrawerOpen()">
+                                        <span class="kt-menu-icon"><i class="ki-filled ki-plus"></i></span>
+                                        <span class="kt-menu-title">新增詢價廠商</span>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="kt-card-table gtec-datatable-scope min-w-0">
+                    <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto gtec-datatable-scroll" role="region" aria-label="詢價廠商，可左右捲動檢視全部欄位" tabindex="0">
+                        <table class="kt-table kt-table-border table-fixed text-sm" style="width: 1070px; min-width: 1070px;">
+                            <colgroup>
+                                <col style="width: 80px;" />
+                                <col style="width: 260px;" />
+                                <col style="width: 180px;" />
+                                <col style="width: 180px;" />
+                                <col style="width: 240px;" />
+                                <col style="width: 130px;" />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap text-center" style="width: 80px; min-width: 80px; max-width: 80px;">詢價</th>
+                                    <th class="whitespace-nowrap" style="width: 260px; min-width: 260px; max-width: 260px;">廠商</th>
+                                    <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">聯絡人</th>
+                                    <th class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">電話</th>
+                                    <th class="whitespace-nowrap" style="width: 240px; min-width: 240px; max-width: 240px;">Email</th>
+                                    <th class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">來源</th>
+                                </tr>
+                            </thead>
+                            <tbody id="inquiry_vendor_rows">
+                                @foreach (var vendor in Model.VendorOptions)
+                                {
+                                    <tr data-vendor-id="@vendor.VendorId">
+                                        <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap text-center" style="width: 80px; min-width: 80px; max-width: 80px;"><input class="kt-checkbox" type="checkbox" name="SelectedVendorIds" value="@vendor.VendorId" checked="@selectedVendors.Contains(vendor.VendorId)" /></td>
+                                        <td class="overflow-hidden" style="width: 260px; min-width: 260px; max-width: 260px;">
+                                            <div class="font-medium whitespace-nowrap overflow-hidden text-ellipsis" title="@(string.IsNullOrWhiteSpace(vendor.ShortName) ? vendor.VendorName : vendor.ShortName)">@(string.IsNullOrWhiteSpace(vendor.ShortName) ? vendor.VendorName : vendor.ShortName)</div>
+                                            <div class="text-xs text-secondary-foreground whitespace-nowrap overflow-hidden text-ellipsis" title="@vendor.VendorName">@vendor.VendorName @(string.IsNullOrWhiteSpace(vendor.VendorCode) ? "" : $"· {vendor.VendorCode}")</div>
+                                        </td>
+                                        <td class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">@(vendor.ContactPerson ?? "-")</td>
+                                        <td class="whitespace-nowrap" style="width: 180px; min-width: 180px; max-width: 180px;">@(vendor.ContactPhone ?? "-")</td>
+                                        <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width: 240px; min-width: 240px; max-width: 240px;" title="@vendor.ContactEmail">@(vendor.ContactEmail ?? "-")</td>
+                                        <td class="sticky right-0 z-[1] bg-background gtec-datatable-sticky-end whitespace-nowrap" style="width: 130px; min-width: 130px; max-width: 130px;">
+                                            @if (vendor.IsSuggested)
+                                            {
+                                                <span class="kt-badge kt-badge-xs gtec-icon-badge kt-badge-outline">建議廠商</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="text-xs text-secondary-foreground">採購新增</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                                <tr id="inquiry_vendor_empty" class="@(Model.VendorOptions.Count == 0 ? "" : "hidden")">
+                                    <td colspan="6" class="py-8 text-center text-secondary-foreground">尚未選擇詢價廠商，請由右上角操作選單新增詢價廠商。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="px-7 py-3 border-t border-border">
+                    <span asp-validation-for="SelectedVendorIds" class="text-xs text-danger"></span>
+                </div>
+            </section>
+
+            <section id="inquiry-item-card" class="kt-card kt-card-grid min-w-0 max-w-full overflow-hidden gtec-datatable-scope scroll-mt-28">
+                <div class="kt-card-header py-5 px-7 flex-wrap gap-3">
+                    <div class="kt-card-heading"><h3 class="kt-card-title">詢價品項</h3></div>
+                    <label class="kt-label inline-flex items-center gap-2">
+                        <input id="inquiry_items_all" type="checkbox" class="kt-checkbox" />
+                        <span>全選</span>
+                    </label>
+                </div>
+                <div class="kt-card-table gtec-datatable-scope min-w-0">
+                    <div class="kt-scrollable-x-auto relative w-full max-w-full overflow-x-auto gtec-datatable-scroll" role="region" aria-label="詢價品項，可左右捲動檢視全部欄位" tabindex="0">
+                        <table class="kt-table kt-table-border table-fixed text-sm" style="width: 1350px; min-width: 1350px;">
+                            <colgroup>
+                                <col style="width: 80px;" />
+                                <col style="width: 80px;" />
+                                <col style="width: 280px;" />
+                                <col style="width: 340px;" />
+                                <col style="width: 120px;" />
+                                <col style="width: 90px;" />
+                                <col style="width: 140px;" />
+                                <col style="width: 220px;" />
+                            </colgroup>
+                            <thead>
+                                <tr>
+                                    <th class="sticky left-0 z-[2] bg-background gtec-datatable-sticky-start whitespace-nowrap text-center" style="width: 80px; min-width: 80px; max-width: 80px;">詢價</th>
+                                    <th class="whitespace-nowrap" style="width: 80px; min-width: 80px; max-width: 80px;">項次</th>
+                                    <th class="whitespace-nowrap" style="width: 280px; min-width: 280px; max-width: 280px;">品項</th>
+                                    <th class="whitespace-nowrap" style="width: 340px; min-width: 340px; max-width: 340px;">規格</th>
+                                    <th class="whitespace-nowrap text-end" style="width: 120px; min-width: 120px; max-width: 120px;">剩餘詢價數量</th>
+                                    <th class="whitespace-nowrap" style="width: 90px; min-width: 90px; max-width: 90px;">單位</th>
+                                    <th class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">需求日期</th>
+                                    <th class="sticky right-0 z-[2] bg-background gtec-datatable-sticky-end whitespace-nowrap" style="width: 220px; min-width: 220px; max-width: 220px;">交貨地點</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (!Model.ItemOptions.Any())
+                                {
+                                    <tr><td colspan="8" class="py-8 text-center text-secondary-foreground">請購單沒有可詢價的品項。</td></tr>
+                                }
+                                else
+                                {
+                                    @foreach (var item in Model.ItemOptions)
+                                    {
+                                        <tr>
+                                            <td class="sticky left-0 z-[1] bg-background gtec-datatable-sticky-start whitespace-nowrap text-center" style="width: 80px; min-width: 80px; max-width: 80px;">
+                                                <input class="kt-checkbox inquiry-item-check" type="checkbox" name="SelectedItemIds" value="@item.PurchaseRequestItemId" checked="@(!item.IsProcurementDecided && selectedItems.Contains(item.PurchaseRequestItemId))" disabled="@item.IsProcurementDecided" title="@(item.IsProcurementDecided ? "已完成採購決策，不可再次詢價" : null)" />
+                                            </td>
+                                            <td class="whitespace-nowrap" style="width: 80px; min-width: 80px; max-width: 80px;">@item.LineNo</td>
+                                            <td class="whitespace-nowrap overflow-hidden font-medium" style="width: 280px; min-width: 280px; max-width: 280px;" title="@item.Description">
+                                                <div class="flex items-center gap-2 min-w-0">
+                                                    <span class="min-w-0 overflow-hidden text-ellipsis">@item.Description</span>
+                                                    @if (item.IsProcurementDecided)
+                                                    {
+                                                        <span class="kt-badge kt-badge-xs kt-badge-outline shrink-0">已定案</span>
+                                                    }
+                                                </div>
+                                            </td>
+                                            <td class="whitespace-nowrap overflow-hidden text-ellipsis" style="width: 340px; min-width: 340px; max-width: 340px;" title="@item.Spec">@(item.Spec ?? "-")</td>
+                                            <td class="whitespace-nowrap text-end" style="width: 120px; min-width: 120px; max-width: 120px;">@item.Quantity.ToString("N2")</td>
+                                            <td class="whitespace-nowrap" style="width: 90px; min-width: 90px; max-width: 90px;">@(item.Unit ?? "-")</td>
+                                            <td class="whitespace-nowrap" style="width: 140px; min-width: 140px; max-width: 140px;">@(item.RequiredDate?.ToString("yyyy/MM/dd") ?? "-")</td>
+                                            <td class="sticky right-0 z-[1] bg-background gtec-datatable-sticky-end whitespace-nowrap overflow-hidden text-ellipsis" style="width: 220px; min-width: 220px; max-width: 220px;" title="@item.DeliveryLocation">@(item.DeliveryLocation ?? "-")</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="px-7 py-3 border-t border-border flex flex-col gap-1">
+                    <span asp-validation-for="SelectedItemIds" class="text-xs text-danger"></span>
+                    <span class="text-xs text-secondary-foreground">同一請購品項若前一輪只完成部分數量採購，下一輪僅帶入尚未分配的剩餘數量；全部分配完成後才標示「已定案」。</span>
+                </div>
+            </section>
+
+            <section id="inquiry-case-card" class="kt-card scroll-mt-28">
+                            <div class="kt-card-header py-5 px-7">
+                                <div class="kt-card-heading"><h3 class="kt-card-title">採購案件資料</h3></div>
+                                <span class="kt-badge gtec-icon-badge kt-badge-info">@Model.Case.CaseStatusDisplayName</span>
+                            </div>
+                            <div class="kt-card-content px-7 pt-6 pb-7 grid grid-cols-1 gap-5">
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">採購案件編號</label>
+                                    <input class="kt-input w-full" value="@Model.Case.ProcurementNo" readonly />
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">請購單編號</label>
+                                    <input class="kt-input w-full" value="@Model.Case.PurchaseRequestNo" readonly />
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">專案</label>
+                                    <input class="kt-input w-full" value="@(string.IsNullOrWhiteSpace(Model.Case.ProjectNo) ? "非專案採購" : $"{Model.Case.ProjectNo}｜{Model.Case.ProjectName}")" readonly />
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">採購承辦</label>
+                                    <input class="kt-input w-full" value="@(Model.Case.BuyerName ?? "-")" readonly />
+                                </div>
+                                <div class="kt-form-item flex flex-col gap-2.5">
+                                    <label class="kt-form-label">採購案件狀態</label>
+                                    <input class="kt-input w-full" value="@Model.Case.CaseStatusDisplayName" readonly />
+                                </div>
+                                <div class="kt-alert kt-alert-info">
+                                    <div class="kt-alert-content">
+                                        <div class="kt-alert-title">詢價品項快照</div>
+                                        <div class="kt-alert-description">建立後會保存本輪廠商與品項內容，後續報價及比價均以此輪詢價資料為準。</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </section>
+
+            <section id="inquiry-execution" class="scroll-mt-28">
+                <div class="flex justify-end gap-2.5">
+                    @if (Model.IsEdit)
+                    {
+                        <button type="submit" class="kt-btn kt-btn-primary">
+                            <i class="ki-filled ki-check"></i>
+                            儲存變更
+                        </button>
+                        <a asp-area="Procurement"
+                           asp-controller="ProcurementInquiries"
+                           asp-action="Details"
+                           asp-route-id="@Model.Id"
+                           class="kt-btn kt-btn-outline">
+                            取消
+                        </a>
+                    }
+                    else
+                    {
+                        <button type="submit" class="kt-btn kt-btn-primary">
+                            <i class="ki-filled ki-check"></i>
+                            建立詢價
+                        </button>
+                        <a asp-area="Procurement"
+                           asp-controller="ProcurementCases"
+                           asp-action="Details"
+                           asp-route-id="@Model.ProcurementCaseId"
+                           class="kt-btn kt-btn-outline">
+                            取消
+                        </a>
+                    }
+                </div>
+            </section>
+
+            @if (Model.IsEdit && !string.IsNullOrWhiteSpace(Model.InquiryNo))
+            {
+                <section id="inquiry-numbering" class="scroll-mt-28">
+                    @await Html.PartialAsync("~/Areas/Procurement/Views/Shared/_DocumentNumberingRule.cshtml")
+                </section>
+            }
+
+    </div>
+</div>
+
+<div id="inquiry_vendor_drawer"
+     class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 border-0 border-s border-border bg-background h-screen max-h-screen overflow-hidden"
+     style="width:min(520px,100vw);max-width:520px;"
+     data-kt-drawer="true" data-kt-drawer-container="body">
+    <div class="shrink-0 border-b border-border px-5 py-4 flex items-center justify-between gap-3">
+        <div>
+            <h3 class="text-base font-semibold">新增詢價廠商</h3>
+            <div class="text-xs text-secondary-foreground mt-1">從廠商主檔搜尋並加入本輪詢價。</div>
+        </div>
+        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0" data-kt-drawer-dismiss="true" aria-label="關閉"><i class="ki-filled ki-cross"></i></button>
+    </div>
+    <div class="shrink-0 p-5 border-b border-border">
+        <div class="flex gap-2">
+            <label class="kt-input flex-1">
+                <i class="ki-filled ki-magnifier"></i>
+                <input id="inquiry_vendor_keyword" type="text" placeholder="輸入廠商名稱、代碼或統編" />
+            </label>
+            <button type="button" class="kt-btn kt-btn-primary" onclick="inquiryVendorSearch()">搜尋</button>
+        </div>
+    </div>
+    <div id="inquiry_vendor_results" class="grow min-h-0 overflow-y-auto p-3">
+        <div class="py-10 text-center text-sm text-secondary-foreground">輸入關鍵字搜尋廠商主檔。</div>
+    </div>
+    <div class="shrink-0 border-t border-border px-5 py-4 flex items-center justify-end gap-2">
+        <button type="button" class="kt-btn kt-btn-outline" onclick="inquiryVendorDrawerClose()">取消</button>
+        <button id="inquiry_vendor_confirm" type="button" class="kt-btn kt-btn-primary" onclick="inquiryVendorConfirmSelection()" disabled>加入已選廠商（0）</button>
+    </div>
+</div>
+
+<script>
+(() => {
+    const all = document.getElementById('inquiry_items_all');
+    const checks = () => Array.from(document.querySelectorAll('.inquiry-item-check:not(:disabled)'));
+    const syncAll = () => {
+        const list = checks();
+        all.checked = list.length > 0 && list.every(x => x.checked);
+        all.indeterminate = list.some(x => x.checked) && !all.checked;
+    };
+    all?.addEventListener('change', () => { checks().forEach(x => x.checked = all.checked); syncAll(); });
+    checks().forEach(x => x.addEventListener('change', syncAll));
+    syncAll();
+
+    document.getElementById('inquiry_vendor_keyword')?.addEventListener('keydown', e => {
+        if (e.key === 'Enter') { e.preventDefault(); inquiryVendorSearch(); }
+    });
+})();
+
+function inquiryEsc(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+}
+
+function inquiryVendorDrawerReset() {
+    const drawer = document.getElementById('inquiry_vendor_drawer');
+    const keyword = document.getElementById('inquiry_vendor_keyword');
+    const results = document.getElementById('inquiry_vendor_results');
+    if (keyword) keyword.value = '';
+    if (results) {
+        results.innerHTML = '<div class="py-10 text-center text-sm text-secondary-foreground">輸入關鍵字搜尋廠商主檔。</div>';
+        results.scrollTop = 0;
+        window.requestAnimationFrame(() => { results.scrollTop = 0; });
+        window.setTimeout(() => { results.scrollTop = 0; }, 80);
+    }
+    if (drawer) drawer.scrollTop = 0;
+    window.inquiryVendorLookupRows = [];
+    window.inquiryVendorSelection = new Map();
+    inquiryVendorSyncConfirmButton();
+}
+
+function inquiryVendorDrawerOpen() {
+    inquiryVendorDrawerReset();
+    const keyword = document.getElementById('inquiry_vendor_keyword');
+    window.setTimeout(() => keyword?.focus(), 150);
+}
+
+function inquiryVendorDrawerClose() {
+    const drawer = document.getElementById('inquiry_vendor_drawer');
+    drawer?.querySelector('[data-kt-drawer-dismiss="true"]')?.click();
+    window.setTimeout(inquiryVendorDrawerReset, 120);
+}
+
+function inquiryVendorExistingIds() {
+    return new Set(Array.from(document.querySelectorAll('#inquiry_vendor_rows tr[data-vendor-id]')).map(x => String(x.dataset.vendorId)));
+}
+
+function inquiryVendorSyncConfirmButton() {
+    const count = window.inquiryVendorSelection?.size || 0;
+    const button = document.getElementById('inquiry_vendor_confirm');
+    if (!button) return;
+    button.textContent = `加入已選廠商（${count}）`;
+    button.disabled = count === 0;
+}
+
+function inquiryVendorSearch() {
+    const keyword = (document.getElementById('inquiry_vendor_keyword')?.value || '').trim();
+    const results = document.getElementById('inquiry_vendor_results');
+    results.innerHTML = '<div class="py-10 text-center text-sm text-secondary-foreground">載入中...</div>';
+    fetch(`@Url.Action("VendorLookup", "ProcurementInquiries", new { area = "Procurement" })?keyword=${encodeURIComponent(keyword)}`)
+        .then(response => {
+            if (!response.ok) throw new Error();
+            return response.json();
+        })
+        .then(rows => {
+            if (!rows.length) {
+                results.innerHTML = '<div class="py-10 text-center text-sm text-secondary-foreground">找不到符合的廠商。</div>';
+                return;
+            }
+            window.inquiryVendorLookupRows = rows;
+            const existingIds = inquiryVendorExistingIds();
+            results.innerHTML = rows.map((x, index) => {
+                const key = String(x.vendorId);
+                const exists = existingIds.has(key);
+                const selected = window.inquiryVendorSelection?.has(key) || false;
+                return `
+                <label class="w-full p-3 rounded-md hover:bg-muted flex items-center gap-3 ${exists ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}">
+                    <input type="checkbox" class="kt-checkbox shrink-0" ${exists || selected ? 'checked' : ''} ${exists ? 'disabled' : ''} onchange="inquiryVendorToggleSelection(${index}, this.checked)" />
+                    <span class="min-w-0 flex-1">
+                        <span class="block font-medium">${inquiryEsc(x.shortName || x.vendorName)}</span>
+                        <span class="block text-xs text-secondary-foreground truncate">${inquiryEsc(x.vendorName)}${x.vendorCode ? ' · ' + inquiryEsc(x.vendorCode) : ''}</span>
+                        <span class="block text-xs text-secondary-foreground">${inquiryEsc(x.contactPerson || '無主要聯絡人')}</span>
+                    </span>
+                    ${exists ? '<span class="kt-badge kt-badge-outline shrink-0">已加入</span>' : ''}
+                </label>`;
+            }).join('');
+        })
+        .catch(() => results.innerHTML = '<div class="py-10 text-center text-sm text-danger">載入廠商失敗，請稍後再試。</div>');
+}
+
+function inquiryVendorToggleSelection(index, checked) {
+    const vendor = (window.inquiryVendorLookupRows || [])[index];
+    if (!vendor) return;
+    if (!window.inquiryVendorSelection) window.inquiryVendorSelection = new Map();
+    const key = String(vendor.vendorId);
+    if (checked) window.inquiryVendorSelection.set(key, vendor);
+    else window.inquiryVendorSelection.delete(key);
+    inquiryVendorSyncConfirmButton();
+}
+
+function inquiryVendorAppend(vendor) {
+    const rows = document.getElementById('inquiry_vendor_rows');
+    if (!rows) return null;
+    const existing = rows.querySelector(`[data-vendor-id="${vendor.vendorId}"]`);
+    if (existing) {
+        const checkbox = existing.querySelector('input[type="checkbox"]');
+        if (checkbox) checkbox.checked = true;
+        return existing;
+    }
+    document.getElementById('inquiry_vendor_empty')?.classList.add('hidden');
+    const row = document.createElement('tr');
+    row.dataset.vendorId = vendor.vendorId;
+    row.innerHTML = `
+        <td class="gtec-datatable-sticky-start whitespace-nowrap text-center"><input class="kt-checkbox" type="checkbox" name="SelectedVendorIds" value="${vendor.vendorId}" checked /></td>
+        <td><div class="font-medium">${inquiryEsc(vendor.shortName || vendor.vendorName)}</div><div class="text-xs text-secondary-foreground">${inquiryEsc(vendor.vendorName)}${vendor.vendorCode ? ' · ' + inquiryEsc(vendor.vendorCode) : ''}</div></td>
+        <td>${inquiryEsc(vendor.contactPerson || '-')}</td>
+        <td>${inquiryEsc(vendor.contactPhone || '-')}</td>
+        <td>${inquiryEsc(vendor.contactEmail || '-')}</td>
+        <td class="gtec-datatable-sticky-end whitespace-nowrap"><span class="text-xs text-secondary-foreground">採購新增</span></td>`;
+    rows.insertBefore(row, document.getElementById('inquiry_vendor_empty'));
+    return row;
+}
+
+function inquiryVendorConfirmSelection() {
+    const selected = Array.from(window.inquiryVendorSelection?.values() || []);
+    if (!selected.length) return;
+    let lastRow = null;
+    selected.forEach(vendor => { lastRow = inquiryVendorAppend(vendor) || lastRow; });
+    inquiryVendorDrawerClose();
+    if (lastRow) window.setTimeout(() => lastRow.scrollIntoView({ behavior: 'smooth', block: 'center' }), 160);
+}
+</script>

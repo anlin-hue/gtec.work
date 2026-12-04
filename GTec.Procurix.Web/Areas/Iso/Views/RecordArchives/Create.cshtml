@@ -1,0 +1,1021 @@
+﻿@model IsoRecordArchiveEditDto
+@using System.Text.Json
+
+@functions {
+    private bool HasError(string field)
+    {
+        return ViewData.ModelState.TryGetValue(field, out var entry) && entry.Errors.Count > 0;
+    }
+
+    private string Invalid(string field)
+    {
+        return HasError(field) ? "true" : "false";
+    }
+
+    private string SelectedOptionText(IEnumerable<IsoRecordDocumentOptionDto> items, int? value)
+    {
+        if (!value.HasValue || value.Value <= 0)
+        {
+            return string.Empty;
+        }
+
+        return items.FirstOrDefault(x => x.Id == value.Value)?.DisplayName ?? string.Empty;
+    }
+
+    private string DateInputValue(DateTime? value)
+    {
+        return value?.ToString("yyyy-MM-dd") ?? string.Empty;
+    }
+}
+
+@{
+    ViewData["Title"] = "新增記錄文件 / 記錄文件歸檔";
+    ViewData["ActiveTab"] = "RecordArchives";
+    ViewData["IsoRecordDocumentsNavigatorMode"] = "Create";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var sourceForms = ViewBag.SourceForms as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var sourceVersions = ViewBag.SourceVersions as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var departments = ViewBag.Departments as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var projects = ViewBag.Projects as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var employees = ViewBag.Employees as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var hasReturnUrl = !string.IsNullOrWhiteSpace(Model.ReturnUrl);
+
+    var pickerDataJson = JsonSerializer.Serialize(new
+    {
+        Department = departments
+            .Where(x => x.Id > 0)
+            .Select(x => new
+            {
+                id = x.Id.ToString(),
+                code = x.Code,
+                name = x.Name,
+                text = x.DisplayName,
+                meta = string.IsNullOrWhiteSpace(x.ExtraText) ? "部門" : x.ExtraText
+            })
+            .ToList(),
+        Project = projects
+            .Where(x => x.Id > 0)
+            .Select(x => new
+            {
+                id = x.Id.ToString(),
+                code = x.Code,
+                name = x.Name,
+                text = x.DisplayName,
+                meta = string.IsNullOrWhiteSpace(x.ExtraText) ? "專案" : x.ExtraText
+            })
+            .ToList(),
+        Employee = employees
+            .Where(x => x.Id > 0)
+            .Select(x => new
+            {
+                id = x.Id.ToString(),
+                code = x.Code,
+                name = x.Name,
+                text = x.DisplayName,
+                meta = string.IsNullOrWhiteSpace(x.ExtraText) ? "人員" : x.ExtraText
+            })
+            .ToList()
+    });
+}
+
+<style>
+    .iso-record-archive-page {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+        .iso-record-archive-page #iso_record_archive_menu_column {
+            align-self: stretch;
+            min-height: 100%;
+        }
+
+        .iso-record-archive-page #iso_record_archive_inner_menu {
+            position: sticky;
+            top: calc(var(--header-height, 80px) + 1rem);
+            max-height: calc(100vh - var(--header-height, 80px) - 2rem);
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            width: 230px;
+            flex-shrink: 0;
+            align-self: flex-start;
+        }
+
+        .iso-record-archive-page #iso_record_archive_content {
+            min-width: 0;
+            max-width: 100%;
+        }
+
+    .iso-record-archive-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+</style>
+
+<div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+    <div class="flex flex-col justify-center gap-2 min-w-0">
+        <h1 class="text-xl font-medium leading-none text-mono">新增記錄文件 / 記錄文件歸檔</h1>
+        <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">ISO 記錄管理 / 記錄文件歸檔 / 新增</div>
+    </div>
+</div>
+
+<partial name="_IsoRecordDocumentsIndexNavigator" />
+
+<form asp-area="Iso" asp-controller="RecordArchives" asp-action="Create" method="post" enctype="multipart/form-data" class="iso-record-archive-page grid gap-5 lg:gap-7.5 w-full max-w-full min-w-0">
+    @Html.AntiForgeryToken()
+    <input asp-for="ReturnUrl" type="hidden" />
+
+    @await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+    <div class="kt-alert kt-alert-primary" role="alert">
+        <i class="ki-filled ki-information-2"></i>
+        <div class="flex flex-col gap-1">
+            <span class="font-medium">此頁是新增記錄文件的正式入口。</span>
+            <span class="text-sm">儲存後會同步建立記錄文件主檔、第一版記錄文件版本、FileMaster，並將檔案上傳到 Cloud Storage；歸檔完成後會自動進入該記錄文件明細頁。</span>
+        </div>
+    </div>
+
+    <div id="iso_record_archive_page_content" class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+        <div id="iso_record_archive_menu_column" class="hidden lg:block w-[230px] shrink-0 self-stretch min-w-0">
+            <div id="iso_record_archive_inner_menu" class="w-[230px] kt-scrollable-y-auto">
+                <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                     data-kt-scrollspy="true"
+                     data-kt-scrollspy-offset="110px"
+                     data-kt-scrollspy-target="body">
+                    <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">
+                        記錄文件歸檔
+                    </div>
+
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#archive-source-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        來源標準表單
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#archive-owner-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        歸屬與編號
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#archive-upload-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        上傳正式記錄文件與版本
+                    </a>
+                    <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#archive-access-card">
+                        <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                        保存與存取設定
+                    </a>
+                </div>
+            </div>
+        </div>
+
+        <div id="iso_record_archive_content" class="grid grow gap-5 lg:gap-7.5 min-w-0 max-w-full">
+            <section id="archive-source-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header iso-record-archive-card-header-padded px-7 flex-wrap gap-2 py-7">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">1. 來源標準表單</h3>
+                        <div class="kt-card-description">選擇要歸檔的標準表單與版本，並建立記錄標題。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SourceDocumentId" class="kt-form-label">來源標準表單</label>
+                        <div class="kt-form-control w-full">
+                            <select asp-for="SourceDocumentId" class="kt-select w-full">
+                                <option value="">請選擇來源標準表單</option>
+                                @foreach (var item in sourceForms)
+                                {
+                                    <option value="@item.Id">@item.DisplayName</option>
+                                }
+                            </select>
+                            <span asp-validation-for="SourceDocumentId" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SourceDocumentVersionId" class="kt-form-label">來源表單版本</label>
+                        <div class="kt-form-control w-full">
+                            <select asp-for="SourceDocumentVersionId" class="kt-select w-full">
+                                <option value="">使用目前有效版本</option>
+                                @foreach (var item in sourceVersions)
+                                {
+                                    <option value="@item.Id">@item.DisplayName @item.ExtraText</option>
+                                }
+                            </select>
+                            <span asp-validation-for="SourceDocumentVersionId" class="kt-form-message"></span>
+                            <div class="text-xs text-secondary-foreground">未指定版本時，系統會使用來源標準表單的目前有效版本。</div>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="RecordTitle" class="kt-form-label">記錄標題</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="RecordTitle" class="kt-input w-full flex items-center gap-2 h-10" placeholder="例如：工程日報表歸檔 / 員工甄選表歸檔" />
+                            <span asp-validation-for="RecordTitle" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="archive-owner-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header iso-record-archive-card-header-padded px-7 flex-wrap gap-2 py-7">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">2. 歸屬與編號</h3>
+                        <div class="kt-card-description">設定歸屬部門、專案、員工、關聯類型、記錄日期與編號。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="OwnerDepartmentId" class="kt-form-label">歸屬部門</label>
+                        <div class="kt-form-control grow w-full">
+                            <input asp-for="OwnerDepartmentId" type="hidden" aria-invalid="@Invalid(nameof(Model.OwnerDepartmentId))" />
+
+                            <div class="kt-input" aria-invalid="@Invalid(nameof(Model.OwnerDepartmentId))">
+                                <i class="ki-filled ki-folder"></i>
+                                <input type="text"
+                                       id="OwnerDepartmentId_PickerText"
+                                       class="grow cursor-pointer"
+                                       value="@SelectedOptionText(departments, Model.OwnerDepartmentId)"
+                                       placeholder="請選擇歸屬部門"
+                                       readonly
+                                       data-record-archive-picker-open="true"
+                                       data-picker-type="Department"
+                                       data-picker-title="選取歸屬部門"
+                                       data-picker-field-id="OwnerDepartmentId"
+                                       data-picker-field-name="OwnerDepartmentId_PickerText" />
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                        data-record-archive-picker-clear="true"
+                                        data-picker-field-id="OwnerDepartmentId"
+                                        data-picker-field-name="OwnerDepartmentId_PickerText"
+                                        aria-label="清除">
+                                    <i class="ki-filled ki-cross"></i>
+                                </button>
+                            </div>
+                            <span asp-validation-for="OwnerDepartmentId" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ProjectId" class="kt-form-label">歸屬專案</label>
+                        <div class="kt-form-control grow w-full">
+                            <input asp-for="ProjectId" type="hidden" aria-invalid="@Invalid(nameof(Model.ProjectId))" />
+
+                            <div class="kt-input" aria-invalid="@Invalid(nameof(Model.ProjectId))">
+                                <i class="ki-filled ki-briefcase"></i>
+                                <input type="text"
+                                       id="ProjectId_PickerText"
+                                       class="grow cursor-pointer"
+                                       value="@SelectedOptionText(projects, Model.ProjectId)"
+                                       placeholder="不指定專案"
+                                       readonly
+                                       data-record-archive-picker-open="true"
+                                       data-picker-type="Project"
+                                       data-picker-title="選取歸屬專案"
+                                       data-picker-field-id="ProjectId"
+                                       data-picker-field-name="ProjectId_PickerText" />
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                        data-record-archive-picker-clear="true"
+                                        data-picker-field-id="ProjectId"
+                                        data-picker-field-name="ProjectId_PickerText"
+                                        aria-label="清除">
+                                    <i class="ki-filled ki-cross"></i>
+                                </button>
+                            </div>
+                            <span asp-validation-for="ProjectId" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="EmployeeId" class="kt-form-label">歸屬員工</label>
+                        <div class="kt-form-control grow w-full">
+                            <input asp-for="EmployeeId" type="hidden" aria-invalid="@Invalid(nameof(Model.EmployeeId))" />
+
+                            <div class="kt-input" aria-invalid="@Invalid(nameof(Model.EmployeeId))">
+                                <i class="ki-filled ki-user"></i>
+                                <input type="text"
+                                       id="EmployeeId_PickerText"
+                                       class="grow cursor-pointer"
+                                       value="@SelectedOptionText(employees, Model.EmployeeId)"
+                                       placeholder="不指定員工"
+                                       readonly
+                                       data-record-archive-picker-open="true"
+                                       data-picker-type="Employee"
+                                       data-picker-title="選取歸屬員工"
+                                       data-picker-field-id="EmployeeId"
+                                       data-picker-field-name="EmployeeId_PickerText" />
+                                <button type="button"
+                                        class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0"
+                                        data-record-archive-picker-clear="true"
+                                        data-picker-field-id="EmployeeId"
+                                        data-picker-field-name="EmployeeId_PickerText"
+                                        aria-label="清除">
+                                    <i class="ki-filled ki-cross"></i>
+                                </button>
+                            </div>
+                            <span asp-validation-for="EmployeeId" class="kt-form-message"></span>
+                            <div class="text-xs text-secondary-foreground">關聯類型選擇「員工」時，下載檔名會使用員工編號。</div>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ReferenceType" class="kt-form-label">關聯類型</label>
+                        <div class="kt-form-control w-full">
+                            <select asp-for="ReferenceType" class="kt-select w-full">
+                                <option value="Project">專案</option>
+                                <option value="Department">部門</option>
+                                <option value="Employee">員工</option>
+                                <option value="Purchase">採購</option>
+                                <option value="Contract">合約</option>
+                                <option value="General">一般</option>
+                                <option value="Other">其他</option>
+                            </select>
+                            <span asp-validation-for="ReferenceType" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ReferenceNo" class="kt-form-label">關聯編號</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="ReferenceNo" class="kt-input w-full flex items-center gap-2 h-10" placeholder="專案 / 部門 / 員工會由系統帶入；其他類型可手動輸入" />
+                            <span asp-validation-for="ReferenceNo" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="RecordDate" class="kt-form-label">記錄日期</label>
+                        <div class="kt-form-control w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.RecordDate))">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input type="text"
+                                       id="RecordDate"
+                                       name="RecordDate"
+                                       class="grow"
+                                       value="@DateInputValue(Model.RecordDate)"
+                                       placeholder="YYYY-MM-DD"
+                                       readonly=""
+                                       autocomplete="off"
+                                       inputmode="none"
+                                       aria-invalid="@Invalid(nameof(Model.RecordDate))"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false" />
+                            </div>
+                            <span asp-validation-for="RecordDate" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="SequenceNo" class="kt-form-label">序號</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="SequenceNo" type="number" min="0" max="999" class="kt-input w-full flex items-center gap-2 h-10" />
+                            <span asp-validation-for="SequenceNo" class="kt-form-message"></span>
+                            <div class="text-xs text-secondary-foreground">輸入 0 表示由系統依同一天、同表單、同歸屬自動產生下一個序號。</div>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="RecordNo" class="kt-form-label">記錄編號</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="RecordNo" class="kt-input w-full flex items-center gap-2 h-10" placeholder="空白時由系統自動產生" />
+                            <span asp-validation-for="RecordNo" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="archive-upload-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header iso-record-archive-card-header-padded px-7 flex-wrap gap-2 py-7">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">3. 上傳正式記錄文件與版本</h3>
+                        <div class="kt-card-description">上傳已填寫完成的正式記錄文件，並建立第一版記錄文件版本。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2">
+                        <label for="uploadFile" class="kt-form-label required">上傳記錄文件</label>
+
+                        <div class="file-upload" data-record-archive-upload="true">
+                            <input id="uploadFile"
+                                   class="hidden"
+                                   type="file"
+                                   name="uploadFile"
+                                   required
+                                   data-record-archive-input="true" />
+
+                            <div class="dropzone dropzone-clickable" data-record-archive-dropzone="true">
+                                <div class="dropzone-message">
+                                    <div class="dropzone-message-icon">
+                                        <i class="ki-filled ki-cloud-add"></i>
+                                    </div>
+                                    <div class="dropzone-message-text">
+                                        <span class="dropzone-message-title">拖曳檔案到這裡，或點擊選擇檔案</span>
+                                        <span class="dropzone-message-desc">必填。儲存後會同步上傳至 Cloud Storage，並建立第一版記錄文件版本。</span>
+                                    </div>
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-outline"
+                                            data-record-archive-browse="true">
+                                        選擇檔案
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="hidden mt-3 rounded-lg border border-border p-3 text-sm"
+                                 data-record-archive-list="true"></div>
+                        </div>
+
+                        <span class="kt-form-message">@Html.ValidationMessage("UploadFile")</span>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="VersionNo" class="kt-form-label">版本</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="VersionNo" class="kt-input w-full flex items-center gap-2 h-10" />
+                            <span asp-validation-for="VersionNo" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="DisplayFileName" class="kt-form-label">顯示檔名</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="DisplayFileName" class="kt-input w-full flex items-center gap-2 h-10" placeholder="空白時使用原始檔名" />
+                            <span asp-validation-for="DisplayFileName" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ChangeReason" class="kt-form-label">變更原因</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="ChangeReason" class="kt-input w-full flex items-center gap-2 h-10" />
+                            <span asp-validation-for="ChangeReason" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="ChangeSummary" class="kt-form-label">變更摘要</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="ChangeSummary" class="kt-input w-full flex items-center gap-2 h-10" placeholder="例如：首次歸檔 / 補正後歸檔" />
+                            <span asp-validation-for="ChangeSummary" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="archive-access-card" class="kt-card scroll-mt-28">
+                <div class="kt-card-header iso-record-archive-card-header-padded px-7 flex-wrap gap-2 py-7">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">4. 保存與存取設定</h3>
+                        <div class="kt-card-description">設定保存年限、保存到期日、存取層級、機密屬性與狀態。</div>
+                    </div>
+                </div>
+                <div class="kt-card-content p-7 flex flex-col gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="RetentionYears" class="kt-form-label">保存年限</label>
+                        <div class="kt-form-control w-full">
+                            <input asp-for="RetentionYears" type="number" min="0" class="kt-input w-full flex items-center gap-2 h-10" />
+                            <span asp-validation-for="RetentionYears" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="RetentionUntil" class="kt-form-label">保存到期日</label>
+                        <div class="kt-form-control w-full">
+                            <div class="kt-input w-full flex items-center gap-2 h-10" aria-invalid="@Invalid(nameof(Model.RetentionUntil))">
+                                <i class="ki-outline ki-calendar"></i>
+                                <input type="text"
+                                       id="RetentionUntil"
+                                       name="RetentionUntil"
+                                       class="grow"
+                                       value="@DateInputValue(Model.RetentionUntil)"
+                                       placeholder="YYYY-MM-DD"
+                                       readonly=""
+                                       autocomplete="off"
+                                       inputmode="none"
+                                       aria-invalid="@Invalid(nameof(Model.RetentionUntil))"
+                                       data-kt-date-picker="true"
+                                       data-kt-date-picker-format="yyyy-MM-dd"
+                                       data-kt-date-picker-date-format="yyyy-MM-dd"
+                                       data-kt-date-picker-input-mode="true"
+                                       data-kt-date-picker-position-to-input="left"
+                                       data-kt-date-picker-allow-input="false" />
+                            </div>
+                            <span asp-validation-for="RetentionUntil" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="AccessLevel" class="kt-form-label">存取層級</label>
+                        <div class="kt-form-control w-full">
+                            <select asp-for="AccessLevel" class="kt-select w-full">
+                                <option value="Public">全公司</option>
+                                <option value="Department">歸屬部門</option>
+                                <option value="Project">歸屬專案</option>
+                                <option value="Restricted">限個別授權</option>
+                                <option value="Private">僅建立者 / 管理員</option>
+                            </select>
+                            <span asp-validation-for="AccessLevel" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Status" class="kt-form-label">狀態</label>
+                        <div class="kt-form-control w-full">
+                            <select asp-for="Status" class="kt-select w-full">
+                                <option value="Draft">草稿</option>
+                                <option value="Archived">已歸檔</option>
+                                <option value="Returned">退回</option>
+                                <option value="Voided">作廢</option>
+                            </select>
+                            <span asp-validation-for="Status" class="kt-form-message"></span>
+                        </div>
+                    </div>
+
+                    <label class="flex items-center gap-2.5">
+                        <input asp-for="IsConfidential" class="kt-checkbox" />
+                        <span class="kt-form-label">機密文件</span>
+                    </label>
+
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label asp-for="Remark" class="kt-form-label">備註</label>
+                        <div class="kt-form-control w-full">
+                            <textarea asp-for="Remark" class="kt-textarea w-full" rows="4" placeholder="記錄文件補充說明"></textarea>
+                            <span asp-validation-for="Remark" class="kt-form-message"></span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div class="flex justify-end gap-2.5">
+                @if (hasReturnUrl)
+                {
+                    <a class="kt-btn kt-btn-outline" href="@Model.ReturnUrl">取消</a>
+                }
+                else
+                {
+                    <a class="kt-btn kt-btn-outline" asp-area="Iso" asp-controller="RecordDocuments" asp-action="Index" asp-route-key="iso_record_02">取消</a>
+                }
+                <button type="submit" class="kt-btn kt-btn-primary">
+                    <i class="ki-filled ki-check"></i>
+                    儲存並歸檔
+                </button>
+            </div>
+        </div>
+    </div>
+</form>
+
+<button type="button"
+        class="hidden"
+        data-kt-drawer-toggle="#record_archive_picker_drawer"
+        id="record_archive_picker_drawer_toggle">
+</button>
+
+<div class="hidden kt-drawer kt-drawer-end flex-col shrink-0 top-0 bottom-0 end-0 rounded-none border-0 border-s border-border h-screen max-h-screen overflow-hidden"
+     data-kt-drawer="true"
+     data-kt-drawer-container="body"
+     id="record_archive_picker_drawer"
+     style="width: min(440px, 100vw); min-width: min(440px, 100vw); max-width: 100vw;">
+
+    <div class="flex items-center justify-between gap-2.5 text-sm text-mono font-semibold px-4 py-3 border-b border-b-border shrink-0">
+        <span id="record_archive_picker_drawer_title">選取資料</span>
+        <button type="button"
+                class="kt-btn kt-btn-sm kt-btn-icon kt-btn-dim shrink-0"
+                data-kt-drawer-dismiss="true"
+                aria-label="關閉">
+            <i class="ki-filled ki-cross"></i>
+        </button>
+    </div>
+
+    <div id="record_archive_picker_drawer_body"
+         class="kt-drawer-content flex flex-col min-h-0 grow w-full overflow-hidden h-full max-h-full">
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        (function () {
+            document.querySelectorAll('[data-record-archive-upload="true"]:not([data-ready])').forEach(function (root) {
+                root.dataset.ready = '1';
+
+                const input = root.querySelector('[data-record-archive-input]');
+                const zone = root.querySelector('[data-record-archive-dropzone]');
+                const browse = root.querySelector('[data-record-archive-browse]');
+                const list = root.querySelector('[data-record-archive-list]');
+
+                if (!input || !zone || !browse || !list) return;
+
+                const render = function () {
+                    const files = Array.from(input.files || []);
+                    list.classList.toggle('hidden', files.length === 0);
+                    list.innerHTML = files.map(function (file, index) {
+                        return '<div class="flex justify-between gap-3 py-1">' +
+                            '<span class="min-w-0 truncate">' + (index + 1) + '. ' + file.name + '</span>' +
+                            '<span class="shrink-0 text-secondary-foreground">' +
+                            (file.size / 1024 / 1024).toFixed(2) + ' MB</span></div>';
+                    }).join('');
+                };
+
+                browse.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    input.click();
+                });
+
+                zone.addEventListener('click', function () {
+                    input.click();
+                });
+
+                input.addEventListener('change', render);
+
+                ['dragenter', 'dragover'].forEach(function (eventName) {
+                    zone.addEventListener(eventName, function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        zone.classList.add('border-primary', 'bg-primary/5');
+                    });
+                });
+
+                ['dragleave', 'drop'].forEach(function (eventName) {
+                    zone.addEventListener(eventName, function (event) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        zone.classList.remove('border-primary', 'bg-primary/5');
+                    });
+                });
+
+                zone.addEventListener('drop', function (event) {
+                    if (!event.dataTransfer || !event.dataTransfer.files || event.dataTransfer.files.length === 0) return;
+
+                    const transfer = new DataTransfer();
+                    transfer.items.add(event.dataTransfer.files[0]);
+                    input.files = transfer.files;
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            });
+        })();
+    </script>
+
+    <script>
+        (function () {
+            const recordArchivePickerData = @Html.Raw(pickerDataJson);
+            let recordArchivePickerSearchTimer = null;
+
+            function initRecordArchivePickerDrawer() {
+                const drawerToggle = document.getElementById('record_archive_picker_drawer_toggle');
+                const drawerTitle = document.getElementById('record_archive_picker_drawer_title');
+                const drawerBody = document.getElementById('record_archive_picker_drawer_body');
+                const drawer = document.getElementById('record_archive_picker_drawer');
+                let pendingSelection = null;
+
+                if (!drawerToggle || !drawerTitle || !drawerBody || !drawer) {
+                    return;
+                }
+
+                function closeRecordArchivePickerDrawer() {
+                    const drawerInstance = window.KTDrawer?.getInstance?.(drawer)
+                        || window.KTDrawer?.getOrCreateInstance?.(drawer);
+
+                    if (drawerInstance && typeof drawerInstance.hide === 'function') {
+                        drawerInstance.hide();
+                        return;
+                    }
+
+                    const closeButton = drawer.querySelector('[data-kt-drawer-dismiss="true"]');
+                    if (closeButton) {
+                        closeButton.dispatchEvent(new MouseEvent('click', {
+                            bubbles: true,
+                            cancelable: true,
+                            view: window
+                        }));
+                    }
+                }
+
+                document.addEventListener('click', function (event) {
+                    const clearButton = event.target.closest('[data-record-archive-picker-clear="true"]');
+
+                    if (!clearButton) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    const fieldId = clearButton.dataset.pickerFieldId;
+                    const fieldName = clearButton.dataset.pickerFieldName;
+                    const idInput = fieldId ? document.getElementById(fieldId) : null;
+                    const nameInput = fieldName ? document.getElementById(fieldName) : null;
+
+                    if (idInput) {
+                        idInput.value = '';
+                        idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+
+                    if (nameInput) {
+                        nameInput.value = '';
+                        nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                });
+
+                document.addEventListener('click', function (event) {
+                    const openButton = event.target.closest('[data-record-archive-picker-open="true"]');
+
+                    if (!openButton || drawer.contains(openButton)) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    const pickerType = openButton.dataset.pickerType;
+                    const pickerTitle = openButton.dataset.pickerTitle;
+                    const fieldId = openButton.dataset.pickerFieldId;
+                    const fieldName = openButton.dataset.pickerFieldName;
+
+                    pendingSelection = null;
+                    drawerTitle.textContent = pickerTitle || '選取資料';
+                    drawerBody.innerHTML = buildRecordArchivePickerShell(pickerType, fieldId, fieldName);
+                    updateRecordArchivePickerPendingState(null);
+                    renderRecordArchivePickerPrompt(getRecordArchivePickerPrompt(pickerType));
+
+                    drawerToggle.click();
+
+                    const searchInput = drawerBody.querySelector('[data-record-archive-picker-search="true"]');
+                    if (searchInput) {
+                        window.setTimeout(function () {
+                            searchInput.focus();
+                        }, 150);
+                    }
+                });
+
+                document.addEventListener('click', function (event) {
+                    const selectButton = event.target.closest('[data-record-archive-picker-select="true"]');
+
+                    if (!selectButton) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    pendingSelection = {
+                        value: selectButton.dataset.pickerValue || '',
+                        text: selectButton.dataset.pickerText || '',
+                        fieldId: selectButton.dataset.pickerFieldId || '',
+                        fieldName: selectButton.dataset.pickerFieldName || ''
+                    };
+
+                    updateRecordArchivePickerPendingState(pendingSelection);
+                    highlightRecordArchivePickerSelection(pendingSelection.value);
+                });
+
+                document.addEventListener('click', function (event) {
+                    const confirmButton = event.target.closest('[data-record-archive-picker-confirm="true"]');
+
+                    if (!confirmButton) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    if (!pendingSelection || !pendingSelection.fieldId || !pendingSelection.fieldName) {
+                        return;
+                    }
+
+                    const idInput = document.getElementById(pendingSelection.fieldId);
+                    const nameInput = document.getElementById(pendingSelection.fieldName);
+
+                    if (idInput) {
+                        idInput.value = pendingSelection.value;
+                        idInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+
+                    if (nameInput) {
+                        nameInput.value = pendingSelection.text;
+                        nameInput.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+
+                    pendingSelection = null;
+                    closeRecordArchivePickerDrawer();
+                });
+
+                document.addEventListener('click', function (event) {
+                    const cancelButton = event.target.closest('[data-record-archive-picker-cancel="true"]');
+
+                    if (!cancelButton) {
+                        return;
+                    }
+
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    pendingSelection = null;
+                    closeRecordArchivePickerDrawer();
+                });
+
+                document.addEventListener('input', function (event) {
+                    const searchInput = event.target.closest('[data-record-archive-picker-search="true"]');
+
+                    if (!searchInput) {
+                        return;
+                    }
+
+                    const pickerType = searchInput.dataset.pickerType;
+                    const fieldId = searchInput.dataset.pickerFieldId;
+                    const fieldName = searchInput.dataset.pickerFieldName;
+                    const keyword = searchInput.value.trim();
+
+                    pendingSelection = null;
+                    updateRecordArchivePickerPendingState(null);
+
+                    window.clearTimeout(recordArchivePickerSearchTimer);
+                    recordArchivePickerSearchTimer = window.setTimeout(function () {
+                        renderRecordArchivePickerList(pickerType, fieldId, fieldName, keyword);
+                    }, 250);
+                });
+            }
+
+            function buildRecordArchivePickerShell(pickerType, fieldId, fieldName) {
+                return `
+                    <div class="flex flex-col min-h-0 grow w-full h-full max-h-full overflow-hidden">
+                        <div class="px-4 py-4 border-b border-border shrink-0 grid gap-3">
+                            <label class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-magnifier text-base leading-none shrink-0"></i>
+                            <input type="text"
+                                   class="grow min-w-0 h-full bg-transparent border-0 outline-none p-0"
+                                       data-record-archive-picker-search="true"
+                                       data-picker-type="${escapeRecordArchivePickerHtml(pickerType)}"
+                                       data-picker-field-id="${escapeRecordArchivePickerHtml(fieldId)}"
+                                       data-picker-field-name="${escapeRecordArchivePickerHtml(fieldName)}"
+                                       placeholder="輸入關鍵字搜尋" />
+                        </label>
+
+                            <div id="record_archive_picker_pending" class="text-xs text-secondary-foreground">
+                                尚未暫選資料
+                            </div>
+                        </div>
+
+                        <div id="record_archive_picker_list"
+                             class="kt-scrollable-y-auto grow min-h-0 px-4 py-4 flex flex-col gap-2.5 w-full overflow-y-auto overscroll-contain">
+                        </div>
+
+                        <div class="shrink-0 flex items-center justify-end gap-2 border-t border-border bg-background px-4 py-3">
+                            <button type="button" class="kt-btn kt-btn-primary" data-record-archive-picker-confirm="true" disabled>確定</button>
+                        <button type="button" class="kt-btn kt-btn-outline" data-record-archive-picker-cancel="true">取消</button>
+                        </div>
+                    </div>
+                `;
+            }
+
+            function getRecordArchivePickerPrompt(pickerType) {
+                if (pickerType === 'Employee') {
+                    return '請輸入姓名、員工編號、Email、部門或職稱搜尋員工主檔。';
+                }
+
+                if (pickerType === 'Department') {
+                    return '請輸入部門代碼、部門名稱、英文名稱或成本中心搜尋部門主檔。';
+                }
+
+                if (pickerType === 'Project') {
+                    return '請輸入專案編號、專案名稱、年度或地點搜尋專案主檔。';
+                }
+
+                return '請輸入關鍵字搜尋。';
+            }
+
+            function renderRecordArchivePickerList(pickerType, fieldId, fieldName, keyword) {
+                const source = recordArchivePickerData[pickerType] || [];
+                const normalizedKeyword = (keyword || '').trim().toLowerCase();
+
+                if (!normalizedKeyword) {
+                    renderRecordArchivePickerPrompt(getRecordArchivePickerPrompt(pickerType));
+                    return;
+                }
+
+                const rows = source.filter(function (item) {
+                    const code = (item.code || '').toString().toLowerCase();
+                    const name = (item.name || '').toString().toLowerCase();
+                    const text = (item.text || '').toString().toLowerCase();
+                    const meta = (item.meta || '').toString().toLowerCase();
+
+                    return code.includes(normalizedKeyword)
+                        || name.includes(normalizedKeyword)
+                        || text.includes(normalizedKeyword)
+                        || meta.includes(normalizedKeyword);
+                });
+
+                renderRecordArchivePickerRows(rows, fieldId, fieldName);
+            }
+
+            function renderRecordArchivePickerPrompt(message) {
+                const listElement = document.getElementById('record_archive_picker_list');
+
+                if (!listElement) {
+                    return;
+                }
+
+                listElement.innerHTML = `
+                    <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>${escapeRecordArchivePickerHtml(message)}</span>
+                        </div>
+                `;
+            }
+
+            function renderRecordArchivePickerRows(rows, fieldId, fieldName) {
+                const listElement = document.getElementById('record_archive_picker_list');
+
+                if (!listElement) {
+                    return;
+                }
+
+                if (rows.length === 0) {
+                    listElement.innerHTML = `
+                        <div class="flex flex-col items-center justify-center text-center gap-2 text-sm text-secondary-foreground min-h-[180px] px-5 py-8">
+                            <i class="ki-filled ki-magnifier text-2xl"></i>
+                            <span>查無符合資料</span>
+                        </div>
+                    `;
+                    return;
+                }
+
+                listElement.innerHTML = rows.map(function (item) {
+                    const displayText = item.text || item.name || '';
+                    return `
+                        <div class="w-full shrink-0 rounded-md border border-border bg-background hover:border-primary/50 hover:bg-muted/30" data-record-archive-picker-row="true" data-picker-row-value="${escapeRecordArchivePickerHtml((item.id || '').toString())}">
+                            <div class="px-4 py-2.5">
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="grid gap-1 min-w-0">
+                                        <div class="flex items-center gap-2 min-w-0">
+                                            <span class="text-sm font-medium text-mono truncate">${escapeRecordArchivePickerHtml(displayText)}</span>
+                                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline shrink-0">${escapeRecordArchivePickerHtml(item.code || item.id || '')}</span>
+                                        </div>
+                                        <div class="text-xs text-secondary-foreground">${escapeRecordArchivePickerHtml(item.meta || '')}</div>
+                                    </div>
+                                    <button type="button"
+                                            class="kt-btn kt-btn-sm kt-btn-outline shrink-0"
+                                            data-record-archive-picker-select="true"
+                                            data-picker-value="${escapeRecordArchivePickerHtml((item.id || '').toString())}"
+                                            data-picker-text="${escapeRecordArchivePickerHtml(displayText)}"
+                                            data-picker-field-id="${escapeRecordArchivePickerHtml(fieldId)}"
+                                            data-picker-field-name="${escapeRecordArchivePickerHtml(fieldName)}">
+                                        選取
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            function updateRecordArchivePickerPendingState(selection) {
+                const pendingElement = document.getElementById('record_archive_picker_pending');
+                const confirmButton = document.querySelector('[data-record-archive-picker-confirm="true"]');
+
+                if (pendingElement) {
+                    pendingElement.textContent = selection && selection.text
+                        ? '已暫選：' + selection.text
+                        : '尚未暫選資料';
+                }
+
+                if (confirmButton) {
+                    confirmButton.disabled = !selection;
+                }
+            }
+
+            function highlightRecordArchivePickerSelection(value) {
+                document.querySelectorAll('[data-record-archive-picker-row="true"]').forEach(function (row) {
+                    const button = row.querySelector('[data-record-archive-picker-select="true"]');
+                    const isSelected = row.dataset.pickerRowValue === value;
+
+                    row.classList.toggle('border-primary', isSelected);
+
+                    if (button) {
+                        button.classList.toggle('kt-btn-primary', isSelected);
+                        button.classList.toggle('kt-btn-outline', !isSelected);
+                        button.textContent = isSelected ? '已選取' : '選取';
+                    }
+                });
+            }
+
+            function escapeRecordArchivePickerHtml(value) {
+                return value
+                    .toString()
+                    .replaceAll('&', '&amp;')
+                    .replaceAll('<', '&lt;')
+                    .replaceAll('>', '&gt;')
+                    .replaceAll('"', '&quot;')
+                    .replaceAll("'", '&#039;');
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', initRecordArchivePickerDrawer);
+            } else {
+                initRecordArchivePickerDrawer();
+            }
+        })();
+    </script>
+}

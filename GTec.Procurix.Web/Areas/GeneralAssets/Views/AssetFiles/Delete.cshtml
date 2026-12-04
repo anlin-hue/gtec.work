@@ -1,0 +1,56 @@
+﻿@model AssetFileListItemDto
+@{
+    var assetMenuKey = ViewData["AssetMenuKey"]?.ToString() ?? "general_asset_01";
+    var asset = ViewBag.Asset as AssetDto;
+    ViewData["Title"] = "刪除資產附件";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var assetLabel = asset == null
+        ? "-"
+        : (string.IsNullOrWhiteSpace(asset.AssetNo) ? asset.AssetName : $"{asset.AssetNo} {asset.AssetName}");
+
+    ViewData["AssetHeaderTitle"] = "刪除資產附件";
+    ViewData["AssetHeaderSubtitle"] = assetLabel;
+    ViewData["AssetNavigatorActiveTab"] = "FILES";
+    ViewData["AssetNavigatorMode"] = "FILE_DELETE";
+}
+
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetHeader.cshtml" />
+<partial name="~/Areas/GeneralAssets/Views/Shared/_AssetDetailNavigator.cshtml" model="Model.AssetId" />
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <div class="hidden lg:block w-[230px] shrink-0 self-stretch">
+        <div class="sticky top-[calc(var(--header-height)+1rem)] w-[230px] kt-scrollable-y-auto max-h-[calc(100vh-var(--header-height)-2rem)]">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border" data-kt-scrollspy="true" data-kt-scrollspy-offset="110px" data-kt-scrollspy-target="body" data-gtec-page-sidebar-auto-action="false">
+                <div class="pl-6 pr-2.5 py-2.5 text-sm font-semibold text-mono">刪除附件</div>
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2.5 gap-3.5 active border border-transparent text-sm text-foreground hover:text-primary hover:font-medium kt-scrollspy-active:bg-secondary-active kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium hover:rounded-lg" data-kt-scrollspy-anchor="true" href="#asset-file-delete-card">
+                    <span class="flex w-1.5 relative before:absolute before:top-0 before:size-1.5 before:rounded-full before:-translate-x-2/4 before:-translate-y-2/4 kt-scrollspy-active:before:bg-primary"></span>
+                    確認刪除
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <div class="min-w-0 flex-1 flex flex-col gap-5 lg:gap-7.5">
+        <section id="asset-file-delete-card" class="kt-card scroll-mt-28">
+            <div class="kt-card-header py-7 px-7 min-h-0">
+                <div class="kt-card-heading flex flex-col gap-1.5">
+                    <h3 class="kt-card-title text-destructive">確認刪除</h3>
+                    <div class="kt-card-description">刪除後附件會依既有 Cloud Storage / FileMaster 邏輯刪除流程處理。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-7">
+                <div class="kt-form grid grid-cols-1 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">檔案名稱</label><input class="kt-input w-full" value="@Model.DisplayName" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">附件類型</label><input class="kt-input w-full" value="@Model.FileCategoryName" readonly /></div>
+                    <div class="kt-form-item flex flex-col gap-2.5"><label class="kt-form-label">檔案大小</label><input class="kt-input w-full" value="@Model.SizeText" readonly /></div>
+                </div>
+            </div>
+        </section>
+
+        <form asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="DeleteConfirmed" asp-route-key="@assetMenuKey" asp-route-assetId="@Model.AssetId" asp-route-fileMasterId="@Model.FileMasterId" method="post" class="flex justify-end gap-3">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="kt-btn kt-btn-destructive">確認刪除</button>
+            <a asp-area="GeneralAssets" asp-controller="AssetFiles" asp-action="Index" asp-route-key="@assetMenuKey" asp-route-assetId="@Model.AssetId" class="kt-btn kt-btn-outline">取消</a>
+        </form>
+    </div>
+</div>

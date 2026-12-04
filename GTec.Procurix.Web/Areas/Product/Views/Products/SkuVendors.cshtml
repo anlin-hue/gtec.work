@@ -1,0 +1,35 @@
+﻿@using Microsoft.AspNetCore.Authorization
+@inject IAuthorizationService AuthorizationService
+@model IReadOnlyList<GTec.Procurix.Web.Areas.Product.Models.ProductSkuVendorListItemViewModel>
+@{
+    ViewData["Title"]="品項供應商資料"; Layout="~/Views/Shared/_Layout.cshtml";
+    dynamic sku=ViewBag.Sku;
+    var canEdit=(await AuthorizationService.AuthorizeAsync(User,null,"Product.Products.Edit")).Succeeded;
+}
+<div class="flex flex-wrap items-center justify-between gap-5 pb-7.5">
+  <div class="flex flex-col gap-2"><h1 class="text-xl font-medium leading-none text-mono">品項供應商資料</h1><p class="text-sm font-normal text-secondary-foreground">@sku.Product.ProductCode｜@sku.Product.ProductName／@sku.SkuCode｜@sku.SkuName</p></div>
+  <div class="flex items-center gap-2">
+    <a asp-action="SkuDetails" asp-route-skuId="@sku.Id" class="kt-btn kt-btn-outline"><i class="ki-filled ki-arrow-left"></i>返回品項</a>
+    @if(canEdit){<a asp-action="CreateSkuVendor" asp-route-skuId="@sku.Id" class="kt-btn kt-btn-primary"><i class="ki-filled ki-plus"></i>新增供應商</a>}
+  </div>
+</div>
+@await Html.PartialAsync("~/Areas/Product/Views/Shared/_ProductNavigator.cshtml")
+@if(TempData["ProductSuccess"] is string ok){<div class="kt-alert kt-alert-success mb-5">@ok</div>}
+@if(TempData["ProductError"] is string err){<div class="kt-alert kt-alert-danger mb-5">@err</div>}
+<div class="kt-card">
+ <div class="kt-card-header"><h3 class="kt-card-title">供貨廠商</h3></div>
+ <div class="kt-card-content p-0 overflow-x-auto">
+  <table class="kt-table min-w-[1100px]"><thead><tr><th>供應商</th><th>供應商料號／品名</th><th>採購單位</th><th class="text-end">最低採購量</th><th class="text-end">交期</th><th class="text-end">預設採購價</th><th>狀態</th><th class="text-end">操作</th></tr></thead>
+  <tbody>
+  @if(Model.Count==0){<tr><td colspan="8" class="text-center py-10 text-secondary-foreground">尚未設定 品項供應商。</td></tr>}
+  else foreach(var row in Model){<tr>
+   <td><div class="font-medium text-mono">@row.VendorName</div><div class="text-xs text-secondary-foreground">@(string.IsNullOrWhiteSpace(row.VendorCode)?"-":row.VendorCode)</div></td>
+   <td><div>@(string.IsNullOrWhiteSpace(row.VendorProductCode)?"-":row.VendorProductCode)</div><div class="text-xs text-secondary-foreground">@(string.IsNullOrWhiteSpace(row.VendorProductName)?"-":row.VendorProductName)</div></td>
+   <td><span data-gtec-unit="@row.PurchaseUnitName">@row.PurchaseUnitName</span></td><td class="text-end">@row.MinimumOrderQuantity.ToString("0.####")</td><td class="text-end">@(row.LeadTimeDays.HasValue?$"{row.LeadTimeDays} 天":"-")</td>
+   <td class="text-end">@(row.DefaultPurchasePrice.HasValue?$"{row.CurrencyCode} {row.DefaultPurchasePrice:N2}":"-")</td>
+   <td><div class="flex gap-2">@if(row.IsPreferred){<span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-primary">優先</span>}<span class="kt-badge kt-badge-sm gtec-icon-badge @(row.IsActive?"kt-badge-success":"kt-badge-secondary")">@(row.IsActive?"啟用":"停用")</span></div></td>
+   <td class="text-end"><div class="flex justify-end gap-2">@if(canEdit){<a asp-action="EditSkuVendor" asp-route-id="@row.Id" class="kt-btn kt-btn-sm kt-btn-outline">編輯</a><form asp-action="ToggleSkuVendorActive" asp-route-id="@row.Id" method="post"><button class="kt-btn kt-btn-sm kt-btn-outline" type="submit">@(row.IsActive?"停用":"啟用")</button></form>}</div></td>
+  </tr>}
+  </tbody></table>
+ </div>
+</div>

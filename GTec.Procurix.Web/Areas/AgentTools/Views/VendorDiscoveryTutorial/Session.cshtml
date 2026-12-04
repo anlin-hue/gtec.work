@@ -1,0 +1,254 @@
+﻿@model GTec.Procurix.Web.Areas.AgentTools.Models.VendorDiscoveryTutorialSessionVm
+@{
+    ViewData["Title"] = "供應商探索完整互動教學 Session";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var isLab = string.Equals(Model.SessionType, "Lab", StringComparison.OrdinalIgnoreCase);
+    var activeStep = Model.Steps.FirstOrDefault(x => x.Status != "Completed" && x.Status != "Skipped");
+
+    string StatusText(string? status)
+    {
+        return status switch
+        {
+            "Pending" => "待處理",
+            "InProgress" => "進行中",
+            "Completed" => "已完成",
+            "Skipped" => "已略過",
+            "Failed" => "失敗",
+            "Cancelled" => "已取消",
+            _ => string.IsNullOrWhiteSpace(status) ? "-" : status
+        };
+    }
+}
+
+@{
+    ViewData["VendorDiscoveryTutorialSessionId"] = Model.Id;
+    ViewData["VendorDiscoveryTutorialIsLab"] = isLab;
+    ViewData["VendorDiscoveryTutorialCanExecute"] = Model.InteractiveEnabled && activeStep != null && Model.Status != "Completed";
+    ViewData["VendorDiscoveryTutorialIsInteractiveActive"] = Model.IsInteractiveActive;
+}
+
+<div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+    <div>
+        <h1 class="text-xl font-medium leading-none text-mono">供應商探索完整互動教學</h1>
+        <p class="text-sm font-normal text-secondary-foreground mt-2">@Model.SessionNo · @(isLab ? "Lab 測試" : "正式教學") · 起點 @Model.ScenarioCode · @Model.ProgressPercent%</p>
+    </div>
+</div>
+
+<partial name="~/Areas/AgentTools/Views/Shared/_VendorDiscoveryPageTabs.cshtml" />
+
+<div class="flex grow gap-5 lg:gap-7.5 items-stretch min-w-0 max-w-full">
+    <aside class="hidden lg:block w-[230px] shrink-0 self-stretch" data-gtec-page-sidebar-shell="true">
+        <div class="w-[230px] sticky top-[calc(var(--header-height,80px)+1.5rem)] self-start"
+             data-gtec-page-sidebar-sticky="true"
+             style="position:sticky;top:calc(var(--header-height,80px) + 1.5rem);align-self:flex-start;max-height:calc(100vh - var(--header-height,80px) - 3rem);overflow-y:auto;overscroll-behavior:contain;">
+            <div class="flex flex-col grow relative before:absolute before:left-[11px] before:top-0 before:bottom-0 before:border-l before:border-border"
+                 data-kt-scrollspy="true"
+                 data-kt-scrollspy-offset="110px"
+                 data-kt-scrollspy-target="body">
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 active text-sm"
+                   data-kt-scrollspy-anchor="true"
+                   href="#tutorial-baseline">
+                    <span class="flex w-1.5 relative before:absolute before:size-1.5 before:rounded-full before:bg-primary"></span>
+                    教學基準
+                </a>
+                @foreach (var step in Model.Steps)
+                {
+                    <a class="flex items-start rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 text-sm hover:text-primary kt-scrollspy-active:text-primary kt-scrollspy-active:font-medium"
+                       data-kt-scrollspy-anchor="true"
+                       href="#tutorial-step-@step.StepNo">
+                        <span class="mt-2 flex w-1.5 shrink-0 relative before:absolute before:size-1.5 before:rounded-full before:bg-border kt-scrollspy-active:before:bg-primary"></span>
+                        <span>@step.StepCode @step.Title</span>
+                    </a>
+                }
+                <a class="flex items-center rounded-lg pl-2.5 pr-2.5 py-2 gap-3.5 text-sm hover:text-primary"
+                   data-kt-scrollspy-anchor="true"
+                   href="#tutorial-usage">
+                    <span class="flex w-1.5 relative before:absolute before:size-1.5 before:rounded-full before:bg-border"></span>
+                    AI 用量
+                </a>
+            </div>
+        </div>
+    </aside>
+
+    <main class="w-0 min-w-0 flex-1 grid gap-5 lg:gap-7.5">
+        <section id="tutorial-baseline" class="gtec-page-section kt-card">
+            <div class="kt-card-header">
+                <div>
+                    <h2 class="kt-card-title">教學基準</h2>
+                    <div class="text-xs text-secondary-foreground mt-1">起始情境：@Model.ScenarioCode @Model.ScenarioName；同一 Session 會依序承接至 S06。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-5 lg:p-7.5 grid gap-5">
+                <div class="grid gap-3 text-sm leading-7">
+                    <div><span class="font-medium text-mono">用途：</span>@Model.ScenarioPurpose</div>
+                    <div><span class="font-medium text-mono">達成效果：</span>@Model.ScenarioEffect</div>
+                </div>
+
+                <div class="grid md:grid-cols-3 gap-5">
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">Session</label>
+                        <input class="kt-input w-full" value="@Model.SessionNo" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">綁定探索案件</label>
+                        <input class="kt-input w-full" value="@(Model.SearchNo ?? "尚未綁定")" readonly />
+                    </div>
+                    <div class="kt-form-item flex flex-col gap-2.5">
+                        <label class="kt-form-label">狀態</label>
+                        <input class="kt-input w-full" value="@StatusText(Model.Status)" readonly />
+                    </div>
+                </div>
+
+                @if (Model.InteractiveEnabled)
+                {
+                    <div class="rounded-lg border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
+                        <div class="font-semibold text-mono">Interactive Tutorial Execution Mode</div>
+                        <div class="mt-1 text-xs leading-5 text-secondary-foreground">Test / Local 會直接進入真實供應商探索功能；完成實際操作後由 Framework 自動驗證並更新 Step / Action。Session 可中斷後繼續。</div>
+                    </div>
+                }
+
+                <div class="border-t border-border pt-5 text-xs text-secondary-foreground">
+                    探索案件由 Session 建立或互動流程自動綁定；綁定後不提供直接編輯。若要改用其他案件，請建立新的 Session。
+                </div>
+            </div>
+        </section>
+
+        @foreach (var step in Model.Steps)
+        {
+            <section id="tutorial-step-@step.StepNo" class="gtec-page-section kt-card break-inside-avoid">
+                <div class="kt-card-header">
+                    <div>
+                        <h2 class="kt-card-title">@step.StepCode · @step.Title</h2>
+                        <div class="text-xs text-secondary-foreground mt-1">@step.StepCode</div>
+                    </div>
+                    <span class="kt-badge kt-badge-outline">@StatusText(step.Status)</span>
+                </div>
+                <div class="kt-card-content p-5 lg:p-7.5 grid gap-5">
+                    <div class="text-sm leading-7 whitespace-pre-line">@step.Instruction</div>
+
+                    <div class="rounded-lg border border-border p-4">
+                        <div class="text-xs font-medium text-secondary-foreground mb-2">預期結果</div>
+                        <div class="text-sm leading-6">@step.ExpectedResult</div>
+                    </div>
+
+                    @if (step.Actions.Count > 0)
+                    {
+                        <div class="rounded-lg border border-border bg-secondary/20 p-4">
+                            <div class="text-xs font-medium text-secondary-foreground mb-3">Action Tracking</div>
+                            <div class="grid gap-2">
+                                @foreach (var action in step.Actions)
+                                {
+                                    <div class="flex items-center justify-between gap-3 text-sm">
+                                        <span>@action.ActionNo. @action.ActionType · @action.Target</span>
+                                        <span class="kt-badge kt-badge-outline">@StatusText(action.Status)</span>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    @if (Model.Status != "Completed")
+                    {
+                        @if (Model.InteractiveEnabled)
+                        {
+                            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                                <div class="text-xs text-secondary-foreground">
+                                    @if (step.Status == "Completed")
+                                    {
+                                        <span>此步驟已由實際操作自動驗證完成。</span>
+                                    }
+                                    else if (activeStep?.Id == step.Id)
+                                    {
+                                        <span>目前執行步驟；進入實際功能完成操作後會自動驗證。</span>
+                                    }
+                                    else
+                                    {
+                                        <span>完成前一個 Step 後會自動解鎖。</span>
+                                    }
+                                </div>
+                                @if (activeStep?.Id == step.Id)
+                                {
+                                    <form asp-action="ExecuteInteractive" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="sessionId" value="@Model.Id" />
+                                        <button class="kt-btn kt-btn-sm kt-btn-primary" type="submit"><i class="ki-filled ki-rocket"></i>@(Model.IsInteractiveActive ? "繼續操作" : "開始操作")</button>
+                                    </form>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <form asp-action="SetStepStatus" method="post" class="flex flex-wrap gap-2 justify-end border-t border-border pt-4">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="sessionId" value="@Model.Id" />
+                                <input type="hidden" name="stepId" value="@step.Id" />
+                                <button class="kt-btn kt-btn-sm kt-btn-outline" name="status" value="InProgress" type="submit">進行中</button>
+                                <button class="kt-btn kt-btn-sm kt-btn-primary" name="status" value="Completed" type="submit">完成</button>
+                                @if (isLab)
+                                {
+                                    <button class="kt-btn kt-btn-sm kt-btn-outline" name="status" value="Skipped" type="submit">略過</button>
+                                }
+                            </form>
+                        }
+                    }
+                </div>
+            </section>
+        }
+
+        <section id="tutorial-usage" class="gtec-page-section kt-card">
+            <div class="kt-card-header">
+                <div>
+                    <h2 class="kt-card-title">AI 用量與執行成本</h2>
+                    <div class="text-xs text-secondary-foreground mt-1">綁定探索案件後，以 Execution 為來源保留 AI 用量與成本快照；Lab 重設不會刪除歷史紀錄。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-0">
+                <div class="kt-scrollable-x-auto">
+                    <table class="kt-table table-auto min-w-[850px]">
+                        <thead>
+                            <tr>
+                                <th>建立時間</th>
+                                <th>服務 / 模型</th>
+                                <th>版本</th>
+                                <th class="text-end">Token</th>
+                                <th class="text-end">USD</th>
+                                <th class="text-end">TWD</th>
+                                <th class="text-end">耗時</th>
+                                <th>狀態</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (Model.Generations.Count == 0)
+                            {
+                                <tr><td colspan="8" class="py-8 text-center text-secondary-foreground">尚無 AI 執行紀錄。</td></tr>
+                            }
+                            else
+                            {
+                                foreach (var g in Model.Generations)
+                                {
+                                    <tr>
+                                        <td>@g.CreatedAt.ToLocalTime().ToString("yyyy/MM/dd HH:mm")</td>
+                                        <td>@g.Provider / @g.Model</td>
+                                        <td>@g.SystemVersion</td>
+                                        <td class="text-end">@g.TotalTokens.ToString("N0")</td>
+                                        <td class="text-end">@(g.EstimatedCostUsd?.ToString("N4") ?? "-")</td>
+                                        <td class="text-end">@(g.EstimatedCostTwd?.ToString("N2") ?? "-")</td>
+                                        <td class="text-end">@TimeSpan.FromMilliseconds(g.TotalDurationMs).ToString(@"hh\:mm\:ss")</td>
+                                        <td>@StatusText(g.Status)</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+</div>
+
+<style media="print">
+    header, .kt-header, #sidebar, .gtec-page-navigation, aside, form, button, .kt-btn { display: none !important; }
+    main { width: 100% !important; }
+    .kt-card { break-inside: avoid; border: 1px solid #ddd !important; box-shadow: none !important; }
+    body { background: #fff !important; }
+</style>

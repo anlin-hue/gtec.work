@@ -1,0 +1,327 @@
+@model IsoRecordDocumentEditDto
+
+<style>
+    .iso-record-card-header-padded {
+        padding-top: 1.75rem !important;
+        padding-bottom: 1.75rem !important;
+        min-height: auto !important;
+        align-items: flex-start !important;
+    }
+</style>
+
+@{
+    var sourceForms = ViewBag.SourceForms as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var sourceVersions = ViewBag.SourceVersions as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var departments = ViewBag.Departments as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var projects = ViewBag.Projects as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var employees = ViewBag.Employees as IReadOnlyList<IsoRecordDocumentOptionDto> ?? Array.Empty<IsoRecordDocumentOptionDto>();
+    var selectedProjectText = projects.FirstOrDefault(x => x.Id == Model.ProjectId)?.DisplayName ?? string.Empty;
+
+    static string DateValue(DateTime? value) => value?.ToString("yyyy-MM-dd") ?? string.Empty;
+}
+
+<input asp-for="Id" type="hidden" />
+
+@await Html.PartialAsync("~/Views/Shared/_FormActionMessagePartial.cshtml")
+
+<div id="record-basic-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">記錄文件基本資料</h3>
+            <p class="kt-card-description">維護 ISO 記錄文件來源、標題、編號與表單資訊。</p>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 grid gap-5">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="SourceDocumentId" class="kt-form-label required">來源標準表單</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="SourceDocumentId" class="kt-select w-full">
+                        <option value="">請選擇來源標準表單</option>
+                        @foreach (var item in sourceForms)
+                        {
+                            <option value="@item.Id">@item.DisplayName</option>
+                        }
+                    </select>
+                </div>
+                <span asp-validation-for="SourceDocumentId" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="SourceDocumentVersionId" class="kt-form-label">來源表單版本</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="SourceDocumentVersionId" class="kt-select w-full">
+                        <option value="">使用來源表單目前版本</option>
+                        @foreach (var item in sourceVersions)
+                        {
+                            <option value="@item.Id">@item.DisplayName @item.ExtraText</option>
+                        }
+                    </select>
+                </div>
+                <span asp-validation-for="SourceDocumentVersionId" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="RecordTitle" class="kt-form-label required">記錄標題</label>
+            <div class="kt-form-control w-full">
+                <input asp-for="RecordTitle" class="kt-input w-full" placeholder="例如：工程日報表 / 員工甄選表歸檔" />
+            </div>
+            <span asp-validation-for="RecordTitle" class="kt-form-message"></span>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="RecordNo" class="kt-form-label">記錄編號</label>
+            <div class="kt-form-control w-full">
+                <input asp-for="RecordNo" class="kt-input w-full" placeholder="空白時系統依表單、關聯編號、日期、序號自動產生" />
+            </div>
+            <span asp-validation-for="RecordNo" class="kt-form-message"></span>
+            <div class="text-xs text-secondary-foreground">格式：表單代碼-表單名稱-歸屬編號-記錄日期-三碼序號。</div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="FormCode" class="kt-form-label">表單代碼</label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="FormCode" class="kt-input w-full" readonly="readonly" />
+                </div>
+                <span asp-validation-for="FormCode" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="FormName" class="kt-form-label">表單名稱</label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="FormName" class="kt-input w-full" readonly="readonly" />
+                </div>
+                <span asp-validation-for="FormName" class="kt-form-message"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="record-owner-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">歸屬與關聯</h3>
+            <p class="kt-card-description">設定記錄文件的歸屬部門、專案、員工與關聯編號。</p>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 grid gap-5">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="OwnerDepartmentId" class="kt-form-label required">歸屬部門</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="OwnerDepartmentId" class="kt-select w-full">
+                        <option value="">請選擇歸屬部門</option>
+                        @foreach (var item in departments)
+                        {
+                            <option value="@item.Id">@item.DisplayName</option>
+                        }
+                    </select>
+                </div>
+                <span asp-validation-for="OwnerDepartmentId" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ProjectId" class="kt-form-label">歸屬專案</label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="ProjectId" type="hidden" />
+                    <div class="kt-input w-full flex items-center gap-2 h-10">
+                        <i class="ki-filled ki-briefcase"></i>
+                        <input type="text" id="ProjectId_PickerText" class="grow cursor-pointer" value="@selectedProjectText" placeholder="不指定專案" readonly
+                               data-asset-picker-open="true" data-picker-type="Project" data-picker-title="選取歸屬專案"
+                               data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText"
+                               data-picker-url="@Url.Action("ProjectLookup", "Projects", new { area = "Project" })" />
+                        <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" aria-label="清除專案"><i class="ki-filled ki-cross"></i></button>
+                    </div>
+                </div>
+                <span asp-validation-for="ProjectId" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="EmployeeId" class="kt-form-label">歸屬員工</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="EmployeeId" class="kt-select w-full">
+                        <option value="">不指定員工</option>
+                        @foreach (var item in employees)
+                        {
+                            <option value="@item.Id">@item.DisplayName</option>
+                        }
+                    </select>
+                </div>
+                <span asp-validation-for="EmployeeId" class="kt-form-message"></span>
+                <div class="text-xs text-secondary-foreground">關聯類型選擇「員工」時，下載檔名會使用員工編號。</div>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="ReferenceType" class="kt-form-label required">關聯類型</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="ReferenceType" class="kt-select w-full">
+                        <option value="Project">專案</option>
+                        <option value="Department">部門</option>
+                        <option value="Employee">員工</option>
+                        <option value="Purchase">採購</option>
+                        <option value="Contract">合約</option>
+                        <option value="General">一般</option>
+                        <option value="Other">其他</option>
+                    </select>
+                </div>
+                <span asp-validation-for="ReferenceType" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="ReferenceNo" class="kt-form-label">關聯編號</label>
+            <div class="kt-form-control w-full">
+                <input asp-for="ReferenceNo" class="kt-input w-full" placeholder="專案 / 部門 / 員工會由系統帶入；其他類型可手動輸入" />
+            </div>
+            <span asp-validation-for="ReferenceNo" class="kt-form-message"></span>
+        </div>
+    </div>
+</div>
+
+<div id="record-retention-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">記錄與保存設定</h3>
+            <p class="kt-card-description">維護記錄日期、序號、保存年限與保存到期日。</p>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 grid gap-5">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="RecordDate" class="kt-form-label required">記錄日期</label>
+                <div class="kt-form-control w-full">
+                    <div class="kt-input w-full">
+                        <i class="ki-outline ki-calendar"></i>
+                        <input type="text"
+                               id="RecordDate"
+                               name="RecordDate"
+                               value="@DateValue(Model.RecordDate)"
+                               class="grow"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="yyyy-MM-dd"
+                               autocomplete="off"
+                               inputmode="none"
+                               readonly />
+                    </div>
+                </div>
+                <span asp-validation-for="RecordDate" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="SequenceNo" class="kt-form-label required">序號</label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="SequenceNo" type="number" min="1" max="999" class="kt-input w-full" />
+                </div>
+                <span asp-validation-for="SequenceNo" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="RetentionYears" class="kt-form-label">保存年限</label>
+                <div class="kt-form-control w-full">
+                    <input asp-for="RetentionYears" type="number" min="0" class="kt-input w-full" placeholder="例如：5" />
+                </div>
+                <span asp-validation-for="RetentionYears" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="RetentionUntil" class="kt-form-label">保存到期日</label>
+                <div class="kt-form-control w-full">
+                    <div class="kt-input w-full">
+                        <i class="ki-outline ki-calendar"></i>
+                        <input type="text"
+                               id="RetentionUntil"
+                               name="RetentionUntil"
+                               value="@DateValue(Model.RetentionUntil)"
+                               class="grow"
+                               data-kt-date-picker="true"
+                               data-kt-date-picker-format="yyyy-MM-dd"
+                               data-kt-date-picker-date-format="yyyy-MM-dd"
+                               data-kt-date-picker-input-mode="true"
+                               data-kt-date-picker-position-to-input="left"
+                               data-kt-date-picker-allow-input="false"
+                               placeholder="yyyy-MM-dd"
+                               autocomplete="off"
+                               inputmode="none"
+                               readonly />
+                    </div>
+                </div>
+                <span asp-validation-for="RetentionUntil" class="kt-form-message"></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="record-access-card" class="kt-card scroll-mt-24">
+    <div class="kt-card-header iso-record-card-header-padded px-7 flex-wrap gap-2 py-7">
+        <div class="kt-card-heading flex flex-col gap-1.5">
+            <h3 class="kt-card-title">存取與狀態</h3>
+            <p class="kt-card-description">設定記錄文件的存取層級、狀態、機密與啟用資訊。</p>
+        </div>
+    </div>
+    <div class="kt-card-content p-7 grid gap-5">
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="AccessLevel" class="kt-form-label required">存取層級</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="AccessLevel" class="kt-select w-full">
+                        <option value="Public">全公司</option>
+                        <option value="Department">歸屬部門</option>
+                        <option value="Project">歸屬專案</option>
+                        <option value="Restricted">限個別授權</option>
+                        <option value="Private">僅建立者 / 管理員</option>
+                    </select>
+                </div>
+                <span asp-validation-for="AccessLevel" class="kt-form-message"></span>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label asp-for="Status" class="kt-form-label required">狀態</label>
+                <div class="kt-form-control w-full">
+                    <select asp-for="Status" class="kt-select w-full">
+                        <option value="Draft">草稿</option>
+                        <option value="Archived">已歸檔</option>
+                        <option value="Returned">退回</option>
+                        <option value="Voided">作廢</option>
+                        <option value="Expired">保存到期</option>
+                    </select>
+                </div>
+                <span asp-validation-for="Status" class="kt-form-message"></span>
+            </div>
+        </div>
+
+        <div class="grid gap-5">
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">機密文件</label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground">
+                    <input asp-for="IsConfidential" class="kt-checkbox" />
+                    <span>此記錄文件為機密文件</span>
+                </label>
+            </div>
+
+            <div class="kt-form-item flex flex-col gap-2.5">
+                <label class="kt-form-label">啟用狀態</label>
+                <label class="flex items-center gap-2.5 text-sm text-foreground">
+                    <input asp-for="IsActive" class="kt-checkbox" />
+                    <span>啟用此記錄文件</span>
+                </label>
+            </div>
+        </div>
+
+        <div class="kt-form-item flex flex-col gap-2.5">
+            <label asp-for="Remark" class="kt-form-label">備註</label>
+            <div class="kt-form-control w-full">
+                <textarea asp-for="Remark" class="kt-textarea w-full" rows="4" placeholder="記錄文件補充說明"></textarea>
+            </div>
+            <span asp-validation-for="Remark" class="kt-form-message"></span>
+        </div>
+    </div>
+</div>
+
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />

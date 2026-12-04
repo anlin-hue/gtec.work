@@ -1,0 +1,197 @@
+@model GTec.Procurix.Web.Areas.Project.Models.ProjectModuleLabIndexViewModel
+@{
+    ViewData["Title"] = "全功能分模組測試 Lab";
+    ViewData["ActiveTab"] = "PROJECT_MODULE_LAB";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    var project = Model.Project;
+    var selectedProjectText = Model.AvailableProjects.FirstOrDefault(x => x.Id == Model.ProjectId) is { } selectedProject
+        ? $"{selectedProject.ProjectNo} {selectedProject.ProjectNameCN} ({selectedProject.ProjectStageName})"
+        : string.Empty;
+}
+
+<div class="kt-container-fixed">
+    @if (project != null)
+    {
+        <partial name="~/Areas/Project/Views/Shared/_ProjectDetailNavigator.cshtml" model="project" />
+    }
+
+
+
+<div class="flex flex-wrap items-center justify-between gap-5 mb-7">
+        <div class="flex flex-col gap-1">
+            <h1 class="text-xl font-semibold text-foreground">專案管理全功能分模組測試 Lab</h1>
+            <div class="text-sm text-muted-foreground">
+                人工測試導覽頁，供測試環境逐項驗證專案管理第一階段閉環。
+            </div>
+        </div>
+        <div class="flex items-center gap-2.5">
+            @if (project != null)
+            {
+                <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@project.Id" class="kt-btn kt-btn-light kt-btn-sm">返回專案明細</a>
+            }
+            <a asp-area="Project" asp-controller="Projects" asp-action="Index" class="kt-btn kt-btn-outline kt-btn-sm">專案清單</a>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 xl:grid-cols-3 gap-5 lg:gap-7.5 mb-7">
+        <div class="xl:col-span-2 kt-card">
+            <div class="kt-card-header">
+                <div class="kt-card-heading">
+                    <h2 class="kt-card-title">Lab 測試基準</h2>
+                    <div class="kt-card-description">選擇專案後，情境入口會帶入 ProjectId。</div>
+                </div>
+            </div>
+            <div class="kt-card-content p-5">
+                <form method="get" asp-area="Project" asp-controller="ProjectModuleLab" asp-action="Index" class="flex flex-col md:flex-row gap-3 md:items-end">
+                    <div class="grid gap-2 grow">
+                        <label class="kt-form-label">測試專案</label>
+                        <input type="hidden" name="projectId" id="ProjectId" value="@Model.ProjectId" />
+                        <div class="kt-input w-full flex items-center gap-2 h-10">
+                            <i class="ki-filled ki-briefcase"></i>
+                            <input type="text" id="ProjectId_PickerText" class="grow cursor-pointer" value="@selectedProjectText" placeholder="不指定專案，只查看 Lab 清單" readonly
+                                   data-asset-picker-open="true" data-picker-type="Project" data-picker-title="選取測試專案"
+                                   data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText"
+                                   data-picker-url="@Url.Action("ProjectLookup", "Projects", new { area = "Project" })" />
+                            <button type="button" class="kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost shrink-0" data-asset-picker-clear="true" data-picker-field-id="ProjectId" data-picker-field-name="ProjectId_PickerText" aria-label="清除專案"><i class="ki-filled ki-cross"></i></button>
+                        </div>
+                    </div>
+                    <button type="submit" class="kt-btn kt-btn-primary">套用</button>
+                </form>
+
+                @if (project != null)
+                {
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-5">
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">專案編號</div>
+                            <div class="text-base font-semibold text-foreground">@project.ProjectNo</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">案件階段</div>
+                            <div class="text-base font-semibold text-foreground">@project.ProjectStageName</div>
+                        </div>
+                        <div class="rounded-lg border border-border bg-muted/30 px-4 py-3">
+                            <div class="text-xs text-muted-foreground">專案名稱</div>
+                            <div class="text-base font-semibold text-foreground">@project.ProjectNameCN</div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="kt-card">
+            <div class="kt-card-header">
+                <div class="kt-card-heading">
+                    <h2 class="kt-card-title">測試提醒</h2>
+                </div>
+            </div>
+            <div class="kt-card-content p-5 grid gap-4">
+                @foreach (var notice in Model.Notices)
+                {
+                    <div class="flex items-start gap-3">
+                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline"><i class="@notice.IconClass"></i></span>
+                        <div class="grid gap-1">
+                            <div class="flex items-center gap-2">
+                                <span class="font-semibold text-foreground">@notice.Title</span>
+                                <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">@notice.BadgeText</span>
+                            </div>
+                            <p class="text-sm text-muted-foreground">@notice.Description</p>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card mb-7">
+        <div class="kt-card-header">
+            <div class="kt-card-heading">
+                <h2 class="kt-card-title">測試情境</h2>
+                <div class="kt-card-description">依實際流程逐項測試，測完後再進入報表格式強化或月份 Forecast。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-5">
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                @foreach (var scenario in Model.Scenarios)
+                {
+                    <div class="rounded-xl border border-border bg-background p-5 flex flex-col gap-4">
+                        <div class="flex items-start gap-3">
+                            <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline"><i class="@scenario.IconClass"></i></span>
+                            <div class="grid gap-1">
+                                <div class="flex items-center gap-2 flex-wrap">
+                                    <h3 class="font-semibold text-foreground">@scenario.Title</h3>
+                                    <span class="@scenario.BadgeClass">@scenario.BadgeText</span>
+                                </div>
+                                <div class="text-xs text-muted-foreground">@scenario.Subtitle</div>
+                            </div>
+                        </div>
+                        <p class="text-sm text-muted-foreground grow">@scenario.Description</p>
+                        <a asp-area="Project"
+                           asp-controller="ProjectModuleLab"
+                           asp-action="Scenario"
+                           asp-route-scenarioCode="@scenario.Code"
+                           asp-route-projectId="@Model.ProjectId"
+                           class="kt-btn kt-btn-primary kt-btn-sm w-fit">
+                            <i class="ki-filled ki-arrow-right"></i>
+                            開始測試
+                        </a>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="kt-card">
+        <div class="kt-card-header">
+            <div class="kt-card-heading">
+                <h2 class="kt-card-title">模組測試範圍</h2>
+                <div class="kt-card-description">Lab 初版不寫測試結果，只提供測試入口、範圍與預期結果。</div>
+            </div>
+        </div>
+        <div class="kt-card-content p-0">
+            <div class="kt-table-responsive">
+                <table class="kt-table">
+                    <thead>
+                        <tr>
+                            <th class="min-w-32 gtec-datatable-sticky-start sticky left-0 bg-background">群組</th>
+                            <th class="min-w-40">模組</th>
+                            <th class="min-w-72">測試範圍</th>
+                            <th class="min-w-72">預期結果</th>
+                            <th class="w-32 text-end">入口</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var module in Model.Modules)
+                        {
+                            <tr>
+                                <td><span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline gtec-datatable-sticky-start sticky left-0 bg-background">@module.GroupName</span></td>
+                                <td class="font-medium text-foreground">@module.ModuleName</td>
+                                <td class="text-sm text-muted-foreground">@module.Scope</td>
+                                <td class="text-sm text-muted-foreground">@module.ExpectedResult</td>
+                                <td class="text-end">
+                                    @if (module.RequiresProjectId && !Model.ProjectId.HasValue)
+                                    {
+                                        <span class="kt-badge kt-badge-sm gtec-icon-badge kt-badge-outline">請先選專案</span>
+                                    }
+                                    else if (module.EntryAction == "Details" && module.EntryController == "Projects")
+                                    {
+                                        <a asp-area="Project" asp-controller="Projects" asp-action="Details" asp-route-id="@Model.ProjectId" class="kt-btn kt-btn-light kt-btn-sm">前往</a>
+                                    }
+                                    else if (module.EntryAction == "Details")
+                                    {
+                                        <a asp-area="Project" asp-controller="@module.EntryController" asp-action="@module.EntryAction" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-light kt-btn-sm">前往</a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-area="Project" asp-controller="@module.EntryController" asp-action="@module.EntryAction" asp-route-projectId="@Model.ProjectId" class="kt-btn kt-btn-light kt-btn-sm">前往</a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<partial name="~/Views/Shared/_MasterPickerDrawerPartial.cshtml" />

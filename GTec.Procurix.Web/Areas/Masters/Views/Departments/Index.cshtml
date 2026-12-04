@@ -1,0 +1,358 @@
+﻿@using GTec.Domain.Entities
+@model IReadOnlyList<Department>
+
+@{
+    ViewData["Title"] = "部門主檔維護";
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var key = ViewBag.Key as string ?? "master_data_02";
+    var keyword = ViewBag.Keyword as string ?? string.Empty;
+    bool? isActive = ViewBag.IsActive as bool?;
+    var sortField = ViewBag.SortField as string ?? "DepartmentName";
+    var sortDirection = ViewBag.SortDirection as string ?? "asc";
+    var page = ViewBag.Page is int pageValue && pageValue > 0 ? pageValue : 1;
+    var pageSize = ViewBag.PageSize is int pageSizeValue && pageSizeValue > 0 ? pageSizeValue : 20;
+    var totalCount = ViewBag.TotalCount is int totalCountValue ? totalCountValue : Model.Count;
+    var totalPages = Math.Max(1, ViewBag.TotalPages is int totalPagesValue ? totalPagesValue : 1);
+    page = Math.Min(page, totalPages);
+
+    var startRow = totalCount == 0 ? 0 : ((page - 1) * pageSize) + 1;
+    var endRow = Math.Min(page * pageSize, totalCount);
+    var pageSizeOptions = new[] { 10, 20, 50, 100 };
+    var pageWindowStart = Math.Max(1, page - 2);
+    var pageWindowEnd = Math.Min(totalPages, page + 2);
+
+    string NextSortDirection(string field)
+    {
+        return string.Equals(sortField, field, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(sortDirection, "asc", StringComparison.OrdinalIgnoreCase)
+            ? "desc"
+            : "asc";
+    }
+
+    string BuildDepartmentIndexUrl(int targetPage, string? targetSortField = null, string? targetSortDirection = null, int? targetPageSize = null)
+    {
+        var query = new List<string>
+        {
+            $"key={Uri.EscapeDataString(key)}",
+            $"sortField={Uri.EscapeDataString(targetSortField ?? sortField)}",
+            $"sortDirection={Uri.EscapeDataString(targetSortDirection ?? sortDirection)}",
+            $"page={targetPage}",
+            $"pageSize={targetPageSize ?? pageSize}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            query.Add($"keyword={Uri.EscapeDataString(keyword)}");
+        }
+
+        if (isActive.HasValue)
+        {
+            query.Add($"isActive={isActive.Value.ToString().ToLowerInvariant()}");
+        }
+
+        return Url.Content("~/Masters/Departments/Index") + "?" + string.Join("&", query);
+    }
+
+    string BuildDepartmentActionUrl(string action, int? id = null)
+    {
+        var path = id.HasValue
+            ? Url.Content($"~/Masters/Departments/{action}/{id.Value}")
+            : Url.Content($"~/Masters/Departments/{action}");
+
+        return path + $"?key={Uri.EscapeDataString(key)}";
+    }
+
+    string DepartmentIconClass(Department item)
+    {
+        var code = item.DepartmentCode ?? string.Empty;
+
+        if (code.StartsWith("G11", StringComparison.OrdinalIgnoreCase) ||
+            code.StartsWith("G12", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ki-filled ki-briefcase text-xl text-muted-foreground";
+        }
+
+        if (code.StartsWith("G21", StringComparison.OrdinalIgnoreCase) ||
+            code.StartsWith("G22", StringComparison.OrdinalIgnoreCase) ||
+            code.StartsWith("G23", StringComparison.OrdinalIgnoreCase))
+        {
+            return "ki-filled ki-setting-2 text-xl text-muted-foreground";
+        }
+
+        if (item.ParentDepartmentId.HasValue)
+        {
+            return "ki-filled ki-profile-circle text-xl text-muted-foreground";
+        }
+
+        return "ki-filled ki-folder text-xl text-muted-foreground";
+    }
+}
+
+<style>
+
+    .department-card-header-padded {
+        padding-block: 1.75rem !important;
+        padding-inline: 1.75rem !important;
+        min-height: auto !important;
+        align-items: center;
+    }
+    .department-index-table-scope {
+        position: relative;
+        isolation: isolate;
+        z-index: 0;
+    }
+
+    .department-index-table-scope .department-sticky-start {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: var(--kt-page-bg, var(--kt-background, #fff));
+    }
+
+    .department-index-table-scope thead .department-sticky-start {
+        z-index: 3;
+    }
+
+    .department-index-table-scope .department-sticky-end {
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        background: var(--kt-page-bg, var(--kt-background, #fff));
+    }
+
+    .department-index-table-scope thead .department-sticky-end {
+        z-index: 3;
+    }
+
+    .department-index-table-scope .department-action-cell {
+        overflow: visible;
+    }
+
+    .department-index-table-scope .department-action-cell:has(.kt-menu-item.show),
+    .department-index-table-scope .department-action-cell:has(.kt-menu-item[data-kt-menu-item-show="true"]) {
+        z-index: 20;
+    }
+
+    .department-index-table-scope .kt-menu-dropdown {
+        z-index: 30;
+    }
+</style>
+
+<div class="container-fixed">
+        <div class="flex flex-wrap items-center lg:items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col justify-center gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">部門主檔維護</h1>
+            <div class="flex items-center gap-2 text-sm font-normal text-secondary-foreground">
+                主檔管理 / 部門主檔維護
+            </div>
+        </div>
+    </div>
+
+    <partial name="_MasterDataPageToolbar" />
+
+
+
+<div class="grid gap-5 lg:gap-7.5 min-w-0">
+        <div class="kt-card kt-card-grid w-full min-w-0 overflow-hidden department-index-table-scope">
+            <div class="kt-accordion" data-kt-accordion="true">
+                <div class="kt-card-header py-7 px-7 department-card-header-padded flex-wrap gap-2 kt-accordion-item" data-kt-accordion-item="true">
+                    <div class="kt-card-heading flex flex-col gap-1.5">
+                        <h3 class="kt-card-title">部門清單</h3>
+                        <div class="kt-card-description">查詢部門代碼、名稱、成本中心與啟用狀態。</div>
+                    </div>
+
+                    <form method="get" action='@Url.Content("~/Masters/Departments/Index")' class="flex items-center ms-auto">
+                        <input type="hidden" name="key" value="@key" />
+                        <input type="hidden" name="sortField" value="@sortField" />
+                        <input type="hidden" name="sortDirection" value="@sortDirection" />
+                        <input type="hidden" name="pageSize" value="@pageSize" />
+                        <input type="hidden" name="page" value="1" />
+                        <input type="hidden" name="isActive" value="@isActive" />
+
+                        <label class="kt-input w-[320px]">
+                            <i class="ki-filled ki-magnifier"></i>
+                            <input type="text" name="keyword" value="@keyword" placeholder="搜尋部門代碼 / 名稱 / 成本中心" onchange="this.form.submit()" />
+                        </label>
+                    </form>
+
+                    <button type="button"
+                            id="department_advanced_search_toggle"
+                            class="kt-accordion-toggle kt-btn kt-btn-outline kt-btn-icon"
+                            data-kt-accordion-toggle="true"
+                            data-kt-tooltip="#department_advanced_search_tooltip"
+                            data-kt-tooltip-placement="bottom-start"
+                            aria-controls="department_advanced_search_content"
+                            aria-label="進階搜尋">
+                        <i class="ki-filled ki-filter-search"></i>
+                    </button>
+
+                    <div id="department_advanced_search_tooltip" class="kt-tooltip">進階搜尋</div>
+
+                    <div id="department_advanced_search_content" class="kt-accordion-content hidden basis-full w-full" aria-labelledby="department_advanced_search_toggle">
+                        <div class="kt-accordion-wrapper">
+                            <div class="border-t border-border pt-5 mt-5">
+                                <form method="get" action='@Url.Content("~/Masters/Departments/Index")' class="grid gap-5">
+                                    <input type="hidden" name="key" value="@key" />
+                                    <input type="hidden" name="keyword" value="@keyword" />
+                                    <input type="hidden" name="sortField" value="@sortField" />
+                                    <input type="hidden" name="sortDirection" value="@sortDirection" />
+                                    <input type="hidden" name="pageSize" value="@pageSize" />
+                                    <input type="hidden" name="page" value="1" />
+
+                                    <div class="flex items-center gap-2 text-sm text-secondary-foreground">
+                                        <i class="ki-filled ki-filter-search"></i>
+                                        <span>進階搜尋</span>
+                                    </div>
+
+                                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5">
+                                        <div class="kt-form-item flex flex-col gap-2.5">
+                                            <label class="kt-form-label">啟用狀態</label>
+                                            <select name="isActive" class="kt-select">
+                                                @if (isActive == false)
+                                                {
+                                                    <option value="">啟用</option>
+                                                    <option value="false" selected>停用</option>
+                                                }
+                                                else
+                                                {
+                                                    <option value="" selected>啟用</option>
+                                                    <option value="false">停用</option>
+                                                }
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-2">
+                                        <a class="kt-btn kt-btn-outline" href='@(Url.Content("~/Masters/Departments/Index") + $"?key={Uri.EscapeDataString(key)}&sortField={Uri.EscapeDataString(sortField)}&sortDirection={Uri.EscapeDataString(sortDirection)}&page=1&pageSize={pageSize}")'>清除條件</a>
+                                        <button type="submit" class="kt-btn kt-btn-primary">套用搜尋</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="kt-card-table min-w-0 overflow-hidden">
+                <div class="kt-scrollable-x-auto relative max-w-full overflow-x-auto">
+                    <table id="departments-table" class="kt-table kt-table-border table-fixed min-w-[960px]" data-kt-datatable-table="true">
+                        <colgroup>
+                            <col class="w-[530px]" />
+                            <col class="w-[180px]" />
+                            <col class="w-[180px]" />
+                            <col class="w-[70px]" />
+                        </colgroup>
+                        <thead>
+                            <tr>
+                                <th class="department-sticky-start min-w-[360px] w-[360px] gtec-datatable-sticky-start sticky left-0 bg-background">
+                                    <a class="kt-table-col" href='@BuildDepartmentIndexUrl(1, "DepartmentName", NextSortDirection("DepartmentName"))'>
+                                        <span class="kt-table-col-label">部門名稱</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th class="min-w-[180px] w-[180px]">
+                                    <a class="kt-table-col" href='@BuildDepartmentIndexUrl(1, "DepartmentCode", NextSortDirection("DepartmentCode"))'>
+                                        <span class="kt-table-col-label">部門代碼</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th class="min-w-[180px] w-[180px]">
+                                    <a class="kt-table-col" href='@BuildDepartmentIndexUrl(1, "CostCenterCode", NextSortDirection("CostCenterCode"))'>
+                                        <span class="kt-table-col-label">成本中心</span>
+                                        <span class="kt-table-col-sort"></span>
+                                    </a>
+                                </th>
+                                <th class="department-sticky-end min-w-[70px] w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (!Model.Any())
+                            {
+                                <tr>
+                                    <td colspan="4" class="text-center text-secondary-foreground py-10">目前沒有部門資料。</td>
+                                </tr>
+                            }
+                            else
+                            {
+                                foreach (var item in Model)
+                                {
+                                    <tr class="hover:bg-muted/50">
+                                        <td class="department-sticky-start min-w-[360px] w-[360px] gtec-datatable-sticky-start sticky left-0 bg-background">
+                                            <div class="flex items-center gap-4 min-w-0">
+                                                <div class="leading-none w-5 shrink-0"><i class="@DepartmentIconClass(item)"></i></div>
+                                                <div class="flex flex-col gap-0.5 min-w-0">
+                                                    <a class="leading-none font-medium text-sm text-mono hover:text-primary truncate max-w-[300px]" href='@BuildDepartmentActionUrl("Details", item.Id)'>@item.DepartmentName</a>
+                                                    @if (!string.IsNullOrWhiteSpace(item.DepartmentNameEn))
+                                                    {
+                                                        <span class="text-xs text-secondary-foreground font-normal truncate max-w-[300px]">@item.DepartmentNameEn</span>
+                                                    }
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="min-w-[180px] w-[180px] text-foreground font-normal whitespace-nowrap">@item.DepartmentCode</td>
+                                        <td class="min-w-[180px] w-[180px] text-foreground font-normal whitespace-nowrap">@item.CostCenterCode</td>
+                                        <td class="department-sticky-end department-action-cell min-w-[70px] w-[70px] text-center gtec-datatable-sticky-end sticky right-0 bg-background gtec-datatable-action-cell w-[88px] min-w-[88px] max-w-[88px] whitespace-nowrap">
+                                            <div class="kt-menu flex justify-center" data-kt-menu="true">
+                                                <div class="kt-menu-item" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-placement="bottom-end" data-kt-menu-item-toggle="dropdown" data-kt-menu-item-trigger="click|lg:click">
+                                                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" title="操作" aria-label="操作">
+                                                        <i class="ki-filled ki-dots-vertical text-lg"></i>
+                                                    </button>
+                                                    <div class="kt-menu-dropdown gtec-row-action-menu kt-menu-default w-full max-w-[175px]" data-kt-menu-dismiss="true">
+                                                        <div class="kt-menu-item"><a href='@BuildDepartmentActionUrl("Details", item.Id)' class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-eye"></i></span><span class="kt-menu-title">明細</span></a></div>
+                                                        <div class="kt-menu-item"><a href='@BuildDepartmentActionUrl("Edit", item.Id)' class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-pencil"></i></span><span class="kt-menu-title">編輯</span></a></div>
+                                                        <div class="kt-menu-separator"></div>
+                                                        <div class="kt-menu-item"><a href='@BuildDepartmentActionUrl("Delete", item.Id)' class="kt-menu-link"><span class="kt-menu-icon"><i class="ki-filled ki-trash"></i></span><span class="kt-menu-title">停用</span></a></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <form method="get" action='@Url.Content("~/Masters/Departments/Index")' class="kt-card-footer justify-center md:justify-between flex-col md:flex-row gap-5 text-secondary-foreground text-sm font-medium">
+                    <input type="hidden" name="key" value="@key" />
+                    <input type="hidden" name="keyword" value="@keyword" />
+                    <input type="hidden" name="isActive" value="@isActive" />
+                    <input type="hidden" name="sortField" value="@sortField" />
+                    <input type="hidden" name="sortDirection" value="@sortDirection" />
+                    <input type="hidden" name="page" value="1" />
+
+                    <div class="flex items-center gap-2 order-2 md:order-1">
+                        顯示
+                        <select name="pageSize" class="kt-select w-20" onchange="this.form.submit()">
+                            @foreach (var size in pageSizeOptions)
+                            {
+                                if (pageSize == size)
+                                {
+                                    <option value="@size" selected>@size</option>
+                                }
+                                else
+                                {
+                                    <option value="@size">@size</option>
+                                }
+                            }
+                        </select>
+                        筆 / 頁
+                    </div>
+
+                    <div class="flex items-center gap-4 order-1 md:order-2">
+                        <span>共 @totalCount 筆，顯示 @startRow - @endRow 筆</span>
+                        <div class="kt-datatable-pagination">
+                            <a class="kt-datatable-pagination-button @(page <= 1 ? "disabled pointer-events-none opacity-50" : string.Empty)" href='@BuildDepartmentIndexUrl(Math.Max(1, page - 1))' title="上一頁" aria-label="上一頁">←</a>
+                            @for (var pageNumber = pageWindowStart; pageNumber <= pageWindowEnd; pageNumber++)
+                            {
+                                <a class="kt-datatable-pagination-button @(pageNumber == page ? "active" : string.Empty)" href='@BuildDepartmentIndexUrl(pageNumber)'>@pageNumber</a>
+                            }
+                            <a class="kt-datatable-pagination-button @(page >= totalPages ? "disabled pointer-events-none opacity-50" : string.Empty)" href='@BuildDepartmentIndexUrl(Math.Min(totalPages, page + 1))' title="下一頁" aria-label="下一頁">→</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>

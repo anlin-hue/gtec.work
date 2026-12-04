@@ -1,0 +1,147 @@
+﻿@page
+@using Microsoft.AspNetCore.Http.Features
+@model TwoFactorAuthenticationModel
+@{
+    ViewData["Title"] = "Two-factor authentication (2FA)";
+    ViewData["ActivePage"] = ManageNavPages.TwoFactorAuthentication;
+}
+
+<div class="max-w-3xl mx-auto">
+    <h2 class="text-2xl font-semibold text-slate-800 mb-4">@ViewData["Title"]</h2>
+
+    <partial name="_StatusMessage" for="StatusMessage" />
+
+    <div class="grid gap-6 lg:grid-cols-2">
+        <!-- 左側：目前 2FA 狀態 -->
+        <div class="bg-white/80 shadow-sm rounded-xl border border-slate-100 p-6 space-y-4">
+            <h3 class="text-sm font-semibold text-slate-700 mb-1">目前狀態</h3>
+
+            <dl class="space-y-2 text-sm text-slate-700">
+                <div class="flex items-center justify-between">
+                    <dt>驗證器 App</dt>
+                    <dd>
+                        @if (Model.HasAuthenticator)
+                        {
+                            <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                                已設定
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-800">
+                                尚未設定
+                            </span>
+                        }
+                    </dd>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <dt>兩階段驗證</dt>
+                    <dd>
+                        @if (Model.Is2faEnabled)
+                        {
+                            <span class="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                                已啟用
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-medium text-rose-800">
+                                未啟用
+                            </span>
+                        }
+                    </dd>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <dt>目前瀏覽器</dt>
+                    <dd>
+                        @if (Model.IsMachineRemembered)
+                        {
+                            <span class="inline-flex items-center rounded-full bg-slate-900 px-2.5 py-0.5 text-xs font-medium text-white">
+                                已信任
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                                未信任
+                            </span>
+                        }
+                    </dd>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <dt>剩餘復原碼</dt>
+                    <dd class="font-mono">@Model.RecoveryCodesLeft</dd>
+                </div>
+            </dl>
+
+            <form method="post" class="pt-2">
+                <button type="submit"
+                        class="inline-flex items-center justify-center rounded-lg bg-slate-800 px-4 py-2 text-xs sm:text-sm font-semibold text-white
+                               shadow-sm hover:bg-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-700 focus:ring-offset-2">
+                    忘記目前瀏覽器
+                </button>
+            </form>
+        </div>
+
+        <!-- 右側：管理操作 -->
+        <div class="space-y-4">
+            <div class="bg-white/80 shadow-sm rounded-xl border border-slate-100 p-5 space-y-2">
+                <h3 class="text-sm font-semibold text-slate-700">設定驗證器 App</h3>
+                <p class="text-xs text-slate-500">
+                    使用行動裝置上的驗證器 App 掃描 QR Code 並輸入驗證碼完成設定。
+                </p>
+                @if (!Model.HasAuthenticator)
+                {
+                    <a asp-page="./EnableAuthenticator"
+                       class="inline-flex items-center justify-center rounded-lg bg-orange-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white
+                              shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2">
+                        啟用驗證器
+                    </a>
+                }
+                else
+                {
+                    <a asp-page="./EnableAuthenticator"
+                       class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700
+                              hover:bg-slate-100">
+                        重新設定驗證器
+                    </a>
+                }
+            </div>
+
+            <div class="bg-white/80 shadow-sm rounded-xl border border-slate-100 p-5 space-y-2">
+                <h3 class="text-sm font-semibold text-slate-700">復原碼</h3>
+                <p class="text-xs text-slate-500">
+                    當您無法使用驗證器 App 時，可使用復原碼登入帳號。
+                </p>
+
+                <div class="flex flex-wrap gap-2">
+                    <a asp-page="./GenerateRecoveryCodes"
+                       class="inline-flex items-center justify-center rounded-lg bg-orange-600 px-4 py-2 text-xs sm:text-sm font-semibold text-white
+                              shadow-sm hover:bg-orange-700 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2">
+                        產生新的復原碼
+                    </a>
+                    <a asp-page="./ShowRecoveryCodes"
+                       class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-xs sm:text-sm font-semibold text-slate-700
+                              hover:bg-slate-100">
+                        查看現有復原碼
+                    </a>
+                </div>
+            </div>
+
+            <div class="bg-white/80 shadow-sm rounded-xl border border-slate-100 p-5 space-y-2">
+                <h3 class="text-sm font-semibold text-slate-700">重設驗證器金鑰</h3>
+                <p class="text-xs text-slate-500">
+                    遺失裝置或懷疑金鑰外洩時，可以重設驗證器金鑰，並重新設定兩階段驗證。
+                </p>
+                <a asp-page="./ResetAuthenticator"
+                   class="inline-flex items-center justify-center rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs sm:text-sm font-semibold text-amber-900
+                          hover:bg-amber-100">
+                    重設驗證器金鑰
+                </a>
+            </div>
+        </div>
+    </div>
+</div>

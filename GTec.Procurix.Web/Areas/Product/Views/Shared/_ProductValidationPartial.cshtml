@@ -1,0 +1,93 @@
+<style>
+    form[data-product-validation="true"] .kt-input.input-validation-error,
+    form[data-product-validation="true"] .kt-select.input-validation-error,
+    form[data-product-validation="true"] .kt-textarea.input-validation-error,
+    form[data-product-validation="true"] [aria-invalid="true"].kt-input,
+    form[data-product-validation="true"] [aria-invalid="true"].kt-select,
+    form[data-product-validation="true"] [aria-invalid="true"].kt-textarea,
+    form[data-product-validation="true"] [data-product-validation-for][aria-invalid="true"] {
+        border-color: var(--kt-destructive, #ef4444) !important;
+        border-width: 1px !important;
+        box-shadow: none !important;
+    }
+
+    form[data-product-validation="true"] .field-validation-error {
+        color: var(--kt-destructive, #ef4444);
+    }
+</style>
+
+<script>
+    (function () {
+        function fieldName(field) {
+            return field?.getAttribute('name') || field?.getAttribute('data-valmsg-for') || '';
+        }
+
+        function visibleTarget(form, name, field) {
+            if (name) {
+                const explicit = form.querySelector(`[data-product-validation-for="${CSS.escape(name)}"]`);
+                if (explicit) return explicit;
+            }
+            if (field?.matches('.kt-input,.kt-select,.kt-textarea')) return field;
+            return field?.closest('.kt-input,.kt-select,.kt-textarea') || field;
+        }
+
+        function syncValidation(form) {
+            form.querySelectorAll('[data-product-validation-for]').forEach(function (target) {
+                target.setAttribute('aria-invalid', 'false');
+            });
+
+            form.querySelectorAll('.kt-input,.kt-select,.kt-textarea').forEach(function (field) {
+                if (!field.classList.contains('input-validation-error')) {
+                    field.setAttribute('aria-invalid', 'false');
+                }
+            });
+
+            form.querySelectorAll('.input-validation-error').forEach(function (field) {
+                const target = visibleTarget(form, fieldName(field), field);
+                target?.setAttribute('aria-invalid', 'true');
+            });
+
+            form.querySelectorAll('.field-validation-error[data-valmsg-for]').forEach(function (message) {
+                const target = visibleTarget(form, fieldName(message), form.querySelector(`[name="${CSS.escape(fieldName(message))}"]`));
+                target?.setAttribute('aria-invalid', 'true');
+            });
+
+            return form.querySelector('[data-product-validation-for][aria-invalid="true"],.kt-input[aria-invalid="true"],.kt-select[aria-invalid="true"],.kt-textarea[aria-invalid="true"]');
+        }
+
+        function notify(firstInvalid) {
+            if (!firstInvalid) return;
+            firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            window.gtecShowToast?.({
+                type: 'destructive',
+                title: '資料驗證失敗',
+                message: '請修正紅框欄位後再儲存。',
+                autoClose: false
+            });
+        }
+
+        document.querySelectorAll('form[data-product-validation="true"]').forEach(function (form) {
+            const initialInvalid = syncValidation(form);
+            if (initialInvalid) {
+                window.setTimeout(function () { notify(initialInvalid); }, 100);
+            }
+
+            form.addEventListener('submit', function () {
+                window.setTimeout(function () {
+                    const firstInvalid = syncValidation(form);
+                    if (firstInvalid) notify(firstInvalid);
+                }, 0);
+            }, true);
+
+            form.addEventListener('input', function (event) {
+                const field = event.target;
+                if (!field?.getAttribute('name')) return;
+                window.setTimeout(function () { syncValidation(form); }, 0);
+            });
+
+            form.addEventListener('change', function () {
+                window.setTimeout(function () { syncValidation(form); }, 0);
+            });
+        });
+    })();
+</script>

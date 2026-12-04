@@ -1,0 +1,157 @@
+@model GTec.Application.Inventory.MaterialListPage
+@using GTec.Domain.Inventory
+@using GTec.Procurix.Web.Areas.Inventory.Controllers
+@using Microsoft.AspNetCore.Routing
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+    ViewData["Title"] = "物料候選與主檔整理";
+    var title = (string)ViewData["Title"]!;
+    var pages = Math.Max(1, (Model.Total + 19) / 20);
+    var suspected = ViewBag.OnlySuspected is true;
+    var canEditMaster = ViewBag.CanEditMaster is true;
+    var returnUrl = ViewData["MaterialBatchReturnUrl"] as string;
+    var batchContext = ViewData["MaterialBatchContext"] as IReadOnlyDictionary<string, string?>
+        ?? new Dictionary<string, string?>();
+    var indexPath = Url.RouteUrl(MaterialReviewController.IndexRoute);
+
+    string? IndexUrl(int page, bool clear = false)
+    {
+        var values = new RouteValueDictionary(batchContext);
+        values["page"] = page;
+        values["keyword"] = clear ? null : Model.Keyword;
+        values["onlySuspected"] = !clear && suspected;
+        return Url.RouteUrl(MaterialReviewController.IndexRoute, values);
+    }
+}
+@section Styles {
+    <link rel="stylesheet" href="~/css/inventory/material-review-index.css" asp-append-version="true" />
+}
+<div class="container-fixed min-w-0 max-w-full" id="material-review-index">
+    <div class="flex flex-wrap items-end justify-between gap-5 pb-7.5">
+        <div class="flex flex-col gap-2">
+            <h1 class="text-xl font-medium leading-none text-mono">@title</h1>
+            <div class="text-sm font-normal text-secondary-foreground">搜尋物料主檔並檢視規則式比對結果。</div>
+        </div>
+    </div>
+    <div class="gtec-page-navigation flex flex-wrap items-center justify-between gap-3 border-b border-border mb-7.5">
+        <nav class="flex items-center gap-1" aria-label="物料候選與主檔整理頁籤">
+            <a href="@IndexUrl(Model.Page)" aria-current="page" class="px-4 py-3 text-sm border-b-2 border-primary text-primary font-medium">@title</a>
+        </nav>
+        <div class="flex flex-wrap items-center justify-end ms-auto gap-2.5 pb-2" data-gtec-page-tools="true">
+            <div class="kt-menu" data-kt-menu="true">
+                <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown"
+                     data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-overflow="true">
+                    <button type="button" class="kt-menu-toggle kt-btn kt-btn-primary whitespace-nowrap" data-material-tools>
+                        <i class="ki-filled ki-setting-2" aria-hidden="true"></i>
+                        物料整理作業
+                        <i class="ki-filled ki-down" aria-hidden="true"></i>
+                    </button>
+                    <div class="kt-menu-dropdown kt-menu-default gtec-row-action-menu min-w-[180px]">
+                        <div class="kt-menu-item"><a asp-action="Aliases" class="kt-menu-link justify-start text-left whitespace-nowrap" data-material-aliases><span class="kt-menu-icon"><i class="ki-filled ki-magnifier" aria-hidden="true"></i></span><span class="kt-menu-title">人工來源對照</span></a></div>
+                        <div class="kt-menu-item"><a asp-controller="OpeningBalances" asp-action="Index" class="kt-menu-link justify-start text-left whitespace-nowrap" data-material-batches><span class="kt-menu-icon"><i class="ki-filled ki-box" aria-hidden="true"></i></span><span class="kt-menu-title">批次入庫</span></a></div>
+                    </div>
+                </div>
+            </div>
+            @if (returnUrl is not null)
+            {
+                <a href="@returnUrl" class="kt-btn kt-btn-outline kt-btn-icon" data-material-batch-return data-kt-tooltip="#material-batch-tooltip"
+                   data-kt-tooltip-placement="bottom-end" title="返回批次明細" aria-label="返回批次明細"><i class="ki-filled ki-arrow-left" aria-hidden="true"></i></a>
+                <div class="kt-tooltip" id="material-batch-tooltip" role="tooltip">返回批次明細</div>
+            }
+        </div>
+    </div>
+    @if (TempData["MaterialError"] is string error)
+    {
+        <div class="kt-alert kt-alert-light kt-alert-destructive mb-5" role="alert"><span class="kt-alert-icon"><i class="ki-filled ki-cross-circle" aria-hidden="true"></i></span><div class="kt-alert-content"><div class="kt-alert-description">@error</div></div></div>
+    }
+    @if (TempData["MaterialSuccess"] is string success)
+    {
+        <div class="kt-alert kt-alert-light kt-alert-success mb-5" role="status"><span class="kt-alert-icon"><i class="ki-filled ki-check-circle" aria-hidden="true"></i></span><div class="kt-alert-content"><div class="kt-alert-description">@success</div></div></div>
+    }
+    <div class="kt-alert kt-alert-light kt-alert-primary mb-5" role="status">
+        <span class="kt-alert-icon"><i class="ki-filled ki-information-2" aria-hidden="true"></i></span>
+        <div class="kt-alert-content"><div class="kt-alert-description">規則式候選僅供人工判斷，不會自動合併主檔。同 SKU 的正規化衝突屬高風險；已入庫歷史只供追溯。</div></div>
+    </div>
+    <div class="kt-card kt-card-grid min-w-0 max-w-full">
+        <div class="kt-card-header gtec-datatable-card-header py-7 px-7 flex-wrap gap-2">
+            <form id="material-review-search" method="get" action="@indexPath" class="flex flex-wrap items-center gap-3 ms-auto min-w-0 max-w-full">
+                @foreach (var (key, value) in batchContext)
+                {
+                    if (value is not null) { <input type="hidden" name="@key" value="@value" /> }
+                }
+                <input type="hidden" name="page" value="1" />
+                <label class="kt-input w-72 min-w-0 max-w-full">
+                    <i class="ki-filled ki-magnifier" aria-hidden="true"></i>
+                    <input type="search" name="keyword" value="@Model.Keyword" placeholder="品項代碼／品名／規格／型號" aria-label="搜尋物料" />
+                </label>
+                <label class="flex items-center gap-2 whitespace-nowrap"><input name="onlySuspected" value="true" type="checkbox" class="kt-checkbox" checked="@suspected" />只看疑似重複</label>
+                <button type="submit" class="kt-btn kt-btn-primary">搜尋</button>
+                <a href="@IndexUrl(1, clear: true)" class="kt-btn kt-btn-outline" data-material-clear>清除</a>
+            </form>
+        </div>
+        <div class="kt-card-table gtec-datatable-scope min-w-0">
+            <div class="kt-scrollable-x-auto gtec-datatable-scroll">
+                <table class="kt-table kt-table-border material-review-table" data-kt-datatable-table="true">
+                    <colgroup><col class="material-code" /><col class="material-name" /><col class="material-spec" /><col class="material-unit" /><col class="material-brand" /><col class="material-risk" /><col class="material-count" /><col class="material-status" /><col class="material-actions" /></colgroup>
+                    <thead><tr>
+                        <th scope="col" class="sticky left-0 z-20 bg-background gtec-datatable-sticky-start">品項代碼</th>
+                        <th scope="col">品名／品項名稱</th><th scope="col">規格</th><th scope="col">單位</th><th scope="col">品牌／型號</th>
+                        <th scope="col">疑似重複</th><th scope="col">候選數</th><th scope="col">使用中／狀態</th>
+                        <th scope="col" class="sticky right-0 z-20 bg-background gtec-datatable-sticky-end text-center">操作</th>
+                    </tr></thead>
+                    <tbody>
+                    @foreach (var row in Model.Rows)
+                    {
+                        var item = row.Item;
+                        <tr>
+                            <td class="sticky left-0 z-10 bg-background gtec-datatable-sticky-start">@item.Code</td>
+                            <td>@item.Name<div class="text-xs text-secondary-foreground">@item.SkuName</div></td>
+                            <td>@item.Specification</td><td>@item.Unit</td>
+                            <td>@item.Brand<div>@item.Model</div></td>
+                            <td><span class="kt-badge kt-badge-xs kt-badge-outline whitespace-nowrap">@MaterialText.RiskText(row.Match.Risk)</span><div class="text-xs">@OpeningPresentation.Decision(row.Match.Decision)</div></td>
+                            <td>@row.Match.CandidateCount</td>
+                            <td>@(item.Used ? "已有庫存／草稿關聯" : "未見庫存／草稿關聯")<div>@(item.Active ? "啟用" : "停用")／@(item.StockItem ? "庫存品" : "非庫存品")</div></td>
+                            <td class="sticky right-0 z-10 bg-background gtec-datatable-sticky-end gtec-datatable-action-cell text-center">
+                                <div class="kt-menu" data-kt-menu="true">
+                                    <div class="kt-menu-item" data-kt-menu-item-trigger="click|lg:click" data-kt-menu-item-toggle="dropdown"
+                                         data-kt-menu-item-placement="bottom-end" data-kt-menu-item-offset="0, 10px" data-kt-menu-item-overflow="true">
+                                        <button type="button" class="kt-menu-toggle kt-btn kt-btn-sm kt-btn-icon kt-btn-ghost" aria-label="操作"><i class="ki-filled ki-dots-vertical" aria-hidden="true"></i></button>
+                                        <div class="kt-menu-dropdown kt-menu-default gtec-row-action-menu min-w-[180px]">
+                                            <div class="kt-menu-item"><a asp-action="Review" asp-route-kind="Master" asp-route-id="@item.Id" class="kt-menu-link justify-start text-left whitespace-nowrap"><span class="kt-menu-icon"><i class="ki-filled ki-magnifier" aria-hidden="true"></i></span><span class="kt-menu-title">候選比較／格式清理</span></a></div>
+                                            @if (canEditMaster)
+                                            {
+                                                <div class="kt-menu-item"><a asp-area="Product" asp-controller="Products" asp-action="Edit" asp-route-id="@item.ProductId" class="kt-menu-link justify-start text-left whitespace-nowrap"><span class="kt-menu-icon"><i class="ki-filled ki-pencil" aria-hidden="true"></i></span><span class="kt-menu-title">既有主檔編輯</span></a></div>
+                                            }
+                                        </div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                    @if (Model.Rows.Count == 0)
+                    {
+                        <tr><td colspan="9" class="text-center py-10 text-secondary-foreground">沒有符合條件的物料。</td></tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="kt-card-footer flex flex-wrap items-center justify-between gap-3 text-sm text-secondary-foreground">
+            <span>共 @Model.Total 筆 · 每頁 20 筆 · 候選最多顯示 10 筆</span>
+            <nav class="kt-datatable-pagination" aria-label="物料候選分頁">
+                @if (Model.Page > 1)
+                {
+                    <a href="@IndexUrl(Model.Page - 1)" class="kt-datatable-pagination-button" aria-label="上一頁"><i class="ki-filled ki-left" aria-hidden="true"></i></a>
+                }
+                @for (var number = Math.Max(1, Model.Page - 2); number <= Math.Min(pages, Model.Page + 2); number++)
+                {
+                    <a href="@IndexUrl(number)" class="kt-datatable-pagination-button @(number == Model.Page ? "active" : null)" aria-current="@(number == Model.Page ? "page" : null)">@number</a>
+                }
+                @if (Model.Page < pages)
+                {
+                    <a href="@IndexUrl(Model.Page + 1)" class="kt-datatable-pagination-button" aria-label="下一頁"><i class="ki-filled ki-right" aria-hidden="true"></i></a>
+                }
+            </nav>
+        </div>
+    </div>
+</div>

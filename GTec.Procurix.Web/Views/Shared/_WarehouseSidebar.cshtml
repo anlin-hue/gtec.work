@@ -1,0 +1,39 @@
+@model GTec.Procurix.Web.Areas.Inventory.Models.WarehouseNavigationState
+@using GTec.Procurix.Web.Areas.Inventory.Models
+@using System
+@using System.Collections.Generic
+@{
+    var normalizedWarehouseFeatures = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "excel",
+        "stock"
+    };
+}
+@foreach(var group in WarehouseNavigation.Groups)
+{
+    var entries = group.Features.Where(entry => Model.Allowed(entry) &&
+        (group.Key != "receive" || entry.Key is "receive" or "batch" or "release")).ToArray();
+    if(entries.Length==0){continue;}
+    var current=entries.Any(x=>x.Key==Model.Selected);
+    if(group.Key=="overview")
+    {
+        <div class="kt-menu-item @(current?"active":"")"><a href="/Inventory/Preview" class="kt-menu-link flex items-center grow gap-[10px] ps-[10px] pe-[10px] py-[6px]"><span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled @group.Icon text-lg"></i></span><span class="kt-menu-title text-sm font-medium @(normalizedWarehouseFeatures.Contains("overview") ? "text-foreground" : "text-muted-foreground") kt-menu-item-active:text-primary kt-menu-item-active:font-semibold">@InventoryText["Feature.overview"]</span></a></div>
+    }
+    else
+    {
+        <div class="kt-menu-item @(current?"here show":"")" data-kt-menu-item-toggle="accordion" data-kt-menu-item-trigger="click">
+            <div class="kt-menu-link flex items-center grow cursor-pointer border border-transparent gap-[10px] ps-[10px] pe-[10px] py-[6px]" tabindex="0">
+                <span class="kt-menu-icon items-start text-muted-foreground w-[20px]"><i class="ki-filled @group.Icon text-lg"></i></span>
+                <span class="kt-menu-title text-sm font-medium text-foreground">@InventoryText["Group."+group.Key]</span>
+                <span class="kt-menu-arrow text-muted-foreground w-[20px] shrink-0 justify-end ms-1 me-[-10px]"><span class="inline-flex kt-menu-item-show:hidden"><i class="ki-filled ki-plus text-[11px]"></i></span><span class="hidden kt-menu-item-show:inline-flex"><i class="ki-filled ki-minus text-[11px]"></i></span></span>
+            </div>
+            <div class="kt-menu-accordion gap-1 ps-[10px] relative before:absolute before:start-[20px] before:top-0 before:bottom-0 before:border-s before:border-border">
+                @foreach(var entry in entries)
+                {
+                    var isNormalized = group.Key == "receive" || normalizedWarehouseFeatures.Contains(entry.Key);
+                    <div class="kt-menu-item @(entry.Key==Model.Selected?"active":"")"><a href="@entry.EntryUrl" aria-current="@(entry.Key == Model.Selected ? "page" : null)" class="kt-menu-link border border-transparent items-center grow kt-menu-item-active:bg-accent/60 kt-menu-item-active:rounded-lg hover:bg-accent/60 hover:rounded-lg ps-8 pe-[10px] py-[8px]"><span class="kt-menu-title text-2sm font-normal @(isNormalized ? "text-foreground" : "text-muted-foreground") kt-menu-item-active:text-primary kt-menu-item-active:font-semibold">@InventoryText[entry.Key == "stock" ? "Stock.ComprehensiveTitle" : "Feature." + entry.Key]</span></a></div>
+                }
+            </div>
+        </div>
+    }
+}
